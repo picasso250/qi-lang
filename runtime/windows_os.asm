@@ -9,6 +9,10 @@ extern GetFileSize
 extern GetCommandLineA
 extern HeapAlloc
 extern GetProcessHeap
+extern CreateProcessA
+extern WaitForSingleObject
+extern GetExitCodeProcess
+extern DeleteFileA
 
 section .data
 _written:
@@ -360,6 +364,101 @@ _write_file_close_fail:
 _write_file_fail:
     mov rax, -1
 _write_file_done:
+    mov rsp, rbp
+    pop rbp
+    ret
+
+; ── _os_run: spawn executable at path (&str in rcx), wait, return exit code (or -1) ──
+_os_run:
+    push rbp
+    mov rbp, rsp
+    sub rsp, 256
+    mov [rbp-8], rcx
+    ; Reject interior NUL bytes.
+    mov rdx, [rcx]
+    mov r8, [rcx+8]
+    xor r9, r9
+_os_run_scan:
+    cmp r9, r8
+    jge _os_run_zero
+    cmp byte [rdx+r9], 0
+    je _os_run_fail
+    inc r9
+    jmp _os_run_scan
+_os_run_zero:
+    ; Zero [rbp-160 .. rbp-16) = 18 qwords (STARTUPINFOA + PROCESS_INFORMATION + exit_code)
+    lea r8, [rbp-160]
+    xor r9, r9
+_os_run_zero_loop:
+    cmp r9, 18
+    jge _os_run_spawn
+    mov qword [r8+r9*8], 0
+    inc r9
+    jmp _os_run_zero_loop
+_os_run_spawn:
+    mov dword [rbp-160], 104        ; STARTUPINFOA.cb = 104
+    mov rcx, [rbp-8]
+    mov rcx, [rcx]                  ; lpApplicationName
+    xor edx, edx                    ; lpCommandLine = NULL
+    xor r8d, r8d                    ; lpProcessAttributes = NULL
+    xor r9d, r9d                    ; lpThreadAttributes = NULL
+    mov qword [rsp+32], 1           ; bInheritHandles = TRUE
+    mov qword [rsp+40], 0           ; dwCreationFlags = 0
+    mov qword [rsp+48], 0           ; lpEnvironment = NULL
+    mov qword [rsp+56], 0           ; lpCurrentDirectory = NULL
+    lea rax, [rbp-160]
+    mov [rsp+64], rax               ; lpStartupInfo
+    lea rax, [rbp-48]
+    mov [rsp+72], rax               ; lpProcessInformation
+    call CreateProcessA
+    test eax, eax
+    jz _os_run_fail
+    mov rcx, [rbp-48]               ; hProcess
+    mov rdx, -1                     ; INFINITE (0xFFFFFFFF)
+    call WaitForSingleObject
+    mov rcx, [rbp-48]               ; hProcess
+    lea rdx, [rbp-16]               ; &exit_code
+    call GetExitCodeProcess
+    mov rcx, [rbp-40]               ; hThread
+    call CloseHandle
+    mov rcx, [rbp-48]               ; hProcess
+    call CloseHandle
+    mov eax, [rbp-16]
+    jmp _os_run_done
+_os_run_fail:
+    mov rax, -1
+_os_run_done:
+    mov rsp, rbp
+    pop rbp
+    ret
+
+; ── _os_remove: delete file at path (&str in rcx), return 0 on success or -1 ──
+_os_remove:
+    push rbp
+    mov rbp, rsp
+    sub rsp, 48
+    mov [rbp-8], rcx
+    mov rdx, [rcx]
+    mov r8, [rcx+8]
+    xor r9, r9
+_os_remove_scan:
+    cmp r9, r8
+    jge _os_remove_do
+    cmp byte [rdx+r9], 0
+    je _os_remove_fail
+    inc r9
+    jmp _os_remove_scan
+_os_remove_do:
+    mov rcx, [rbp-8]
+    mov rcx, [rcx]
+    call DeleteFileA
+    test eax, eax
+    jz _os_remove_fail
+    xor eax, eax
+    jmp _os_remove_done
+_os_remove_fail:
+    mov rax, -1
+_os_remove_done:
     mov rsp, rbp
     pop rbp
     ret

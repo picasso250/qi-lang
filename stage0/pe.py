@@ -28,6 +28,7 @@ RUNTIME_KERNEL32 = {
     "ExitProcess", "GetStdHandle", "WriteFile", "CreateFileA",
     "ReadFile", "SetFilePointer", "CloseHandle", "GetFileSize",
     "GetCommandLineA", "HeapAlloc", "GetProcessHeap",
+    "CreateProcessA", "WaitForSingleObject", "GetExitCodeProcess", "DeleteFileA",
 }
 
 

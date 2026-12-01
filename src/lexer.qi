@@ -1,19 +1,37 @@
 #
-# Yi self-hosted lexer.
+# Qi self-hosted lexer with span tracking and error recovery.
 #
 type Token {
     kind: str
     text: str
     line: i64
+    col: i64
+    end_col: i64
 }
 # ── Token ───────────────────────────────────────────────────────────────
-fun push_token(tokens: Token[], kind: str, text: str, line: i64): i64 {
+fun push_token_span(tokens: Token[], kind: str, text: str, line: i64): Token {
     let t = new Token
     t.kind = kind
     t.text = text
     t.line = line
+    t.col = 1
+    t.end_col = 1
     push(tokens, t)
+    ret t
+}
+fun emit_tok(tokens: Token[], t: Token, col: i64, end_col: i64): i64 {
+    t.col = col
+    if end_col < col {
+        t.end_col = col
+    } else {
+        t.end_col = end_col
+    }
     ret 0
+}
+fun lex_err(bag: DiagBag, code: str, file: str, line: i64): Diagnostic {
+    let d = diag_new(code, file, line, 1)
+    diag_push(bag, d)
+    ret d
 }
 # ── Char predicates ─────────────────────────────────────────────────────
 fun is_alpha(c: i64): i64 {
@@ -79,25 +97,24 @@ fun hex_literal_fits_i64(text: str): i64 {
     if digits > 16 {
         ret 0
     }
-    ret text.data[start] <= 55
-}
-fun reject_large_literal(text: str, hex: i64): i64 {
-    let fits = decimal_literal_fits_i64(text)
-    if hex == 1 {
-        fits = hex_literal_fits_i64(text)
-    }
-    if fits == 0 {
-        print("integer literal is out of i64 range\n")
-        exit(1)
+    if text.data[start] <= 55 {
+        ret 1
     }
     ret 0
 }
+fun check_literal_range(text: str, hex: i64): i64 {
+    if hex == 1 {
+        ret hex_literal_fits_i64(text)
+    }
+    ret decimal_literal_fits_i64(text)
+}
 # ── Lexer ───────────────────────────────────────────────────────────────
-fun lex(src: str): Token[] {
+fun lex_with_diags(src: str, file: str, bag: DiagBag): Token[] {
     let tokens = new Token[]
     let n = src.len
     let pos = 0
     let line = 1
+    let line_start = 0
     let p = src.data
     for pos < n {
         let ch = p[pos]
@@ -108,9 +125,12 @@ fun lex(src: str): Token[] {
             consumed = 1
         }
         if consumed == 0 && ch == 10 {
-            push_token(tokens, "NEWLINE", "\n", line)
+            let col = pos - line_start + 1
+            let tok = push_token_span(tokens, "NEWLINE", "\n", line)
+            emit_tok(tokens, tok, col, col)
             pos = pos + 1
             line = line + 1
+            line_start = pos
             consumed = 1
         }
         # ── comment # ──
@@ -124,99 +144,128 @@ fun lex(src: str): Token[] {
         # ── string literal ──
         if consumed == 0 && ch == 34 {
             let start_line = line
+            let start_col = pos - line_start + 1
             pos = pos + 1
             let buf = new u8[n - pos + 1]
             let out_len = 0
             let scanning = 1
+            let had_err = 0
             for scanning == 1 && pos < n {
                 if p[pos] == 34 {
                     scanning = 0
                 } else {
                     let c = p[pos]
                     if c == 10 || c == 13 {
-                        print("unterminated string\n")
-                        exit(1)
-                    }
-                    if c == 92 {
-                        pos = pos + 1
-                        if pos >= n {
-                            print("bad escape\n")
-                            exit(1)
+                        let d = lex_err(bag, "E0001", file, start_line)
+                        d.col = start_col
+                        diag_msg(d, pos - line_start, "unterminated string literal")
+                        had_err = 1
+                        scanning = 0
+                    } else {
+                        if c == 92 {
+                            pos = pos + 1
+                            if pos >= n {
+                                let d = lex_err(bag, "E0002", file, start_line)
+                                d.col = pos - line_start + 1
+                                diag_msg(d, pos - line_start + 1, "unterminated escape sequence in string")
+                                had_err = 1
+                                scanning = 0
+                            } else {
+                                let e = p[pos]
+                                if e == 110 {
+                                    c = 10
+                                } else if e == 114 {
+                                    c = 13
+                                } else if e == 116 {
+                                    c = 9
+                                } else if e == 92 {
+                                    c = 92
+                                } else if e == 34 {
+                                    c = 34
+                                } else if e == 39 {
+                                    c = 39
+                                } else if e == 48 {
+                                    c = 0
+                                } else {
+                                    let d = lex_err(bag, "E0002", file, start_line)
+                                    d.col = pos - line_start
+                                    diag_msg(d, pos - line_start + 1, "invalid escape sequence in string")
+                                    had_err = 1
+                                }
+                            }
                         }
-                        let e = p[pos]
-                        if e == 110 {
-                            c = 10
-                        } else if e == 114 {
-                            c = 13
-                        } else if e == 116 {
-                            c = 9
-                        } else if e == 92 {
-                            c = 92
-                        } else if e == 34 {
-                            c = 34
-                        } else if e == 39 {
-                            c = 39
-                        } else if e == 48 {
-                            c = 0
-                        } else {
-                            print("bad escape\n")
-                            exit(1)
+                        if scanning == 1 {
+                            buf.data[out_len] = c
+                            out_len = out_len + 1
+                            pos = pos + 1
                         }
                     }
-                    buf.data[out_len] = c
-                    out_len = out_len + 1
-                    pos = pos + 1
                 }
             }
-            if scanning == 1 {
-                print("unterminated string\n")
-                exit(1)
+            if scanning == 1 && had_err == 0 {
+                let d = lex_err(bag, "E0001", file, start_line)
+                d.col = start_col
+                diag_msg(d, pos - line_start, "unterminated string literal")
+            }
+            if pos < n && p[pos] == 34 {
+                pos = pos + 1
             }
             let text = str_new(buf.data, out_len)
-            pos = pos + 1
-            push_token(tokens, "STRING", text, start_line)
+            let tok = push_token_span(tokens, "STRING", text, start_line)
+            emit_tok(tokens, tok, start_col, pos - line_start)
             consumed = 1
         }
         # ── char literal ──
         if consumed == 0 && ch == 39 {
             let start_line = line
+            let start_col = pos - line_start + 1
             pos = pos + 1
-            let ch_val = p[pos]
-            if ch_val == 92 {
-                pos = pos + 1
-                let e = p[pos]
-                if e == 110 {
-                    ch_val = 10
-                } else if e == 114 {
-                    ch_val = 13
-                } else if e == 116 {
-                    ch_val = 9
-                } else if e == 92 {
-                    ch_val = 92
-                } else if e == 34 {
-                    ch_val = 34
-                } else if e == 39 {
-                    ch_val = 39
-                } else if e == 48 {
-                    ch_val = 0
-                } else {
-                    print("bad escape\n")
-                    exit(1)
+            let ch_val = 0
+            if pos < n {
+                ch_val = p[pos]
+                if ch_val == 92 {
+                    pos = pos + 1
+                    if pos < n {
+                        let e = p[pos]
+                        if e == 110 {
+                            ch_val = 10
+                        } else if e == 114 {
+                            ch_val = 13
+                        } else if e == 116 {
+                            ch_val = 9
+                        } else if e == 92 {
+                            ch_val = 92
+                        } else if e == 34 {
+                            ch_val = 34
+                        } else if e == 39 {
+                            ch_val = 39
+                        } else if e == 48 {
+                            ch_val = 0
+                        } else {
+                            let d = lex_err(bag, "E0002", file, start_line)
+                            d.col = pos - line_start
+                            diag_msg(d, pos - line_start + 1, "invalid escape sequence in char literal")
+                        }
+                    }
                 }
+                pos = pos + 1
             }
-            pos = pos + 1
             if pos >= n || p[pos] != 39 {
-                print("bad char\n")
-                exit(1)
+                let d = lex_err(bag, "E0003", file, start_line)
+                d.col = start_col
+                diag_msg(d, pos - line_start, "unterminated or invalid char literal")
+            } else {
+                pos = pos + 1
             }
-            pos = pos + 1
-            push_token(tokens, "CHAR", itoa(ch_val), start_line)
+            let tok = push_token_span(tokens, "CHAR", itoa(ch_val), start_line)
+            emit_tok(tokens, tok, start_col, pos - line_start)
             consumed = 1
         }
         # ── number ──
         if consumed == 0 && is_digit(ch) == 1 {
             let start_line = line
             let start = pos
+            let start_col = pos - line_start + 1
             let hex = 0
             if ch == 48 && pos + 1 < n && (p[pos + 1] == 120 || p[pos + 1] == 88) {
                 hex = 1
@@ -226,8 +275,9 @@ fun lex(src: str): Token[] {
                     pos = pos + 1
                 }
                 if pos == digit_start {
-                    print("hexadecimal literal requires at least one digit\n")
-                    exit(1)
+                    let d = lex_err(bag, "E0004", file, start_line)
+                    d.col = start_col
+                    diag_msg(d, pos - line_start, "hexadecimal literal requires at least one digit")
                 }
             } else {
                 for pos < n && is_digit(p[pos]) == 1 {
@@ -235,14 +285,22 @@ fun lex(src: str): Token[] {
                 }
             }
             let text = str_new(p + start, pos - start)
-            reject_large_literal(text, hex)
-            push_token(tokens, "NUMBER", text, start_line)
+            if hex == 0 || text.len > 2 {
+                if check_literal_range(text, hex) == 0 {
+                    let d = lex_err(bag, "E0005", file, start_line)
+                    d.col = start_col
+                    diag_msg(d, pos - line_start, "integer literal is out of i64 range")
+                }
+            }
+            let tok = push_token_span(tokens, "NUMBER", text, start_line)
+            emit_tok(tokens, tok, start_col, pos - line_start)
             consumed = 1
         }
         # ── identifier / keyword ──
         if consumed == 0 && is_alpha(ch) == 1 {
             let start_line = line
             let start = pos
+            let start_col = pos - line_start + 1
             for pos < n && is_alnum(p[pos]) == 1 {
                 pos = pos + 1
             }
@@ -287,155 +345,231 @@ fun lex(src: str): Token[] {
             if text == "let"    {
                 kind = "LET"
             }
-            push_token(tokens, kind, text, start_line)
+            if text == "true"   {
+                kind = "TRUE"
+            }
+            if text == "false"  {
+                kind = "FALSE"
+            }
+            if text == "test"   {
+                kind = "TEST"
+            }
+            let tok = push_token_span(tokens, kind, text, start_line)
+            emit_tok(tokens, tok, start_col, pos - line_start)
             consumed = 1
         }
         # ── multi-char operators ──
         if consumed == 0 && ch == 61 {
-            if p[pos + 1] == 61 {
-                push_token(tokens, "EQEQ", "==", line)
+            let col = pos - line_start + 1
+            if pos + 1 < n && p[pos + 1] == 61 {
+                let tok = push_token_span(tokens, "EQEQ", "==", line)
+                emit_tok(tokens, tok, col, col + 1)
                 pos = pos + 2
             } else {
-                push_token(tokens, "ASSIGN", "=", line)
+                let tok = push_token_span(tokens, "ASSIGN", "=", line)
+                emit_tok(tokens, tok, col, col)
                 pos = pos + 1
             }
             consumed = 1
         }
         if consumed == 0 && ch == 33 {
-            if p[pos + 1] == 61 {
-                push_token(tokens, "NEQ", "!=", line)
+            let col = pos - line_start + 1
+            if pos + 1 < n && p[pos + 1] == 61 {
+                let tok = push_token_span(tokens, "NEQ", "!=", line)
+                emit_tok(tokens, tok, col, col + 1)
                 pos = pos + 2
             } else {
-                push_token(tokens, "BANG", "!", line)
+                let tok = push_token_span(tokens, "BANG", "!", line)
+                emit_tok(tokens, tok, col, col)
                 pos = pos + 1
             }
             consumed = 1
         }
         if consumed == 0 && ch == 60 {
-            if p[pos + 1] == 60 {
-                push_token(tokens, "SHL", "<<", line)
+            let col = pos - line_start + 1
+            if pos + 1 < n && p[pos + 1] == 60 {
+                let tok = push_token_span(tokens, "SHL", "<<", line)
+                emit_tok(tokens, tok, col, col + 1)
                 pos = pos + 2
-            } else if p[pos + 1] == 61 {
-                push_token(tokens, "LTE", "<=", line)
+            } else if pos + 1 < n && p[pos + 1] == 61 {
+                let tok = push_token_span(tokens, "LTE", "<=", line)
+                emit_tok(tokens, tok, col, col + 1)
                 pos = pos + 2
             } else {
-                push_token(tokens, "LT", "<", line)
+                let tok = push_token_span(tokens, "LT", "<", line)
+                emit_tok(tokens, tok, col, col)
                 pos = pos + 1
             }
             consumed = 1
         }
         if consumed == 0 && ch == 62 {
-            if p[pos + 1] == 62 {
-                push_token(tokens, "SHR", ">>", line)
+            let col = pos - line_start + 1
+            if pos + 1 < n && p[pos + 1] == 62 {
+                let tok = push_token_span(tokens, "SHR", ">>", line)
+                emit_tok(tokens, tok, col, col + 1)
                 pos = pos + 2
-            } else if p[pos + 1] == 61 {
-                push_token(tokens, "GTE", ">=", line)
+            } else if pos + 1 < n && p[pos + 1] == 61 {
+                let tok = push_token_span(tokens, "GTE", ">=", line)
+                emit_tok(tokens, tok, col, col + 1)
                 pos = pos + 2
             } else {
-                push_token(tokens, "GT", ">", line)
+                let tok = push_token_span(tokens, "GT", ">", line)
+                emit_tok(tokens, tok, col, col)
                 pos = pos + 1
             }
             consumed = 1
         }
         if consumed == 0 && ch == 38 {
-            if p[pos + 1] == 38 {
-                push_token(tokens, "AND", "&&", line)
+            let col = pos - line_start + 1
+            if pos + 1 < n && p[pos + 1] == 38 {
+                let tok = push_token_span(tokens, "AND", "&&", line)
+                emit_tok(tokens, tok, col, col + 1)
                 pos = pos + 2
             } else {
-                push_token(tokens, "AMPERSAND", "&", line)
+                let tok = push_token_span(tokens, "AMPERSAND", "&", line)
+                emit_tok(tokens, tok, col, col)
                 pos = pos + 1
             }
             consumed = 1
         }
         if consumed == 0 && ch == 124 {
-            if p[pos + 1] == 124 {
-                push_token(tokens, "OR", "||", line)
+            let col = pos - line_start + 1
+            if pos + 1 < n && p[pos + 1] == 124 {
+                let tok = push_token_span(tokens, "OR", "||", line)
+                emit_tok(tokens, tok, col, col + 1)
                 pos = pos + 2
             } else {
-                push_token(tokens, "BIT_OR", "|", line)
+                let tok = push_token_span(tokens, "BIT_OR", "|", line)
+                emit_tok(tokens, tok, col, col)
                 pos = pos + 1
             }
             consumed = 1
         }
         if consumed == 0 && ch == 45 {
-            push_token(tokens, "MINUS", "-", line)
+            let col = pos - line_start + 1
+            let tok = push_token_span(tokens, "MINUS", "-", line)
+            emit_tok(tokens, tok, col, col)
             pos = pos + 1
             consumed = 1
         }
         # ── single-char operators ──
         if consumed == 0 && ch == 43  {
-            push_token(tokens, "PLUS",   "+", line)
+            let col = pos - line_start + 1
+            let tok = push_token_span(tokens, "PLUS", "+", line)
+            emit_tok(tokens, tok, col, col)
             pos = pos + 1
             consumed = 1
         }
         if consumed == 0 && ch == 42  {
-            push_token(tokens, "STAR",   "*", line)
+            let col = pos - line_start + 1
+            let tok = push_token_span(tokens, "STAR", "*", line)
+            emit_tok(tokens, tok, col, col)
             pos = pos + 1
             consumed = 1
         }
         if consumed == 0 && ch == 47  {
-            push_token(tokens, "SLASH",  "/", line)
+            let col = pos - line_start + 1
+            let tok = push_token_span(tokens, "SLASH", "/", line)
+            emit_tok(tokens, tok, col, col)
             pos = pos + 1
             consumed = 1
         }
         if consumed == 0 && ch == 37  {
-            push_token(tokens, "PERCENT", "%", line)
+            let col = pos - line_start + 1
+            let tok = push_token_span(tokens, "PERCENT", "%", line)
+            emit_tok(tokens, tok, col, col)
             pos = pos + 1
             consumed = 1
         }
         if consumed == 0 && ch == 46  {
-            push_token(tokens, "DOT",    ".", line)
+            let col = pos - line_start + 1
+            let tok = push_token_span(tokens, "DOT", ".", line)
+            emit_tok(tokens, tok, col, col)
             pos = pos + 1
             consumed = 1
         }
         if consumed == 0 && ch == 91  {
-            push_token(tokens, "LBRACKET", "[", line)
+            let col = pos - line_start + 1
+            let tok = push_token_span(tokens, "LBRACKET", "[", line)
+            emit_tok(tokens, tok, col, col)
             pos = pos + 1
             consumed = 1
         }
         if consumed == 0 && ch == 93  {
-            push_token(tokens, "RBRACKET", "]", line)
+            let col = pos - line_start + 1
+            let tok = push_token_span(tokens, "RBRACKET", "]", line)
+            emit_tok(tokens, tok, col, col)
             pos = pos + 1
             consumed = 1
         }
         if consumed == 0 && ch == 40  {
-            push_token(tokens, "LPAREN", "(", line)
+            let col = pos - line_start + 1
+            let tok = push_token_span(tokens, "LPAREN", "(", line)
+            emit_tok(tokens, tok, col, col)
             pos = pos + 1
             consumed = 1
         }
         if consumed == 0 && ch == 41  {
-            push_token(tokens, "RPAREN", ")", line)
+            let col = pos - line_start + 1
+            let tok = push_token_span(tokens, "RPAREN", ")", line)
+            emit_tok(tokens, tok, col, col)
             pos = pos + 1
             consumed = 1
         }
         if consumed == 0 && ch == 123 {
-            push_token(tokens, "LBRACE", "{", line)
+            let col = pos - line_start + 1
+            let tok = push_token_span(tokens, "LBRACE", "{", line)
+            emit_tok(tokens, tok, col, col)
             pos = pos + 1
             consumed = 1
         }
         if consumed == 0 && ch == 125 {
-            push_token(tokens, "RBRACE", "}", line)
+            let col = pos - line_start + 1
+            let tok = push_token_span(tokens, "RBRACE", "}", line)
+            emit_tok(tokens, tok, col, col)
             pos = pos + 1
             consumed = 1
         }
         if consumed == 0 && ch == 59 {
-            print("unexpected semicolon\n")
-            exit(1)
+            let col = pos - line_start + 1
+            let d = lex_err(bag, "E0006", file, line)
+            d.col = col
+            diag_msg(d, col, "unexpected semicolon (statements end at newlines)")
+            diag_detail(d, "newline", ";", "remove the semicolon")
+            pos = pos + 1
+            consumed = 1
         }
         if consumed == 0 && ch == 44  {
-            push_token(tokens, "COMMA", ",", line)
+            let col = pos - line_start + 1
+            let tok = push_token_span(tokens, "COMMA", ",", line)
+            emit_tok(tokens, tok, col, col)
             pos = pos + 1
             consumed = 1
         }
         if consumed == 0 && ch == 58  {
-            push_token(tokens, "COLON", ":", line)
+            let col = pos - line_start + 1
+            let tok = push_token_span(tokens, "COLON", ":", line)
+            emit_tok(tokens, tok, col, col)
             pos = pos + 1
             consumed = 1
         }
         # ── unknown ──
         if consumed == 0 {
+            let col = pos - line_start + 1
+            let d = lex_err(bag, "E0007", file, line)
+            d.col = col
+            diag_msg(d, col, "unexpected character in source")
             pos = pos + 1
         }
+    }
+    ret tokens
+}
+fun lex(src: str): Token[] {
+    let bag = diag_bag()
+    let tokens = lex_with_diags(src, "", bag)
+    if diag_has_errors(bag) == 1 {
+        print(diag_format_text(bag))
+        exit(1)
     }
     ret tokens
 }

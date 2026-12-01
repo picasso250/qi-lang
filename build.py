@@ -27,8 +27,10 @@ EXE_EXT = "" if IS_LINUX else ".exe"
 HOST_TARGET = "linux" if IS_LINUX else "windows"
 SOURCES = (
     "src/qi.qi",
+    "src/diag.qi",
     "src/lexer.qi",
     "src/parser.qi",
+    "src/sema.qi",
     "src/codegen.qi",
     "src/asm.qi",
     "src/pe.qi",

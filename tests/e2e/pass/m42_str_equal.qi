@@ -19,7 +19,8 @@ fun main(): void {
     }
     let eq_empty = "" == empty_heap
     let ne_empty = "" != "a"
-    if eq_empty != 1 || ne_empty != 1 {
+    if eq_empty && ne_empty {
+    } else {
         ExitProcess(2)
     }
 
@@ -29,7 +30,11 @@ fun main(): void {
     }
     let v_eq = "hello" == ("he" + "llo")
     let v_ne = "hello" != ("he" + "llo")
-    if v_eq != 1 || v_ne != 0 {
+    if v_eq {
+    } else {
+        ExitProcess(4)
+    }
+    if v_ne {
         ExitProcess(4)
     }
 
@@ -48,7 +53,11 @@ fun main(): void {
     }
     let nul_val_eq = n1 == n3
     let nul_val_ne = n1 != n3
-    if nul_val_eq != 0 || nul_val_ne != 1 {
+    if nul_val_eq {
+        ExitProcess(8)
+    }
+    if nul_val_ne {
+    } else {
         ExitProcess(8)
     }
 

@@ -381,3 +381,100 @@ _write_file_done:
     mov rsp, rbp
     pop rbp
     ret
+
+; ── _os_run: fork + execve + wait4 for path (&str in rcx), return exit code (or -1) ──
+_os_run:
+    push rbp
+    mov rbp, rsp
+    sub rsp, 64
+    mov [rbp-8], rcx
+    mov rdx, [rcx]
+    mov r8, [rcx+8]
+    xor r9, r9
+_os_run_scan:
+    cmp r9, r8
+    jge _os_run_fork
+    cmp byte [rdx+r9], 0
+    je _os_run_fail
+    inc r9
+    jmp _os_run_scan
+_os_run_fork:
+    mov eax, 57                     ; sys_fork
+    syscall
+    test rax, rax
+    jl _os_run_fail
+    jz _os_run_child
+    ; parent: wait4(pid, &wstatus, 0, NULL)
+    mov rdi, rax
+    lea rsi, [rbp-16]
+    mov qword [rbp-16], 0
+    xor edx, edx
+    xor r10d, r10d
+    mov eax, 61                     ; sys_wait4
+    syscall
+    test rax, rax
+    jl _os_run_fail
+    mov eax, [rbp-16]
+    mov rdx, rax
+    and rdx, 127
+    cmp rdx, 0
+    jne _os_run_signaled
+    mov ecx, 8
+    shr rax, cl
+    and rax, 255
+    jmp _os_run_done
+_os_run_signaled:
+    mov rax, rdx
+    add rax, 128
+    jmp _os_run_done
+_os_run_child:
+    mov rcx, [rbp-8]
+    mov rdi, [rcx]                  ; filename
+    mov [rbp-32], rdi               ; argv[0] = filename
+    mov qword [rbp-24], 0           ; argv[1] = NULL
+    mov qword [rbp-40], 0           ; envp[0] = NULL
+    lea rsi, [rbp-32]
+    lea rdx, [rbp-40]
+    mov eax, 59                     ; sys_execve
+    syscall
+    mov edi, 127
+    mov eax, 231                    ; sys_exit_group
+    syscall
+_os_run_fail:
+    mov rax, -1
+_os_run_done:
+    mov rsp, rbp
+    pop rbp
+    ret
+
+; ── _os_remove: unlink file at path (&str in rcx), return 0 on success or -1 ──
+_os_remove:
+    push rbp
+    mov rbp, rsp
+    sub rsp, 16
+    mov [rbp-8], rcx
+    mov rdx, [rcx]
+    mov r8, [rcx+8]
+    xor r9, r9
+_os_remove_scan:
+    cmp r9, r8
+    jge _os_remove_do
+    cmp byte [rdx+r9], 0
+    je _os_remove_fail
+    inc r9
+    jmp _os_remove_scan
+_os_remove_do:
+    mov rcx, [rbp-8]
+    mov rdi, [rcx]
+    mov eax, 87                     ; sys_unlink
+    syscall
+    test rax, rax
+    jl _os_remove_fail
+    xor eax, eax
+    jmp _os_remove_done
+_os_remove_fail:
+    mov rax, -1
+_os_remove_done:
+    mov rsp, rbp
+    pop rbp
+    ret

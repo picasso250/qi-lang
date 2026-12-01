@@ -229,6 +229,9 @@ fun type_i64(): TypeInfo {
 fun type_u8(): TypeInfo {
     ret type_info("u8", "")
 }
+fun type_bool(): TypeInfo {
+    ret type_info("bool", "")
+}
 fun type_void(): TypeInfo {
     ret type_info("void", "")
 }
@@ -283,6 +286,9 @@ fun user_type(name: str): TypeInfo {
     if name == "u8" {
         ret type_u8()
     }
+    if name == "bool" {
+        ret type_bool()
+    }
     if name == "void" {
         ret type_void()
     }
@@ -316,16 +322,30 @@ fun get_string_id(e: EmitterState, text: str): i64 {
     push(e.strings, s)
     ret s.id
 }
+fun assert_prefix(expr: AstExpr): str {
+    let loc = ""
+    if expr.file.len > 0 {
+        loc = expr.file + ":"
+    }
+    ret "ASSERTION FAILED (" + loc + itoa(expr.line) + "): "
+}
 fun collect_expr_strings(e: EmitterState, node: AstExpr): i64 {
     if node.kind == "" {
         ret 0
     }
     if node.kind == "String" || node.kind == "Embed" {
         get_string_id(e, node.value)
+    } else if node.kind == "Unary" {
+        collect_expr_strings(e, node.right)
     } else if node.kind == "Binary" {
         collect_expr_strings(e, node.left)
         collect_expr_strings(e, node.right)
     } else if node.kind == "Call" {
+        if node.name == "assert" {
+            get_string_id(e, assert_prefix(node))
+            get_string_id(e, "condition was false")
+            get_string_id(e, "\n")
+        }
         let i = 0
         for i < node.args.len {
             collect_expr_strings(e, node.args.data[i])
@@ -568,7 +588,19 @@ fun expr_type(e: EmitterState, expr: AstExpr): TypeInfo {
     if expr.kind == "Literal" {
         ret type_i64()
     }
+    if expr.kind == "Bool" {
+        ret type_bool()
+    }
+    if expr.kind == "Unary" {
+        if expr.op == "!" {
+            ret type_bool()
+        }
+        ret type_i64()
+    }
     if expr.kind == "Binary" {
+        if expr.op == "==" || expr.op == "!=" || expr.op == "<" || expr.op == "<=" || expr.op == ">" || expr.op == ">=" || expr.op == "&&" || expr.op == "||" {
+            ret type_bool()
+        }
         if expr.op == "+" {
             let lt = expr_type(e, expr.left)
             let rt = expr_type(e, expr.right)
@@ -600,13 +632,13 @@ fun expr_type(e: EmitterState, expr: AstExpr): TypeInfo {
         if expr.name == "write_file" {
             ret type_i64()
         }
-        if expr.name == "file_exists" {
+        if expr.name == "file_exists" || expr.name == "os_run" || expr.name == "os_remove" {
             ret type_i64()
         }
         if expr.name == "host_os" {
             ret type_str()
         }
-        if expr.name == "extend" || expr.name == "exit" || expr.name == "print" {
+        if expr.name == "extend" || expr.name == "exit" || expr.name == "print" || expr.name == "assert" {
             ret type_void()
         }
         let external = find_extern_index(e, expr.name)
@@ -823,6 +855,47 @@ fun emit_call_expr(e: EmitterState, expr: AstExpr): i64 {
             codegen_error("host_os expects no arguments")
         }
         emit_call_inst(e, "_host_os")
+        ret 0
+    }
+    if name == "os_run" {
+        if expr.args.len != 1 {
+            codegen_error("os_run expects (str)")
+        }
+        emit_expr(e, expr.args.data[0])
+        emit_mov(e, "rcx", "rax")
+        emit_call_inst(e, "_os_run")
+        ret 0
+    }
+    if name == "os_remove" {
+        if expr.args.len != 1 {
+            codegen_error("os_remove expects (str)")
+        }
+        emit_expr(e, expr.args.data[0])
+        emit_mov(e, "rcx", "rax")
+        emit_call_inst(e, "_os_remove")
+        ret 0
+    }
+    if name == "assert" {
+        let pass_id = fresh_label(e)
+        emit_cond_jump(e, expr.args.data[0], 1, pass_id)
+        let pref_id = get_string_id(e, assert_prefix(expr))
+        emit_lea_ref_id(e, "rcx", "_str_obj_", pref_id)
+        emit_call_inst(e, "_rt_print")
+        if expr.args.len == 2 {
+            emit_expr(e, expr.args.data[1])
+            emit_mov(e, "rcx", "rax")
+            emit_call_inst(e, "_rt_print")
+        } else {
+            let def_id = get_string_id(e, "condition was false")
+            emit_lea_ref_id(e, "rcx", "_str_obj_", def_id)
+            emit_call_inst(e, "_rt_print")
+        }
+        let nl_id = get_string_id(e, "\n")
+        emit_lea_ref_id(e, "rcx", "_str_obj_", nl_id)
+        emit_call_inst(e, "_rt_print")
+        emit_mov(e, "ecx", "1")
+        emit_call_inst(e, "_rt_exit")
+        emit_label_id(e, "L", pass_id)
         ret 0
     }
     if name == "itoa" {
@@ -1276,6 +1349,25 @@ fun emit_expr(e: EmitterState, expr: AstExpr): i64 {
     }
     if expr.kind == "Call" {
         emit_call_expr(e, expr)
+        ret 0
+    }
+    if expr.kind == "Bool" {
+        if expr.value == "1" {
+            emit_mov(e, "eax", "1")
+        } else {
+            emit_inst(e, "xor eax, eax")
+        }
+        ret 0
+    }
+    if expr.kind == "Unary" {
+        emit_expr(e, expr.right)
+        if expr.op == "!" {
+            emit_inst(e, "cmp rax, 0")
+            emit_inst(e, "sete al")
+            emit_inst(e, "movzx eax, al")
+        } else if expr.op == "-" {
+            emit_inst(e, "neg rax")
+        }
         ret 0
     }
     if expr.kind == "Binary" {

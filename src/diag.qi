@@ -1,0 +1,181 @@
+#
+# Qi structured diagnostics collector and text/JSON formatter.
+#
+type Diagnostic {
+    code: str
+    severity: str
+    file: str
+    line: i64
+    col: i64
+    end_col: i64
+    message: str
+    expected: str
+    found: str
+    hint: str
+}
+type DiagBag {
+    items: Diagnostic[]
+    error_count: i64
+}
+fun diag_bag(): DiagBag {
+    let bag = new DiagBag
+    bag.items = new Diagnostic[]
+    bag.error_count = 0
+    ret bag
+}
+fun diag_new(code: str, file: str, line: i64, col: i64): Diagnostic {
+    let d = new Diagnostic
+    d.code = code
+    d.severity = "error"
+    d.file = file
+    d.line = line
+    d.col = col
+    d.end_col = col
+    d.message = ""
+    d.expected = ""
+    d.found = ""
+    d.hint = ""
+    ret d
+}
+fun diag_msg(d: Diagnostic, end_col: i64, message: str): Diagnostic {
+    if end_col < d.col {
+        d.end_col = d.col
+    } else {
+        d.end_col = end_col
+    }
+    d.message = message
+    ret d
+}
+fun diag_detail(d: Diagnostic, expected: str, found: str, hint: str): Diagnostic {
+    d.expected = expected
+    d.found = found
+    d.hint = hint
+    ret d
+}
+fun diag_push(bag: DiagBag, d: Diagnostic): i64 {
+    push(bag.items, d)
+    if d.severity == "error" {
+        bag.error_count = bag.error_count + 1
+    }
+    ret 0
+}
+fun diag_has_errors(bag: DiagBag): i64 {
+    if bag.error_count > 0 {
+        ret 1
+    }
+    ret 0
+}
+fun diag_json_str(buf: u8[], s: str): i64 {
+    push(buf, 34)
+    let i = 0
+    for i < s.len {
+        let c = s.data[i]
+        if c == 34 {
+            extend(buf, "\\\"")
+        } else if c == 92 {
+            extend(buf, "\\\\")
+        } else if c == 10 {
+            extend(buf, "\\n")
+        } else if c == 13 {
+            extend(buf, "\\r")
+        } else if c == 9 {
+            extend(buf, "\\t")
+        } else if c < 32 {
+            extend(buf, " ")
+        } else {
+            push(buf, c)
+        }
+        i = i + 1
+    }
+    push(buf, 34)
+    ret 0
+}
+fun diag_json_field_str(buf: u8[], key: str, val: str, comma: i64): i64 {
+    extend(buf, "    ")
+    diag_json_str(buf, key)
+    extend(buf, ": ")
+    diag_json_str(buf, val)
+    if comma == 1 {
+        extend(buf, ",\n")
+    } else {
+        extend(buf, "\n")
+    }
+    ret 0
+}
+fun diag_json_field_int(buf: u8[], key: str, val: i64, comma: i64): i64 {
+    extend(buf, "    ")
+    diag_json_str(buf, key)
+    extend(buf, ": ")
+    extend(buf, itoa(val))
+    if comma == 1 {
+        extend(buf, ",\n")
+    } else {
+        extend(buf, "\n")
+    }
+    ret 0
+}
+fun diag_format_json(bag: DiagBag): str {
+    if bag.items.len == 0 {
+        ret "[]\n"
+    }
+    let buf = new u8[]
+    extend(buf, "[\n")
+    let i = 0
+    for i < bag.items.len {
+        let d = bag.items.data[i]
+        extend(buf, "  {\n")
+        diag_json_field_str(buf, "code", d.code, 1)
+        diag_json_field_str(buf, "severity", d.severity, 1)
+        diag_json_field_str(buf, "file", d.file, 1)
+        diag_json_field_int(buf, "line", d.line, 1)
+        diag_json_field_int(buf, "col", d.col, 1)
+        diag_json_field_int(buf, "end_col", d.end_col, 1)
+        diag_json_field_str(buf, "message", d.message, 1)
+        diag_json_field_str(buf, "expected", d.expected, 1)
+        diag_json_field_str(buf, "found", d.found, 1)
+        diag_json_field_str(buf, "hint", d.hint, 0)
+        if i + 1 < bag.items.len {
+            extend(buf, "  },\n")
+        } else {
+            extend(buf, "  }\n")
+        }
+        i = i + 1
+    }
+    extend(buf, "]\n")
+    ret str_new(buf.data, buf.len)
+}
+fun diag_format_text(bag: DiagBag): str {
+    let buf = new u8[]
+    let i = 0
+    for i < bag.items.len {
+        let d = bag.items.data[i]
+        if d.file.len > 0 {
+            extend(buf, d.file)
+            extend(buf, ":")
+        }
+        extend(buf, itoa(d.line))
+        extend(buf, ":")
+        extend(buf, itoa(d.col))
+        extend(buf, ": ")
+        extend(buf, d.severity)
+        extend(buf, "[")
+        extend(buf, d.code)
+        extend(buf, "]: ")
+        extend(buf, d.message)
+        extend(buf, "\n")
+        if d.expected.len > 0 || d.found.len > 0 {
+            extend(buf, "  expected: ")
+            extend(buf, d.expected)
+            extend(buf, ", found: ")
+            extend(buf, d.found)
+            extend(buf, "\n")
+        }
+        if d.hint.len > 0 {
+            extend(buf, "  hint: ")
+            extend(buf, d.hint)
+            extend(buf, "\n")
+        }
+        i = i + 1
+    }
+    ret str_new(buf.data, buf.len)
+}

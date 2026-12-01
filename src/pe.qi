@@ -117,7 +117,7 @@ fun pe_import_find(items: PeImport[], name: str): i64 {
     ret 0 - 1
 }
 fun pe_dll_for(name: str): str {
-    if name == "ExitProcess" || name == "GetStdHandle" || name == "WriteFile" || name == "CreateFileA" || name == "ReadFile" || name == "SetFilePointer" || name == "CloseHandle" || name == "GetFileSize" || name == "GetCommandLineA" || name == "HeapAlloc" || name == "GetProcessHeap" {
+    if name == "ExitProcess" || name == "GetStdHandle" || name == "WriteFile" || name == "CreateFileA" || name == "ReadFile" || name == "SetFilePointer" || name == "CloseHandle" || name == "GetFileSize" || name == "GetCommandLineA" || name == "HeapAlloc" || name == "GetProcessHeap" || name == "CreateProcessA" || name == "WaitForSingleObject" || name == "GetExitCodeProcess" || name == "DeleteFileA" {
         ret "KERNEL32.dll"
     }
     ret ""

@@ -12,9 +12,11 @@ Prerequisites (initial cold bootstrap only): **Python 3.10+** (standard library 
 
 ```powershell
 python build.py                                           # stage0 -> seed -> gen1 == gen2
-python test.py                                            # run all tests
+python test.py                                            # run all tests (stage0 + fixed point + M1 suites)
+.\build\qi.exe check --error-format=json examples\00_hello_world.qi
 .\build\qi.exe build -o hello.exe examples\00_hello_world.qi
 .\build\qi.exe build --target linux -o hello-linux examples\00_hello_world.qi
+.\build\qi.exe test path\to\file_with_tests.qi
 ```
 
 ## License
