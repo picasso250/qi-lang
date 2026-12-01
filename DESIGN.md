@@ -1,0 +1,299 @@
+# Qi (契) — Language & Compiler Design
+
+> **契（契约与静态护栏）· 器（全自动 AI 时代的原生利器）**
+
+`qi` 是一门以 **[yi-lang](../yi-lang/README.md)** 为零依赖双端原生种子起步、从第一性原理面向 **AI Agent 全自动编码闭环** 设计的静态类型系统与通用编程语言。
+
+它吸收了 **Go 的极简显式与秒级编译**、**ML/Rust 的 Tagged Union 与无 `null` 护栏**，以及 **yi-lang / epic-lang 的单文件零依赖双端原生自举能力**。
+
+---
+
+## 1. 设计宪章（North Star）
+
+人类设计语言追求“少敲字”；AI 写代码不怕敲字，最怕**隐式魔法、远距离上下文耦合、以及慢/模糊的错误反馈**。`qi` 严格遵守五条设计铁律：
+
+1. **极致显式，零魔法（Explicit over Magic）**
+   无隐式类型转换、无继承链、无宏/元编程、无隐式全局可变状态、无异常机制。读一个函数签名和局部实现，即可 100% 确定其行为。
+2. **编译期即裁判（Verifier-First）**
+   彻底移除 `null`，用带负载的 `enum`（Tagged Union）+ 穷尽 `match` 在编译期堵死空指针与漏判错误。
+3. **高局部性（Locality）**
+   目录即包（Folder-as-Package），显式 `import` 与 `pub` 可见性，避免 AI 为改一个文件不得不把全仓库塞进上下文。
+4. **毫秒级机器可读闭环（Fast & Rich Feedback）**
+   单文件原生编译器，内置汇编器与 PE/ELF 输出，支持毫秒级 `qi check --error-format=json` 多错误收集与内建 `qi test`。
+5. **低语料税（Minimal Orthogonal Core）**
+   同一件事尽量只有一种标准写法，保持整份语言规范可压缩在 **≤ 4,000 tokens** 的 `docs/AI_SPEC.md` 内，让无预训练语料的 AI 也能零样本稳定编写。
+
+---
+
+## 2. 项目定位与自举模型
+
+- **仓库路径**：`C:\Users\MECHREV\projects\qi-lang`
+- **源码后缀**：`.qi`；**CLI 命令**：`qi`
+- **起步底座**：从 `yi-lang` 迁出干净的纯 Python `stage0/` + 自举 `src/` + `runtime/`。
+  - **零外部工具链**：无 GCC、无 LLVM、无 NASM、无 MSVC、无 `ld`、无 `libc`。
+  - **双端原生交叉编译**：单文件 `qi.exe` / `qi` 原生直出 Windows PE32+ 与 Linux 静态 ELF64。
+- **单主线演进（非多代目录树）**：
+  - 不沿用 `epic-lang` 的 `v0/v1/v2/v3/v4` 多代目录包袱。
+  - Git 历史保留演进记录；工作树始终保持单一活跃 `src/` + `runtime/` + `stage0/`（仅用于冷启动孵化首个 `qi-seed`），每阶段通过 **`gen1 == gen2` 字节级不动点** 验证自举健康度。
+
+---
+
+## 3. 语言核心设计
+
+### 3.1 基础类型与显式转换
+
+| 类型 | 说明 |
+| --- | --- |
+| `bool` | 严格布尔类型（`true` / `false`），`if` / `for` 条件必须为 `bool` |
+| `i64`, `i32`, `u64`, `u32`, `u8` | 精确宽度整数（M0 先沿用 `i64`/`u8`，M1–M2 补齐）；不同宽度间禁止隐式转换，统一用显式 `i64(x)` / `u8(x)` |
+| `str` | 不可变字节切片视图（不保证结尾 NUL；FFI 边界统一用显式 `cstr(s)`） |
+| `list[T]` | GC 管理的动态数组，下标访问带运行期越界检查（彻底告别 `T[]` 后缀歧义） |
+| `map[K, V]` | GC 管理的内置哈希表（键 `K` 为任意可比较值类型；查找返回 `option[V]`，零 `null` 隐患） |
+| `option[T]` | 内置可选类型（`some(v)` / `none`），与 `T` 严格区分 |
+| `result[T, E]` | 内置结果类型（`ok(v)` / `err(e)`），用于显式可恢复错误 |
+| `type Name { ... }` | GC 管理的命名结构体（引用语义，永远非空） |
+| `enum Name { ... }` | 带负载的代数数据类型（Tagged Union，值/引用语义统一） |
+| `fun(A, B): R` | 结构化一等函数与值捕获闭包（M4） |
+| `void` / `never` | 无返回值 / 发散底类型（如 `exit`、`panic`） |
+
+> **命名与语法正交规则**：所有内置原语与内置容器/组合类型**一律小写**，且全部统一采用 `name[Args...]` 结构（`list[T]`、`map[K, V]`、`option[T]`、`result[T, E]`）。它们都是内置 prelude 预定义类型名，**不增加任何词法关键字**；用户自定义的 `type` / `enum` 习惯用大驼峰（如 `Item`、`IoErr`），一眼分清内置与用户类型。符号 `?` 在整门语言中只保留唯一含义：**错误传播**。
+
+### 3.1.1 内置结构相等与泛型分档策略
+
+- **内置结构相等（`==` / `!=`）**：
+  标量、`str`、纯数据 `type` 结构体、`enum` 与 `option[T]` 默认由编译器提供**值语义结构相等**（逐字段对比、纯函数、零副作用、不可被用户重载）。这样 AI 写 `if a == b` 或 `assert(got == want)` 自然直白，且不存在运算符重载魔法。含函数/闭包或 `map[K, V]` 的类型不默认支持 `==`。
+- **泛型分档策略**：
+  - **M0–M3（档位 1，仅内置四件套）**：语言内置 **`list[T]`、`map[K, V]`、`option[T]`、`result[T, E]`** 四个最高频容器/组合子，不做用户自定义泛型。既能覆盖 95%+ 实际业务与编译器开发，又把编译器和 AI 心智复杂度压在极低甜点。
+  - **M4+（档位 2，按需极简泛型）**：若写标准库/通用数据结构确有刚需，再引入极简参数多态（`type Queue[T]` / `fun swap[T]`），沿用同一套 `[...]` 语法，仅支持简单单态化。
+  - **永不做（档位 3）**：不做 C++/Rust/TS 级复杂 Trait 约束、关联类型、协变逆变或条件类型体操。
+
+### 3.2 彻底去 `null` 的三条规则
+
+1. **禁止未初始化变量**：`let x = expr` 必须立刻给出初始化表达式。
+2. **禁止空壳结构体**：移除 `yi-lang` 的 `new Type`。结构体必须通过全字段字面量构造，少填或多填字段直接编译报错：
+   ```qi
+   type Item {
+       label: str
+       value: i64
+   }
+
+   let item = Item {
+       label: "step 1",
+       value: 10,
+   }
+   ```
+3. **容器安全初始化**：
+   - 空列表：`let xs: list[Item] = []`（随后 `push(xs, item)`）；
+   - 预分配数值列表：`list_zero[i64](n)`（零初始化合法）；
+   - 预分配可空槽位：`list_fill(n, none)`（类型为 `list[option[Item]]`）或 `list_fill(n, default_item)`。
+
+### 3.3 带负载 `enum`（Tagged Union）与穷尽 `match`
+
+支持无负载（unit）与带负载变体，`match` 编译期强制穷尽：
+
+```qi
+enum Expr {
+    Int(i64)
+    Str(str)
+    Add { lhs: Expr, rhs: Expr }
+}
+
+fun describe(e: Expr): str {
+    match e {
+        Expr.Int(n) => "int:" + itoa(n)
+        Expr.Str(s) => "str:" + s
+        Expr.Add { lhs, rhs } => "(" + describe(lhs) + "+" + describe(rhs) + ")"
+    }
+}
+```
+
+- 漏写任意变体 → 编译报错；
+- 写出不可达重复分支 → 编译报错；
+- 支持 `_ => ...` 通配符，但在非必要场景鼓励穷尽列举，以便新增变体时编译器自动定位所有需要同步修改的位置（极利于 AI 重构）。
+
+### 3.4 可选值 `option[T]` 与显式错误 `result[T, E]`
+
+- **可选值 `option[T]`**：
+  ```qi
+  type Node {
+      val: i64
+      next: option[Node]
+  }
+
+  let tail = Node { val: 42, next: none }
+  let head = Node { val: 1, next: some(tail) }
+
+  match head.next {
+      some(n) => print(itoa(n.val))
+      none => print("end")
+  }
+  ```
+- **错误处理 `result[T, E]` + 显式传播 `?`**：
+  无 `try/catch` 异常。所有可能失败的 IO/解析函数返回 `result[T, E]`；底层库推荐使用强类型 `enum` 错误，上层业务/CLI 可直接使用轻量 `result[T, str]`，跨层错误类型转换一律显式（不做 Rust 式 `From` Trait 隐式转换）：
+  ```qi
+  enum IoErr {
+      NotFound(str)
+      PermissionDenied(str)
+      ReadFailed(i64)
+  }
+
+  fun load_config(path: str): result[str, IoErr] {
+      let raw = read_file(path)?   // 若为 err(e)，立即返回 err(e)；若为 ok(v)，解包为 v
+      ret ok(str(raw))
+  }
+  ```
+- **不可恢复错误**：越界、除零、显式 `panic("msg")` 立即打印结构化位置并退出非零状态码（无静默 UB）。
+
+### 3.5 控制流、接收者方法与语法风格
+
+- 保持无分号（换行断句）、`{}` 块、`if` / `for` 条件不加括号。
+- **Go 风格的接收者方法（无继承、无重载）**：
+  允许为 `type` / `enum` 关联静态分发方法（本质是 `Type_method(x, ...)` 的语法糖，无虚表、无隐式 `this`），便于 AI 按类型聚合发现可用操作：
+  ```qi
+  fun (p: Parser) peek(): Token {
+      ret p.tokens[p.pos]
+  }
+  ```
+- 函数体采用**显式 `ret`**（单义直白，降低 AI 混淆隐式尾返回值与语句的可能）；`match` 分支与三元/表达式 `if` 直接产出值。
+- 循环：`for cond { ... }` 与整数半开区间 `for i in 0..n { ... }`，支持 `break` / `continue`。
+- 突破 `yi-lang` 的 4 参数限制，支持任意数量函数参数（Windows x64 / System V 统一内部调用约定，外部 FFI 边界按目标 OS ABI 适配）。
+
+### 3.6 模块与可见性（Folder-as-Package）
+
+- **目录即包**：同一目录下的所有 `.qi` 文件共享同一包命名空间；禁止循环依赖。
+- **显式导出**：默认包内私有，加 `pub` 对外可见（比 Go 首字母大小写规则更显式、无歧义）。
+- **显式导入**：
+  ```qi
+  import "std/fs"
+  import "lexer" as lex
+
+  pub fun run(path: str): result[void, fs.IoErr] {
+      let data = fs.read_file(path)?
+      let toks = lex.scan(data)
+      ...
+  }
+  ```
+
+### 3.7 一等测试与轻量契约
+
+- **一等测试块**：直接写在源码或 `*_test.qi` 中，由 `qi test` 毫秒级编译并执行，常规 `qi build` 自动剥离：
+  ```qi
+  test "add basic" {
+      assert(add(2, 3) == 5, "2 + 3 should be 5")
+  }
+  ```
+- **轻量契约（M4）**：支持在函数头声明 `requires` / `ensures`（先做运行期自动插桩，后续保留静态/SMT 检查扩展口）：
+  ```qi
+  fun slice(s: str, start: i64, end: i64): str
+      requires start >= 0 && start <= end && end <= len(s)
+  {
+      ...
+  }
+  ```
+
+---
+
+## 4. 面向 AI Agent 的编译器与 CLI 契约
+
+单一可执行文件 `qi` 承载全部工作流，不依赖外部构建脚本：
+
+```text
+qi check  [--error-format=text|json] <path>   # 毫秒级只检不编，核心 AI 反馈环
+qi build  [--target windows|linux] [-o out] [--asm out.asm] <path>
+qi test   [--filter name] [--error-format=text|json] <path>
+qi fmt    <path>                               # 单一标准格式，消除代码风格熵
+```
+
+### 4.1 多错误恢复 + JSON 诊断输出
+
+编译器前端（`lexer` / `parser` / `sema`）**不得遇到第一个错误就 `exit(1)`**，应尽量恢复并在单次 `qi check` 中返回所有独立错误。
+
+`--error-format=json` 输出稳定 schema（每行一个 JSON 对象或数组）：
+
+```json
+{
+  "code": "E0204",
+  "severity": "error",
+  "file": "src/parser.qi",
+  "line": 42,
+  "col": 17,
+  "end_col": 25,
+  "message": "missing field 'label' in struct literal 'Item'",
+  "expected": "Item { label: str, value: i64 }",
+  "found": "Item { value: i64 }",
+  "hint": "add 'label: <str>' to the struct literal"
+}
+```
+
+### 4.2 上下文友好规范（`docs/AI_SPEC.md`）
+
+仓库始终维护一份机器精炼版的 `docs/AI_SPEC.md`（硬上限 **≤ 4,000 tokens**），涵盖完整语法、内置函数、常见错误码与 5 个惯用范例，作为任何 AI Agent 写 `qi` 的标准注入提示词。
+
+---
+
+## 5. 编译器管线与双端 GC 运行时
+
+### 5.1 编译器管线
+
+```text
+.qi source ─▶ lexer ─▶ parser ─▶ sema (types / exhaustiveness / non-null / pkg)
+                                  │
+                                  ├── qi check ─▶ text/json diagnostics (ms)
+                                  └── codegen ─▶ asm ─┬─▶ pe  ─▶ Windows PE32+
+                                                      └─▶ elf ─▶ Linux ELF64 (static, zero libc)
+```
+
+### 5.2 双端可移植自动 GC（吸收 `epic-v4` 实战设计）
+
+采用**单线程、保守式、非移动 Mark-and-Sweep GC**，将算法与 OS 原语彻底解耦：
+
+- **可移植核心 (`runtime/gc.asm`)**：
+  - 8 / 16 / 24 / 32 字节小对象 Slab（64 KiB 页按需 commit + 空闲链表）+ 大对象侧表；
+  - 起始触发阈值 8 MiB，后续自适应 `max(8 MiB, 2 * live_bytes)`；
+  - 入口记录 `_gc_stack_high`，触发时保守扫描栈帧与注册全局根（`argv`、包常量外无用户可变全局根），精确基址匹配，对象永不移动。
+- **极简 OS 适配层**：
+  - `runtime/windows_os.asm`：`VirtualAlloc` / `HeapAlloc` / `HeapFree`（通过 `kernel32.dll`）；
+  - `runtime/linux_os.asm`：`mmap` / `munmap` raw `syscall`（零 `libc`）。
+- **无手动 GC API**：不暴露 `free`、`gc()` 或终结器，保持内存模型简单可预测。
+
+### 5.3 核心值布局（初版追求简单统一）
+
+- `str`（24B 视图）：`{ backing: &u8, offset: i64, len: i64 }`，切片零拷贝共享底层不可变字节。
+- `list[T]`（24B）：`{ data: &T, len: i64, cap: i64 }`。
+- `enum` / `option[T]` / `result[T, E]`（固定堆/值描述符）：`{ tag: i64, payload... }`（初期优先简单统一与零 Bug，后续再考虑将非空指针 `option[T]` 优化为 0-tag niche）。
+
+---
+
+## 6. 明确的非目标（Non-Goals）
+
+为防止语言膨胀、抬高 AI 幻觉率与维护成本，以下特性明确**不做**：
+
+- 不做 `null` / 未初始化引用；
+- 不做异常（`try`/`catch`/`throw`）；
+- 不做面向对象继承、方法重载、自由运算符重载（相等比较由内置结构 `==`/`!=` 解决，方法仅提供无继承的静态接收者方法）；
+- 不做宏系统 / 复杂模板元编程 / 重型泛型类型体操；
+- 不做 Rust 级借用检查器 / 生命周期标注；
+- 不依赖外部 C 编译器、LLVM、NASM、系统链接器或 `libc`；
+- 不维护多代历史编译器目录树。
+
+---
+
+## 7. 分阶段实施路线图（Milestones）
+
+每个里程碑必须满足：**全量 e2e 测试通过 + Win/Linux 双端编译通过 + `gen1 == gen2` 字节级不动点**。
+
+| 阶段 | 核心目标 | 验收标志 |
+| --- | --- | --- |
+| **M0：种子起仓** | 从 `yi-lang` 复制纯净底座至 `qi-lang`，重命名为 `.qi` / `qi`，建立 `qi build` 子命令与 LF/CI 契约 | 双端编译通过，`gen1 == gen2` 不动点，耗时 < 0.3s |
+| **M1：AI 裁判闭环** | 拆出独立 `sema.qi`；严格 `bool`；支持多错误收集；实现 `qi check --error-format=json`；实现一等 `test` 与 `qi test` | 故意注入 3 个独立类型错误，`qi check --error-format=json` 单次精准报出 3 条结构化 JSON |
+| **M2：去 `null` + Tagged Union + 结构相等** | 全字段结构体字面量构造、移除 `new Type`；带负载 `enum` + 穷尽 `match`；`list[T]`、`option[T]` 与 `result[T, E]` + `?` 传播；内置结构 `==`/`!=` 与接收者方法；编译器自身 dogfood | 全仓零 `null`，漏分支与漏字段均在 `qi check` 拦截 |
+| **M3：局部性 + 内置 `map` + 双端 GC** | 实现 Folder-as-Package 模块系统（`import` / `pub`）；内置哈希表 `map[K, V]`（查找返回 `option[V]`）；落地双端保守式 Mark-and-Sweep GC（Win + Linux 压力测试） | 跨包编译与可见性检查生效；>60 MiB 临时分配压测下内存平稳回收 |
+| **M4：实用化与 AI 压测** | 突破 4 参数限制；不可变切片 `str`/`list[T]`；值捕获闭包；轻量 `requires`/`ensures`；按需评估档位 2 极简泛型；产出 `docs/AI_SPEC.md`（≤ 4k tokens）并用真实 Agent 零样本端到端写程序压测 | 仅喂 `AI_SPEC.md`，Agent 借助 `qi check --error-format=json` + `qi test` 一次任务交付可运行 Win/Linux 双端原生程序 |
+
+---
+
+## 8. 已确认的工程决策（Resolved Decisions）
+
+1. **函数返回值风格**：全函数统一要求显式 `ret`（Go 风格，零歧义）；表达式型 `match` 分支产出值。
+2. **错误与可选语法**：内置全小写四件套 `list[T]`、`map[K, V]`、`option[T]`、`result[T, E]`，统一 `name[Args...]` 结构，零新增词法关键字；`?` 专职错误传播。
+3. **执行方式**：单主线演进，由当前 Agent 直接起仓推进 M0 → M1 并通过本地编译、测试与 `gen1 == gen2` 字节级不动点验证。

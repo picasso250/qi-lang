@@ -1,0 +1,10 @@
+# EXIT: 0
+# STDOUT: yi/lang
+extern "kernel32.dll" fun ExitProcess(code: i64): void
+fun main(): void {
+    let s = "xxyi/langyy"
+    let mid = str_slice(s, 2, 9)
+    let empty = str_slice(s, 0, 0)
+    print(mid + empty)
+    ExitProcess(0)
+}
