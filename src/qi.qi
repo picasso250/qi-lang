@@ -821,6 +821,9 @@ fun build_test_program(ast: AstProgram, filter: str, status_path: str): TestBuil
             tf.symbol_name = fn_name
             tf.type_name = "void"
             tf.params = new AstParam[]
+            tf.requires_exprs = new AstExpr[]
+            tf.ensures_exprs = new AstExpr[]
+            tf.result_binding_id = 0
             tf.body = t.body
             tf.is_ignored_main = 0
             tf.file = t.file
@@ -847,6 +850,9 @@ fun build_test_program(ast: AstProgram, filter: str, status_path: str): TestBuil
     main_fn.recv_type = ""
     main_fn.symbol_name = "main"
     main_fn.type_name = "void"
+    main_fn.requires_exprs = new AstExpr[]
+    main_fn.ensures_exprs = new AstExpr[]
+    main_fn.result_binding_id = 0
     main_fn.params = new AstParam[]
     main_fn.body = main_body
     main_fn.is_ignored_main = 0

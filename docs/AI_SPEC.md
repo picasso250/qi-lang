@@ -1,4 +1,4 @@
-# Qi AI Spec (M3 Implemented Subset)
+# Qi AI Spec (M4.1 Implemented Subset)
 
 > Compact, authoritative specification of what `qi` **actually compiles and verifies today** (M3). Always use `qi check` and `qi test` as the ground-truth verifier loop.
 
@@ -17,11 +17,11 @@ qi build [--target windows|linux] [-o out] [--asm out.asm] <file.qi | pkg_dir>..
 ## 2. Syntax Rules
 
 - Statements end at newlines (`;` is a lex error `E0006`). Comments start with `#`.
-- 18 Keywords: `fun`, `type`, `enum`, `extern`, `test`, `import`, `pub`, `let`, `ret`, `if`, `else`, `for`, `match`, `break`, `continue`, `true`, `false`, `new` (`as` is contextual after `import "..."`; `return` and `while` are rejected).
+- 18 Keywords: `fun`, `type`, `enum`, `extern`, `test`, `import`, `pub`, `let`, `ret`, `if`, `else`, `for`, `match`, `break`, `continue`, `true`, `false`, `new` (`as` is contextual after `import "..."`; `requires` / `ensures` are contextual between a return type and `{`; `return` and `while` are rejected). `slice` is a builtin type name, not a keyword. `..` is the range token.
 - Explicit types on function parameters, return types, struct fields, and optional `let x: Type = expr`.
 - Every non-`void` function must explicitly `ret <expr>` on all control paths (`E0205`). Do not call `main()`.
 - Lexical block scoping: inner `let x = ...` shadows outer `x` without mutating it.
-- Functions accept up to 4 parameters (receiver counts as 1 of the 4 in M3).
+- Functions and methods take any number of parameters (the receiver is argument 0). The first four arguments use `rcx`, `rdx`, `r8`, `r9`; the rest are passed on the stack (32-byte shadow space, 16-byte alignment). `u8` parameters are truncated to 8 bits in the callee.
 - Automatic memory management: portable single-threaded conservative Mark-and-Sweep GC (no manual `free` or `gc()`).
 
 ## 3. Types (All 4 Builtin Parametric Types Lowercase & Orthogonal)
@@ -29,14 +29,15 @@ qi build [--target windows|linux] [-o out] [--asm out.asm] <file.qi | pkg_dir>..
 - Primitives: `bool` (`true`/`false`), `i64`, `u8`, `str`, `void`.
 - Builtin parametric types (prelude names, not keywords):
   - `list[T]`: dynamic list, `xs[i]` / `xs[i] = v` bounds-checked at runtime, `xs.len`, `push(xs, v)`, empty literal `let xs: list[T] = []`.
-  - `map[K, V]`: GC-managed hash table, empty literal `let m: map[K, V] = {}`; `m.len`, `m.set(k, v)`, `m.get(k): option[V]`, `m.has(k): bool`, `m.del(k): bool`, `m.keys(): list[K]`. Key `K` must be an immutable value type (`i64`, `u8`, `bool`, `str`, or immutable `enum`/`option`/`result`; mutable structs/lists/maps are rejected `E0316`).
+  - `slice[T]`: immutable zero-copy view of a `list[T]` or `slice[T]`. `xs[start..end]`, `xs[start..]`, `xs[..end]`, and `xs[..]` (omitted ends are `0` and `.len`). Layout is `{ backing, len, start }` where `backing` is the exact allocation base of the list buffer (not an interior pointer). `sl.len` is read-only (`E0317` if assigned). `sl[i]` is bounds-checked. `sl[a..b]` is another `slice[T]` (`0 <= a <= b <= sl.len`, offsets accumulate). `sl[i] = v` is `E0317`. `push(sl, v)` is a type error. Not comparable (`E0313`) and not a map key (`E0316`). A `str` range `s[start..end]` (same omitted forms) returns `str`; out of range exits nonzero.
+  - `map[K, V]`: GC-managed hash table, empty literal `let m: map[K, V] = {}`; `m.len`, `m.set(k, v)`, `m.get(k): option[V]`, `m.has(k): bool`, `m.del(k): bool`, `m.keys(): list[K]`. Key `K` must be an immutable value type (`i64`, `u8`, `bool`, `str`, or immutable `enum`/`option`/`result`; mutable structs/lists/slices/maps are rejected `E0316`).
   - `option[T]`: `some(v)` / `none` (inferred from expected `option[T]` context).
   - `result[T, E]`: `ok(v)` (or `ok()` when `T` is `void`) / `err(e)` (inferred from expected `result[T, E]` context).
 - User types:
   - `type Name { field: Type ... }` — construct via full-field struct literal `Name { field: expr, ... }` (missing field is `E0204`, unknown field is `E0309`, duplicate field is `E0404`).
   - `enum Name { Unit, Tuple(T), Struct { a: A, b: B } }` — heap-allocated tagged union supporting recursion (`Expr.Add { lhs: Expr, rhs: Expr }`).
 - Strict `bool`: `if`, `for`, `&&`, `||`, `!`, `assert` require `bool`.
-- Structural equality (`==` / `!=`): supported on scalars, `str`, structs, enums, `option[T]`, `result[T, E]` (pure recursive value equality; disallowed on `void`, `list[T]`, and `map[K, V]`).
+- Structural equality (`==` / `!=`): supported on scalars, `str`, structs, enums, `option[T]`, `result[T, E]` (pure recursive value equality; disallowed on `void`, `list[T]`, `slice[T]`, and `map[K, V]`).
 
 ## 4. Packages (`import` / `pub`), Exhaustive `match`, `?` & Receiver Methods
 
@@ -50,6 +51,17 @@ qi build [--target windows|linux] [-o out] [--asm out.asm] <file.qi | pkg_dir>..
 - **`?` operator**: postfix `expr?` inside a function returning `result[_, E]` unwraps `ok(v)` to `v` or immediately returns `err(e)`. Outside `result` functions is `E0405`; mismatched error type is `E0406`.
 - **Receiver methods** (Go-style static dispatch, no inheritance, no overloading):
   `pub fun (p: Point) sum(): i64 { ret p.x + p.y }` → call as `p.sum()`. Method names cannot collide with struct fields (`E0201`).
+- **Runtime contracts** (contextual `requires` / `ensures`, any number of clauses between the return type and `{`). Conditions are `bool`. `result` inside `ensures` is the return value. A failing check prints `RUNTIME ERROR: requires failed` or `RUNTIME ERROR: ensures failed` and exits `1`. Checks run at entry and on `ret` (also if a `void` function falls off the end). `?` propagates before `ensures`.
+
+```qi
+fun clamp_add(a: i64, b: i64): i64
+    requires a >= 0
+    requires b >= 0
+    ensures result >= a && result >= b
+{
+    ret a + b
+}
+```
 
 ## 5. Builtins
 

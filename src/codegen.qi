@@ -55,6 +55,9 @@ type EmitterState {
     hash_types: str[]
     loop_starts: i64[]
     loop_ends: i64[]
+    requires_exprs: AstExpr[]
+    ensures_exprs: AstExpr[]
+    result_binding_id: i64
 }
 fun die(msg: str): i64 {
     print("Codegen error: ")
@@ -224,6 +227,9 @@ fun make_emitter(out_path: str, target: str): EmitterState {
     e.hash_types = new str[]
     e.loop_starts = new i64[]
     e.loop_ends = new i64[]
+    e.requires_exprs = new AstExpr[]
+    e.ensures_exprs = new AstExpr[]
+    e.result_binding_id = 0
     ret e
 }
 fun type_info(kind: str, name: str): TypeInfo {
@@ -275,6 +281,9 @@ fun type_is_complex(t: TypeInfo): i64 {
     ret 0
 }
 fun is_array_type_name(name: str): i64 {
+    if sema_is_slice(name) == 1 {
+        ret 0
+    }
     if name.len >= 2 {
         if name.data[name.len - 2] == 91 && name.data[name.len - 1] == 93 {
             ret 1
@@ -304,6 +313,9 @@ fun user_type(name: str): TypeInfo {
     if name == "str" {
         ret type_str()
     }
+    if sema_is_slice(name) == 1 {
+        ret type_info("slice", sema_slice_elem(name))
+    }
     if name.len >= 5 && name.data[0] == 99 && name.data[1] == 112 && name.data[2] == 116 && name.data[3] == 114 && name.data[4] == 58 {
         ret type_info("ptr", str_new(name.data + 5, name.len - 5))
     }
@@ -331,6 +343,9 @@ fun type_str_repr(t: TypeInfo): str {
     if t.kind == "option" || t.kind == "result" || t.kind == "map" || t.kind == "struct" {
         ret t.name
     }
+    if t.kind == "slice" {
+        ret "slice[" + t.name + "]"
+    }
     if t.kind == "array" {
         ret t.name + "[]"
     }
@@ -353,7 +368,7 @@ fun needs_structural_eq(e: EmitterState, typ_str: str): i64 {
     if typ_str == "i64" || typ_str == "u8" || typ_str == "bool" || typ_str == "str" || typ_str == "void" || typ_str == "" {
         ret 0
     }
-    if sema_is_ptr(typ_str) == 1 || sema_is_array(typ_str) == 1 {
+    if sema_is_ptr(typ_str) == 1 || sema_is_array(typ_str) == 1 || sema_is_slice(typ_str) == 1 {
         ret 0
     }
     if sema_is_option(typ_str) == 1 || sema_is_result(typ_str) == 1 {
@@ -489,9 +504,22 @@ fun collect_expr_strings(e: EmitterState, node: AstExpr): i64 {
     } else if node.kind == "FieldAccess" {
         collect_expr_strings(e, node.object)
     } else if node.kind == "Subscript" {
-        get_string_id(e, "RUNTIME ERROR: list index out of bounds\n")
+        if sema_is_slice(node.base.resolved_type) == 1 {
+            get_string_id(e, "RUNTIME ERROR: slice index out of bounds\n")
+        } else {
+            get_string_id(e, "RUNTIME ERROR: list index out of bounds\n")
+        }
         collect_expr_strings(e, node.base)
         collect_expr_strings(e, node.index)
+    } else if node.kind == "Slice" {
+        if sema_is_array(node.base.resolved_type) == 1 {
+            get_string_id(e, "RUNTIME ERROR: list slice out of bounds\n")
+        } else if sema_is_slice(node.base.resolved_type) == 1 {
+            get_string_id(e, "RUNTIME ERROR: slice range out of bounds\n")
+        }
+        collect_expr_strings(e, node.base)
+        collect_expr_strings(e, node.index)
+        collect_expr_strings(e, node.right)
     } else if node.kind == "NewArray" {
         collect_expr_strings(e, node.count)
     }
@@ -535,7 +563,24 @@ fun collect_program_strings(e: EmitterState, program: AstProgram): i64 {
     let i = 0
     for i < program.funcs.len {
         if program.funcs.data[i].is_ignored_main == 0 {
-            collect_block_strings(e, program.funcs.data[i].body)
+            let fn = program.funcs.data[i]
+            collect_block_strings(e, fn.body)
+            if fn.requires_exprs.len > 0 {
+                get_string_id(e, "RUNTIME ERROR: requires failed\n")
+            }
+            if fn.ensures_exprs.len > 0 {
+                get_string_id(e, "RUNTIME ERROR: ensures failed\n")
+            }
+            let j = 0
+            for j < fn.requires_exprs.len {
+                collect_expr_strings(e, fn.requires_exprs.data[j])
+                j = j + 1
+            }
+            j = 0
+            for j < fn.ensures_exprs.len {
+                collect_expr_strings(e, fn.ensures_exprs.data[j])
+                j = j + 1
+            }
         }
         i = i + 1
     }
@@ -709,6 +754,16 @@ fun find_field_on_type(e: EmitterState, obj_type: TypeInfo, field_name: str): Fi
             ret f
         }
         die("unknown map field")
+    }
+    if obj_type.kind == "slice" {
+        let f = new FieldInfo
+        f.name = field_name
+        if field_name == "len" {
+            f.typ = type_i64()
+            f.offset = 8
+            ret f
+        }
+        die("unknown slice field")
     }
     ret find_field_info(e, field_layout_name(obj_type), field_name)
 }
@@ -938,6 +993,12 @@ fun pre_scan_expr(e: EmitterState, expr: AstExpr): i64 {
         pre_scan_expr(e, expr.index)
         ret 0
     }
+    if expr.kind == "Slice" {
+        pre_scan_expr(e, expr.base)
+        pre_scan_expr(e, expr.index)
+        pre_scan_expr(e, expr.right)
+        ret 0
+    }
     if expr.kind == "NewArray" {
         pre_scan_expr(e, expr.count)
         ret 0
@@ -1070,6 +1131,30 @@ fun load_spilled_args(e: EmitterState, slots: i64[]): i64 {
     }
     ret 0
 }
+fun emit_call_with_slots(e: EmitterState, slots: i64[], target: str): i64 {
+    load_spilled_args(e, slots)
+    let stack_args = slots.len - 4
+    if stack_args < 0 {
+        stack_args = 0
+    }
+    let frame = 32 + align16(stack_args * 8)
+    out_s(e, "    sub rsp, ")
+    out_i(e, frame)
+    out_nl(e)
+    let i = 4
+    for i < slots.len {
+        emit_stack_load(e, "rax", slots.data[i])
+        out_s(e, "    mov [rsp+")
+        out_i(e, 32 + (i - 4) * 8)
+        out_line(e, "], rax")
+        i = i + 1
+    }
+    emit_call_inst(e, target)
+    out_s(e, "    add rsp, ")
+    out_i(e, frame)
+    out_nl(e)
+    ret 0
+}
 fun find_extern_index(e: EmitterState, name: str): i64 {
     let i = 0
     for i < e.externs.len {
@@ -1099,28 +1184,7 @@ fun emit_call_expr(e: EmitterState, expr: AstExpr): i64 {
             push(slots, slot)
             i = i + 1
         }
-        load_spilled_args(e, slots)
-        let stack_args = slots.len - 4
-        if stack_args < 0 {
-            stack_args = 0
-        }
-        let extra_frame = align16(stack_args * 8)
-        let frame = 32 + extra_frame
-        out_s(e, "    sub rsp, ")
-        out_i(e, frame)
-        out_nl(e)
-        i = 4
-        for i < slots.len {
-            emit_stack_load(e, "rax", slots.data[i])
-            out_s(e, "    mov [rsp+")
-            out_i(e, 32 + (i - 4) * 8)
-            out_line(e, "], rax")
-            i = i + 1
-        }
-        emit_call_inst(e, name)
-        out_s(e, "    add rsp, ")
-        out_i(e, frame)
-        out_nl(e)
+        emit_call_with_slots(e, slots, name)
         ret 0
     }
     if name == "print" {
@@ -1314,14 +1378,8 @@ fun emit_call_expr(e: EmitterState, expr: AstExpr): i64 {
         emit_call_inst(e, "_extend_u8")
         ret 0
     }
-    if expr.args.len > 4 {
-        codegen_error("ordinary functions accept at most 4 arguments")
-    }
     let slots = spill_args(e, expr.args)
-    load_spilled_args(e, slots)
-    emit_inst(e, "sub rsp, 32")
-    emit_call_inst(e, name)
-    emit_inst(e, "add rsp, 32")
+    emit_call_with_slots(e, slots, name)
     ret 0
 }
 fun emit_binary(e: EmitterState, expr: AstExpr): i64 {
@@ -1697,6 +1755,14 @@ fun emit_field_access(e: EmitterState, expr: AstExpr): i64 {
     }
     ret 0
 }
+fun emit_fail_exit(e: EmitterState, msg: str): i64 {
+    let msg_id = get_string_id(e, msg)
+    emit_lea_ref_id(e, "rcx", "_str_obj_", msg_id)
+    emit_call_inst(e, "_rt_print")
+    emit_mov(e, "ecx", "1")
+    emit_call_inst(e, "_rt_exit")
+    ret 0
+}
 fun emit_subscript(e: EmitterState, expr: AstExpr): i64 {
     let base_type = expr_type(e, expr.base)
     let elem_type = expr_type(e, expr)
@@ -1704,7 +1770,21 @@ fun emit_subscript(e: EmitterState, expr: AstExpr): i64 {
     let base_slot = temp_save_rax(e)
     emit_expr(e, expr.index)
     emit_stack_load(e, "rcx", base_slot)
-    if base_type.kind == "array" {
+    if base_type.kind == "slice" {
+        let oob_id = fresh_label(e)
+        let ok_id = fresh_label(e)
+        emit_inst(e, "test rax, rax")
+        emit_jmp_id(e, "jl", "L", oob_id)
+        emit_inst(e, "cmp rax, [rcx+8]")
+        emit_jmp_id(e, "jge", "L", oob_id)
+        emit_jmp_id(e, "jmp", "L", ok_id)
+        emit_label_id(e, "L", oob_id)
+        emit_fail_exit(e, "RUNTIME ERROR: slice index out of bounds\n")
+        emit_label_id(e, "L", ok_id)
+        emit_inst(e, "mov rdx, [rcx+16]")
+        emit_inst(e, "add rax, rdx")
+        emit_inst(e, "mov rcx, [rcx]")
+    } else if base_type.kind == "array" {
         emit_list_bounds_and_data(e)
     }
     if type_is_u8(elem_type) == 1 {
@@ -1712,6 +1792,77 @@ fun emit_subscript(e: EmitterState, expr: AstExpr): i64 {
     } else {
         emit_inst(e, "mov rax, [rcx+rax*8]")
     }
+    ret 0
+}
+fun emit_slice(e: EmitterState, expr: AstExpr): i64 {
+    let bt = expr_type(e, expr.base)
+    emit_expr(e, expr.base)
+    let base_slot = temp_save_rax(e)
+    if expr.index.kind == "" {
+        emit_inst(e, "xor eax, eax")
+    } else {
+        emit_expr(e, expr.index)
+    }
+    let start_slot = temp_save_rax(e)
+    if expr.right.kind == "" {
+        emit_stack_load(e, "rax", base_slot)
+        emit_inst(e, "mov rax, [rax+8]")
+    } else {
+        emit_expr(e, expr.right)
+    }
+    let end_slot = temp_save_rax(e)
+    if bt.kind == "str" {
+        emit_stack_load(e, "rcx", base_slot)
+        emit_stack_load(e, "rdx", start_slot)
+        emit_stack_load(e, "r8", end_slot)
+        emit_inst(e, "sub rsp, 32")
+        emit_call_inst(e, "_str_slice")
+        emit_inst(e, "add rsp, 32")
+        ret 0
+    }
+    let fail_id = fresh_label(e)
+    let ok_id = fresh_label(e)
+    emit_stack_load(e, "rax", start_slot)
+    emit_inst(e, "test rax, rax")
+    emit_jmp_id(e, "jl", "L", fail_id)
+    emit_stack_load(e, "rcx", end_slot)
+    emit_inst(e, "cmp rcx, rax")
+    emit_jmp_id(e, "jl", "L", fail_id)
+    emit_stack_load(e, "rdx", base_slot)
+    emit_inst(e, "cmp rcx, [rdx+8]")
+    emit_jmp_id(e, "jg", "L", fail_id)
+    emit_jmp_id(e, "jmp", "L", ok_id)
+    emit_label_id(e, "L", fail_id)
+    if bt.kind == "array" {
+        emit_fail_exit(e, "RUNTIME ERROR: list slice out of bounds\n")
+    } else {
+        emit_fail_exit(e, "RUNTIME ERROR: slice range out of bounds\n")
+    }
+    emit_label_id(e, "L", ok_id)
+    emit_mov(e, "rcx", "24")
+    emit_call_inst(e, "_rt_alloc")
+    let obj_slot = temp_save_rax(e)
+    # backing is the exact allocation base of the list buffer, never base+offset
+    emit_stack_load(e, "rax", base_slot)
+    emit_inst(e, "mov rax, [rax]")
+    emit_stack_load(e, "rcx", obj_slot)
+    emit_inst(e, "mov [rcx], rax")
+    emit_stack_load(e, "rax", end_slot)
+    emit_stack_load(e, "rcx", start_slot)
+    emit_inst(e, "sub rax, rcx")
+    emit_stack_load(e, "rcx", obj_slot)
+    emit_inst(e, "mov [rcx+8], rax")
+    if bt.kind == "array" {
+        emit_stack_load(e, "rax", start_slot)
+    } else {
+        emit_stack_load(e, "rax", base_slot)
+        emit_inst(e, "mov rax, [rax+16]")
+        emit_stack_load(e, "rcx", start_slot)
+        emit_inst(e, "add rax, rcx")
+    }
+    emit_stack_load(e, "rcx", obj_slot)
+    emit_inst(e, "mov [rcx+16], rax")
+    emit_stack_load(e, "rax", obj_slot)
     ret 0
 }
 fun emit_struct_lit(e: EmitterState, expr: AstExpr): i64 {
@@ -1918,6 +2069,10 @@ fun emit_enum_struct_lit(e: EmitterState, expr: AstExpr): i64 {
             fi = fi + 1
         }
         emit_expr(e, init.value)
+        let f = v.fields.data[fidx]
+        if f.type_name == "u8" {
+            emit_inst(e, "movzx eax, al")
+        }
         emit_stack_load(e, "rcx", obj_slot)
         out_s(e, "    mov [rcx+")
         out_i(e, 8 + fidx * 8)
@@ -1968,10 +2123,7 @@ fun emit_method_call(e: EmitterState, expr: AstExpr): i64 {
         push(slots, temp_save_rax(e))
         i = i + 1
     }
-    load_spilled_args(e, slots)
-    emit_inst(e, "sub rsp, 32")
-    emit_call_inst(e, expr.type_name)
-    emit_inst(e, "add rsp, 32")
+    emit_call_with_slots(e, slots, expr.type_name)
     ret 0
 }
 fun emit_match(e: EmitterState, expr: AstExpr): i64 {
@@ -2106,7 +2258,20 @@ fun emit_expr(e: EmitterState, expr: AstExpr): i64 {
         ret 0
     }
     if expr.kind == "EnumTuple" {
-        emit_tagged_one(e, expr.binding_id, expr.right, 0)
+        let trunc = 0
+        let eidx = find_enum_def(e, expr.type_name)
+        if eidx >= 0 {
+            let en = e.enums.data[eidx]
+            let vi = 0
+            for vi < en.variants.len {
+                let v = en.variants.data[vi]
+                if v.tag == expr.binding_id && v.payload_type == "u8" {
+                    trunc = 1
+                }
+                vi = vi + 1
+            }
+        }
+        emit_tagged_one(e, expr.binding_id, expr.right, trunc)
         ret 0
     }
     if expr.kind == "EnumStructLit" {
@@ -2186,15 +2351,57 @@ fun emit_expr(e: EmitterState, expr: AstExpr): i64 {
         emit_subscript(e, expr)
         ret 0
     }
+    if expr.kind == "Slice" {
+        emit_slice(e, expr)
+        ret 0
+    }
     die("unsupported expr")
+    ret 0
+}
+fun emit_store_result(e: EmitterState): i64 {
+    if e.result_binding_id > 0 {
+        let slot = find_local_slot_bound(e, "result", e.result_binding_id)
+        if type_is_u8(e.current_ret_type) == 1 {
+            emit_stack_store(e, slot, "al")
+        } else {
+            emit_stack_store(e, slot, "rax")
+        }
+    }
+    ret 0
+}
+fun emit_contract_expr(e: EmitterState, expr: AstExpr, msg: str): i64 {
+    let pass_id = fresh_label(e)
+    emit_cond_jump(e, expr, 1, pass_id)
+    emit_fail_exit(e, msg)
+    emit_label_id(e, "L", pass_id)
+    ret 0
+}
+fun emit_ensures(e: EmitterState): i64 {
+    if e.ensures_exprs.len == 0 {
+        ret 0
+    }
+    let saved = temp_save_rax(e)
+    let i = 0
+    for i < e.ensures_exprs.len {
+        emit_contract_expr(e, e.ensures_exprs.data[i], "RUNTIME ERROR: ensures failed\n")
+        i = i + 1
+    }
+    emit_stack_load(e, "rax", saved)
     ret 0
 }
 fun emit_return(e: EmitterState, stmt: AstStmt): i64 {
     if e.current_fn == "main" {
         if stmt.expr.kind == "" {
             emit_mov(e, "ecx", "0")
+            emit_ensures(e)
+            emit_mov(e, "ecx", "0")
         } else {
             emit_expr(e, stmt.expr)
+            if type_is_u8(e.current_ret_type) == 1 {
+                emit_inst(e, "movzx eax, al")
+            }
+            emit_store_result(e)
+            emit_ensures(e)
             emit_mov(e, "ecx", "eax")
         }
         emit_call_inst(e, "_rt_exit")
@@ -2204,7 +2411,9 @@ fun emit_return(e: EmitterState, stmt: AstStmt): i64 {
             if type_is_u8(e.current_ret_type) == 1 {
                 emit_inst(e, "movzx eax, al")
             }
+            emit_store_result(e)
         }
+        emit_ensures(e)
         emit_jmp_id(e, "jmp", "L", e.current_ep_id)
     }
     ret 0
@@ -2391,6 +2600,24 @@ fun emit_store_reg_param(e: EmitterState, reg_idx: i64, slot: i64, is_u8: i64): 
     }
     ret 0
 }
+fun emit_store_param(e: EmitterState, reg_i: i64, slot: i64, is_u8: i64): i64 {
+    if reg_i < 4 {
+        ret emit_store_reg_param(e, reg_i, slot, is_u8)
+    }
+    let off = 48 + (reg_i - 4) * 8
+    if is_u8 == 1 {
+        out_s(e, "    movzx rax, byte [rbp+")
+        out_i(e, off)
+        out_line(e, "]")
+        emit_stack_store(e, slot, "al")
+    } else {
+        out_s(e, "    mov rax, [rbp+")
+        out_i(e, off)
+        out_line(e, "]")
+        emit_stack_store(e, slot, "rax")
+    }
+    ret 0
+}
 fun emit_fn_def(e: EmitterState, fn: AstFunDef): i64 {
     reset_locals(e)
     let sym = fn.symbol_name
@@ -2400,6 +2627,9 @@ fun emit_fn_def(e: EmitterState, fn: AstFunDef): i64 {
     e.current_fn = sym
     e.current_ret_type = user_type(fn.type_name)
     e.current_ep_id = fresh_label(e)
+    e.requires_exprs = fn.requires_exprs
+    e.ensures_exprs = fn.ensures_exprs
+    e.result_binding_id = fn.result_binding_id
     let param_count = 0
     if fn.recv_type.len > 0 {
         add_local_bound(e, fn.recv_name, user_type(fn.recv_type), fn.recv_binding_id)
@@ -2413,6 +2643,9 @@ fun emit_fn_def(e: EmitterState, fn: AstFunDef): i64 {
         i = i + 1
     }
     pre_scan_block(e, fn.body)
+    if fn.result_binding_id > 0 {
+        add_local_bound(e, "result", e.current_ret_type, fn.result_binding_id)
+    }
     e.temp_base = e.local_bytes
     if sym == "main" {
         emit_label(e, "_start")
@@ -2428,7 +2661,7 @@ fun emit_fn_def(e: EmitterState, fn: AstFunDef): i64 {
     if fn.recv_type.len > 0 {
         let rslot = find_local_slot_bound(e, fn.recv_name, fn.recv_binding_id)
         let r_u8 = type_is_u8(find_local_type_bound(e, fn.recv_name, fn.recv_binding_id))
-        emit_store_reg_param(e, reg_i, rslot, r_u8)
+        emit_store_param(e, reg_i, rslot, r_u8)
         reg_i = reg_i + 1
     }
     i = 0
@@ -2436,7 +2669,7 @@ fun emit_fn_def(e: EmitterState, fn: AstFunDef): i64 {
         let p = fn.params.data[i]
         let pslot = find_local_slot_bound(e, p.name, p.binding_id)
         let p_u8 = type_is_u8(find_local_type_bound(e, p.name, p.binding_id))
-        emit_store_reg_param(e, reg_i, pslot, p_u8)
+        emit_store_param(e, reg_i, pslot, p_u8)
         reg_i = reg_i + 1
         i = i + 1
     }
@@ -2448,11 +2681,19 @@ fun emit_fn_def(e: EmitterState, fn: AstFunDef): i64 {
             i = i + 1
         }
     }
+    i = 0
+    for i < e.requires_exprs.len {
+        temp_reset(e)
+        emit_contract_expr(e, e.requires_exprs.data[i], "RUNTIME ERROR: requires failed\n")
+        i = i + 1
+    }
     emit_block(e, fn.body)
     if sym == "main" {
+        emit_ensures(e)
         emit_mov(e, "ecx", "0")
         emit_call_inst(e, "_rt_exit")
     } else {
+        emit_ensures(e)
         emit_label_id(e, "L", e.current_ep_id)
         emit_epilogue(e)
     }

@@ -137,6 +137,9 @@ type AstFunDef {
     symbol_name: str
     params: AstParam[]
     body: AstBlock
+    requires_exprs: AstExpr[]
+    ensures_exprs: AstExpr[]
+    result_binding_id: i64
     is_ignored_main: i64
     file: str
     line: i64
@@ -401,6 +404,10 @@ fun parse_type(p: Parser): str {
         let val_t = parse_type(p)
         expect(p, "RBRACKET")
         typ = "map[" + key_t + "," + val_t + "]"
+    } else if typ == "slice" && check(p, "LBRACKET") == 1 {
+        let elem = parse_type(p)
+        expect(p, "RBRACKET")
+        typ = "slice[" + elem + "]"
     } else if check(p, "DOT") == 1 {
         let sub = expect(p, "ID")
         typ = typ + "." + sub.text
@@ -429,8 +436,8 @@ fun parse_params(p: Parser, max_params: i64): AstParam[] {
         param.col = pname.col
         param.end_col = pname.end_col
         push(params, param)
-        if params.len > max_params {
-            parser_err_tok(p, "E0104", pname, "too many parameters (max 4 including receiver in M2)")
+        if max_params > 0 && params.len > max_params {
+            parser_err_tok(p, "E0104", pname, "too many parameters")
         }
         if check(p, "COMMA") == 0 {
             done = 1
@@ -529,27 +536,59 @@ fun parse_enum_def(p: Parser): AstEnumDef {
     expect(p, "RBRACE")
     ret node
 }
+fun parse_contracts(p: Parser, node: AstFunDef): i64 {
+    skip_newlines(p)
+    let done = 0
+    for done == 0 {
+        if peek_kind(p, "ID") == 1 {
+            let kw = peek(p)
+            if kw.text == "requires" || kw.text == "ensures" {
+                advance(p)
+                let saved = p.allow_struct_lit
+                p.allow_struct_lit = 1
+                let expr = parse_expr(p)
+                p.allow_struct_lit = saved
+                if kw.text == "requires" {
+                    push(node.requires_exprs, expr)
+                } else {
+                    push(node.ensures_exprs, expr)
+                }
+                if peek_kind(p, "LBRACE") == 0 {
+                    expect_stmt_end(p)
+                }
+                skip_newlines(p)
+            } else {
+                done = 1
+            }
+        } else {
+            done = 1
+        }
+    }
+    ret 0
+}
 fun parse_fn_def(p: Parser): AstFunDef {
     expect(p, "FUN")
     let recv_name = ""
     let recv_type = ""
-    let max_p = 4
     if check(p, "LPAREN") == 1 {
         let rn = expect(p, "ID")
         expect(p, "COLON")
         recv_name = rn.text
         recv_type = parse_type(p)
         expect(p, "RPAREN")
-        max_p = 3
     }
     let name = expect(p, "ID")
     expect(p, "LPAREN")
-    let params = parse_params(p, max_p)
+    let params = parse_params(p, 0)
     expect(p, "RPAREN")
     expect(p, "COLON")
     let ret_type = parse_type(p)
-    let body = parse_block(p)
     let node = new AstFunDef
+    node.requires_exprs = new AstExpr[]
+    node.ensures_exprs = new AstExpr[]
+    node.result_binding_id = 0
+    parse_contracts(p, node)
+    let body = parse_block(p)
     node.name = name.text
     node.recv_name = recv_name
     node.recv_type = recv_type
@@ -1235,17 +1274,45 @@ fun parse_postfix(p: Parser, node: AstExpr): AstExpr {
                 n.name = field.text
                 current = n
             }
-        } else if check(p, "LBRACKET") == 1 {
-            let lbr = peek(p)
-            let n = ast_expr("Subscript")
-            set_expr_span(n, p.source_path, lbr)
-            n.base = current
+        } else if peek_kind(p, "LBRACKET") == 1 {
+            let lbr = advance(p)
             let saved = p.allow_struct_lit
             p.allow_struct_lit = 1
-            n.index = parse_expr(p)
+            let is_slice = 0
+            let start_e = ast_expr_empty()
+            let end_e = ast_expr_empty()
+            if check(p, "DOTDOT") == 1 {
+                is_slice = 1
+                if peek_kind(p, "RBRACKET") == 0 {
+                    end_e = parse_expr(p)
+                }
+            } else {
+                start_e = parse_expr(p)
+                if check(p, "DOTDOT") == 1 {
+                    is_slice = 1
+                    if peek_kind(p, "RBRACKET") == 0 {
+                        end_e = parse_expr(p)
+                    }
+                }
+            }
             p.allow_struct_lit = saved
-            expect(p, "RBRACKET")
-            current = n
+            let rb = expect(p, "RBRACKET")
+            if is_slice == 1 {
+                let n = ast_expr("Slice")
+                set_expr_span(n, p.source_path, lbr)
+                n.end_col = rb.end_col
+                n.base = current
+                n.index = start_e
+                n.right = end_e
+                current = n
+            } else {
+                let n = ast_expr("Subscript")
+                set_expr_span(n, p.source_path, lbr)
+                n.end_col = rb.end_col
+                n.base = current
+                n.index = start_e
+                current = n
+            }
         } else if peek_kind(p, "QUESTION") == 1 {
             let qt = advance(p)
             let n = ast_expr("Try")

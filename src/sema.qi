@@ -36,7 +36,22 @@ fun sema_is_int(t: str): i64 {
     }
     ret 0
 }
+fun sema_is_slice(t: str): i64 {
+    if sema_starts_with(t, "slice[") == 1 && sema_brackets_wrap_whole(t, 5) == 1 {
+        ret 1
+    }
+    ret 0
+}
+fun sema_slice_elem(t: str): str {
+    if sema_is_slice(t) == 1 {
+        ret str_new(t.data + 6, t.len - 7)
+    }
+    ret ""
+}
 fun sema_is_array(t: str): i64 {
+    if sema_is_slice(t) == 1 {
+        ret 0
+    }
     if t.len >= 2 && t.data[t.len - 2] == 91 && t.data[t.len - 1] == 93 {
         ret 1
     }
@@ -212,6 +227,9 @@ fun sema_display_name(s: str): str {
     ret str_new(buf.data, buf.len)
 }
 fun sema_fmt_type(t: str): str {
+    if sema_is_slice(t) == 1 {
+        ret "slice[" + sema_fmt_type(sema_slice_elem(t)) + "]"
+    }
     if sema_is_array(t) == 1 {
         ret "list[" + sema_fmt_type(sema_array_elem(t)) + "]"
     }
@@ -270,6 +288,9 @@ fun sema_resolve_type(program: AstProgram, file: str, raw: str): str {
     if raw == "i64" || raw == "u8" || raw == "bool" || raw == "str" || raw == "void" {
         ret raw
     }
+    if sema_is_slice(raw) == 1 {
+        ret "slice[" + sema_resolve_type(program, file, sema_slice_elem(raw)) + "]"
+    }
     if sema_is_array(raw) == 1 {
         ret sema_resolve_type(program, file, sema_array_elem(raw)) + "[]"
     }
@@ -301,6 +322,9 @@ fun sema_resolve_type(program: AstProgram, file: str, raw: str): str {
 fun sema_first_private_type(program: AstProgram, cur_pkg: str, typ: str): str {
     if sema_is_err(typ) == 1 {
         ret ""
+    }
+    if sema_is_slice(typ) == 1 {
+        ret sema_first_private_type(program, cur_pkg, sema_slice_elem(typ))
     }
     if sema_is_array(typ) == 1 {
         ret sema_first_private_type(program, cur_pkg, sema_array_elem(typ))
@@ -483,6 +507,9 @@ fun sema_type_exists(program: AstProgram, typ: str, allow_void: i64): i64 {
     if typ == "void" {
         ret allow_void
     }
+    if sema_is_slice(typ) == 1 {
+        ret sema_type_exists(program, sema_slice_elem(typ), 0)
+    }
     if sema_is_array(typ) == 1 {
         ret sema_type_exists(program, sema_array_elem(typ), 0)
     }
@@ -530,6 +557,9 @@ fun sema_is_hashable_rec(program: AstProgram, typ: str, visited: str[]): i64 {
     if typ == "i64" || typ == "u8" || typ == "bool" || typ == "str" {
         ret 1
     }
+    if sema_is_slice(typ) == 1 || sema_is_array(typ) == 1 || sema_is_map(typ) == 1 {
+        ret 0
+    }
     if sema_is_option(typ) == 1 {
         ret sema_is_hashable_rec(program, sema_option_inner(typ), visited)
     }
@@ -573,6 +603,9 @@ fun sema_is_hashable_rec(program: AstProgram, typ: str, visited: str[]): i64 {
     ret 0
 }
 fun sema_first_bad_map_key(program: AstProgram, typ: str): str {
+    if sema_is_slice(typ) == 1 {
+        ret sema_first_bad_map_key(program, sema_slice_elem(typ))
+    }
     if sema_is_array(typ) == 1 {
         ret sema_first_bad_map_key(program, sema_array_elem(typ))
     }
@@ -844,6 +877,14 @@ fun sema_lookup_field(ctx: SemaCtx, obj_type: str, field_name: str, expr: AstExp
         }
         let d = sema_err_expr(ctx, "E0309", expr, "unknown field '" + field_name + "' on " + sema_fmt_type(obj_type))
         diag_detail(d, "len", field_name, "available fields on map: len")
+        ret "<error>"
+    }
+    if sema_is_slice(obj_type) == 1 {
+        if field_name == "len" {
+            ret "i64"
+        }
+        let d = sema_err_expr(ctx, "E0309", expr, "unknown field '" + field_name + "' on " + sema_fmt_type(obj_type))
+        diag_detail(d, "len", field_name, "available fields on slice: len")
         ret "<error>"
     }
     let sidx = sema_find_struct(ctx.program, obj_type)
@@ -1900,7 +1941,7 @@ fun sema_is_comparable_rec(program: AstProgram, t: str, visited: str[]): i64 {
     if sema_is_any_ptr(t) == 1 {
         ret 1
     }
-    if t == "void" || sema_is_array(t) == 1 || sema_is_map(t) == 1 {
+    if t == "void" || sema_is_array(t) == 1 || sema_is_map(t) == 1 || sema_is_slice(t) == 1 {
         ret 0
     }
     if sema_is_option(t) == 1 {
@@ -2340,6 +2381,38 @@ fun sema_check_expr_expect(ctx: SemaCtx, expr: AstExpr, expected: str): str {
         let bt = sema_check_expr(ctx, expr.object)
         ret sema_set_type(expr, sema_lookup_field(ctx, bt, expr.name, expr))
     }
+    if expr.kind == "Slice" {
+        let bt = sema_check_expr(ctx, expr.base)
+        if expr.index.kind != "" {
+            let st = sema_check_expr(ctx, expr.index)
+            if sema_is_err(st) == 0 && sema_is_int(st) == 0 {
+                let d = sema_err_expr(ctx, "E0310", expr.index, "slice start must be an integer")
+                diag_detail(d, "i64", sema_fmt_type(st), "")
+            }
+        }
+        if expr.right.kind != "" {
+            let et = sema_check_expr(ctx, expr.right)
+            if sema_is_err(et) == 0 && sema_is_int(et) == 0 {
+                let d = sema_err_expr(ctx, "E0310", expr.right, "slice end must be an integer")
+                diag_detail(d, "i64", sema_fmt_type(et), "")
+            }
+        }
+        if sema_is_err(bt) == 1 {
+            ret sema_set_type(expr, "<error>")
+        }
+        if bt == "str" {
+            ret sema_set_type(expr, "str")
+        }
+        if sema_is_array(bt) == 1 {
+            ret sema_set_type(expr, "slice[" + sema_array_elem(bt) + "]")
+        }
+        if sema_is_slice(bt) == 1 {
+            ret sema_set_type(expr, bt)
+        }
+        let d = sema_err_expr(ctx, "E0310", expr, "cannot slice type '" + sema_fmt_type(bt) + "'")
+        diag_detail(d, "str | list[T] | slice[T]", sema_fmt_type(bt), "")
+        ret sema_set_type(expr, "<error>")
+    }
     if expr.kind == "Subscript" {
         let bt = sema_check_expr(ctx, expr.base)
         let it = sema_check_expr(ctx, expr.index)
@@ -2353,11 +2426,14 @@ fun sema_check_expr_expect(ctx: SemaCtx, expr: AstExpr, expected: str): str {
         if sema_is_array(bt) == 1 {
             ret sema_set_type(expr, sema_array_elem(bt))
         }
+        if sema_is_slice(bt) == 1 {
+            ret sema_set_type(expr, sema_slice_elem(bt))
+        }
         if sema_is_any_ptr(bt) == 1 {
             ret sema_set_type(expr, sema_ptr_elem(bt))
         }
         let d = sema_err_expr(ctx, "E0310", expr, "cannot index into type '" + sema_fmt_type(bt) + "'")
-        diag_detail(d, "list[T] | ptr", sema_fmt_type(bt), "")
+        diag_detail(d, "list[T] | slice[T] | ptr", sema_fmt_type(bt), "")
         ret sema_set_type(expr, "<error>")
     }
     ret sema_set_type(expr, "<error>")
@@ -2453,6 +2529,10 @@ fun sema_check_stmt(ctx: SemaCtx, stmt: AstStmt): i64 {
             let d = sema_err_stmt(ctx, "E0317", stmt, "cannot assign to '" + stmt.name + "' of str")
             diag_detail(d, "read-only str field", "assignment", "strings are immutable; build a new string instead")
         }
+        if sema_is_slice(ot) == 1 && stmt.name == "len" {
+            let d = sema_err_stmt(ctx, "E0317", stmt, "cannot assign to 'len' of " + sema_fmt_type(ot))
+            diag_detail(d, "read-only slice length", "assignment", "slice[T] is an immutable view")
+        }
         let ft = sema_lookup_field(ctx, ot, stmt.name, stmt.object)
         let vt = sema_check_expr_expect(ctx, stmt.value_expr, ft)
         if sema_is_err(ft) == 0 && sema_is_err(vt) == 0 && sema_types_compat(ft, vt) == 0 {
@@ -2473,6 +2553,10 @@ fun sema_check_stmt(ctx: SemaCtx, stmt: AstStmt): i64 {
             let d = sema_err_stmt(ctx, "E0317", stmt, "cannot write through read-only pointer")
             diag_detail(d, "writable list or ptr", sema_fmt_type(bt), "str.data is read-only")
             elem = sema_ptr_elem(bt)
+        } else if sema_is_slice(bt) == 1 {
+            let d = sema_err_stmt(ctx, "E0317", stmt, "cannot assign through immutable slice")
+            diag_detail(d, "writable list[T]", sema_fmt_type(bt), "slice[T] is read-only; write the backing list instead")
+            elem = sema_slice_elem(bt)
         } else if sema_is_array(bt) == 1 {
             elem = sema_array_elem(bt)
         } else if sema_is_ptr(bt) == 1 {
@@ -2698,6 +2782,37 @@ fun sema_check_enum_decls(ctx: SemaCtx): i64 {
     }
     ret 0
 }
+fun sema_check_contracts(ctx: SemaCtx, fn: AstFunDef): i64 {
+    let i = 0
+    for i < fn.requires_exprs.len {
+        let t = sema_check_expr_expect(ctx, fn.requires_exprs.data[i], "bool")
+        if sema_is_err(t) == 0 && t != "bool" {
+            let d = sema_err_expr(ctx, "E0301", fn.requires_exprs.data[i], "requires condition must be bool")
+            diag_detail(d, "bool", sema_fmt_type(t), "")
+            diag_def(d, ctx.current_fn_def)
+        }
+        i = i + 1
+    }
+    let added = 0
+    if fn.ensures_exprs.len > 0 && fn.type_name != "void" && sema_is_err(fn.type_name) == 0 && sema_type_exists(ctx.program, fn.type_name, 0) == 1 {
+        fn.result_binding_id = sema_add_local(ctx, "result", fn.type_name)
+        added = 1
+    }
+    i = 0
+    for i < fn.ensures_exprs.len {
+        let t = sema_check_expr_expect(ctx, fn.ensures_exprs.data[i], "bool")
+        if sema_is_err(t) == 0 && t != "bool" {
+            let d = sema_err_expr(ctx, "E0301", fn.ensures_exprs.data[i], "ensures condition must be bool")
+            diag_detail(d, "bool", sema_fmt_type(t), "")
+            diag_def(d, ctx.current_fn_def)
+        }
+        i = i + 1
+    }
+    if added == 1 {
+        ctx.locals.len = ctx.locals.len - 1
+    }
+    ret 0
+}
 fun sema_check_func_decls_and_bodies(ctx: SemaCtx): i64 {
     let i = 0
     for i < ctx.program.funcs.len {
@@ -2794,6 +2909,7 @@ fun sema_check_func_decls_and_bodies(ctx: SemaCtx): i64 {
             }
             j = j + 1
         }
+        sema_check_contracts(ctx, fn)
         let always_ret = sema_check_block(ctx, fn.body)
         if fn.type_name != "void" && sema_is_err(fn.type_name) == 0 && sema_type_exists(ctx.program, fn.type_name, 0) == 1 && always_ret == 0 {
             let d = sema_err_at(ctx, "E0205", fn.file, fn.line)

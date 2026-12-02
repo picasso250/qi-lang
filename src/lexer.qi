@@ -515,9 +515,15 @@ fun lex_with_diags(src: str, file: str, bag: DiagBag): Token[] {
         }
         if consumed == 0 && ch == 46  {
             let col = pos - line_start + 1
-            let tok = push_token_span(tokens, "DOT", ".", line)
-            emit_tok(tokens, tok, col, col)
-            pos = pos + 1
+            if pos + 1 < n && p[pos + 1] == 46 {
+                let tok = push_token_span(tokens, "DOTDOT", "..", line)
+                emit_tok(tokens, tok, col, col + 1)
+                pos = pos + 2
+            } else {
+                let tok = push_token_span(tokens, "DOT", ".", line)
+                emit_tok(tokens, tok, col, col)
+                pos = pos + 1
+            }
             consumed = 1
         }
         if consumed == 0 && ch == 91  {
