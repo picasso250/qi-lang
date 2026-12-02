@@ -425,8 +425,12 @@ fun ft_format(src: str): str {
         i = i + 1
     }
     # Pass 2: re-emit lines with canonical indent, spacing and blank lines.
-    let brace = 0
-    let cont = 0
+    # Each open `{`, `(`, `[` pushes 1 if it is the first unclosed opener on its
+    # line (above `line_base`), or 0 otherwise, so `f(xs, fun(...): bool {` only
+    # indents the body by one level and `})` aligns cleanly with `f(...)`.
+    let ind_stack: list[i64] = []
+    let ind_depth = 0
+    let indent = 0
     let pend = 0
     let pend_level = 0
     let started = 0
@@ -448,14 +452,21 @@ fun ft_format(src: str): str {
             }
             started = 1
             let first = toks.data[s]
-            let level = brace + cont
-            let pad = level
-            if first.kind == 4 && first.text == "}" {
-                pad = level - 1
+            let lead_end = s
+            let scanning_close = 1
+            for scanning_close == 1 && lead_end < e {
+                let ct = toks.data[lead_end]
+                if ct.kind == 4 && (ct.text == "}" || ct.text == ")" || ct.text == "]") {
+                    if ind_depth > 0 {
+                        ind_depth = ind_depth - 1
+                        indent = indent - ind_stack.data[ind_depth]
+                    }
+                    lead_end = lead_end + 1
+                } else {
+                    scanning_close = 0
+                }
             }
-            if first.kind == 4 && (first.text == ")" || first.text == "]") {
-                pad = level - 1
-            }
+            let pad = indent
             if pend == 1 && first.kind == 1 && (first.text == "requires" || first.text == "ensures") {
                 pad = pend_level + 1
             }
@@ -470,6 +481,7 @@ fun ft_format(src: str): str {
                 push(out, 32)
                 k = k + 1
             }
+            let line_base = indent
             let j = s
             let last_tok = 0 - 1
             let line_has_lbrace = 0
@@ -486,17 +498,26 @@ fun ft_format(src: str): str {
                 extend(out, tk.text)
                 if tk.kind == 4 {
                     if tk.text == "{" {
-                        brace = brace + 1
                         line_has_lbrace = 1
                     }
-                    if tk.text == "}" {
-                        brace = brace - 1
+                    if tk.text == "{" || tk.text == "(" || tk.text == "[" {
+                        let delta = 0
+                        if indent == line_base {
+                            delta = 1
+                        }
+                        if ind_depth < ind_stack.len {
+                            ind_stack.data[ind_depth] = delta
+                        } else {
+                            push(ind_stack, delta)
+                        }
+                        ind_depth = ind_depth + 1
+                        indent = indent + delta
                     }
-                    if tk.text == "(" || tk.text == "[" {
-                        cont = cont + 1
-                    }
-                    if tk.text == ")" || tk.text == "]" {
-                        cont = cont - 1
+                    if j >= lead_end && (tk.text == "}" || tk.text == ")" || tk.text == "]") {
+                        if ind_depth > 0 {
+                            ind_depth = ind_depth - 1
+                            indent = indent - ind_stack.data[ind_depth]
+                        }
                     }
                 }
                 last_tok = j
