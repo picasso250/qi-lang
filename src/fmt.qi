@@ -76,6 +76,9 @@ fun ft_is_pair(a: i64, b: i64): i64 {
     if a == 45 && b == 61 {
         ret 1
     }
+    if a == 63 && b == 63 {
+        ret 1
+    }
     ret 0
 }
 # ── Quoted literal scanner: returns the index just past the closing quote ──
@@ -205,7 +208,7 @@ fun ft_is_binop(t: FTok, unary: i64): i64 {
     if x == ">" || x == ">=" || x == "&&" || x == "||" || x == "=" || x == "+=" {
         ret 1
     }
-    if x == "-=" || x == "=>" {
+    if x == "-=" || x == "=>" || x == "??" {
         ret 1
     }
     ret 0

@@ -140,6 +140,26 @@ _rt_print:
     pop rbp
     ret
 
+; ── _rt_eprint: write str bytes to stderr ──
+; rcx = &str { data, len }
+_rt_eprint:
+    push rbp
+    mov rbp, rsp
+    sub rsp, 64
+    mov [rbp-8], rcx
+    mov ecx, -12            ; STD_ERROR_HANDLE
+    call GetStdHandle
+    mov rcx, rax
+    mov rax, [rbp-8]
+    mov rdx, [rax]
+    mov r8, [rax+8]
+    lea r9, [_written]
+    mov qword [rsp+32], 0
+    call WriteFile
+    mov rsp, rbp
+    pop rbp
+    ret
+
 ; ── _host_os: return static str "windows" ──
 _host_os:
     lea rax, [_host_os_obj]

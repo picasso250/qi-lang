@@ -1,0 +1,182 @@
+type Box {
+    n: i64
+}
+
+fun bump(c: list[i64], v: i64): i64 {
+    c[0] = c[0] + 1
+    ret v
+}
+
+fun gated(o: option[i64]): option[i64]
+    ensures result == none || result == some(7)
+{
+    let v = o?
+    ret some(v)
+}
+
+fun box_n(o: option[Box]): option[i64] {
+    ret some(o?.n)
+}
+
+fun div(a: i64, b: i64): result[i64, str] {
+    if b == 0 {
+        ret err("z")
+    }
+    ret ok(a / b)
+}
+
+fun calc(a: i64, b: i64): result[i64, str] {
+    let q = div(a, b)?
+    ret ok(q)
+}
+
+fun calc2(a: i64, b: i64): result[i64, str] {
+    let q = div(a, b)?
+    let o: option[i64] = some(q)
+    let v = o ?? 0
+    ret ok(v)
+}
+
+fun need(o: option[i64]): result[i64, str] {
+    let v = o ?? ret err("missing")
+    ret ok(v)
+}
+
+fun need_opt(o: option[i64]): option[i64] {
+    let v = o ?? ret none
+    ret some(v)
+}
+
+fun or_zero(r: result[i64, str]): i64 {
+    let v = r ?? ret 0
+    ret v + 1
+}
+
+fun make_ok(): result[void, str] {
+    ret ok()
+}
+
+fun make_err(): result[void, str] {
+    ret err("e")
+}
+
+fun touch(r: result[void, str]): i64 {
+    r ?? ret 7
+    ret 1
+}
+
+fun first_some(): i64 {
+    let xs: list[option[i64]] = [none, some(6)]
+    for i in 0..xs.len {
+        let v = xs[i] ?? continue
+        ret v
+    }
+    ret 0
+}
+
+fun until_none(): i64 {
+    let xs: list[option[i64]] = [some(1), some(2), none]
+    let s = 0
+    for i in 0..xs.len {
+        let v = xs[i] ?? break
+        s = s + v
+    }
+    ret s
+}
+
+fun always(): i64 {
+    for true {
+        for i in 0..2 {
+            if i == 0 {
+                break
+            }
+        }
+        ret 5
+    }
+}
+
+fun main(): void {
+    let c: list[i64] = [0]
+    let s: option[i64] = some(1)
+    let n: option[i64] = none
+    assert((s ?? bump(c, 99)) == 1)
+    assert(c[0] == 0)
+    assert((n ?? bump(c, 99)) == 99)
+    assert(c[0] == 1)
+    let okv: result[i64, str] = ok(1)
+    let bad: result[i64, str] = err("x")
+    assert((okv ?? bump(c, 99)) == 1)
+    assert(c[0] == 1)
+    assert((bad ?? bump(c, 99)) == 99)
+    assert(c[0] == 2)
+    let a: option[i64] = none
+    let b: option[i64] = some(2)
+    let tail = 3
+    assert((a ?? b ?? tail) == 2)
+    let a2: option[i64] = some(1)
+    assert((a2 ?? b ?? tail) == 1)
+    let b2: option[i64] = none
+    assert((a ?? b2 ?? tail) == 3)
+    let s2: option[i64] = some(10)
+    let n2: option[i64] = none
+    assert((s2 ?? 1 + 2) == 10)
+    assert((n2 ?? 1 + 2) == 3)
+    let flag = false
+    let ob: option[bool] = none
+    if ob ?? false {
+        flag = true
+    }
+    assert(flag == false)
+    let ob2: option[bool] = some(true)
+    if ob2 ?? false {
+        flag = true
+    }
+    assert(flag == true)
+    let ol: option[list[i64]] = none
+    let xs = ol ?? []
+    assert(xs.len == 0)
+    let om: option[map[str, i64]] = none
+    let m = om ?? {}
+    assert(m.len == 0)
+    let m2 = om ?? { "k": 1 }
+    assert(m2.get("k") == some(1))
+    let ou: option[u8] = none
+    let byte = ou ?? 255
+    assert(byte == 255)
+    let bu: u8 = 9
+    let oi: option[i64] = none
+    assert((oi ?? bu) == 9)
+    let unwrap = fun(o: option[i64]): option[i64] {
+        let v = o?
+        ret some(v + 1)
+    }
+    assert(unwrap(some(1)) == some(2))
+    assert(unwrap(none) == none)
+    assert(gated(none) == none)
+    assert(gated(some(7)) == some(7))
+    assert(box_n(some(Box { n: 3 })) == some(3))
+    assert(box_n(none) == none)
+    let q: result[i64, str] = ok(5)
+    assert(calc(10, 2) == q)
+    assert(calc2(10, 2) == q)
+    let missing: result[i64, str] = err("missing")
+    assert(need(none) == missing)
+    assert(need(some(4)) == ok(4))
+    assert(need_opt(none) == none)
+    assert(need_opt(some(4)) == some(4))
+    assert(or_zero(ok(3)) == 4)
+    assert(or_zero(err("x")) == 0)
+    assert(touch(make_ok()) == 1)
+    assert(touch(make_err()) == 7)
+    assert(first_some() == 6)
+    assert(until_none() == 3)
+    assert(always() == 5)
+    let x = -9223372036854775808
+    assert(itoa(x) == "-9223372036854775808")
+    let y = -0x8000000000000000
+    assert(y == x)
+    assert(x == -9223372036854775807 - 1)
+    assert(x < 0)
+    assert(parse_i64("-9223372036854775808") == some(x))
+    println("M6.1 OK")
+}

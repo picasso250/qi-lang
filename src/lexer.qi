@@ -103,6 +103,30 @@ fun check_literal_range(text: str, hex: i64): i64 {
     }
     ret decimal_literal_fits_i64(text)
 }
+# i64::MIN is one past the positive limit. The lexer keeps the token so `-9223372036854775808` can fold later.
+fun is_i64_min_magnitude(text: str, hex: i64): i64 {
+    let start = 0
+    if hex == 1 {
+        if text.len < 2 {
+            ret 0
+        }
+        start = 2
+    }
+    for start + 1 < text.len && text.data[start] == 48 {
+        start = start + 1
+    }
+    let rest = str_new(text.data + start, text.len - start)
+    if hex == 1 {
+        if rest == "8000000000000000" {
+            ret 1
+        }
+        ret 0
+    }
+    if rest == "9223372036854775808" {
+        ret 1
+    }
+    ret 0
+}
 # ── Lexer ───────────────────────────────────────────────────────────────
 fun lex_with_diags(src: str, file: str, bag: DiagBag): Token[] {
     let tokens: list[Token] = []
@@ -297,7 +321,7 @@ fun lex_with_diags(src: str, file: str, bag: DiagBag): Token[] {
             }
             let text = str_new(p + start, pos - start)
             if hex == 0 || text.len > 2 {
-                if check_literal_range(text, hex) == 0 {
+                if check_literal_range(text, hex) == 0 && is_i64_min_magnitude(text, hex) == 0 {
                     let d = lex_err(bag, "E0005", file, start_line)
                     d.col = start_col
                     diag_msg(d, pos - line_start, "integer literal is out of i64 range")
@@ -591,9 +615,15 @@ fun lex_with_diags(src: str, file: str, bag: DiagBag): Token[] {
         }
         if consumed == 0 && ch == 63  {
             let col = pos - line_start + 1
-            let tok = push_token_span(tokens, "QUESTION", "?", line)
-            emit_tok(tokens, tok, col, col)
-            pos = pos + 1
+            if pos + 1 < n && p[pos + 1] == 63 {
+                let tok = push_token_span(tokens, "QMARK_QMARK", "??", line)
+                emit_tok(tokens, tok, col, col + 1)
+                pos = pos + 2
+            } else {
+                let tok = push_token_span(tokens, "QUESTION", "?", line)
+                emit_tok(tokens, tok, col, col)
+                pos = pos + 1
+            }
             consumed = 1
         }
         # ── unknown ──

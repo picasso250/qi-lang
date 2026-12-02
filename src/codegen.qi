@@ -470,6 +470,13 @@ fun collect_expr_strings(e: EmitterState, node: AstExpr): i64 {
         get_string_id(e, node.value)
     } else if node.kind == "Unary" || node.kind == "OptSome" || node.kind == "ResOk" || node.kind == "ResErr" || node.kind == "EnumTuple" || node.kind == "Try" {
         collect_expr_strings(e, expr_right(node))
+    } else if node.kind == "Coalesce" {
+        collect_expr_strings(e, expr_left(node))
+        if node.arms.len == 1 {
+            collect_block_strings(e, node.arms.data[0].body)
+        } else {
+            collect_expr_strings(e, expr_right(node))
+        }
     } else if node.kind == "Binary" {
         collect_expr_strings(e, expr_left(node))
         collect_expr_strings(e, expr_right(node))
@@ -521,6 +528,9 @@ fun collect_expr_strings(e: EmitterState, node: AstExpr): i64 {
         }
         if node.name == "panic" {
             get_string_id(e, panic_prefix(node))
+            get_string_id(e, "\n")
+        }
+        if node.name == "println" || node.name == "eprintln" {
             get_string_id(e, "\n")
         }
         let i = 0
@@ -948,7 +958,7 @@ fun expr_type(e: EmitterState, expr: AstExpr): TypeInfo {
         if expr.name == "host_os" {
             ret type_str()
         }
-        if expr.name == "extend" || expr.name == "exit" || expr.name == "print" || expr.name == "assert" {
+        if expr.name == "extend" || expr.name == "exit" || expr.name == "print" || expr.name == "println" || expr.name == "eprint" || expr.name == "eprintln" || expr.name == "assert" {
             ret type_void()
         }
         let external = find_extern_index(e, expr.name)
@@ -969,6 +979,19 @@ fun expr_type(e: EmitterState, expr: AstExpr): TypeInfo {
         }
         if bt.kind == "ptr" {
             ret user_type(bt.name)
+        }
+    }
+    if expr.kind == "Try" || expr.kind == "Coalesce" {
+        let op = expr_right(expr)
+        if expr.kind == "Coalesce" {
+            op = expr_left(expr)
+        }
+        let ts = type_str_repr(expr_type(e, op))
+        if sema_is_option(ts) == 1 {
+            ret user_type(sema_option_inner(ts))
+        }
+        if sema_is_result(ts) == 1 {
+            ret user_type(sema_result_ok(ts))
         }
     }
     ret type_i64()
@@ -1045,6 +1068,15 @@ fun pre_scan_expr(e: EmitterState, expr: AstExpr): i64 {
         pre_scan_expr(e, expr_base(expr))
         pre_scan_expr(e, expr_index(expr))
         pre_scan_expr(e, expr_right(expr))
+        ret 0
+    }
+    if expr.kind == "Coalesce" {
+        pre_scan_expr(e, expr_left(expr))
+        if expr.arms.len == 1 {
+            pre_scan_block(e, expr.arms.data[0].body)
+        } else {
+            pre_scan_expr(e, expr_right(expr))
+        }
         ret 0
     }
     if expr.kind == "Match" || expr.kind == "IfExpr" {
@@ -1425,10 +1457,19 @@ fun emit_call_expr(e: EmitterState, expr: AstExpr): i64 {
         emit_call_with_slots(e, slots, name)
         ret 0
     }
-    if name == "print" {
+    if name == "print" || name == "println" || name == "eprint" || name == "eprintln" {
         emit_expr(e, expr.args.data[0])
         emit_mov(e, "rcx", "rax")
-        emit_call_inst(e, "_rt_print")
+        let rt = "_rt_print"
+        if name == "eprint" || name == "eprintln" {
+            rt = "_rt_eprint"
+        }
+        emit_call_inst(e, rt)
+        if name == "println" || name == "eprintln" {
+            let nl_id = get_string_id(e, "\n")
+            emit_lea_ref_id(e, "rcx", "_str_obj_", nl_id)
+            emit_call_inst(e, rt)
+        }
         ret 0
     }
     if name == "exit" {
@@ -2372,9 +2413,17 @@ fun emit_enum_struct_lit(e: EmitterState, expr: AstExpr): i64 {
 fun emit_try(e: EmitterState, expr: AstExpr): i64 {
     emit_expr(e, expr_right(expr))
     let ok_id = fresh_label(e)
+    let op_t = expr_right(expr).resolved_type
+    if sema_is_option(op_t) == 1 {
+        emit_inst(e, "cmp qword [rax], 1")
+        emit_jmp_id(e, "je", "L", ok_id)
+        emit_jmp_id(e, "jmp", "L", e.current_ep_id)
+        emit_label_id(e, "L", ok_id)
+        emit_mov(e, "rax", "[rax+8]")
+        ret 0
+    }
     emit_inst(e, "cmp qword [rax], 0")
     emit_jmp_id(e, "je", "L", ok_id)
-    let op_t = expr_right(expr).resolved_type
     let fn_t = type_str_repr(e.current_ret_type)
     let rewrap = 0
     if sema_is_result(op_t) == 1 && sema_is_result(fn_t) == 1 {
@@ -2398,6 +2447,31 @@ fun emit_try(e: EmitterState, expr: AstExpr): i64 {
     emit_jmp_id(e, "jmp", "L", e.current_ep_id)
     emit_label_id(e, "L", ok_id)
     emit_mov(e, "rax", "[rax+8]")
+    ret 0
+}
+fun emit_coalesce(e: EmitterState, expr: AstExpr): i64 {
+    emit_expr(e, expr_left(expr))
+    let fb_id = fresh_label(e)
+    let end_id = fresh_label(e)
+    let op_t = expr_left(expr).resolved_type
+    if sema_is_option(op_t) == 1 {
+        emit_inst(e, "cmp qword [rax], 1")
+    } else {
+        emit_inst(e, "cmp qword [rax], 0")
+    }
+    emit_jmp_id(e, "jne", "L", fb_id)
+    emit_mov(e, "rax", "[rax+8]")
+    emit_jmp_id(e, "jmp", "L", end_id)
+    emit_label_id(e, "L", fb_id)
+    if expr.arms.len == 1 {
+        emit_block(e, expr.arms.data[0].body)
+    } else {
+        emit_expr(e, expr_right(expr))
+        if expr.resolved_type == "u8" {
+            emit_inst(e, "movzx eax, al")
+        }
+    }
+    emit_label_id(e, "L", end_id)
     ret 0
 }
 fun emit_method_call(e: EmitterState, expr: AstExpr): i64 {
@@ -2567,6 +2641,10 @@ fun emit_expr(e: EmitterState, expr: AstExpr): i64 {
     }
     if expr.kind == "Try" {
         emit_try(e, expr)
+        ret 0
+    }
+    if expr.kind == "Coalesce" {
+        emit_coalesce(e, expr)
         ret 0
     }
     if expr.kind == "MethodCall" {

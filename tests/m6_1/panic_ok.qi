@@ -1,0 +1,6 @@
+fun main(): void {
+    let o: option[i64] = some(4)
+    let v = o ?? panic("boom")
+    assert(v == 4)
+    println("calm")
+}

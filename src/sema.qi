@@ -1285,16 +1285,21 @@ fun sema_check_builtin_call(ctx: SemaCtx, expr: AstExpr, expected: str): str {
         }
         ret sema_list_type(vt)
     }
-    if name == "print" {
+    if name == "print" || name == "println" || name == "eprint" || name == "eprintln" {
         if argc != 1 {
-            let d = sema_err_expr(ctx, "E0312", expr, "print expects 1 argument, got " + itoa(argc))
+            let d = sema_err_expr(ctx, "E0312", expr, name + " expects 1 argument, got " + itoa(argc))
             diag_detail(d, "(str)", itoa(argc) + " args", "")
             ret "void"
         }
         let t0 = sema_check_expr_expect(ctx, expr.args.data[0], "str")
         if sema_is_err(t0) == 0 && t0 != "str" {
-            let d = sema_err_expr(ctx, "E0312", expr.args.data[0], "print expects str argument")
-            diag_detail(d, "str", sema_fmt_type(t0), "convert integers with itoa(x)")
+            if name == "print" {
+                let d = sema_err_expr(ctx, "E0312", expr.args.data[0], "print expects str argument")
+                diag_detail(d, "str", sema_fmt_type(t0), "convert integers with itoa(x)")
+            } else {
+                let d = sema_err_expr(ctx, "E0304", expr.args.data[0], name + " expects str argument")
+                diag_detail(d, "str", sema_fmt_type(t0), "convert integers with itoa(x)")
+            }
         }
         ret "void"
     }
@@ -1614,7 +1619,7 @@ fun sema_closure_index(program: AstProgram, id: i64): i64 {
     ret 0 - 1
 }
 fun sema_is_builtin_value(name: str): i64 {
-    if name == "u8" || name == "i64" || name == "list_fill" || name == "print" || name == "exit" || name == "itoa" || name == "assert" || name == "push" || name == "extend" {
+    if name == "u8" || name == "i64" || name == "list_fill" || name == "print" || name == "println" || name == "eprint" || name == "eprintln" || name == "exit" || name == "itoa" || name == "assert" || name == "push" || name == "extend" {
         ret 1
     }
     if name == "bytes" || name == "parse_i64" || name == "str_slice" || name == "str_new" || name == "file_exists" || name == "read_file" || name == "write_file" {
@@ -2732,6 +2737,14 @@ fun sema_set_type(expr: AstExpr, typ: str): str {
     if expr.kind == "Call" && (expr.name == "exit" || expr.name == "panic") {
         expr.diverges = 1
     }
+    # `??` evaluates the fallback only when the left side is empty, so a transferring RHS does not diverge the expression.
+    if expr.kind == "Coalesce" {
+        if expr_left(expr).diverges == 1 {
+            expr.diverges = 1
+        }
+        expr.resolved_type = typ
+        ret typ
+    }
     let i = 0
     for i < expr.kids.len {
         if i == 1 && (expr.op == "&&" || expr.op == "||") {
@@ -2860,6 +2873,94 @@ fun sema_check_closure(ctx: SemaCtx, expr: AstExpr): str {
 fun sema_check_expr(ctx: SemaCtx, expr: AstExpr): str {
     ret sema_check_expr_expect(ctx, expr, "")
 }
+fun sema_check_try(ctx: SemaCtx, expr: AstExpr): str {
+    let op_t = sema_check_expr(ctx, expr_right(expr))
+    let ret_t = ctx.current_ret_type
+    let ret_opt = sema_is_option(ret_t)
+    let ret_res = sema_is_result(ret_t)
+    if ret_opt == 0 && ret_res == 0 {
+        let d = sema_err_expr(ctx, "E0405", expr, "'?' operator can only be used in a function returning option[T] or result[T, E]")
+        diag_detail(d, "option[T] or result[T, E]", sema_fmt_type(ret_t), "change the return type or handle the value with match")
+        diag_def(d, ctx.current_fn_def)
+        ret "<error>"
+    }
+    if sema_is_err(op_t) == 1 {
+        ret "<error>"
+    }
+    if ret_opt == 1 {
+        if sema_is_option(op_t) == 0 {
+            let hint = "operand must be option[T]"
+            if sema_is_result(op_t) == 1 {
+                hint = "use '?? ret none' or match to convert result to option"
+            }
+            let d = sema_err_expr(ctx, "E0406", expr, "'?' requires an option[T] operand")
+            diag_detail(d, "option[T]", sema_fmt_type(op_t), hint)
+            ret "<error>"
+        }
+        ret sema_option_inner(op_t)
+    }
+    if sema_is_result(op_t) == 0 {
+        let hint = "operand must be result[T, E]"
+        if sema_is_option(op_t) == 1 {
+            hint = "use '?? ret err(...)' or match to convert option to result"
+        }
+        let d = sema_err_expr(ctx, "E0406", expr, "'?' requires a result[T, E] operand")
+        diag_detail(d, "result[T, E]", sema_fmt_type(op_t), hint)
+        ret "<error>"
+    }
+    let fn_err = sema_result_err(ret_t)
+    let op_err = sema_result_err(op_t)
+    if sema_types_compat(fn_err, op_err) == 0 {
+        let d = sema_err_expr(ctx, "E0406", expr, "'?' error type mismatch with enclosing function")
+        diag_detail(d, sema_fmt_type(fn_err), sema_fmt_type(op_err), "convert the error explicitly with match")
+        diag_def(d, ctx.current_fn_def)
+    }
+    ret sema_result_ok(op_t)
+}
+fun sema_check_coalesce_fallback(ctx: SemaCtx, expr: AstExpr, expected: str): i64 {
+    if expr.arms.len == 1 {
+        sema_check_block(ctx, expr.arms.data[0].body)
+        ret 0
+    }
+    sema_check_expr_expect(ctx, expr_right(expr), expected)
+    ret 0
+}
+fun sema_check_coalesce(ctx: SemaCtx, expr: AstExpr, expected: str): str {
+    let lt = sema_check_expr(ctx, expr_left(expr))
+    if sema_is_err(lt) == 1 {
+        sema_check_coalesce_fallback(ctx, expr, expected)
+        ret "<error>"
+    }
+    if sema_is_option(lt) == 0 && sema_is_result(lt) == 0 {
+        let d = sema_err_expr(ctx, "E0313", expr, "'??' requires an option[T] or result[T, E] left operand")
+        diag_detail(d, "option[T] | result[T, E]", sema_fmt_type(lt), "")
+        sema_check_coalesce_fallback(ctx, expr, expected)
+        ret "<error>"
+    }
+    let unwrapped = ""
+    if sema_is_option(lt) == 1 {
+        unwrapped = sema_option_inner(lt)
+    } else {
+        unwrapped = sema_result_ok(lt)
+    }
+    if expr.arms.len == 1 {
+        sema_check_block(ctx, expr.arms.data[0].body)
+        ret unwrapped
+    }
+    let rt = sema_check_expr_expect(ctx, expr_right(expr), unwrapped)
+    if sema_is_err(rt) == 1 {
+        ret "<error>"
+    }
+    if rt == "<never>" {
+        ret unwrapped
+    }
+    if sema_types_compat(unwrapped, rt) == 0 {
+        let d = sema_err_expr(ctx, "E0304", expr, "type mismatch in '??' fallback")
+        diag_detail(d, sema_fmt_type(unwrapped), sema_fmt_type(rt), "")
+        ret "<error>"
+    }
+    ret unwrapped
+}
 fun sema_literal_item(ctx: SemaCtx, item: AstExpr, typ: str): str {
     let actual = sema_check_expr_expect(ctx, item, typ)
     if actual == "void" || (typ.len > 0 && sema_types_compat(typ, actual) == 0) {
@@ -2926,8 +3027,19 @@ fun sema_check_expr_expect_inner(ctx: SemaCtx, expr: AstExpr, expected: str): st
         ret sema_set_type(expr, "<error>")
     }
     if expr.kind == "Literal" {
+        # A positive i64::MIN magnitude was kept by the lexer so `-9223372036854775808` can fold. Bare, it is still out of range.
+        if expr.value.len > 0 && expr.value.data[0] != 45 {
+            let hex = 0
+            if expr.value.len >= 2 && expr.value.data[0] == 48 && (expr.value.data[1] == 120 || expr.value.data[1] == 88) {
+                hex = 1
+            }
+            if is_i64_min_magnitude(expr.value, hex) == 1 {
+                let d = sema_err_expr(ctx, "E0005", expr, "integer literal is out of i64 range")
+                diag_detail(d, "i64", expr.value, "for i64 minimum, write -9223372036854775808")
+            }
+        }
         # Contextual literal typing is not a narrowing conversion.
-        if expected == "u8" {
+        if expected == "u8" && (expr.value.len == 0 || expr.value.data[0] != 45) {
             let n = asm_number(expr.value)
             if n >= 0 && n <= 255 {
                 ret sema_set_type(expr, "u8")
@@ -3110,29 +3222,10 @@ fun sema_check_expr_expect_inner(ctx: SemaCtx, expr: AstExpr, expected: str): st
         ret sema_set_type(expr, "<error>")
     }
     if expr.kind == "Try" {
-        let op_t = sema_check_expr(ctx, expr_right(expr))
-        if sema_is_result(ctx.current_ret_type) == 0 {
-            let d = sema_err_expr(ctx, "E0405", expr, "'?' operator can only be used in a function returning result[T, E]")
-            diag_detail(d, "result[T, E] return type", sema_fmt_type(ctx.current_ret_type), "change function return type or handle error with match")
-            diag_def(d, ctx.current_fn_def)
-            ret sema_set_type(expr, "<error>")
-        }
-        if sema_is_err(op_t) == 1 {
-            ret sema_set_type(expr, "<error>")
-        }
-        if sema_is_result(op_t) == 0 {
-            let d = sema_err_expr(ctx, "E0406", expr, "'?' requires a result[T, E] operand")
-            diag_detail(d, "result[T, E]", sema_fmt_type(op_t), "")
-            ret sema_set_type(expr, "<error>")
-        }
-        let fn_err = sema_result_err(ctx.current_ret_type)
-        let op_err = sema_result_err(op_t)
-        if sema_types_compat(fn_err, op_err) == 0 {
-            let d = sema_err_expr(ctx, "E0406", expr, "'?' error type mismatch with enclosing function")
-            diag_detail(d, sema_fmt_type(fn_err), sema_fmt_type(op_err), "convert the error explicitly with match")
-            diag_def(d, ctx.current_fn_def)
-        }
-        ret sema_set_type(expr, sema_result_ok(op_t))
+        ret sema_set_type(expr, sema_check_try(ctx, expr))
+    }
+    if expr.kind == "Coalesce" {
+        ret sema_set_type(expr, sema_check_coalesce(ctx, expr, expected))
     }
     if expr.kind == "Match" || expr.kind == "IfExpr" {
         ret sema_set_type(expr, sema_check_match(ctx, expr, expected, 0))
@@ -3302,6 +3395,84 @@ fun sema_assign_rhs(ctx: SemaCtx, stmt: AstStmt, typ: str): str {
         ret "<error>"
     }
     ret sema_check_expr_expect(ctx, stmt.value_expr, typ)
+}
+fun expr_has_break(expr: AstExpr): i64 {
+    if expr.kind == "" || expr.kind == "Closure" {
+        ret 0
+    }
+    if expr_has_break(expr_left(expr)) == 1 || expr_has_break(expr_right(expr)) == 1 {
+        ret 1
+    }
+    if expr_has_break(expr_object(expr)) == 1 || expr_has_break(expr_base(expr)) == 1 || expr_has_break(expr_index(expr)) == 1 {
+        ret 1
+    }
+    let i = 0
+    for i < expr.args.len {
+        if expr_has_break(expr.args.data[i]) == 1 {
+            ret 1
+        }
+        i = i + 1
+    }
+    i = 0
+    for i < expr.field_inits.len {
+        if expr_has_break(expr.field_inits.data[i].value) == 1 {
+            ret 1
+        }
+        i = i + 1
+    }
+    i = 0
+    for i < expr.arms.len {
+        let arm = expr.arms.data[i]
+        if arm.is_block == 1 {
+            if block_has_break(arm.body) == 1 {
+                ret 1
+            }
+        } else if expr_has_break(arm.expr) == 1 {
+            ret 1
+        }
+        i = i + 1
+    }
+    ret 0
+}
+fun stmt_has_break(stmt: AstStmt): i64 {
+    if stmt.kind == "Break" {
+        ret 1
+    }
+    if stmt.kind == "While" || stmt.kind == "ForRange" || stmt.kind == "ForIn" {
+        if expr_has_break(stmt.expr) == 1 {
+            ret 1
+        }
+        if stmt.kind == "ForRange" && expr_has_break(stmt.value_expr) == 1 {
+            ret 1
+        }
+        ret 0
+    }
+    if stmt.kind == "If" {
+        if expr_has_break(stmt.expr) == 1 || block_has_break(stmt.then_block) == 1 || block_has_break(stmt.else_block) == 1 {
+            ret 1
+        }
+        ret 0
+    }
+    if expr_has_break(stmt.expr) == 1 || expr_has_break(stmt.value_expr) == 1 || expr_has_break(stmt.object) == 1 {
+        ret 1
+    }
+    if expr_has_break(stmt.base) == 1 || expr_has_break(stmt.index) == 1 {
+        ret 1
+    }
+    ret 0
+}
+fun block_has_break(block: AstBlock): i64 {
+    if block.present == 0 {
+        ret 0
+    }
+    let i = 0
+    for i < block.stmts.len {
+        if stmt_has_break(block.stmts.data[i]) == 1 {
+            ret 1
+        }
+        i = i + 1
+    }
+    ret 0
 }
 fun sema_check_stmt(ctx: SemaCtx, stmt: AstStmt): i64 {
     if stmt.kind == "Let" {
@@ -3480,6 +3651,9 @@ fun sema_check_stmt(ctx: SemaCtx, stmt: AstStmt): i64 {
         ctx.loop_depth = ctx.loop_depth + 1
         sema_check_block(ctx, stmt.body)
         ctx.loop_depth = ctx.loop_depth - 1
+        if stmt.expr.kind == "Bool" && stmt.expr.value == "1" && block_has_break(stmt.body) == 0 {
+            ret 1
+        }
         ret 0
     }
     if stmt.kind == "ForRange" {

@@ -325,6 +325,14 @@ M4.2.1 / M4.3（已完成）：禁止隐式有损 `i64 -> u8` 窄化并新增显
 - **安全闸门优先**：每个目标先过 `lex_with_diags` + `parse_program`，任一文件有词法/语法错误即打印诊断并退出 1，绝不改坏任何文件。`--check` 仅打印 `needs formatting: <path>` 并以 1 退出（全部合规时输出 `OK`）；`--stdout` 只打印单文件结果不落盘；默认就地写回（`write_file` 失败即报错退出 1）。目录递归只收 `.qi` 并按 `sort_strs` 排序，跳过 `.git`、`build`、以 `.` 开头的目录与名字以 `.qi` 结尾的目录。
 - `tests/m5_3/` 覆盖脏缩进 / CRLF / 多空行 / 行尾空格、二元与一元 `-`、区间四态、`fun` 三种形态、契约、单语句 / 块 / map 字面量分支、`if` 表达式、注释与 UTF-8 转义字符串，并验证 `--check` / `--stdout` / 目录递归 / 语法错误不落地，以及 `tests/m5` 与 `tests/m5_2` 的 `features.qi` 格式化后仍双端编译、运行输出不变。
 
+## M6.1 · 统一 `?`、短路 `??`、输出内建、`i64` 下界与 `for true`
+
+- **`?`**：返回 `option[U]` 或 `result[U, E]` 的函数/闭包里，后缀 `?` 解开 `some`/`ok`，`none`/`err` 则跳进含 `ensures` 的函数收尾。两边种类不一致、操作数不是这两种包装，或 `result` 错误类型不兼容，均为 `E0406`；其它返回类型为 `E0405`。`option` 的 tag `0` 是 `none`、`1` 是 `some`，与 `result`（`0` = `ok`，`1` = `err`）相反。
+- **`??`**：优先级低于 `||`、右结合。左操作数必须是 `option[T]` 或 `result[T, E]`（否则 `E0313`）。`some`/`ok` 直接产出 `T` 且不求值右侧；`none`/`err` 才求值右侧。右侧是值（上下文为 `T`，因此 `[]` / `{}` / `none` / `ok` / `err` / `0..255` 能定型）或单条 `ret` / `break` / `continue`。`a ?? b ?? c` 解析为 `a ?? (b ?? c)`，花括号映射字面量仍是表达式。类型不合为 `E0304`。表达式是否发散只看左侧。
+- **输出**：`println` / `eprint` / `eprintln` 与 `print` 一样只接受一个 `str`。`print` 与 `eprint` 不追加换行；`println` / `eprintln` 再写一个 `\n`。`eprint` / `eprintln` 走 stderr（Windows `STD_ERROR_HANDLE`，Linux fd 2）。
+- **`i64` 下界**：`-9223372036854775808` 与 `-0x8000000000000000` 折叠为最小值；裸的同一数量级在语义阶段报 `E0005`。无 `break` 的 `for true`（内层循环的 `break` 不算）视为必定离开，满足 `E0205`。
+- `tests/m6_1/` 覆盖双端运行、短路、诊断与 `qi fmt`。全局关键字仍是 17 个。`stage0/` 无改动。
+
 ## 8. 已确认的工程决策（Resolved Decisions）
 
 1. **函数返回值风格**：全函数统一要求显式 `ret`（Go 风格，零歧义）；表达式型 `match` 分支产出值。

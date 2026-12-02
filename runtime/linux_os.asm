@@ -156,6 +156,37 @@ _rt_print_done:
     pop rbp
     ret
 
+; ── _rt_eprint: write str bytes to stderr (fd 2) ──
+; rcx = &str { data, len }
+_rt_eprint:
+    push rbp
+    mov rbp, rsp
+    sub rsp, 32
+    mov rax, [rcx]
+    mov [rbp-8], rax        ; buf
+    mov rax, [rcx+8]
+    mov [rbp-16], rax       ; len
+    mov qword [rbp-24], 0   ; written
+_rt_eprint_loop:
+    mov rax, [rbp-24]
+    cmp rax, [rbp-16]
+    jge _rt_eprint_done
+    mov edi, 2              ; stderr
+    mov rsi, [rbp-8]
+    add rsi, rax
+    mov rdx, [rbp-16]
+    sub rdx, rax
+    mov eax, 1              ; sys_write
+    syscall
+    test rax, rax
+    jle _rt_eprint_done
+    add [rbp-24], rax
+    jmp _rt_eprint_loop
+_rt_eprint_done:
+    mov rsp, rbp
+    pop rbp
+    ret
+
 ; ── _host_os: return static str "linux" ──
 _host_os:
     lea rax, [_host_os_obj]

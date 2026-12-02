@@ -1859,28 +1859,28 @@ fun parse_primary(p: Parser): AstExpr {
         let n = ast_expr("Bool")
         set_expr_span(n, p.source_path, t)
         n.value = "1"
-        ret n
+        ret parse_postfix(p, n)
     }
     if peek_kind(p, "FALSE") == 1 {
         let t = advance(p)
         let n = ast_expr("Bool")
         set_expr_span(n, p.source_path, t)
         n.value = "0"
-        ret n
+        ret parse_postfix(p, n)
     }
     if peek_kind(p, "NUMBER") == 1 {
         let t = advance(p)
         let n = ast_expr("Literal")
         set_expr_span(n, p.source_path, t)
         n.value = t.text
-        ret n
+        ret parse_postfix(p, n)
     }
     if peek_kind(p, "CHAR") == 1 {
         let t = advance(p)
         let n = ast_expr("Literal")
         set_expr_span(n, p.source_path, t)
         n.value = t.text
-        ret n
+        ret parse_postfix(p, n)
     }
     if peek_kind(p, "STRING") == 1 {
         let t = advance(p)
@@ -1932,6 +1932,12 @@ fun parse_primary(p: Parser): AstExpr {
     }
     ret ast_expr_empty()
 }
+fun number_token_is_hex(text: str): i64 {
+    if text.len >= 2 && text.data[0] == 48 && (text.data[1] == 120 || text.data[1] == 88) {
+        ret 1
+    }
+    ret 0
+}
 fun parse_unary(p: Parser): AstExpr {
     if peek_kind(p, "BANG") == 1 {
         let t = advance(p)
@@ -1943,6 +1949,16 @@ fun parse_unary(p: Parser): AstExpr {
     }
     if peek_kind(p, "MINUS") == 1 {
         let t = advance(p)
+        if peek_kind(p, "NUMBER") == 1 && is_i64_min_magnitude(peek(p).text, number_token_is_hex(peek(p).text)) == 1 {
+            let next = advance(p)
+            let n = ast_expr("Literal")
+            n.file = p.source_path
+            n.line = t.line
+            n.col = t.col
+            n.end_col = next.end_col
+            n.value = "-9223372036854775808"
+            ret parse_postfix(p, n)
+        }
         let n = ast_expr("Unary")
         set_expr_span(n, p.source_path, t)
         n.op = "-"
@@ -2026,11 +2042,31 @@ fun parse_logic_and(p: Parser): AstExpr {
     }
     ret left
 }
-fun parse_expr(p: Parser): AstExpr {
+fun parse_logic_or(p: Parser): AstExpr {
     let left = parse_logic_and(p)
     for peek_kind(p, "OR") == 1 {
         let op = advance(p)
         left = bin_node(op, left, parse_logic_and(p))
+    }
+    ret left
+}
+fun parse_expr(p: Parser): AstExpr {
+    let left = parse_logic_or(p)
+    if peek_kind(p, "QMARK_QMARK") == 1 {
+        let op = advance(p)
+        let node = ast_expr("Coalesce")
+        set_expr_span(node, p.source_path, op)
+        expr_set_left(node, left)
+        if is_transfer(peek(p).kind) == 1 {
+            let arm = ast_arm(p, op)
+            arm.is_block = 1
+            arm.body = ast_block()
+            push(arm.body.stmts, parse_arm_stmt(p))
+            push(node.arms, arm)
+        } else {
+            expr_set_right(node, parse_expr(p))
+        }
+        ret node
     }
     ret left
 }

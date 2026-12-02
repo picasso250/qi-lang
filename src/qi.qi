@@ -302,6 +302,15 @@ fun remap_expr_ids(expr: AstExpr, base: i64): i64 {
         remap_expr_ids(expr_right(expr), base)
         ret 0
     }
+    if expr.kind == "Coalesce" {
+        remap_expr_ids(expr_left(expr), base)
+        if expr.arms.len == 1 {
+            remap_block_ids(expr.arms.data[0].body, base)
+        } else {
+            remap_expr_ids(expr_right(expr), base)
+        }
+        ret 0
+    }
     if expr.kind == "Binary" {
         remap_expr_ids(expr_left(expr), base)
         remap_expr_ids(expr_right(expr), base)
