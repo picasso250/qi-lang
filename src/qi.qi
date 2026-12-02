@@ -1,5 +1,5 @@
 #
-# Qi self-hosted compiler driver: qi build | qi check | qi test.
+# Qi self-hosted compiler driver: qi build | qi check | qi test | qi fmt.
 #
 fun die_driver(msg: str): i64 {
     print("qi: ")
@@ -510,6 +510,8 @@ type DriverOptions {
     output_path: str
     asm_path: str
     target: str
+    fmt_check: i64
+    fmt_stdout: i64
     inputs: str[]
 }
 fun parse_driver_options(): DriverOptions {
@@ -521,12 +523,14 @@ fun parse_driver_options(): DriverOptions {
         output_path: "",
         asm_path: "",
         target: host_os(),
+        fmt_check: 0,
+        fmt_stdout: 0,
         inputs: [],
     }
     let i = 1
     if argv.len > 1 {
         let cmd = argv.data[1]
-        if cmd == "build" || cmd == "check" || cmd == "test" {
+        if cmd == "build" || cmd == "check" || cmd == "test" || cmd == "fmt" {
             options.mode = cmd
             i = 2
         }
@@ -575,6 +579,10 @@ fun parse_driver_options(): DriverOptions {
             options.filter = argv.data[i]
         } else if arg == "--emit-only" {
             options.emit_only = 1
+        } else if arg == "--check" {
+            options.fmt_check = 1
+        } else if arg == "--stdout" {
+            options.fmt_stdout = 1
         } else {
             if arg.len > 0 && arg.data[0] == 45 {
                 die_driver("unknown option: " + arg)
@@ -584,7 +592,7 @@ fun parse_driver_options(): DriverOptions {
         i = i + 1
     }
     if options.inputs.len == 0 {
-        die_driver("usage: qi [build|check|test] [--target windows|linux] [--error-format=text|json] [-o path] <input.qi>...")
+        die_driver("usage: qi [build|check|test|fmt] [--target windows|linux] [--error-format=text|json] [-o path] <input.qi>...")
     }
     if options.mode == "build" && options.output_path.len == 0 {
         if options.target == "linux" {
@@ -1056,6 +1064,10 @@ fun compile_ast_to_exe(ast: AstProgram, target: str, asm_path: str, output_path:
 }
 fun main(): void {
     let options = parse_driver_options()
+    if options.mode == "fmt" {
+        fmt_run(options.inputs, options.fmt_check, options.fmt_stdout, options.error_format)
+        exit(0)
+    }
     let bag = diag_bag()
     let ast = load_program_packages(options.inputs, options.mode, bag)
     let require_main = 0

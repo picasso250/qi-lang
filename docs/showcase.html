@@ -246,7 +246,7 @@
   /* ── Metrics Strip ── */
   .metrics {
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(5, 1fr);
     border-bottom: 1px solid var(--line);
     background: var(--paper-2);
   }
@@ -782,7 +782,7 @@
     <a class="brand" href="#">
       <div class="seal-mark">契</div>
       <span class="brand-name">qi-lang</span>
-      <span class="brand-tag">M3 · self-hosted + GC</span>
+      <span class="brand-tag">M5.3 · self-hosted + qi fmt</span>
     </a>
     <nav class="nav-links">
       <a class="hide-sm" href="#why">设计哲学</a>
@@ -807,7 +807,7 @@
         <p class="hero-lead">
           过去 70 年，编程语言都在讨好人类的手指——省打字、加语法糖、搞隐式魔法。
           但 AI Agent <strong>不怕多敲字，只怕隐式黑箱、空指针暗雷和三分钟一次的编译反馈</strong>。
-          <strong>Qi（契）</strong> 把 Go 的极简直白、ML/Rust 的无 <code>null</code> 强护栏、双端自动 GC、值捕获闭包、运行期契约和 0.65 秒单文件原生编译焊在一起。
+          <strong>Qi（契）</strong> 把 Go 的极简直白、ML/Rust 的无 <code>null</code> 强护栏、双端自动 GC、值捕获闭包、运行期契约和 0.77 秒单文件原生编译焊在一起。
         </p>
         <div class="hero-actions">
           <a class="btn btn-primary" href="#playground">看真实代码与自包含裁判 →</a>
@@ -824,13 +824,16 @@
         <div class="term-body"><span class="t-prompt">$</span> <span class="t-cmd">python build.py</span>
 <span class="t-dim">=== [1/3] Stage-0 (pure Python) -> qi-seed.exe ===</span>
 <span class="t-dim">=== [2/3] Seed -> Generation 1 (self-hosted) ===</span>
-<span class="t-dim">gen1: 589312 bytes  (0.684 s)</span>
+<span class="t-dim">gen1: 665600 bytes  (0.808 s)</span>
 <span class="t-dim">=== [3/3] Gen 1 -> Gen 2 (fixed-point check) ===</span>
-<span class="t-dim">gen2: 589312 bytes  (0.644 s)</span>
-<span class="t-hash">sha256: 2641243659384594aef7a232...973b506</span>
+<span class="t-dim">gen2: 665600 bytes  (0.771 s)</span>
+<span class="t-hash">sha256: 1d8baf5e70d668c9...ee82a7dd314cb6</span>
 <span class="t-ok">OK: byte-identical fixed point -> build\qi.exe</span>
 
 <span class="t-prompt">$</span> <span class="t-cmd">.\build\qi.exe check app</span>
+<span class="t-ok">OK</span>
+
+<span class="t-prompt">$</span> <span class="t-cmd">.\build\qi.exe fmt --check src\fmt.qi</span>
 <span class="t-ok">OK</span>
 
 <span class="t-prompt">$</span> <span class="t-cmd">.\build\qi.exe test app</span>
@@ -846,11 +849,11 @@
   <!-- ── REAL METRICS ── -->
   <div class="metrics">
     <div class="metric">
-      <div class="metric-val">589 <span class="unit">KB</span></div>
-      <div class="metric-label">单个 <code>qi.exe</code> 包含完整前端、包系统、闭包、契约、x64 汇编器、双端 GC 与 PE/ELF 写入器</div>
+      <div class="metric-val">650 <span class="unit">KB</span></div>
+      <div class="metric-label">单个 <code>qi.exe</code> 包含完整前端、包系统、闭包、契约、格式化器、x64 汇编器、双端 GC 与 PE/ELF 写入器</div>
     </div>
     <div class="metric">
-      <div class="metric-val">0.65 <span class="unit">s</span></div>
+      <div class="metric-val">0.77 <span class="unit">s</span></div>
       <div class="metric-label">编译器完整自举耗时（内置 GC 实跑），严格验证 <code>gen1 == gen2</code> 逐字节不动点</div>
     </div>
     <div class="metric">
@@ -860,6 +863,10 @@
     <div class="metric">
       <div class="metric-val">17 <span class="unit">关键字</span></div>
       <div class="metric-label">全仓彻底移除 <code>new</code> / <code>return</code> / <code>while</code>，连冷启动 <code>stage0</code> 也 100% 无 <code>null</code></div>
+    </div>
+    <div class="metric">
+      <div class="metric-val">4 <span class="unit">CLI</span></div>
+      <div class="metric-label"><code>qi check</code> / <code>qi test</code> / <code>qi build</code> / <code>qi fmt</code>——检、测、编、格式化收在同一个二进制里</div>
     </div>
   </div>
 
@@ -900,7 +907,7 @@
           <div class="card-num">PRINCIPLE 03</div>
           <h3>小到能一口气读完的原生工具链</h3>
           <p>
-            不是套壳转译 C，也不是 2 GB 的 LLVM 前端。一个 589 KB 单文件二进制搞定 <code>qi check</code>、<code>qi test</code>（自带防 <code>exit(0)</code> 假绿校验）和 <code>qi build</code>，内置双端保守式 GC 并零依赖直出 Windows PE32+ 与 Linux 静态 ELF64。
+            不是套壳转译 C，也不是 2 GB 的 LLVM 前端。一个 649 KB 单文件二进制搞定 <code>qi check</code>、<code>qi test</code>（自带防 <code>exit(0)</code> 假绿校验）、<code>qi build</code> 与 <code>qi fmt</code>（无损幂等格式化），内置双端保守式 GC 并零依赖直出 Windows PE32+ 与 Linux 静态 ELF64。
           </p>
           <div class="vs">vs Go / Rust：比 Go 更严的空值/和类型护栏，比 Rust 快一个量级的反馈环</div>
         </div>
@@ -925,7 +932,7 @@
           <button class="play-tab" data-key="option">02 · 无 null 链表 (option)</button>
           <button class="play-tab" data-key="result">03 · result &amp; ? 传播</button>
           <button class="play-tab" data-key="pkgmap">04 · import / pub 包与 map</button>
-          <button class="play-tab" data-key="m4">05 · 切片、契约与闭包 (M4)</button>
+          <button class="play-tab" data-key="m4">05 · 现代 M5：for..in、容器与方法</button>
           <button class="play-tab" data-key="verifier">06 · AI 裁判多错误实战</button>
         </div>
         <div class="play-body">
@@ -1118,7 +1125,7 @@
               <td>无编译期强校验</td>
               <td>秒级</td>
               <td>大项目较慢（拖慢 Agent 循环）</td>
-              <td class="col-qi">毫秒级（0.65s 完整自举）</td>
+              <td class="col-qi">毫秒级（0.87s 完整自举）</td>
             </tr>
             <tr>
               <td>AI 心智摩擦</td>
@@ -1139,7 +1146,7 @@
               <td>解释器 + 虚拟环境依赖</td>
               <td>数百 MB 工具链</td>
               <td>GB 级 LLVM + Cargo</td>
-              <td class="col-qi">589 KB 单文件，内置双端 GC，Win/Linux 零依赖直出</td>
+              <td class="col-qi">649 KB 单文件，内置双端 GC，Win/Linux 零依赖直出</td>
             </tr>
           </tbody>
         </table>
@@ -1154,7 +1161,7 @@
         <div class="sec-kicker">05 / Zero-Dependency Pipeline</div>
         <h2>一条肉眼就能看穿的编译管线</h2>
         <p class="sec-desc">
-          整个自举编译器只有 9 个 <code>.qi</code> 文件，内置 x86-64 汇编器与 PE32+/ELF64 二进制写入器，且把两套 OS 运行时通过 <code>embed()</code> 编进自身。
+          整个自举编译器只有 10 个 <code>.qi</code> 文件，内置 x86-64 汇编器与 PE32+/ELF64 二进制写入器，且把两套 OS 运行时通过 <code>embed()</code> 编进自身。
         </p>
       </div>
       <div class="pipe-box">
@@ -1256,9 +1263,22 @@
           <div class="mile-head"><span>M4.1–M4.3 · 切片、契约、闭包与彻底去 new</span><span class="badge badge-done">DONE</span></div>
           <p>取消 4 参数上限、精确基址 <code>slice[T]</code>、运行期 <code>requires/ensures</code>、一等函数与值捕获闭包、禁止隐式 <code>i64→u8</code> 窄化、<code>list_fill</code> 并全仓（含 <code>stage0</code>）彻底删除 <code>new</code>。</p>
         </div>
+        <div class="mile done">
+          <div class="mile-head"><span>M5.1 · 单语句/发散 match、容器字面量与 if 表达式</span><span class="badge badge-done">DONE</span></div>
+          <p><code>match</code> 分支可直接写赋值或 <code>ret</code>/<code>break</code>/<code>continue</code>，全路径离开的分支可与任意结果类型合并；<code>[a, b]</code> / <code>{k: v}</code> 支持跨行与尾逗号、按上下文推导元素类型；表达式 <code>if</code>（含 <code>else if</code>）；<code>+=</code>/<code>-=</code> 目标只求值一次；<code>parse_i64(str): option[i64]</code>。</p>
+          <p><strong>零样本实测：</strong>仅以 <code>docs/AI_SPEC.md</code> 为规格交付 280 行 JSON 解析器（递归 <code>enum</code> + <code>list</code>/<code>map</code> + <code>result</code>/<code>?</code>），<code>qi check</code> 首轮返回 <code>OK</code>、<code>qi test</code> 全绿；解析 116 KiB JSON（建树 + 双遍历）约 6 ms ≈ 19 MB/s（已扣除进程启动开销）。</p>
+        </div>
+        <div class="mile done">
+          <div class="mile-head"><span>M5.2 · for..in、str 索引与 6 个内建方法、panic</span><span class="badge badge-done">DONE</span></div>
+          <p>上下文词 <code>in</code> 引入半开区间与集合遍历（<code>list</code> / <code>slice</code> / <code>str</code>，逐轮快照、体内 <code>push</code> 安全）；只读 <code>s[i]: u8</code> 带越界陷阱；<code>contains</code> / <code>starts_with</code> / <code>ends_with</code> / <code>find</code> / <code>trim</code> / <code>split</code> 六个内建方法；<code>panic(msg): never</code> 作为底类型打通 <code>match</code> / <code>if</code> / <code>ret</code> 位置。</p>
+        </div>
+        <div class="mile done">
+          <div class="mile-head"><span>M5.3 · qi fmt 确定性无损格式化</span><span class="badge badge-done">DONE</span></div>
+          <p><code>qi fmt [--check] [--stdout]</code> 输出唯一标准风格（4 空格缩进、二元运算符两侧单空格、一元 <code>-x</code>/<code>!f</code>、<code>0..n</code>、契约缩进、注释原样、CRLF→LF、空行折叠）；自带轻量扫描器保留原始字节切片，只重排空白不改 token 文本，<code>fmt(fmt(x)) == fmt(x)</code> 恒成立，语法错误一律拒改。</p>
+        </div>
         <div class="mile next">
-          <div class="mile-head"><span>M4.4 · Agent 零样本压测与档位 2 泛型评估</span><span class="badge badge-next">NEXT</span></div>
-          <p>仅喂 <code>docs/AI_SPEC.md</code> 让真实 Agent 零样本交付 Win/Linux 双端原生程序，并按实战刚需评估极简单态化泛型。</p>
+          <div class="mile-head"><span>M6 · 档位 2 极简泛型与真实项目落地</span><span class="badge badge-next">NEXT</span></div>
+          <p>零样本压测已在 M5 完成；下一步按实战刚需评估极简单态化泛型（<code>type Queue[T]</code> / <code>fun swap[T]</code>），并落地首个真实 CLI / 服务项目。</p>
         </div>
       </div>
     </div>
@@ -1274,9 +1294,10 @@
       </div>
       <div class="qs-box">
         <pre class="qs-pre" id="qsCmds">cd C:\Users\MECHREV\projects\qi-lang
-python build.py                                           # 0.5s 孵化 + gen1 == gen2 不动点
-python test.py                                            # 跑全套 stage0 / e2e / M1 / M2 / M3 / M4 测试
+python build.py                                           # 0.9s 孵化 + gen1 == gen2 不动点
+python test.py                                            # 跑全套 stage0 / e2e / M1..M5.3 测试
 .\build\qi.exe check examples\00_hello_world.qi           # 通过直接返回 OK
+.\build\qi.exe fmt --check src\fmt.qi                    # 格式已规范则返回 OK
 .\build\qi.exe build --target linux -o hello-linux examples\00_hello_world.qi</pre>
         <button class="copy-btn" id="copyBtn">复制命令</button>
       </div>
@@ -1417,34 +1438,70 @@ const EXAMPLES = {
     note: `<strong>看点：</strong> <code>import "geom"</code> 默认以目录名作包前缀（仅遇重名目录冲突才用 <code>as</code> 消歧）；跨包 <code>pub</code> 结构体、递归 <code>enum</code>、方法与 <code>map</code> 键无缝打通；循环导入（<code>E0501</code>）与私有访问（<code>E0504</code>）在 <code>qi check</code> 一眼拦截。`
   },
   m4: {
-    cmd: "$ qi test m4_demo.qi",
+    cmd: "$ qi test m5_demo.qi",
     hasFmt: false,
-    code: `<span class="cm"># 运行期契约 + 值捕获闭包 + 精确基址只读切片 + 安全 list_fill</span>
-<span class="kw">fun</span> <span class="fn">clamp_add</span>(a: <span class="ty">i64</span>, b: <span class="ty">i64</span>): <span class="ty">i64</span>
-    requires a &gt;= <span class="nu">0</span> &amp;&amp; b &gt;= <span class="nu">0</span>
-    ensures result &gt;= a &amp;&amp; result &gt;= b
+    code: `<span class="cm"># M5 现代写法：for..in、容器字面量、if 表达式、str 方法与运行期契约</span>
+<span class="kw">fun</span> <span class="fn">score</span>(words: <span class="ty">list</span>[<span class="ty">str</span>], bonus: <span class="ty">i64</span>): <span class="ty">i64</span>
+    requires bonus &gt;= <span class="nu">0</span>
+    ensures result &gt;= bonus
 {
-    <span class="kw">ret</span> a + b
+    <span class="kw">let</span> total = bonus
+    <span class="kw">for</span> w <span class="cm">in</span> words {              <span class="cm"># in 是上下文词，不是关键字</span>
+        total += w.<span class="fn">trim</span>().len
+    }
+    <span class="kw">ret</span> total
 }
 
-<span class="kw">fun</span> <span class="fn">make_adder</span>(base: <span class="ty">i64</span>): <span class="kw">fun</span>(<span class="ty">i64</span>): <span class="ty">i64</span> {
-    <span class="cm"># 创建时值快照捕获，只读无隐式可变共享</span>
-    <span class="kw">ret</span> <span class="kw">fun</span>(x: <span class="ty">i64</span>): <span class="ty">i64</span> { <span class="kw">ret</span> <span class="fn">clamp_add</span>(base, x) }
+<span class="kw">fun</span> <span class="fn">tally</span>(text: <span class="ty">str</span>): <span class="ty">map</span>[<span class="ty">str</span>, <span class="ty">i64</span>] {
+    <span class="kw">let</span> counts: <span class="ty">map</span>[<span class="ty">str</span>, <span class="ty">i64</span>] = {}      <span class="cm"># 空 map 由注解定型</span>
+    <span class="kw">for</span> piece <span class="cm">in</span> text.<span class="fn">split</span>(<span class="st">","</span>) {
+        <span class="kw">let</span> key = piece.<span class="fn">trim</span>()
+        <span class="kw">if</span> key.len &gt; <span class="nu">0</span> {
+            <span class="kw">let</span> seen = <span class="kw">match</span> counts.<span class="fn">get</span>(key) {
+                <span class="fn">some</span>(v) =&gt; v
+                none =&gt; <span class="nu">0</span>
+            }
+            counts.<span class="fn">set</span>(key, seen + <span class="nu">1</span>)
+        }
+    }
+    <span class="kw">ret</span> counts
 }
 
-<span class="kw">test</span> <span class="st">"slices, contracts, closures &amp; list_fill"</span> {
-    <span class="kw">let</span> xs = <span class="fn">list_fill</span>(<span class="nu">5</span>, <span class="nu">10</span>)
-    xs[<span class="nu">2</span>] = <span class="nu">32</span>
-    <span class="kw">let</span> view: <span class="ty">slice</span>[<span class="ty">i64</span>] = xs[<span class="nu">1</span>..<span class="nu">4</span>]   <span class="cm"># 零拷贝只读视图，保留精确 GC 基址</span>
-    <span class="kw">let</span> add10 = <span class="fn">make_adder</span>(view[<span class="nu">0</span>])
-    <span class="fn">assert</span>(<span class="fn">add10</span>(view[<span class="nu">1</span>]) == <span class="nu">42</span>, <span class="st">"10 + 32 == 42"</span>)
+<span class="kw">fun</span> <span class="fn">classify</span>(n: <span class="ty">i64</span>): <span class="ty">str</span> {
+    <span class="kw">ret</span> <span class="kw">if</span> n &gt; <span class="nu">0</span> { <span class="st">"pos"</span> } <span class="kw">else</span> <span class="kw">if</span> n &lt; <span class="nu">0</span> { <span class="st">"neg"</span> } <span class="kw">else</span> { <span class="st">"zero"</span> }
+}
+
+<span class="kw">fun</span> <span class="fn">make_offset</span>(base: <span class="ty">i64</span>): <span class="kw">fun</span>(<span class="ty">i64</span>): <span class="ty">i64</span> {
+    <span class="kw">ret</span> <span class="kw">fun</span>(x: <span class="ty">i64</span>): <span class="ty">i64</span> { <span class="kw">ret</span> x + base }
+}
+
+<span class="kw">test</span> <span class="st">"modern M5 surface"</span> {
+    <span class="kw">let</span> words = [<span class="st">"  qi "</span>, <span class="st">"契"</span>, <span class="st">"core"</span>]
+    <span class="fn">assert</span>(<span class="fn">score</span>(words, <span class="nu">30</span>) == <span class="nu">39</span>, <span class="st">"for..in over list[str] + trim"</span>)
+    <span class="kw">let</span> counts = <span class="fn">tally</span>(<span class="st">"a, b ,a,,c"</span>)
+    <span class="fn">assert</span>(counts.len == <span class="nu">3</span> &amp;&amp; counts.<span class="fn">get</span>(<span class="st">"a"</span>) == <span class="fn">some</span>(<span class="nu">2</span>), <span class="st">"map literal + split"</span>)
+    <span class="fn">assert</span>(<span class="fn">classify</span>(<span class="nu">0</span> - <span class="nu">3</span>) == <span class="st">"neg"</span> &amp;&amp; <span class="fn">classify</span>(<span class="nu">0</span>) == <span class="st">"zero"</span>, <span class="st">"if expression"</span>)
+    <span class="kw">let</span> off = <span class="fn">make_offset</span>(<span class="nu">2</span>)
+    <span class="fn">assert</span>(<span class="fn">off</span>(<span class="nu">40</span>) == <span class="nu">42</span>, <span class="st">"value-capture closure"</span>)
+    <span class="kw">let</span> bump = <span class="kw">match</span> <span class="fn">parse_i64</span>(<span class="st">"4"</span>) {
+        <span class="fn">some</span>(v) =&gt; v
+        none =&gt; <span class="nu">0</span>
+    }
+    <span class="kw">let</span> total = <span class="nu">0</span>
+    <span class="kw">for</span> g <span class="cm">in</span> [<span class="nu">1</span>, <span class="nu">0</span> - <span class="nu">2</span>, <span class="nu">39</span>] {
+        total += g
+    }
+    total += bump
+    <span class="fn">assert</span>(total == <span class="nu">42</span>, <span class="st">"+= / -= and parse_i64"</span>)
+    <span class="fn">assert</span>(<span class="st">"qi"</span>[<span class="nu">0</span>] == <span class="nu">113</span> &amp;&amp; <span class="st">"qi-lang"</span>.<span class="fn">contains</span>(<span class="st">"lang"</span>), <span class="st">"str index + contains"</span>)
+    <span class="fn">assert</span>(<span class="st">" a "</span>.<span class="fn">trim</span>() == <span class="st">"a"</span> &amp;&amp; <span class="st">"a.b.c"</span>.<span class="fn">split</span>(<span class="st">"."</span>).len == <span class="nu">3</span>, <span class="st">"str methods"</span>)
 }`,
-    out: `  RUN   slices, contracts, closures &amp; list_fill
-  PASS  slices, contracts, closures &amp; list_fill
+    out: `  RUN   modern M5 surface
+  PASS  modern M5 surface
 
 1 passed, 0 failed
-<span class="t-dim">exit code: 0  (exact-base slice[T] + value-capture closure + contracts)</span>`,
-    note: `<strong>看点：</strong> <code>slice[T]</code> 内部存 <code>{ backing, len, start }</code> 避免 GC 内部指针误收；闭包只读快照捕获（修改捕获名直接 <code>E0317</code>）；<code>requires/ensures</code> 覆盖所有返回与 <code>?</code> 路径；<code>list_fill</code> 彻底取代旧版 <code>new</code>。`
+<span class="t-dim">exit code: 0  (for..in + [a, b] / {k: v} + if expr + str methods + contracts)</span>`,
+    note: `<strong>看点：</strong> <code>for x in coll</code> 覆盖 <code>list</code> / <code>slice</code> / <code>str</code> 且逐轮快照（闭包捕获拿到当次值）；<code>in</code> 是上下文词而非全局关键字，<code>for in_word &gt; 0</code> 仍走条件循环；<code>if</code> 是表达式，<code>[a, b]</code> / <code>{k: v}</code> 按上下文推导元素类型；<code>requires</code>/<code>ensures</code> 在运行期自动插桩，<code>qi fmt</code> 会把这一切排成唯一标准风格。`
   },
   verifier: {
     cmd: "$ qi check broken.qi",

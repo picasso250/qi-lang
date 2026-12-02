@@ -28,6 +28,7 @@ HOST_TARGET = "linux" if IS_LINUX else "windows"
 SOURCES = (
     "src/qi.qi",
     "src/diag.qi",
+    "src/fmt.qi",
     "src/lexer.qi",
     "src/parser.qi",
     "src/sema.qi",

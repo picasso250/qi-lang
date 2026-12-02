@@ -201,7 +201,7 @@ fun describe(e: Expr): str {
 qi check  [--error-format=text|json] <path>   # 毫秒级只检不编，核心 AI 反馈环
 qi build  [--target windows|linux] [-o out] [--asm out.asm] <path>
 qi test   [--filter name] [--error-format=text|json] <path>
-qi fmt    <path>                               # 单一标准格式，消除代码风格熵
+qi fmt    [--check] [--stdout] <path>          # 单一标准格式，消除代码风格熵
 ```
 
 ### 4.1 多错误恢复 + 自包含诊断输出
@@ -316,6 +316,14 @@ M4.2.1 / M4.3（已完成）：禁止隐式有损 `i64 -> u8` 窄化并新增显
 - **6 个内建 `str` 方法**（`runtime/str_methods.asm`，全部 `_str_alloc` 出全新副本，零内部指针）：`contains` / `starts_with` / `ends_with` / `find`（`option[i64]`）/ `trim`（32/9/13/10）/ `split`（左到右非重叠；空分隔符按字节切分）。`split` 的输出 `list[str]` 表头与 `s`、`sep`、每个元素全程驻留 `[rbp-...]` 栈槽，分配与 `_arr_push` 期间均可被保守 GC 精确定位。
 - **`panic(msg: str): never`**：打印 `PANIC (<file>:<line>): <msg>` 后 `exit(1)`；`never` 为底类型，`none => panic(...)`、`if/else` 表达式、`ret` 位置与 `fun f(): i64 { panic(...) }` 均不再触发 `E0205`，但被 `&&` / `||` 短路或置于 `assert` 第二参数时仍不满足返回检查。`let f = panic` 为 `E0311`，参数错误为 `E0312`。
 - `tests/m5_2/` 覆盖全部循环形态、闭包逐轮快照、体内 `push` 扩容、越界陷阱、六个方法与 GC 抖动、`panic` 各位置与全部负向诊断，并校验双端 PE32+ / 静态 ELF64。
+
+## M5.3 · `qi fmt` 确定性无损格式化
+
+- **单一标准格式**：`qi fmt [--check] [--stdout] <file.qi | dir>...` 把源码重排为唯一标准写法——4 空格缩进；二元/赋值运算符（含 `=>`）两侧各一个空格；一元 `-x` / `!flag` 后不加空格；区间 `0..n`、`xs[1..4]`、`xs[..]` 内无空格；逗号前无空格、后一个空格；`a: i64` 冒号后一个空格；`.` 与后缀 `?` 紧贴操作数；单行 `{ ... }` 内部各一个空格而 `{}` 保持空；行尾注释 `#` 前两个空格，独立注释行取当前块缩进。`requires` / `ensures` 相对 `fun` 行多缩进 1 级，收尾 `{` 回到 `fun` 行缩进。
+- **无损且幂等**：`src/fmt.qi` 自带独立轻量扫描器（`lexer.qi` 零改动），字符串、字符字面量、`0x...` 数字与 `#` 注释一律保留原始字节切片，因此只重排空白、绝不改写任何 token 文本，`fmt(fmt(src)) == fmt(src)` 恒成立；把整份 `src/` 格式化后重新编译，产物与未格式化时字节完全相同。
+- **换行与空行**：`\r\n` / `\r` 统一为 `\n`；行尾空白剥除；连续空行压缩为 1 行；首尾空行丢弃；输出结尾恰好一个 `\n`（空文件输出空串）。
+- **安全闸门优先**：每个目标先过 `lex_with_diags` + `parse_program`，任一文件有词法/语法错误即打印诊断并退出 1，绝不改坏任何文件。`--check` 仅打印 `needs formatting: <path>` 并以 1 退出（全部合规时输出 `OK`）；`--stdout` 只打印单文件结果不落盘；默认就地写回（`write_file` 失败即报错退出 1）。目录递归只收 `.qi` 并按 `sort_strs` 排序，跳过 `.git`、`build`、以 `.` 开头的目录与名字以 `.qi` 结尾的目录。
+- `tests/m5_3/` 覆盖脏缩进 / CRLF / 多空行 / 行尾空格、二元与一元 `-`、区间四态、`fun` 三种形态、契约、单语句 / 块 / map 字面量分支、`if` 表达式、注释与 UTF-8 转义字符串，并验证 `--check` / `--stdout` / 目录递归 / 语法错误不落地，以及 `tests/m5` 与 `tests/m5_2` 的 `features.qi` 格式化后仍双端编译、运行输出不变。
 
 ## 8. 已确认的工程决策（Resolved Decisions）
 
