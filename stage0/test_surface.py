@@ -49,6 +49,7 @@ def main():
     expect_rejected("fun main(): void {\nos.Sleep(1)\n}\n")
     expect_rejected("fun main(): void {\nreturn\n}\n")
     expect_rejected("fun main(): void {\nwhile 1 {\n}\n}\n")
+    expect_rejected("type P {\nx: i64\n}\nfun main(): void {\nlet p = new P\n}\n")
 
     with tempfile.TemporaryDirectory() as temp:
         root = Path(temp)
@@ -80,15 +81,15 @@ def main():
             "extend expects (u8[], u8[] | str)",
         )
         expect_codegen_rejected(
-            'fun main(): void {\nlet a = new i64[]\nextend(a, "src")\n}\n',
+            'fun main(): void {\nlet a: list[i64] = []\nextend(a, "src")\n}\n',
             "extend expects (u8[], u8[] | str)",
         )
         expect_codegen_rejected(
-            'fun main(): void {\nlet a = new u8[]\nlet b = new i64[]\nextend(a, b)\n}\n',
+            'fun main(): void {\nlet a: list[u8] = []\nlet b: list[i64] = []\nextend(a, b)\n}\n',
             "extend expects (u8[], u8[] | str)",
         )
         expect_codegen_rejected(
-            'fun main(): void {\nlet a = new u8[]\nextend(a)\n}\n',
+            'fun main(): void {\nlet a: list[u8] = []\nextend(a)\n}\n',
             "extend expects (u8[], u8[] | str)",
         )
     print("stage-0 surface passed")

@@ -624,6 +624,47 @@ test "lossless literals and explicit conversions" {
 """
 
 
+NEW_REMOVED_BAD = r"""type Box { x: i64 }
+fun bad(): void {
+    let a = new Box
+    let b = new i64[]
+    let c = new i64[4]
+    let d = new list[i64]
+}
+"""
+
+LIST_FILL_OK = r"""test "list_fill initializes i64, u8, option, and empty lists safely" {
+    let nums = list_fill(4, 7)
+    assert(nums.len == 4 && nums[0] == 7 && nums[3] == 7, "i64 fill")
+    let raw = list_fill(4, u8(65))
+    assert(raw.len == 4 && raw[0] == 65 && raw[3] == 65, "u8 fill")
+    let opts: list[option[i64]] = list_fill(3, none)
+    assert(opts.len == 3 && opts[0] == none && opts[2] == none, "option fill")
+    opts[1] = some(42)
+    assert(opts[1] == some(42), "option fill mutable")
+    let empty = list_fill(0, "hi")
+    assert(empty.len == 0, "zero-length fill")
+    let bytes_ctx: list[u8] = list_fill(2, 255)
+    assert(bytes_ctx[0] == 255 && bytes_ctx[1] == 255, "contextual u8 literal fill")
+}
+"""
+
+LIST_FILL_BAD = r"""fun nope(): void {}
+fun bad(n: i64): void {
+    let a = list_fill(4)
+    let b = list_fill("x", 0)
+    let c = list_fill(4, nope())
+    let d: list[u8] = list_fill(4, n)
+}
+"""
+
+LIST_FILL_NEG = r"""fun main(): void {
+    let xs = list_fill(-1, 0)
+    print(itoa(xs.len))
+}
+"""
+
+
 def expect_codes(compiler: Path, cwd: Path, name: str, source: str, expected: list[str]) -> bool:
     path = cwd / name
     path.write_text(source, encoding="utf-8", newline="\n")
@@ -812,6 +853,20 @@ def main() -> int:
                 failed = True
             else:
                 print(f"  PASS  gc_view cross-build ({cross})")
+
+        if not expect_codes(compiler, work, "new_removed_bad.qi", NEW_REMOVED_BAD, ["E0114", "E0114", "E0114", "E0114"]):
+            failed = True
+        if not expect_codes(compiler, work, "list_fill_bad.qi", LIST_FILL_BAD, ["E0312", "E0312", "E0312", "E0304"]):
+            failed = True
+        (work / "list_fill_ok.qi").write_text(LIST_FILL_OK, encoding="utf-8", newline="\n")
+        res = run_qi(compiler, work, "test", "list_fill_ok.qi")
+        if res.returncode != 0 or "1 passed, 0 failed" not in res.stdout:
+            print(f"  FAIL  list_fill_ok.qi:\n{res.stdout}\n{res.stderr}")
+            failed = True
+        else:
+            print("  PASS  list_fill initializes i64/u8/option/empty lists")
+        if not expect_run(compiler, work, "list_fill_neg.qi", LIST_FILL_NEG, 1, ""):
+            failed = True
 
     if failed:
         return 1

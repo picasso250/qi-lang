@@ -5,8 +5,6 @@ type PointerNode {
     value: i64
 }
 fun main(): void {
-    let n = new PointerNode
-    n.kind = 42
-    n.value = 10
+    let n = PointerNode { kind: 42, value: 10 }
     ExitProcess(n.kind)
 }

@@ -83,3 +83,61 @@ _arr_push_done:
     mov rsp, rbp
     pop rbp
     ret
+
+; ── _arr_fill: allocate dynamic array { data, len, cap } filled with count copies of value ──
+; rcx = count, rdx = value, r8 = elem_size (1 or 8)
+; returns: rax = &arr
+_arr_fill:
+    push rbp
+    mov rbp, rsp
+    sub rsp, 64
+    test rcx, rcx
+    jge _arr_fill_nonneg
+    mov ecx, 1
+    call _rt_exit
+_arr_fill_nonneg:
+    mov [rbp-8], rcx        ; count
+    mov [rbp-16], rdx       ; value (GC root if pointer)
+    mov [rbp-24], r8        ; elem_size
+
+    mov rcx, 24
+    call _rt_alloc
+    mov [rbp-32], rax       ; arr header (GC root)
+    mov rcx, [rbp-8]        ; count
+    mov [rax+8], rcx        ; len = count
+    cmp rcx, 1
+    jge _arr_fill_cap_ok
+    mov rcx, 1
+_arr_fill_cap_ok:
+    mov [rax+16], rcx       ; cap = max(count, 1)
+    imul rcx, [rbp-24]      ; cap * elem_size
+    call _rt_alloc
+    mov rcx, [rbp-32]       ; arr header
+    mov [rcx], rax          ; data = buf
+
+    mov r8, rax             ; dst ptr
+    mov r9, [rbp-8]         ; remaining count
+    test r9, r9
+    jz _arr_fill_done
+    mov rdx, [rbp-16]       ; value
+    test rdx, rdx
+    jz _arr_fill_done       ; _rt_alloc already zero-initialized the buffer
+    mov r10, [rbp-24]       ; elem_size
+    cmp r10, 1
+    je _arr_fill_u8
+_arr_fill_qword:
+    mov [r8], rdx
+    add r8, 8
+    dec r9
+    jnz _arr_fill_qword
+    jmp _arr_fill_done
+_arr_fill_u8:
+    mov [r8], dl
+    inc r8
+    dec r9
+    jnz _arr_fill_u8
+_arr_fill_done:
+    mov rax, [rbp-32]
+    mov rsp, rbp
+    pop rbp
+    ret

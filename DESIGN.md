@@ -85,8 +85,7 @@
    ```
 3. **容器安全初始化**：
    - 空列表：`let xs: list[Item] = []`（随后 `push(xs, item)`）；
-   - 预分配数值列表：`list_zero[i64](n)`（零初始化合法）；
-   - 预分配可空槽位：`list_fill(n, none)`（类型为 `list[option[Item]]`）或 `list_fill(n, default_item)`。
+   - 预填充列表：`list_fill(n, init_val)`（如 `list_fill(16384, 0)`、`list_fill(n, u8(0))`、`let slots: list[option[Item]] = list_fill(n, none)`），确保每个槽位都有合法初值，永不造出空指针。
 
 ### 3.3 带负载 `enum`（Tagged Union）与穷尽 `match`
 
@@ -163,14 +162,14 @@ fun describe(e: Expr): str {
 
 - **目录即包**：同一目录下的所有 `.qi` 文件共享同一包命名空间；禁止循环依赖。
 - **显式导出**：默认包内私有，加 `pub` 对外可见（比 Go 首字母大小写规则更显式、无歧义）。
-- **显式导入**：
+- **显式导入**（默认直接用目录末段作包名；仅在引入两个同名目录冲突时使用 `as` 消歧，不鼓励为省字做无意义缩写）：
   ```qi
   import "std/fs"
-  import "lexer" as lex
+  import "lexer"
 
   pub fun run(path: str): result[void, fs.IoErr] {
       let data = fs.read_file(path)?
-      let toks = lex.scan(data)
+      let toks = lexer.scan(data)
       ...
   }
   ```
@@ -258,8 +257,9 @@ error[E0204] broken.qi:13:13: missing field 'label' in 'Item' literal
 
 ### 5.3 核心值布局（初版追求简单统一）
 
-- `str`（24B 视图）：`{ backing: &u8, offset: i64, len: i64 }`，切片零拷贝共享底层不可变字节。
+- `str`（16B 不可变描述符）：`{ data: &u8, len: i64 }`，切片 `s[start..end]` 通过 `_str_slice` 拷贝出独立不可变字节，不产生 GC 内部指针。
 - `list[T]`（24B）：`{ data: &T, len: i64, cap: i64 }`。
+- `slice[T]`（24B 零拷贝只读视图）：`{ backing: &T, len: i64, start: i64 }`，`backing` 始终保留底层缓冲区的精确分配基址以兼容保守式精确基址 GC。
 - `enum` / `option[T]` / `result[T, E]`（固定堆/值描述符）：`{ tag: i64, payload... }`（初期优先简单统一与零 Bug，后续再考虑将非空指针 `option[T]` 优化为 0-tag niche）。
 
 ---
@@ -293,7 +293,9 @@ error[E0204] broken.qi:13:13: missing field 'label' in 'Item' literal
 
 M4.1（已完成）：普通函数与方法取消 4 参数上限；`slice[T]` 与 `x[start..end]`（可省略端点，视图保存缓冲区精确基址）；运行期 `requires` / `ensures`；`enum` 元组与结构变体的 `u8` 负载截断。
 
-M4.2（已完成）：一等函数类型 `fun(A, B): R` 与值捕获闭包。捕获是创建时的只读快照（禁止给捕获名重新赋值，`E0317`）；函数类型不可比较（`E0313`）、不可作 `map` 键（`E0316`）。命名函数与跨包 `pub fun` 自动包成 0 捕获闭包，运行期与闭包共用 `{ fn_ptr, captures... }` 布局和 `call r10` 间接调用（第 0 参为 env 指针）。编译器源码与 `stage0/` 不使用闭包语法。极简泛型仍属后续 M4。
+M4.2（已完成）：一等函数类型 `fun(A, B): R` 与值捕获闭包。捕获是创建时的只读快照（禁止给捕获名重新赋值，`E0317`）；函数类型不可比较（`E0313`）、不可作 `map` 键（`E0316`）。命名函数与跨包 `pub fun` 自动包成 0 捕获闭包，运行期与闭包共用 `{ fn_ptr, captures... }` 布局和 `call r10` 间接调用（第 0 参为 env 指针）。编译器源码与 `stage0/` 不使用闭包语法。
+
+M4.2.1 / M4.3（已完成）：禁止隐式有损 `i64 -> u8` 窄化并新增显式 `u8(x)` / `i64(x)` 与 `0..255` 字面量上下文定型；新增安全预填充内置函数 `list_fill(n, init_val)`，将编译器 `AstExpr` 自递归字段收敛为 `kids: list[AstExpr]`，并从 `stage0/` 与自举编译器 `src/` 全仓彻底移除 `new` 关键字（全语言收敛为 17 个纯净关键字，零 `null` 后门，零隐藏自举开关）。极简泛型与真实 Agent 零样本压测仍属后续 M4。
 
 ---
 

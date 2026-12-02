@@ -1,7 +1,7 @@
 # EXIT: 0
 extern "kernel32.dll" fun ExitProcess(code: i64): void
 fun main(): void {
-    let buf = new u8[10]
+    let buf = list_fill(10, u8(0))
     buf.data[0] = 'E'
     buf.data[1] = 'p'
     buf.data[2] = 'i'

@@ -113,7 +113,7 @@ fun path_normalize(raw: str): str {
         abs_unix = 1
         start = 1
     }
-    let parts = new str[]
+    let parts: list[str] = []
     let i = start
     for i < raw.len {
         for i < raw.len && (raw.data[i] == 47 || raw.data[i] == 92) {
@@ -138,7 +138,7 @@ fun path_normalize(raw: str): str {
             }
         }
     }
-    let buf = new u8[]
+    let buf: list[u8] = []
     if drive.len > 0 {
         extend(buf, drive)
     }
@@ -172,7 +172,7 @@ fun path_join(dir: str, rel: str): str {
 }
 fun list_qi_files_in_dir(dir: str, include_tests: i64): str[] {
     let entries = os_list_dir(dir)
-    let out = new str[]
+    let out: list[str] = []
     let i = 0
     for i < entries.len {
         let name = entries.data[i]
@@ -299,17 +299,17 @@ fun remap_expr_ids(expr: AstExpr, base: i64): i64 {
         ret 0
     }
     if expr.kind == "Unary" || expr.kind == "Try" {
-        remap_expr_ids(expr.right, base)
+        remap_expr_ids(expr_right(expr), base)
         ret 0
     }
     if expr.kind == "Binary" {
-        remap_expr_ids(expr.left, base)
-        remap_expr_ids(expr.right, base)
+        remap_expr_ids(expr_left(expr), base)
+        remap_expr_ids(expr_right(expr), base)
         ret 0
     }
     if expr.kind == "Call" {
         if expr.name.len == 0 {
-            remap_expr_ids(expr.object, base)
+            remap_expr_ids(expr_object(expr), base)
         }
         let i = 0
         for i < expr.args.len {
@@ -319,7 +319,7 @@ fun remap_expr_ids(expr: AstExpr, base: i64): i64 {
         ret 0
     }
     if expr.kind == "MethodCall" {
-        remap_expr_ids(expr.object, base)
+        remap_expr_ids(expr_object(expr), base)
         let i = 0
         for i < expr.args.len {
             remap_expr_ids(expr.args.data[i], base)
@@ -336,26 +336,22 @@ fun remap_expr_ids(expr: AstExpr, base: i64): i64 {
         ret 0
     }
     if expr.kind == "FieldAccess" {
-        remap_expr_ids(expr.object, base)
+        remap_expr_ids(expr_object(expr), base)
         ret 0
     }
     if expr.kind == "Subscript" {
-        remap_expr_ids(expr.base, base)
-        remap_expr_ids(expr.index, base)
+        remap_expr_ids(expr_base(expr), base)
+        remap_expr_ids(expr_index(expr), base)
         ret 0
     }
     if expr.kind == "Slice" {
-        remap_expr_ids(expr.base, base)
-        remap_expr_ids(expr.index, base)
-        remap_expr_ids(expr.right, base)
-        ret 0
-    }
-    if expr.kind == "NewArray" {
-        remap_expr_ids(expr.count, base)
+        remap_expr_ids(expr_base(expr), base)
+        remap_expr_ids(expr_index(expr), base)
+        remap_expr_ids(expr_right(expr), base)
         ret 0
     }
     if expr.kind == "Match" {
-        remap_expr_ids(expr.left, base)
+        remap_expr_ids(expr_left(expr), base)
         let i = 0
         for i < expr.arms.len {
             let arm = expr.arms.data[i]
@@ -510,15 +506,16 @@ type DriverOptions {
     inputs: str[]
 }
 fun parse_driver_options(): DriverOptions {
-    let options = new DriverOptions
-    options.mode = "build"
-    options.error_format = "text"
-    options.filter = ""
-    options.emit_only = 0
-    options.output_path = ""
-    options.asm_path = ""
-    options.target = host_os()
-    options.inputs = new str[]
+    let options = DriverOptions {
+        mode: "build",
+        error_format: "text",
+        filter: "",
+        emit_only: 0,
+        output_path: "",
+        asm_path: "",
+        target: host_os(),
+        inputs: [],
+    }
     let i = 1
     if argv.len > 1 {
         let cmd = argv.data[1]
@@ -604,18 +601,18 @@ type PkgLoader {
     stack_ids: str[]
 }
 fun make_pkg_loader(bag: DiagBag, root_dir: str, mode: str): PkgLoader {
-    let l = new PkgLoader
-    l.out = ast_program()
-    l.bag = bag
-    l.root_dir = path_normalize(root_dir)
-    l.mode = mode
-    l.pkg_dirs = new str[]
-    l.pkg_ids = new str[]
-    l.pkg_syms = new str[]
-    l.pkg_states = new i64[]
-    l.stack_dirs = new str[]
-    l.stack_ids = new str[]
-    ret l
+    ret PkgLoader {
+        out: ast_program(),
+        bag: bag,
+        root_dir: path_normalize(root_dir),
+        mode: mode,
+        pkg_dirs: [],
+        pkg_ids: [],
+        pkg_syms: [],
+        pkg_states: [],
+        stack_dirs: [],
+        stack_ids: [],
+    }
 }
 fun pkg_find_dir(loader: PkgLoader, norm_dir: str): i64 {
     let i = 0
@@ -628,9 +625,7 @@ fun pkg_find_dir(loader: PkgLoader, norm_dir: str): i64 {
     ret 0 - 1
 }
 fun pkg_register_file(out: AstProgram, file: str, pkg_id: str): i64 {
-    let fp = new AstFilePkg
-    fp.file = file
-    fp.pkg = pkg_id
+    let fp = AstFilePkg { file: file, pkg: pkg_id }
     push(out.file_pkgs, fp)
     ret 0
 }
@@ -681,7 +676,7 @@ fun pkg_tag_ast(ast: AstProgram, pkg_id: str, pkg_sym: str): i64 {
     ret 0
 }
 fun pkg_cycle_chain(loader: PkgLoader, target_dir: str): str {
-    let buf = new u8[]
+    let buf: list[u8] = []
     let started = 0
     let i = 0
     for i < loader.stack_dirs.len {
@@ -744,14 +739,14 @@ fun pkg_load_imported_dir(loader: PkgLoader, norm_dir: str, imp: AstImport): str
     push(loader.pkg_states, 1)
     push(loader.stack_dirs, norm_dir)
     push(loader.stack_ids, pkg_id)
-    let pending_imports = new AstImport[]
+    let pending_imports: list[AstImport] = []
     let i = 0
     for i < files.len {
         let fpath = files.data[i]
         pkg_register_file(loader.out, fpath, pkg_id)
         let ast = parse_file_diags(fpath, loader.bag)
         pkg_tag_ast(ast, pkg_id, pkg_sym)
-        ast.tests = new AstTestDef[]
+        ast.tests = []
         merge_one_diags(loader.out, ast, 0, loader.bag)
         let k = 0
         for k < ast.imports.len {
@@ -806,7 +801,7 @@ fun pkg_process_imports(loader: PkgLoader, imps: AstImport[]): i64 {
     ret 0
 }
 fun load_program_packages(inputs: str[], mode: str, bag: DiagBag): AstProgram {
-    let root_files = new str[]
+    let root_files: list[str] = []
     let root_is_dir = 0
     let root_dir = "."
     if inputs.len == 1 && os_is_dir(inputs.data[0]) == 1 {
@@ -836,7 +831,7 @@ fun load_program_packages(inputs: str[], mode: str, bag: DiagBag): AstProgram {
     push(loader.pkg_states, 1)
     push(loader.stack_dirs, loader.root_dir)
     push(loader.stack_ids, "")
-    let root_imports = new AstImport[]
+    let root_imports: list[AstImport] = []
     let i = 0
     for i < root_files.len {
         let fpath = root_files.data[i]
@@ -875,7 +870,7 @@ fun make_print_stmt(text: str): AstStmt {
     s.resolved_type = "str"
     let call = ast_expr("Call")
     call.name = "print"
-    call.args = new AstExpr[]
+    call.args = []
     call.resolved_type = "void"
     push(call.args, s)
     let st = ast_stmt("ExprStmt")
@@ -885,7 +880,7 @@ fun make_print_stmt(text: str): AstStmt {
 fun make_void_call_stmt(name: str): AstStmt {
     let call = ast_expr("Call")
     call.name = name
-    call.args = new AstExpr[]
+    call.args = []
     call.resolved_type = "void"
     let st = ast_stmt("ExprStmt")
     st.expr = call
@@ -900,12 +895,12 @@ fun make_write_status_stmt(status_path: str, token: str): AstStmt {
     t_expr.resolved_type = "str"
     let b_call = ast_expr("Call")
     b_call.name = "bytes"
-    b_call.args = new AstExpr[]
+    b_call.args = []
     b_call.resolved_type = "u8[]"
     push(b_call.args, t_expr)
     let w_call = ast_expr("Call")
     w_call.name = "write_file"
-    w_call.args = new AstExpr[]
+    w_call.args = []
     w_call.resolved_type = "i64"
     push(w_call.args, p_expr)
     push(w_call.args, b_call)
@@ -964,24 +959,26 @@ fun build_test_program(ast: AstProgram, filter: str, status_path: str): TestBuil
         let t = ast.tests.data[i]
         if str_contains(t.name, filter) == 1 {
             let fn_name = unique_test_fn_name(out, matched_count)
-            let tf = new AstFunDef
-            tf.name = fn_name
-            tf.pkg = ""
-            tf.is_pub = 0
-            tf.recv_name = ""
-            tf.recv_type = ""
-            tf.symbol_name = fn_name
-            tf.type_name = "void"
-            tf.params = new AstParam[]
-            tf.requires_exprs = new AstExpr[]
-            tf.ensures_exprs = new AstExpr[]
-            tf.result_binding_id = 0
-            tf.body = t.body
-            tf.is_ignored_main = 0
-            tf.file = t.file
-            tf.line = t.line
-            tf.col = t.col
-            tf.end_col = t.end_col
+            let tf = AstFunDef {
+                name: fn_name,
+                pkg: "",
+                is_pub: 0,
+                type_name: "void",
+                recv_name: "",
+                recv_type: "",
+                recv_binding_id: 0,
+                symbol_name: fn_name,
+                params: [],
+                body: t.body,
+                requires_exprs: [],
+                ensures_exprs: [],
+                result_binding_id: 0,
+                is_ignored_main: 0,
+                file: t.file,
+                line: t.line,
+                col: t.col,
+                end_col: t.end_col,
+            }
             push(out.funcs, tf)
             push(main_body.stmts, make_print_stmt("  RUN   " + t.name + "\n"))
             push(main_body.stmts, make_void_call_stmt(fn_name))
@@ -994,26 +991,28 @@ fun build_test_program(ast: AstProgram, filter: str, status_path: str): TestBuil
     if status_path.len > 0 {
         push(main_body.stmts, make_write_status_stmt(status_path, "OK:" + itoa(matched_count)))
     }
-    let main_fn = new AstFunDef
-    main_fn.name = "main"
-    main_fn.pkg = ""
-    main_fn.is_pub = 0
-    main_fn.recv_name = ""
-    main_fn.recv_type = ""
-    main_fn.symbol_name = "main"
-    main_fn.type_name = "void"
-    main_fn.requires_exprs = new AstExpr[]
-    main_fn.ensures_exprs = new AstExpr[]
-    main_fn.result_binding_id = 0
-    main_fn.params = new AstParam[]
-    main_fn.body = main_body
-    main_fn.is_ignored_main = 0
-    main_fn.file = ""
+    let main_fn = AstFunDef {
+        name: "main",
+        pkg: "",
+        is_pub: 0,
+        type_name: "void",
+        recv_name: "",
+        recv_type: "",
+        recv_binding_id: 0,
+        symbol_name: "main",
+        params: [],
+        body: main_body,
+        requires_exprs: [],
+        ensures_exprs: [],
+        result_binding_id: 0,
+        is_ignored_main: 0,
+        file: "",
+        line: 0,
+        col: 0,
+        end_col: 0,
+    }
     push(out.funcs, main_fn)
-    let res = new TestBuildResult
-    res.program = out
-    res.matched_count = matched_count
-    ret res
+    ret TestBuildResult { program: out, matched_count: matched_count }
 }
 fun unique_tmp_base(target: str): str {
     let pid = os_pid()

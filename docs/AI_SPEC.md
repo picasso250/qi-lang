@@ -1,6 +1,6 @@
-# Qi AI Spec (M4.2 Implemented Subset)
+# Qi AI Spec (M4.3 Implemented Subset)
 
-> Compact, authoritative specification of what `qi` **actually compiles and verifies today** (M4.2). Always use `qi check` and `qi test` as the ground-truth verifier loop.
+> Compact, authoritative specification of what `qi` **actually compiles and verifies today** (M4.3). Always use `qi check` and `qi test` as the ground-truth verifier loop.
 
 ## 1. CLI Workflow
 
@@ -17,7 +17,7 @@ qi build [--target windows|linux] [-o out] [--asm out.asm] <file.qi | pkg_dir>..
 ## 2. Syntax Rules
 
 - Statements end at newlines (`;` is a lex error `E0006`). Comments start with `#`.
-- 18 Keywords: `fun`, `type`, `enum`, `extern`, `test`, `import`, `pub`, `let`, `ret`, `if`, `else`, `for`, `match`, `break`, `continue`, `true`, `false`, `new` (`as` is contextual after `import "..."`; `requires` / `ensures` are contextual between a return type and `{`; `return` and `while` are rejected). `slice` is a builtin type name, not a keyword. `..` is the range token. `fun` is also the function-type and closure-literal introducer; it is not a new keyword.
+- 17 Keywords: `fun`, `type`, `enum`, `extern`, `test`, `import`, `pub`, `let`, `ret`, `if`, `else`, `for`, `match`, `break`, `continue`, `true`, `false` (`as` is contextual after `import "..."` for name-collision disambiguation only; `requires` / `ensures` are contextual between a return type and `{`; `return`, `while`, and `new` are removed and rejected with `E0114`). `slice` is a builtin type name, not a keyword. `..` is the range token. `fun` is also the function-type and closure-literal introducer; it is not a new keyword.
 - Explicit types on function parameters, return types, struct fields, and optional `let x: Type = expr`.
 - Every non-`void` function must explicitly `ret <expr>` on all control paths (`E0205`). Do not call `main()`.
 - Lexical block scoping: inner `let x = ...` shadows outer `x` without mutating it.
@@ -28,7 +28,7 @@ qi build [--target windows|linux] [-o out] [--asm out.asm] <file.qi | pkg_dir>..
 
 - Primitives: `bool` (`true`/`false`), `i64`, `u8`, `str`, `void`.
 - Builtin parametric types (prelude names, not keywords):
-  - `list[T]`: dynamic list, `xs[i]` / `xs[i] = v` bounds-checked at runtime, `xs.len`, `push(xs, v)`, empty literal `let xs: list[T] = []`.
+  - `list[T]`: dynamic list, `xs[i]` / `xs[i] = v` bounds-checked at runtime, `xs.len`, `push(xs, v)`, empty literal `let xs: list[T] = []`, safe pre-filled list `list_fill(n, init_val)` (e.g. `list_fill(16, 0)` or `let slots: list[option[Node]] = list_fill(n, none)`).
   - `slice[T]`: immutable zero-copy view of a `list[T]` or `slice[T]`. `xs[start..end]`, `xs[start..]`, `xs[..end]`, and `xs[..]` (omitted ends are `0` and `.len`). Layout is `{ backing, len, start }` where `backing` is the exact allocation base of the list buffer (not an interior pointer). `sl.len` is read-only (`E0317` if assigned). `sl[i]` is bounds-checked. `sl[a..b]` is another `slice[T]` (`0 <= a <= b <= sl.len`, offsets accumulate). `sl[i] = v` is `E0317`. `push(sl, v)` is a type error. Not comparable (`E0313`) and not a map key (`E0316`). A `str` range `s[start..end]` (same omitted forms) returns `str`; out of range exits nonzero.
   - `map[K, V]`: GC-managed hash table, empty literal `let m: map[K, V] = {}`; `m.len`, `m.set(k, v)`, `m.get(k): option[V]`, `m.has(k): bool`, `m.del(k): bool`, `m.keys(): list[K]`. Key `K` must be an immutable value type (`i64`, `u8`, `bool`, `str`, or immutable `enum`/`option`/`result`; mutable structs/lists/slices/maps are rejected `E0316`).
   - `option[T]`: `some(v)` / `none` (inferred from expected `option[T]` context).
@@ -47,7 +47,7 @@ qi build [--target windows|linux] [-o out] [--asm out.asm] <file.qi | pkg_dir>..
 
 - **Folder-as-Package**:
   - All `*.qi` files in a folder share one package namespace. Declarations are package-private by default; prefix with `pub` (`pub fun`, `pub type`, `pub enum`, `pub extern`) to export.
-  - Import another package folder with `import "rel/pkg"` (alias = last segment) or `import "rel/pkg" as alias`. Access exported items via `alias.fn(...)`, `alias.Type { ... }`, `alias.Enum.Variant`, and `alias.Type` in annotations.
+  - Import another package folder with `import "rel/pkg"` (alias = last segment; use `as alias` only when two imports share the same folder name). Access exported items via `pkg.fn(...)`, `pkg.Type { ... }`, `pkg.Enum.Variant`, and `pkg.Type` in annotations.
   - Circular imports are `E0501`, missing/empty dirs `E0502`, duplicate aliases `E0503`, private cross-package access `E0504`.
 - **`match`** works as an expression (`ret match e { ... }`, `let v = match e { ... }`) or statement (`match e { ... }`) over `enum`, `option[T]`, `result[T, E]`, and `bool`:
   - Patterns: `Enum.Unit`, `Enum.Tuple(x)`, `Enum.Struct { a, b }` (and `alias.Enum.Variant`), `some(x)`, `none`, `ok(v)`, `err(e)`, `true`, `false`, `_`.
@@ -69,7 +69,7 @@ fun clamp_add(a: i64, b: i64): i64
 
 ## 5. Builtins
 
-`u8(i64|u8): u8`, `i64(i64|u8): i64`, `print(str)`, `itoa(i64): str`, `assert(bool[, str])`, `exit(i64)`, `push(list[T], T)`, `extend(list[u8], list[u8]|str)`, `bytes(str): list[u8]`, `str_slice(str, i64, i64): str`, `file_exists(str): i64`, `read_file(str): list[u8]`, `write_file(str, list[u8]): i64`, `host_os(): str`, `embed("rel/path"): list[u8]`.
+`u8(i64|u8): u8`, `i64(i64|u8): i64`, `list_fill(i64, T): list[T]`, `print(str)`, `itoa(i64): str`, `assert(bool[, str])`, `exit(i64)`, `push(list[T], T)`, `extend(list[u8], list[u8]|str)`, `bytes(str): list[u8]`, `str_slice(str, i64, i64): str`, `file_exists(str): i64`, `read_file(str): list[u8]`, `write_file(str, list[u8]): i64`, `host_os(): str`, `embed("rel/path"): list[u8]`.
 
 ## 6. Diagnostics Reference
 
@@ -78,10 +78,10 @@ Default `qi check` text format includes the verbatim source line, `at:` exact of
 
 Key codes: `E000x` lex, `E01xx` parse, `E0201` duplicate decl/method-field clash, `E0203` unknown type, `E0204` missing struct field / missing main, `E0205` missing return (functions and closures), `E0301` non-bool cond, `E0304` type mismatch, `E0306` undefined var, `E0309` unknown field/variant, `E0311` call/method/function-value error, `E0312` builtin error, `E0313` binary op / non-comparable (including `fun`), `E0316` non-hashable map key (including `fun`), `E0317` read-only assignment (slice/map/`str` and captured variables), `E0401` non-exhaustive match, `E0402` duplicate/unreachable arm, `E0403` cannot infer `none`/`ok`/`err`/`[]`/`{}`, `E0404` duplicate field init, `E0405`/`E0406` invalid `?`, `E0501` cyclic import, `E0502` missing package, `E0503` duplicate alias, `E0504` private symbol access.
 
-## 7. Canonical M3 Example
+## 7. Canonical Example
 
 ```qi
-import "geom" as g
+import "geom"
 
 enum Expr {
     Int(i64)
@@ -107,13 +107,13 @@ fun calc(a: i64, b: i64): result[i64, str] {
     ret ok(q + 1)
 }
 
-test "M3 showcase" {
+test "Qi showcase" {
     let e = Expr.Add { lhs: Expr.Int(40), rhs: Expr.Int(2) }
     assert(e.eval() == 42, "eval == 42")
     let cache: map[Expr, i64] = {}
     cache.set(e, e.eval())
     assert(cache.get(e) == some(42), "immutable enum map key")
-    let p = g.Point { x: 10, y: 32 }
+    let p = geom.Point { x: 10, y: 32 }
     assert(p.sum() == 42, "cross-package pub method")
     let expected: result[i64, str] = ok(6)
     assert(calc(10, 2) == expected, "? propagation")

@@ -3,7 +3,7 @@
 extern "kernel32.dll" fun ExitProcess(code: i64): void
 
 fun make_nul_str(last: u8): str {
-    let buf = new u8[3]
+    let buf = list_fill(3, u8(0))
     buf.data[0] = 'a'
     buf.data[1] = 0
     buf.data[2] = last
@@ -12,7 +12,7 @@ fun make_nul_str(last: u8): str {
 
 fun main(): void {
     # Empty strings (static and heap)
-    let empty_buf = new u8[0]
+    let empty_buf = list_fill(0, u8(0))
     let empty_heap = str_new(empty_buf.data, 0)
     if "" != empty_heap {
         ExitProcess(1)

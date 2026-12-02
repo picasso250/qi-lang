@@ -7,6 +7,6 @@ fun main(): void {
     let a = 5
     let b = 6
     let c = 7
-    let arr = new RegressionToken[1]
+    let arr = list_fill(1, RegressionToken { kind: 0 })
     ExitProcess(a + b + c)
 }

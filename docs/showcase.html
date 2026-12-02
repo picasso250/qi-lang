@@ -807,7 +807,7 @@
         <p class="hero-lead">
           过去 70 年，编程语言都在讨好人类的手指——省打字、加语法糖、搞隐式魔法。
           但 AI Agent <strong>不怕多敲字，只怕隐式黑箱、空指针暗雷和三分钟一次的编译反馈</strong>。
-          <strong>Qi（契）</strong> 把 Go 的极简直白、ML/Rust 的无 <code>null</code> 强护栏、双端自动 GC 和 0.48 秒单文件原生编译焊在一起。
+          <strong>Qi（契）</strong> 把 Go 的极简直白、ML/Rust 的无 <code>null</code> 强护栏、双端自动 GC、值捕获闭包、运行期契约和 0.65 秒单文件原生编译焊在一起。
         </p>
         <div class="hero-actions">
           <a class="btn btn-primary" href="#playground">看真实代码与自包含裁判 →</a>
@@ -824,10 +824,10 @@
         <div class="term-body"><span class="t-prompt">$</span> <span class="t-cmd">python build.py</span>
 <span class="t-dim">=== [1/3] Stage-0 (pure Python) -> qi-seed.exe ===</span>
 <span class="t-dim">=== [2/3] Seed -> Generation 1 (self-hosted) ===</span>
-<span class="t-dim">gen1: 514048 bytes  (0.494 s)</span>
+<span class="t-dim">gen1: 589312 bytes  (0.684 s)</span>
 <span class="t-dim">=== [3/3] Gen 1 -> Gen 2 (fixed-point check) ===</span>
-<span class="t-dim">gen2: 514048 bytes  (0.476 s)</span>
-<span class="t-hash">sha256: 0e0c1da5c93136ffd31f39d4...1814356</span>
+<span class="t-dim">gen2: 589312 bytes  (0.644 s)</span>
+<span class="t-hash">sha256: 2641243659384594aef7a232...973b506</span>
 <span class="t-ok">OK: byte-identical fixed point -> build\qi.exe</span>
 
 <span class="t-prompt">$</span> <span class="t-cmd">.\build\qi.exe check app</span>
@@ -846,11 +846,11 @@
   <!-- ── REAL METRICS ── -->
   <div class="metrics">
     <div class="metric">
-      <div class="metric-val">514 <span class="unit">KB</span></div>
-      <div class="metric-label">单个 <code>qi.exe</code> 包含完整前端、包系统、x64 汇编器、双端 GC 与 PE/ELF 写入器</div>
+      <div class="metric-val">589 <span class="unit">KB</span></div>
+      <div class="metric-label">单个 <code>qi.exe</code> 包含完整前端、包系统、闭包、契约、x64 汇编器、双端 GC 与 PE/ELF 写入器</div>
     </div>
     <div class="metric">
-      <div class="metric-val">0.48 <span class="unit">s</span></div>
+      <div class="metric-val">0.65 <span class="unit">s</span></div>
       <div class="metric-label">编译器完整自举耗时（内置 GC 实跑），严格验证 <code>gen1 == gen2</code> 逐字节不动点</div>
     </div>
     <div class="metric">
@@ -858,8 +858,8 @@
       <div class="metric-label">无需安装 GCC、LLVM、MSVC、NASM、ld 或 libc；Windows 上直接出 Linux 静态 ELF</div>
     </div>
     <div class="metric">
-      <div class="metric-val">&lt; 2 <span class="unit">k tok</span></div>
-      <div class="metric-label">完整 <code>AI_SPEC.md</code> 精炼规范体量，大模型读完即可零样本写出可过编程序</div>
+      <div class="metric-val">17 <span class="unit">关键字</span></div>
+      <div class="metric-label">全仓彻底移除 <code>new</code> / <code>return</code> / <code>while</code>，连冷启动 <code>stage0</code> 也 100% 无 <code>null</code></div>
     </div>
   </div>
 
@@ -900,7 +900,7 @@
           <div class="card-num">PRINCIPLE 03</div>
           <h3>小到能一口气读完的原生工具链</h3>
           <p>
-            不是套壳转译 C，也不是 2 GB 的 LLVM 前端。一个 514 KB 单文件二进制搞定 <code>qi check</code>、<code>qi test</code>（自带防 <code>exit(0)</code> 假绿校验）和 <code>qi build</code>，内置双端保守式 GC 并零依赖直出 Windows PE32+ 与 Linux 静态 ELF64。
+            不是套壳转译 C，也不是 2 GB 的 LLVM 前端。一个 589 KB 单文件二进制搞定 <code>qi check</code>、<code>qi test</code>（自带防 <code>exit(0)</code> 假绿校验）和 <code>qi build</code>，内置双端保守式 GC 并零依赖直出 Windows PE32+ 与 Linux 静态 ELF64。
           </p>
           <div class="vs">vs Go / Rust：比 Go 更严的空值/和类型护栏，比 Rust 快一个量级的反馈环</div>
         </div>
@@ -913,9 +913,9 @@
     <div class="wrap">
       <div class="sec-head">
         <div class="sec-kicker">02 / Live Taste</div>
-        <h2>5 段已经真实跑通的 Qi 代码</h2>
+        <h2>6 段已经真实跑通的 Qi 代码</h2>
         <p class="sec-desc">
-          下面不是 PPT 伪代码——它们全部已由仓库里的自举编译器 <code>build/qi.exe</code> 实测通过（点击顶部标签切换，第 05 页默认展示 AI 最舒服的自包含 <code>TEXT</code> 诊断，也可切换可选 <code>JSON</code>）。
+          下面不是 PPT 伪代码——它们全部已由仓库里的自举编译器 <code>build/qi.exe</code> 实测通过（点击顶部标签切换，第 06 页默认展示 AI 最舒服的自包含 <code>TEXT</code> 诊断，也可切换可选 <code>JSON</code>）。
         </p>
       </div>
 
@@ -925,7 +925,8 @@
           <button class="play-tab" data-key="option">02 · 无 null 链表 (option)</button>
           <button class="play-tab" data-key="result">03 · result &amp; ? 传播</button>
           <button class="play-tab" data-key="pkgmap">04 · import / pub 包与 map</button>
-          <button class="play-tab" data-key="verifier">05 · AI 裁判多错误实战</button>
+          <button class="play-tab" data-key="m4">05 · 切片、契约与闭包 (M4)</button>
+          <button class="play-tab" data-key="verifier">06 · AI 裁判多错误实战</button>
         </div>
         <div class="play-body">
           <div class="play-code" id="playCode"></div>
@@ -980,8 +981,8 @@
 
       <div class="kw-panel">
         <div class="kw-panel-head">
-          <h3>全语言仅 18 个关键字——且几乎全部是 LL(1) 前导引导词</h3>
-          <span class="kw-panel-meta">Qi 18 · Go 25 · Python 35 · Rust 38+ · C++ 90+</span>
+          <h3>全语言仅 17 个纯净关键字——几乎全部是 LL(1) 前导引导词</h3>
+          <span class="kw-panel-meta">Qi 17 · Go 25 · Python 35 · Rust 38+ · C++ 90+</span>
         </div>
         <div class="kw-groups">
           <div>
@@ -1010,16 +1011,15 @@
             </div>
           </div>
           <div>
-            <div class="kw-group-title">布尔字面量 &amp; 自举兼容（3）</div>
+            <div class="kw-group-title">布尔字面量（2）</div>
             <div class="kw-chips">
               <span class="kw-chip">true</span>
               <span class="kw-chip">false</span>
-              <span class="kw-chip legacy" title="仅用于 stage0 自举兼容，用户代码使用全字段字面量与 []">new*</span>
             </div>
           </div>
         </div>
         <p class="kw-foot">
-          <strong>为什么强调前导关键字（朱红标注）？</strong> 读到句首第 1 个 token 就 100% 确定语法分支，零回溯、O(N) 线性解析；出错时跳过到下一个前导词即可精准恢复（不吞后续函数）；同时天然顺应 LLM 从左到右的自回归决策流。<code>return</code> 与 <code>while</code> 被刻意移除，保证同一语义只有唯一写法。
+          <strong>为什么强调前导关键字（朱红标注）？</strong> 读到句首第 1 个 token 就 100% 确定语法分支，零回溯、O(N) 线性解析；出错时跳过到下一个前导词即可精准恢复（不吞后续函数）；同时天然顺应 LLM 从左到右的自回归决策流。<code>return</code>、<code>while</code> 与旧版 <code>new</code> 均已彻底移除（<code>E0114</code>），连 <code>stage0</code> 冷启动也不留任何空壳 <code>null</code> 后门；<code>as</code> / <code>requires</code> / <code>ensures</code> 均为上下文词而非全局关键字。
         </p>
       </div>
 
@@ -1069,14 +1069,14 @@
             目录即包：同一文件夹下的 <code>*.qi</code> 共享私有命名空间；外部只能看见显式标了 <code>pub</code> 的类型、枚举、函数与方法。
           </p>
           <div class="pkg-tree">app/
-├─ main.qi       <span class="cm"># import "geom" as g</span>
+├─ main.qi       <span class="cm"># import "geom"（默认直接用目录名；仅重名冲突时用 as 消歧）</span>
 ├─ helper.qi     <span class="cm"># 同包私有，main.qi 直接可用</span>
 ├─ app_test.qi   <span class="cm"># qi test 自动跑，qi build 自动跳过</span>
 └─ geom/
    ├─ point.qi   <span class="cm"># pub type Point · 私有 scale_factor()</span>
    └─ shape.qi   <span class="cm"># pub enum Shape · 共享同包 scale_factor()</span></div>
           <ul class="pkg-rules">
-            <li><strong>显式边界：</strong>跨包引用强制带别名（<code>g.Point</code> / <code>g.Shape.Rect</code>），绝不出现“不知从哪冒出来的全局符号”。</li>
+            <li><strong>显式边界：</strong>跨包引用强制带包名（<code>geom.Point</code> / <code>geom.Shape.Rect</code>），绝不出现“不知从哪冒出来的全局符号”；大模型读完整包名往往只占 1 个 token，不需要为了省字造 <code>g</code> 之类难读缩写。</li>
             <li><strong>编译期强护栏：</strong>误调私有符号报 <code>E0504</code> 并附原声明 <code>def:</code>；循环导入报 <code>E0501</code> 并打印完整依赖环；不同包同名私有类型零冲突。</li>
           </ul>
         </div>
@@ -1118,7 +1118,7 @@
               <td>无编译期强校验</td>
               <td>秒级</td>
               <td>大项目较慢（拖慢 Agent 循环）</td>
-              <td class="col-qi">毫秒级（0.48s 完整自举）</td>
+              <td class="col-qi">毫秒级（0.65s 完整自举）</td>
             </tr>
             <tr>
               <td>AI 心智摩擦</td>
@@ -1139,7 +1139,7 @@
               <td>解释器 + 虚拟环境依赖</td>
               <td>数百 MB 工具链</td>
               <td>GB 级 LLVM + Cargo</td>
-              <td class="col-qi">514 KB 单文件，内置双端 GC，Win/Linux 零依赖直出</td>
+              <td class="col-qi">589 KB 单文件，内置双端 GC，Win/Linux 零依赖直出</td>
             </tr>
           </tbody>
         </table>
@@ -1252,9 +1252,13 @@
           <div class="mile-head"><span>M3 · 包、map 与双端 GC</span><span class="badge badge-done">DONE</span></div>
           <p>Folder-as-Package 模块系统（<code>import</code> / <code>as</code> / <code>pub</code> + 环与可见性校验）、不可变键 <code>map[K, V]</code>、双端保守式 Mark-and-Sweep GC（180 MiB 压测峰值 12.5 MiB）。</p>
         </div>
+        <div class="mile done">
+          <div class="mile-head"><span>M4.1–M4.3 · 切片、契约、闭包与彻底去 new</span><span class="badge badge-done">DONE</span></div>
+          <p>取消 4 参数上限、精确基址 <code>slice[T]</code>、运行期 <code>requires/ensures</code>、一等函数与值捕获闭包、禁止隐式 <code>i64→u8</code> 窄化、<code>list_fill</code> 并全仓（含 <code>stage0</code>）彻底删除 <code>new</code>。</p>
+        </div>
         <div class="mile next">
-          <div class="mile-head"><span>M4 · 实用化与 Agent 压测</span><span class="badge badge-next">NEXT</span></div>
-          <p>突破 4 参数限制、不可变切片、值捕获闭包、<code>requires/ensures</code> 契约与真实 Agent 零样本压测。</p>
+          <div class="mile-head"><span>M4.4 · Agent 零样本压测与档位 2 泛型评估</span><span class="badge badge-next">NEXT</span></div>
+          <p>仅喂 <code>docs/AI_SPEC.md</code> 让真实 Agent 零样本交付 Win/Linux 双端原生程序，并按实战刚需评估极简单态化泛型。</p>
         </div>
       </div>
     </div>
@@ -1271,7 +1275,7 @@
       <div class="qs-box">
         <pre class="qs-pre" id="qsCmds">cd C:\Users\MECHREV\projects\qi-lang
 python build.py                                           # 0.5s 孵化 + gen1 == gen2 不动点
-python test.py                                            # 跑全套 stage0 / e2e / M1 / M2 / M3 测试
+python test.py                                            # 跑全套 stage0 / e2e / M1 / M2 / M3 / M4 测试
 .\build\qi.exe check examples\00_hello_world.qi           # 通过直接返回 OK
 .\build\qi.exe build --target linux -o hello-linux examples\00_hello_world.qi</pre>
         <button class="copy-btn" id="copyBtn">复制命令</button>
@@ -1391,26 +1395,56 @@ const EXAMPLES = {
 <span class="cm"># pub enum Shape { Unit, Circle(i64), Rect { w: i64, h: i64 } }</span>
 
 <span class="cm"># app/app_test.qi</span>
-<span class="kw">import</span> <span class="st">"geom"</span> as g
+<span class="kw">import</span> <span class="st">"geom"</span>
 
 <span class="kw">test</span> <span class="st">"cross-package pub types &amp; immutable-key map"</span> {
-    <span class="kw">let</span> p = g.<span class="ty">Point</span> { x: <span class="nu">10</span>, y: <span class="nu">32</span> }
+    <span class="kw">let</span> p = geom.<span class="ty">Point</span> { x: <span class="nu">10</span>, y: <span class="nu">32</span> }
     <span class="fn">assert</span>(p.<span class="fn">sum</span>() == <span class="nu">42</span>, <span class="st">"跨包 pub 接收者方法"</span>)
 
-    <span class="kw">let</span> rect = g.<span class="ty">Shape</span>.Rect { w: <span class="nu">4</span>, h: <span class="nu">5</span> }
-    <span class="kw">let</span> cache: <span class="ty">map</span>[g.<span class="ty">Shape</span>, <span class="ty">str</span>] = {}
+    <span class="kw">let</span> rect = geom.<span class="ty">Shape</span>.Rect { w: <span class="nu">4</span>, h: <span class="nu">5</span> }
+    <span class="kw">let</span> cache: <span class="ty">map</span>[geom.<span class="ty">Shape</span>, <span class="ty">str</span>] = {}
     cache.<span class="fn">set</span>(rect, <span class="st">"r:4x5"</span>)
 
     <span class="cm"># 查找返回 option[str]，零 null；不可变 enum 天然可做键</span>
-    <span class="fn">assert</span>(cache.<span class="fn">get</span>(g.<span class="ty">Shape</span>.Rect { w: <span class="nu">4</span>, h: <span class="nu">5</span> }) == <span class="fn">some</span>(<span class="st">"r:4x5"</span>))
-    <span class="cm"># 若误用私有符号 g.scale_factor() → 编译期 E0504 附 def: 拦截</span>
+    <span class="fn">assert</span>(cache.<span class="fn">get</span>(geom.<span class="ty">Shape</span>.Rect { w: <span class="nu">4</span>, h: <span class="nu">5</span> }) == <span class="fn">some</span>(<span class="st">"r:4x5"</span>))
+    <span class="cm"># 若误用私有符号 geom.scale_factor() → 编译期 E0504 附 def: 拦截</span>
 }`,
     out: `  RUN   cross-package pub types &amp; immutable-key map
   PASS  cross-package pub types &amp; immutable-key map
 
 1 passed, 0 failed
 <span class="t-dim">exit code: 0  (Folder-as-Package + GC-managed map[K, V])</span>`,
-    note: `<strong>看点：</strong> <code>import "geom" as g</code> 按目录加载并按字典序确定性编译；跨包 <code>pub</code> 结构体、递归 <code>enum</code>、方法与 <code>map</code> 键无缝打通；循环导入（<code>E0501</code>）与私有访问（<code>E0504</code>）在 <code>qi check</code> 一眼拦截。`
+    note: `<strong>看点：</strong> <code>import "geom"</code> 默认以目录名作包前缀（仅遇重名目录冲突才用 <code>as</code> 消歧）；跨包 <code>pub</code> 结构体、递归 <code>enum</code>、方法与 <code>map</code> 键无缝打通；循环导入（<code>E0501</code>）与私有访问（<code>E0504</code>）在 <code>qi check</code> 一眼拦截。`
+  },
+  m4: {
+    cmd: "$ qi test m4_demo.qi",
+    hasFmt: false,
+    code: `<span class="cm"># 运行期契约 + 值捕获闭包 + 精确基址只读切片 + 安全 list_fill</span>
+<span class="kw">fun</span> <span class="fn">clamp_add</span>(a: <span class="ty">i64</span>, b: <span class="ty">i64</span>): <span class="ty">i64</span>
+    requires a &gt;= <span class="nu">0</span> &amp;&amp; b &gt;= <span class="nu">0</span>
+    ensures result &gt;= a &amp;&amp; result &gt;= b
+{
+    <span class="kw">ret</span> a + b
+}
+
+<span class="kw">fun</span> <span class="fn">make_adder</span>(base: <span class="ty">i64</span>): <span class="kw">fun</span>(<span class="ty">i64</span>): <span class="ty">i64</span> {
+    <span class="cm"># 创建时值快照捕获，只读无隐式可变共享</span>
+    <span class="kw">ret</span> <span class="kw">fun</span>(x: <span class="ty">i64</span>): <span class="ty">i64</span> { <span class="kw">ret</span> <span class="fn">clamp_add</span>(base, x) }
+}
+
+<span class="kw">test</span> <span class="st">"slices, contracts, closures &amp; list_fill"</span> {
+    <span class="kw">let</span> xs = <span class="fn">list_fill</span>(<span class="nu">5</span>, <span class="nu">10</span>)
+    xs[<span class="nu">2</span>] = <span class="nu">32</span>
+    <span class="kw">let</span> view: <span class="ty">slice</span>[<span class="ty">i64</span>] = xs[<span class="nu">1</span>..<span class="nu">4</span>]   <span class="cm"># 零拷贝只读视图，保留精确 GC 基址</span>
+    <span class="kw">let</span> add10 = <span class="fn">make_adder</span>(view[<span class="nu">0</span>])
+    <span class="fn">assert</span>(<span class="fn">add10</span>(view[<span class="nu">1</span>]) == <span class="nu">42</span>, <span class="st">"10 + 32 == 42"</span>)
+}`,
+    out: `  RUN   slices, contracts, closures &amp; list_fill
+  PASS  slices, contracts, closures &amp; list_fill
+
+1 passed, 0 failed
+<span class="t-dim">exit code: 0  (exact-base slice[T] + value-capture closure + contracts)</span>`,
+    note: `<strong>看点：</strong> <code>slice[T]</code> 内部存 <code>{ backing, len, start }</code> 避免 GC 内部指针误收；闭包只读快照捕获（修改捕获名直接 <code>E0317</code>）；<code>requires/ensures</code> 覆盖所有返回与 <code>?</code> 路径；<code>list_fill</code> 彻底取代旧版 <code>new</code>。`
   },
   verifier: {
     cmd: "$ qi check broken.qi",

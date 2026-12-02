@@ -4,7 +4,7 @@ extern "kernel32.dll" fun ExitProcess(code: i64): void
 
 fun main(): void {
     # Non-empty destination, no growth needed (cap >= needed)
-    let buf = new u8[16]
+    let buf = list_fill(16, u8(0))
     buf.len = 2
     buf.data[0] = 'h'
     buf.data[1] = 'i'
@@ -20,7 +20,7 @@ fun main(): void {
     }
 
     # Growth path with static literal + heap string + embedded NUL
-    let grow_buf = new u8[]
+    let grow_buf: list[u8] = []
     let static_s = "abc"
     let dyn_s = "de" + "fg"
     let nul_s = "x\0y"
@@ -42,7 +42,7 @@ fun main(): void {
     }
 
     # Array self-extension still works across growth
-    let self_buf = new u8[]
+    let self_buf: list[u8] = []
     extend(self_buf, "123")
     extend(self_buf, self_buf)
     extend(self_buf, self_buf)

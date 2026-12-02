@@ -5,10 +5,10 @@ type DebugToken {
     value: i64
 }
 fun main(): void {
-    let tokens = new DebugToken[]
-    push(tokens, new DebugToken)
-    push(tokens, new DebugToken)
-    push(tokens, new DebugToken)
+    let tokens: list[DebugToken] = []
+    push(tokens, DebugToken { kind: 0, value: 0 })
+    push(tokens, DebugToken { kind: 0, value: 0 })
+    push(tokens, DebugToken { kind: 0, value: 0 })
     tokens.data[2].kind = 42
     ExitProcess(0)
 }

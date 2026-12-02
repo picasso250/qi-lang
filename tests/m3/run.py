@@ -332,9 +332,9 @@ test "match binding passed to map.set does not clobber an outer local" {
     assert(m.get(2) == some(7), "inner binding stored")
 }
 
-test "new struct option fields compare equal to none" {
-    let s = new OptBox
-    assert(s.o == none, "zero option is none")
+test "struct option fields compare equal to none" {
+    let s = OptBox { o: none }
+    assert(s.o == none, "option field is none")
 }
 
 test "explicitly narrow map keys and result errors" {
@@ -386,8 +386,8 @@ REGRESS_MUT_SRC = """fun bad(m: map[i64, i64], k: str): void {
 """
 
 REGRESS_SUB_SRC = """pub fun go(): i64 {
-    let h = new Hidden
-    let r = new Root
+    let h = Hidden { x: 1 }
+    let r = Root { y: 2 }
     ret 1
 }
 """
@@ -408,7 +408,7 @@ pub fun make(): Secret {
 REGRESS_PRIV_MAIN = """import "lib"
 
 fun bad(): void {
-    let xs = new list[lib.Hidden]
+    let xs: list[lib.Hidden] = []
     let v = match lib.make() {
         lib.Secret.N(n) => n
         _ => 0
@@ -478,7 +478,7 @@ def regress_hash_src() -> str:
         "}\n\n"
         "fun bad(): void {\n"
         f"    let m: map[{inner}, i64] = {{}}\n"
-        "    let xs = new list[map[Box, i64]]\n"
+        "    let xs: list[map[Box, i64]] = []\n"
         "}\n"
     )
 
@@ -689,7 +689,7 @@ def main() -> int:
         if res.returncode != 0 or "6 passed, 0 failed" not in res.stdout:
             print(f"  FAIL  regress_rt.qi failed:\n{res.stdout}\n{res.stderr}")
             return 1
-        print("  PASS  match-binding map args, new option==none, explicit u8 map/result conversions, exhaustive match, empty map arms, str.data reads")
+        print("  PASS  match-binding map args, struct option==none, explicit u8 map/result conversions, exhaustive match, empty map arms, str.data reads")
 
         (work / "regress_cmp.qi").write_text(REGRESS_CMP_SRC, encoding="utf-8", newline="\n")
         if not expect_codes(compiler, work, "regress_cmp.qi", ["E0313"], "nested option[list] compare"):

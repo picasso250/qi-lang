@@ -2,7 +2,7 @@
 # CLEAN: test_file_bytes.bin
 extern "kernel32.dll" fun ExitProcess(code: i64): void
 fun main(): void {
-    let data = new u8[]
+    let data: list[u8] = []
     push(data, 'A')
     push(data, 0)
     push(data, 'B')
@@ -14,7 +14,7 @@ fun main(): void {
         ExitProcess(2)
     }
 
-    let empty = new u8[]
+    let empty: list[u8] = []
     if write_file("test_file_bytes.bin", empty) != 0 {
         ExitProcess(3)
     }

@@ -16,7 +16,7 @@ class Emitter:
         self.out_path = out_path
         self.lines = []
         self.builtins = {
-            "print", "itoa", "str_new", "bytes", "u8", "i64",
+            "print", "itoa", "str_new", "bytes", "u8", "i64", "list_fill",
             "read_file", "write_file", "str_slice", "push", "extend",
             "exit", "file_exists", "host_os", "os_pid", "os_run", "os_remove",
             "os_is_dir", "os_list_dir",
@@ -271,10 +271,11 @@ class Emitter:
         frame = ((extra_bytes + 15) // 16) * 16
         self.emit(f"    add rsp, {frame}")
 
-    def _spill_args(self, args):
+    def _spill_args(self, args, expected_types=None):
         slots = []
-        for arg in args:
-            self.emit_expr(arg)
+        for i, arg in enumerate(args):
+            exp = expected_types[i] if expected_types and i < len(expected_types) else None
+            self.emit_expr(arg, expected_type=exp)
             slot = self._alloc_temp()
             self.emit_stack_store(slot, "rax")
             slots.append(slot)
@@ -438,7 +439,7 @@ class Emitter:
             self.emit_call_inst("_rt_exit")
         else:
             if stmt.expr is not None:
-                self.emit_expr(stmt.expr)
+                self.emit_expr(stmt.expr, expected_type=self.current_ret_type)
                 if self.current_ret_type == "u8":
                     self.emit_inst("movzx eax, al")
             ep_label = getattr(self, "current_ep_label", f"{self.current_fn}_ep")
@@ -450,10 +451,8 @@ class Emitter:
         value = stmt.value
         # Type inference from initializer
         if var_type is None and value is not None:
-            if isinstance(value, NewNode):
+            if isinstance(value, StructLitNode):
                 var_type = f"&{value.struct_name}"
-            elif isinstance(value, NewArrayNode):
-                var_type = f"&_arr_{value.elem_type}"
             elif isinstance(value, CallNode) and value.name == "itoa":
                 var_type = "&str"
             elif isinstance(value, CallNode) and value.name == "str_new":
@@ -472,7 +471,7 @@ class Emitter:
         self.local_types[name] = var_type
         if value is None:
             return  # declaration without initializer
-        self.emit_expr(value)
+        self.emit_expr(value, expected_type=var_type)
         if var_type == "u8":
             self.emit_stack_store(slot, "al")
         else:
@@ -519,11 +518,11 @@ class Emitter:
 
     def emit_assign(self, stmt):
         name = stmt.name
-        self.emit_expr(stmt.value)
         slot = self.local_offset.get(name)
         if slot is None:
             raise RuntimeError(f"Undefined variable: {name}")
         var_type = self.local_types.get(name, "i64")
+        self.emit_expr(stmt.value, expected_type=var_type)
         if var_type == "u8":
             self.emit_stack_store(slot, "al")
         else:
@@ -531,7 +530,7 @@ class Emitter:
 
     # ── expressions ────────────────────────────────────────────────────
 
-    def emit_expr(self, expr):
+    def emit_expr(self, expr, expected_type=None):
         if isinstance(expr, LiteralNode):
             self.emit_mov("rax", expr.value)
         elif isinstance(expr, StringNode):
@@ -556,21 +555,21 @@ class Emitter:
             else:
                 self.emit_stack_load("rax", slot)
         elif isinstance(expr, CallNode):
-            self.emit_call(expr)
+            self.emit_call(expr, expected_type=expected_type)
         elif isinstance(expr, SubscriptNode):
             self.emit_subscript(expr)
         elif isinstance(expr, BinaryNode):
             self.emit_binary(expr)
         elif isinstance(expr, FieldAccessNode):
             self.emit_field_access(expr)
-        elif isinstance(expr, NewNode):
-            self.emit_new(expr)
-        elif isinstance(expr, NewArrayNode):
-            self.emit_new_array(expr)
+        elif isinstance(expr, StructLitNode):
+            self.emit_struct_lit(expr)
+        elif isinstance(expr, EmptyListNode):
+            self.emit_empty_list(expected_type)
         else:
             raise RuntimeError(f"Unknown expr type: {type(expr).__name__}")
 
-    def emit_call(self, expr):
+    def emit_call(self, expr, expected_type=None):
         name = expr.name
         args = expr.args
 
@@ -675,6 +674,8 @@ class Emitter:
                 self._call_with_shadow("_str_slice")
             elif name == "push":
                 self.emit_push(args)
+            elif name == "list_fill":
+                self.emit_list_fill(args, expected_type=expected_type)
             elif name == "extend":
                 if (len(args) != 2 or self._expr_type(args[0]) != "&_arr_u8"
                         or self._expr_type(args[1]) not in ("&_arr_u8", "&str")):
@@ -687,7 +688,9 @@ class Emitter:
 
         if len(args) > 4:
             raise RuntimeError(f"Function {name} has >4 arguments (not supported)")
-        slots = self._spill_args(args)
+        fn_info = self.funcs.get(name)
+        exp_types = [self._internal_type(p.type) for p in fn_info["params"]] if fn_info else None
+        slots = self._spill_args(args, exp_types)
         self._load_spilled_args(slots)
         self._call_with_shadow(name)
 
@@ -835,7 +838,7 @@ class Emitter:
     def emit_field_set(self, stmt):
         """stmt.object.field = stmt.value"""
         off, ftype = self._lookup_field(stmt.object, stmt.field)
-        self.emit_expr(stmt.value)
+        self.emit_expr(stmt.value, expected_type=ftype)
         val_slot = self._alloc_temp()
         self.emit_stack_store(val_slot, "rax")
         self.emit_expr(stmt.object)
@@ -866,53 +869,70 @@ class Emitter:
         else:
             self.emit("    mov [rcx+rax*8], rdx")
 
-    def emit_new(self, expr):
-        """new StructName -> _rt_alloc, returns &StructName in rax."""
+    def emit_struct_lit(self, expr):
+        """StructName { field: expr, ... } -> _rt_alloc + initialize every field."""
         struct_name = expr.struct_name
         if struct_name not in self.structs:
-            raise RuntimeError(f"Unknown product type in new: {struct_name}")
-        self.emit_mov("rcx", self.structs[struct_name]["size"])
+            raise RuntimeError(f"Unknown product type in struct literal: {struct_name}")
+        info = self.structs[struct_name]
+        field_map = {f["name"]: f for f in info["fields"]}
+        seen = set()
+        for init in expr.fields:
+            if init.name not in field_map:
+                raise RuntimeError(f"Unknown field '{init.name}' on '{struct_name}'")
+            if init.name in seen:
+                raise RuntimeError(f"Duplicate field '{init.name}' in '{struct_name}' literal")
+            seen.add(init.name)
+        for f in info["fields"]:
+            if f["name"] not in seen:
+                raise RuntimeError(f"Missing field '{f['name']}' in '{struct_name}' literal")
+        self.emit_mov("rcx", info["size"])
         self.emit_call_inst("_rt_alloc")
+        obj_slot = self._alloc_temp()
+        self.emit_stack_store(obj_slot, "rax")
+        for init in expr.fields:
+            f = field_map[init.name]
+            self.emit_expr(init.value, expected_type=f["type"])
+            self.emit_stack_load("rcx", obj_slot)
+            off = f["offset"]
+            if f["type"] == "u8":
+                self.emit(f"    mov [rcx+{off}], al")
+            else:
+                self.emit(f"    mov [rcx+{off}], rax")
+        self.emit_stack_load("rax", obj_slot)
 
-    def emit_new_array(self, expr):
-        """new T[] / new T[n] -> dynamic array { data, len, cap }."""
-        elem = expr.elem_type
+    def emit_empty_list(self, expected_type):
+        if not expected_type or not expected_type.startswith("&_arr_"):
+            raise RuntimeError(f"Cannot infer element type for [] (expected {expected_type})")
+        elem = expected_type[6:]
         self._ensure_array_type(elem)
-        cap_expr = expr.count
         tmp_header = self._alloc_temp()
-
         self.emit_mov("rcx", "24")
         self.emit_call_inst("_rt_alloc")
         self.emit_stack_store(tmp_header, "rax")
-        if cap_expr is None:
-            self.emit_stack_load("rcx", tmp_header)
-            self.emit_mov("qword [rcx+8]", "0")
-            self.emit("    mov rax, 4")
-        else:
-            self.emit_expr(cap_expr)
-            count_ok = f"{self.fresh_label()}_count_ok"
-            self.emit("    test rax, rax")
-            self.emit(f"    jge {count_ok}")
-            self.emit_mov("ecx", "1")
-            self.emit_call_inst("_rt_exit")
-            self.emit_label(count_ok)
-            self.emit_stack_load("rcx", tmp_header)
-            self.emit_mov("[rcx+8]", "rax")
-        self.emit("    cmp rax, 1")
-        cap_ok = f"{self.fresh_label()}_cap_ok"
-        self.emit(f"    jge {cap_ok}")
-        self.emit("    mov rax, 1")
-        self.emit_label(cap_ok)
-        self.emit_stack_load("rcx", tmp_header)
-        self.emit_mov("[rcx+16]", "rax")
+        self.emit_mov("qword [rax+8]", "0")
+        self.emit_mov("qword [rax+16]", "4")
         el_size = 1 if elem == "u8" else 8
-        self.emit_mov("rcx", "rax")
-        if el_size != 1:
-            self.emit(f"    imul rcx, {el_size}")
+        self.emit_mov("rcx", str(4 * el_size))
         self.emit_call_inst("_rt_alloc")
         self.emit_stack_load("rcx", tmp_header)
         self.emit_mov("[rcx]", "rax")
         self.emit_mov("rax", "rcx")
+
+    def emit_list_fill(self, args, expected_type=None):
+        if len(args) != 2:
+            raise RuntimeError("list_fill expects 2 arguments (count, value)")
+        elem_exp = None
+        if expected_type and expected_type.startswith("&_arr_"):
+            inner = expected_type[6:]
+            elem_exp = inner if inner in ("i64", "u8") else f"&{inner}"
+        el_type = elem_exp if elem_exp is not None else self._expr_type(args[1])
+        el_size = 1 if el_type == "u8" else 8
+        slots = self._spill_args(args, ["i64", elem_exp])
+        self.emit_stack_load("rcx", slots[0])
+        self.emit_stack_load("rdx", slots[1])
+        self.emit_mov("r8", str(el_size))
+        self.emit_call_inst("_arr_fill")
 
     def emit_push(self, args):
         if len(args) != 2:
@@ -961,6 +981,14 @@ class Emitter:
             # Builtins with known return types
             if name in ("u8", "i64"):
                 return name
+            if name == "list_fill":
+                if len(expr.args) == 2:
+                    vt = self._expr_type(expr.args[1])
+                    elem = vt[1:] if vt.startswith("&") else vt
+                    self._ensure_array_type(elem)
+                    return f"&_arr_{elem}"
+                self._ensure_array_type("i64")
+                return "&_arr_i64"
             if name in ("itoa", "str_new", "str_slice", "host_os"):
                 return "&str"
             if name in ("bytes", "read_file"):
@@ -1006,8 +1034,6 @@ class Emitter:
             if expr.op == "+" and self._expr_type(expr.left) == "&str" and self._expr_type(expr.right) == "&str":
                 return "&str"
             return "i64"
-        if isinstance(expr, NewNode):
+        if isinstance(expr, StructLitNode):
             return "&" + expr.struct_name
-        if isinstance(expr, NewArrayNode):
-            return "&_arr_" + expr.elem_type
         return "i64"

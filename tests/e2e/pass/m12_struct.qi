@@ -5,8 +5,6 @@ type StructPoint {
     y: i64
 }
 fun main(): void {
-    let p = new StructPoint
-    p.x = 30
-    p.y = 20
+    let p = StructPoint { x: 30, y: 20 }
     ExitProcess(p.x + p.y)
 }

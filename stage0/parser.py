@@ -18,6 +18,7 @@ class Parser:
         self.tokens = tokens
         self.pos = 0
         self.loop_depth = 0
+        self.allow_struct_lit = True
         self.source_path = source_path
 
     def read_embed(self, path, line):
@@ -157,6 +158,10 @@ class Parser:
         t = self.advance()
         if t[0] == "ID":
             typ = t[1]
+            if typ == "list" and self.check("LBRACKET"):
+                inner = self.parse_type()
+                self.expect("RBRACKET")
+                typ = f"{inner}[]"
             while self.check("LBRACKET"):
                 self.expect("RBRACKET")
                 typ = f"{typ}[]"
@@ -250,8 +255,8 @@ class Parser:
         self.expect("LET")
         name = self.expect("ID")
         typ = None
-        if self.peek_kind("COLON"):
-            raise ParseError("let type annotations are not supported", self.peek()[2])
+        if self.check("COLON"):
+            typ = self.parse_type()
         value = None
         if self.check("ASSIGN"):
             value = self.parse_expr()
@@ -285,7 +290,10 @@ class Parser:
 
     def parse_if_stmt(self):
         self.expect("IF")
+        prev = self.allow_struct_lit
+        self.allow_struct_lit = False
         cond = self.parse_expr()
+        self.allow_struct_lit = prev
         then_block = self.parse_block()
         else_block = None
         self.skip_newlines()
@@ -299,7 +307,10 @@ class Parser:
 
     def parse_for_stmt(self):
         self.expect("FOR")
+        prev = self.allow_struct_lit
+        self.allow_struct_lit = False
         cond = self.parse_expr()
+        self.allow_struct_lit = prev
         self.loop_depth += 1
         body = self.parse_block()
         self.loop_depth -= 1
@@ -395,19 +406,9 @@ class Parser:
         return left
 
     def parse_primary(self):
-        if self.peek_kind("NEW"):
-            self.expect("NEW")
-            t = self.advance()
-            if t[0] != "ID":
-                raise ParseError(f"Expected type after new, got {t[0]}", t[2])
-            elem = t[1]
-            if self.check("LBRACKET"):
-                count = None
-                if not self.peek_kind("RBRACKET"):
-                    count = self.parse_expr()
-                self.expect("RBRACKET")
-                return NewArrayNode(elem_type=elem, count=count)
-            return NewNode(struct_name=elem)
+        if self.check("LBRACKET"):
+            self.expect("RBRACKET")
+            return EmptyListNode()
         if self.peek_kind("NUMBER"):
             t = self.advance()
             return LiteralNode(value=t[1])
@@ -420,7 +421,9 @@ class Parser:
         if self.peek_kind("ID"):
             t = self.advance()
             name = t[1]
-            if self.check("LPAREN"):
+            if self.allow_struct_lit and self.peek_kind("LBRACE"):
+                node = StructLitNode(struct_name=name, fields=self.parse_field_inits())
+            elif self.check("LPAREN"):
                 if name == "embed":
                     path = self.expect("STRING")
                     self.expect("RPAREN")
@@ -445,23 +448,53 @@ class Parser:
                     else:
                         node = FieldAccessNode(object=node, field=field[1])
                 elif self.check("LBRACKET"):
+                    prev = self.allow_struct_lit
+                    self.allow_struct_lit = True
                     index = self.parse_expr()
+                    self.allow_struct_lit = prev
                     self.expect("RBRACKET")
                     node = SubscriptNode(base=node, index=index)
                 else:
                     break
             return node
         if self.check("LPAREN"):
+            prev = self.allow_struct_lit
+            self.allow_struct_lit = True
             expr = self.parse_expr()
+            self.allow_struct_lit = prev
             self.expect("RPAREN")
             return expr
         t = self.peek()
         raise ParseError(f"Unexpected token {t[0]}('{t[1]}')", t[2])
 
+    def parse_field_inits(self):
+        self.expect("LBRACE")
+        prev = self.allow_struct_lit
+        self.allow_struct_lit = True
+        self.skip_newlines()
+        fields = []
+        while not self.peek_kind("RBRACE"):
+            fname = self.expect("ID")
+            self.expect("COLON")
+            val = self.parse_expr()
+            fields.append(FieldInitNode(name=fname[1], value=val))
+            if self.check("COMMA"):
+                self.skip_newlines()
+            elif self.check("NEWLINE"):
+                self.skip_newlines()
+            else:
+                break
+        self.expect("RBRACE")
+        self.allow_struct_lit = prev
+        return fields
+
     def parse_args(self):
         args = []
+        prev = self.allow_struct_lit
+        self.allow_struct_lit = True
         if not self.peek_kind("RPAREN"):
             args.append(self.parse_expr())
             while self.check("COMMA"):
                 args.append(self.parse_expr())
+        self.allow_struct_lit = prev
         return args

@@ -84,7 +84,7 @@ fun asm_find(s: str, ch: i64): i64 {
     ret 0 - 1
 }
 fun asm_remove_spaces(s: str): str {
-    let out = new u8[]
+    let out: list[u8] = []
     let i = 0
     for i < s.len {
         if s.data[i] != 32 && s.data[i] != 9 {
@@ -210,15 +210,17 @@ fun asm_qualify(image: ExeImage, name: str): str {
     ret name
 }
 fun asm_operand_empty(): AsmOperand {
-    let op = new AsmOperand
-    op.kind = 0
-    op.width = 0
-    op.reg = 0 - 1
-    op.base = 0 - 1
-    op.index = 0 - 1
-    op.scale = 1
-    op.symbol = ""
-    ret op
+    ret AsmOperand {
+        kind: 0,
+        width: 0,
+        reg: 0 - 1,
+        imm: 0,
+        symbol: "",
+        base: 0 - 1,
+        index: 0 - 1,
+        scale: 1,
+        disp: 0,
+    }
 }
 fun asm_parse_mem(image: ExeImage, text: str, width: i64): AsmOperand {
     let op = asm_operand_empty()
@@ -314,15 +316,16 @@ fun asm_parse_operand(image: ExeImage, raw: str): AsmOperand {
     ret op
 }
 fun asm_image_new(): ExeImage {
-    let image = new ExeImage
-    image.text = new u8[]
-    image.data = new u8[]
-    image.symbols = new AsmSymbol[]
-    image.symbol_buckets = new i64[16384]
-    image.relocs = new AsmReloc[]
-    image.section = 0
-    image.scope = ""
-    ret image
+    ret ExeImage {
+        text: [],
+        data: [],
+        symbols: [],
+        symbol_buckets: list_fill(16384, 0),
+        relocs: [],
+        entry_offset: 0,
+        section: 0,
+        scope: "",
+    }
 }
 fun asm_offset(image: ExeImage): i64 {
     if image.section == 1 {
@@ -380,9 +383,14 @@ fun asm_symbol_intern(image: ExeImage, name: str): i64 {
         ret old_index
     }
     let bucket = asm_symbol_bucket(name)
-    let sym = new AsmSymbol
-    sym.name = name
-    sym.hash_next = image.symbol_buckets.data[bucket]
+    let sym = AsmSymbol {
+        name: name,
+        section: 0,
+        offset: 0,
+        external: 0,
+        defined: 0,
+        hash_next: image.symbol_buckets.data[bucket],
+    }
     push(image.symbols, sym)
     image.symbol_buckets.data[bucket] = image.symbols.len
     ret image.symbols.len - 1
@@ -417,12 +425,13 @@ fun asm_extern(image: ExeImage, name: str): i64 {
     ret 0
 }
 fun asm_reloc(image: ExeImage, kind: i64, symbol: str, addend: i64): i64 {
-    let r = new AsmReloc
-    r.section = image.section
-    r.offset = asm_offset(image)
-    r.kind = kind
-    r.symbol_index = asm_symbol_intern(image, symbol)
-    r.addend = addend
+    let r = AsmReloc {
+        section: image.section,
+        offset: asm_offset(image),
+        kind: kind,
+        symbol_index: asm_symbol_intern(image, symbol),
+        addend: addend,
+    }
     push(image.relocs, r)
     ret 0
 }

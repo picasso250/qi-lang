@@ -171,11 +171,17 @@ class SubscriptNode(ASTNode):
 
 
 @dataclass
-class NewNode(ASTNode):
-    struct_name: str
+class FieldInitNode(ASTNode):
+    name: str
+    value: ASTNode
 
 
 @dataclass
-class NewArrayNode(ASTNode):
-    elem_type: str
-    count: Optional[ASTNode] = None
+class StructLitNode(ASTNode):
+    struct_name: str
+    fields: list     # list[FieldInitNode]
+
+
+@dataclass
+class EmptyListNode(ASTNode):
+    pass

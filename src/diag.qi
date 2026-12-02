@@ -24,11 +24,7 @@ type DiagBag {
     error_count: i64
 }
 fun diag_bag(): DiagBag {
-    let bag = new DiagBag
-    bag.items = new Diagnostic[]
-    bag.sources = new DiagSource[]
-    bag.error_count = 0
-    ret bag
+    ret DiagBag { items: [], sources: [], error_count: 0 }
 }
 fun diag_register_source(bag: DiagBag, path: str, text: str): i64 {
     let i = 0
@@ -39,9 +35,7 @@ fun diag_register_source(bag: DiagBag, path: str, text: str): i64 {
         }
         i = i + 1
     }
-    let s = new DiagSource
-    s.path = path
-    s.text = text
+    let s = DiagSource { path: path, text: text }
     push(bag.sources, s)
     ret 0
 }
@@ -83,19 +77,19 @@ fun diag_get_line(bag: DiagBag, path: str, target_line: i64): str {
     ret str_new(src.data + start, end - start)
 }
 fun diag_new(code: str, file: str, line: i64, col: i64): Diagnostic {
-    let d = new Diagnostic
-    d.code = code
-    d.severity = "error"
-    d.file = file
-    d.line = line
-    d.col = col
-    d.end_col = col
-    d.message = ""
-    d.expected = ""
-    d.found = ""
-    d.def_info = ""
-    d.hint = ""
-    ret d
+    ret Diagnostic {
+        code: code,
+        severity: "error",
+        file: file,
+        line: line,
+        col: col,
+        end_col: col,
+        message: "",
+        expected: "",
+        found: "",
+        def_info: "",
+        hint: "",
+    }
 }
 fun diag_msg(d: Diagnostic, end_col: i64, message: str): Diagnostic {
     if end_col < d.col {
@@ -257,7 +251,7 @@ fun diag_format_json(bag: DiagBag): str {
     if bag.items.len == 0 {
         ret "[]\n"
     }
-    let buf = new u8[]
+    let buf: list[u8] = []
     extend(buf, "[\n")
     let i = 0
     for i < bag.items.len {
@@ -335,7 +329,7 @@ fun diag_extract_at(src_line: str, col: i64, end_col: i64): str {
     ret snip
 }
 fun diag_format_text(bag: DiagBag): str {
-    let buf = new u8[]
+    let buf: list[u8] = []
     let max_show = 15
     let limit = bag.items.len
     if limit > max_show {
