@@ -247,6 +247,12 @@ fun parse_file_diags(path: str, bag: DiagBag): AstProgram {
     ret parse_program(p)
 }
 fun check_duplicate_struct(out: AstProgram, s: AstStructDef, bag: DiagBag): i64 {
+    if is_float_type(sema_display_name(s.name)) == 1 {
+        let d = diag_new("E0201", s.file, s.line, s.col)
+        diag_msg(d, s.end_col, "type name is a built-in floating type")
+        diag_push(bag, d)
+        ret 1
+    }
     let i = 0
     for i < out.structs.len {
         if out.structs.data[i].name == s.name {
@@ -260,6 +266,12 @@ fun check_duplicate_struct(out: AstProgram, s: AstStructDef, bag: DiagBag): i64 
     ret 0
 }
 fun check_duplicate_enum(out: AstProgram, en: AstEnumDef, bag: DiagBag): i64 {
+    if is_float_type(sema_display_name(en.name)) == 1 {
+        let d = diag_new("E0201", en.file, en.line, en.col)
+        diag_msg(d, en.end_col, "enum name is a built-in floating type")
+        diag_push(bag, d)
+        ret 1
+    }
     let i = 0
     for i < out.enums.len {
         if out.enums.data[i].name == en.name {
@@ -273,6 +285,12 @@ fun check_duplicate_enum(out: AstProgram, en: AstEnumDef, bag: DiagBag): i64 {
     ret 0
 }
 fun check_duplicate_func(out: AstProgram, f: AstFunDef, bag: DiagBag): i64 {
+    if f.recv_type == "" && is_float_builtin(sema_display_name(f.name)) == 1 {
+        let d = diag_new("E0201", f.file, f.line, f.col)
+        diag_msg(d, f.end_col, "function name conflicts with a floating builtin")
+        diag_push(bag, d)
+        ret 1
+    }
     let i = 0
     for i < out.funcs.len {
         let existing = out.funcs.data[i]
@@ -457,6 +475,12 @@ fun merge_one_diags(out: AstProgram, ast: AstProgram, is_main_file: i64, bag: Di
     for i < ast.externs.len {
         let decl = ast.externs.data[i]
         let dup = 0
+        if is_float_builtin(decl.name) == 1 {
+            let d = diag_new("E0201", decl.file, decl.line, decl.col)
+            diag_msg(d, decl.end_col, "extern name conflicts with a floating builtin")
+            diag_push(bag, d)
+            dup = 1
+        }
         let j = 0
         for j < out.externs.len {
             if out.externs.data[j].name == decl.name {
@@ -1060,6 +1084,26 @@ fun unique_tmp_base(target: str): str {
     die_driver("could not allocate unique temporary test path")
     ret ""
 }
+# Compile the text runtime with the ordinary front/back end only when referenced.
+# Its private symbols cannot collide with source identifiers. The compiler and
+# runtime use the very same integer decimal-to-IEEE implementation.
+fun link_float_text(ast: AstProgram, bag: DiagBag): i64 {
+    let source = embed("decimal.qi")
+    extend(source, embed("../runtime/float_text.qi"))
+    let text = str_new(source.data, source.len)
+    let file = "<float text runtime>"
+    diag_register_source(bag, file, text)
+    let rt = parse_program(make_parser_diags(lex_with_diags(text, file, bag), file, bag))
+    pkg_tag_ast(rt, "$float", "$float$")
+    pkg_register_file(rt, file, "$float")
+    sema_check_program(rt, bag, 0)
+    let i = 0
+    for i < rt.funcs.len {
+        push(ast.funcs, rt.funcs.data[i])
+        i = i + 1
+    }
+    ret 0
+}
 fun compile_ast_to_exe(ast: AstProgram, target: str, asm_path: str, output_path: str): i64 {
     let e = make_emitter(asm_path, target)
     emit_program(e, ast)
@@ -1094,6 +1138,12 @@ fun main(): void {
             print("OK\n")
         }
         exit(0)
+    }
+    if ast.uses_float_text == 1 {
+        link_float_text(ast, bag)
+        if diag_has_errors(bag) == 1 {
+            print_diags_and_exit(bag, options.error_format)
+        }
     }
     if options.mode == "test" {
         if options.emit_only == 0 && options.target != host_os() {

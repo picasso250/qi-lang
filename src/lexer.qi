@@ -127,6 +127,27 @@ fun is_i64_min_magnitude(text: str, hex: i64): i64 {
     }
     ret 0
 }
+# Scan a fractional and/or exponent suffix after the initial digit run.
+# A dot followed by another dot (range) or an identifier (member) stays separate.
+fun decimal_suffix_end(src: str, pos: i64): i64 {
+    let i = pos
+    if i + 1 < src.len && src.data[i] == 46 && is_digit(src.data[i + 1]) == 1 {
+        i = i + 1
+        for i < src.len && is_digit(src.data[i]) == 1 {
+            i = i + 1
+        }
+    }
+    if i < src.len && (src.data[i] == 69 || src.data[i] == 101) {
+        i = i + 1
+        if i < src.len && (src.data[i] == 43 || src.data[i] == 45) {
+            i = i + 1
+        }
+        for i < src.len && is_digit(src.data[i]) == 1 {
+            i = i + 1
+        }
+    }
+    ret i
+}
 # ── Lexer ───────────────────────────────────────────────────────────────
 fun lex_with_diags(src: str, file: str, bag: DiagBag): Token[] {
     let tokens: list[Token] = []
@@ -302,6 +323,7 @@ fun lex_with_diags(src: str, file: str, bag: DiagBag): Token[] {
             let start = pos
             let start_col = pos - line_start + 1
             let hex = 0
+            let kind = "NUMBER"
             if ch == 48 && pos + 1 < n && (p[pos + 1] == 120 || p[pos + 1] == 88) {
                 hex = 1
                 pos = pos + 2
@@ -319,15 +341,30 @@ fun lex_with_diags(src: str, file: str, bag: DiagBag): Token[] {
                     pos = pos + 1
                 }
             }
+            if hex == 0 {
+                let end = decimal_suffix_end(src, pos)
+                if end > pos {
+                    kind = "FLOAT"
+                    pos = end
+                    if is_digit(p[pos - 1]) == 0 || (pos < n && is_alpha(p[pos]) == 1) {
+                        for pos < n && is_alnum(p[pos]) == 1 {
+                            pos = pos + 1
+                        }
+                        let d = lex_err(bag, "E0009", file, start_line)
+                        d.col = start_col
+                        diag_msg(d, pos - line_start, "invalid decimal floating literal")
+                    }
+                }
+            }
             let text = str_new(p + start, pos - start)
-            if hex == 0 || text.len > 2 {
+            if kind == "NUMBER" && (hex == 0 || text.len > 2) {
                 if check_literal_range(text, hex) == 0 && is_i64_min_magnitude(text, hex) == 0 {
                     let d = lex_err(bag, "E0005", file, start_line)
                     d.col = start_col
                     diag_msg(d, pos - line_start, "integer literal is out of i64 range")
                 }
             }
-            let tok = push_token_span(tokens, "NUMBER", text, start_line)
+            let tok = push_token_span(tokens, kind, text, start_line)
             emit_tok(tokens, tok, start_col, pos - line_start)
             consumed = 1
         }

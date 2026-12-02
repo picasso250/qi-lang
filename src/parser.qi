@@ -208,6 +208,7 @@ type AstProgram {
     imports: AstImport[]
     file_pkgs: AstFilePkg[]
     closures: AstClosure[]
+    uses_float_text: i64
 }
 type Parser {
     tokens: Token[]
@@ -356,6 +357,7 @@ fun ast_program(): AstProgram {
         imports: [],
         file_pkgs: [],
         closures: [],
+        uses_float_text: 0,
     }
 }
 fun make_parser_diags(tokens: Token[], source_path: str, bag: DiagBag): Parser {
@@ -1176,7 +1178,7 @@ fun parse_expr_stmt(p: Parser): AstStmt {
     ret node
 }
 fun is_expr_first(kind: str): i64 {
-    if kind == "NUMBER" || kind == "CHAR" || kind == "STRING" {
+    if kind == "NUMBER" || kind == "FLOAT" || kind == "CHAR" || kind == "STRING" {
         ret 1
     }
     if kind == "TRUE" || kind == "FALSE" || kind == "BANG" || kind == "MINUS" {
@@ -1868,9 +1870,12 @@ fun parse_primary(p: Parser): AstExpr {
         n.value = "0"
         ret parse_postfix(p, n)
     }
-    if peek_kind(p, "NUMBER") == 1 {
+    if peek_kind(p, "NUMBER") == 1 || peek_kind(p, "FLOAT") == 1 {
         let t = advance(p)
         let n = ast_expr("Literal")
+        if t.kind == "FLOAT" {
+            n.kind = "Float"
+        }
         set_expr_span(n, p.source_path, t)
         n.value = t.text
         ret parse_postfix(p, n)

@@ -30,6 +30,7 @@ SOURCES = (
     "src/diag.qi",
     "src/fmt.qi",
     "src/lexer.qi",
+    "src/decimal.qi",
     "src/parser.qi",
     "src/sema.qi",
     "src/codegen.qi",

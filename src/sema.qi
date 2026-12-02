@@ -36,6 +36,30 @@ fun sema_is_err(t: str): i64 {
     }
     ret 0
 }
+fun is_float_type(t: str): i64 {
+    if t == "f32" || t == "f64" {
+        ret 1
+    }
+    ret 0
+}
+fun is_float_text_builtin(name: str): i64 {
+    if name == "parse_f32" || name == "parse_f64" || name == "format_f32" || name == "format_f64" {
+        ret 1
+    }
+    ret 0
+}
+fun is_float_bits_builtin(name: str): i64 {
+    if name == "f32_bits" || name == "f64_bits" || name == "f32_from_bits" || name == "f64_from_bits" {
+        ret 1
+    }
+    ret 0
+}
+fun is_float_builtin(name: str): i64 {
+    if is_float_type(name) == 1 || is_float_bits_builtin(name) == 1 || is_float_text_builtin(name) == 1 {
+        ret 1
+    }
+    ret 0
+}
 fun sema_is_int(t: str): i64 {
     if t == "i64" || t == "u8" {
         ret 1
@@ -399,7 +423,7 @@ fun sema_resolve_type(program: AstProgram, file: str, raw: str): str {
     if raw.len == 0 || sema_is_err(raw) == 1 {
         ret raw
     }
-    if raw == "i64" || raw == "u8" || raw == "bool" || raw == "str" || raw == "void" {
+    if raw == "i64" || raw == "u8" || raw == "bool" || raw == "str" || raw == "void" || is_float_type(raw) == 1 {
         ret raw
     }
     if sema_is_fn(raw) == 1 {
@@ -637,7 +661,7 @@ fun sema_type_exists(program: AstProgram, typ: str, allow_void: i64): i64 {
     if sema_is_err(typ) == 1 {
         ret 1
     }
-    if typ == "i64" || typ == "u8" || typ == "bool" || typ == "str" {
+    if typ == "i64" || typ == "u8" || typ == "bool" || typ == "str" || is_float_type(typ) == 1 {
         ret 1
     }
     if typ == "void" {
@@ -1126,15 +1150,70 @@ fun sema_check_field_inits(ctx: SemaCtx, owner: str, decl_fields: AstStructField
 fun sema_check_builtin_call(ctx: SemaCtx, expr: AstExpr, expected: str): str {
     let name = expr.name
     let argc = expr.args.len
-    if name == "u8" || name == "i64" {
+    if is_float_text_builtin(name) == 1 {
+        let src = "str"
+        let dst = "str"
+        if name == "parse_f32" {
+            dst = "option[f32]"
+        } else if name == "parse_f64" {
+            dst = "option[f64]"
+        } else if name == "format_f32" {
+            src = "f32"
+        } else {
+            src = "f64"
+        }
         if argc != 1 {
-            let d = sema_err_expr(ctx, "E0312", expr, "integer conversion expects one argument")
-            diag_detail(d, "one integer argument", itoa(argc) + " args", "")
+            sema_err_expr(ctx, "E0312", expr, name + " expects one argument")
+            ret "<error>"
+        }
+        let t = sema_check_expr_expect(ctx, expr.args.data[0], src)
+        if sema_types_compat(src, t) == 0 {
+            let d = sema_err_expr(ctx, "E0312", expr, "invalid argument to " + name)
+            diag_detail(d, src, t, "")
+        }
+        ctx.program.uses_float_text = 1
+        expr.name = "$float$" + name
+        ret dst
+    }
+    if is_float_bits_builtin(name) == 1 {
+        let src = "i64"
+        let dst = "i64"
+        if name == "f32_bits" {
+            src = "f32"
+        } else if name == "f64_bits" {
+            src = "f64"
+        } else if name == "f32_from_bits" {
+            dst = "f32"
+        } else {
+            dst = "f64"
+        }
+        if argc != 1 {
+            sema_err_expr(ctx, "E0312", expr, name + " expects one argument")
             ret "<error>"
         }
         let t = sema_check_expr(ctx, expr.args.data[0])
+        if t != src && sema_is_err(t) == 0 {
+            let d = sema_err_expr(ctx, "E0312", expr, "invalid bit conversion")
+            diag_detail(d, src, t, "")
+        }
+        ret dst
+    }
+    if name == "u8" || name == "i64" || is_float_type(name) == 1 {
+        if argc != 1 {
+            let d = sema_err_expr(ctx, "E0312", expr, "numeric conversion expects one argument")
+            diag_detail(d, "one numeric argument", itoa(argc) + " args", "")
+            ret "<error>"
+        }
+        let context = ""
+        if is_float_type(name) == 1 {
+            context = name
+        }
+        let t = sema_check_expr_expect(ctx, expr.args.data[0], context)
         if sema_is_err(t) == 1 {
             ret "<error>"
+        }
+        if is_float_type(t) == 1 && name != "u8" {
+            ret name
         }
         if sema_is_int(t) == 0 {
             let d = sema_err_expr(ctx, "E0312", expr.args.data[0], "integer conversion requires an integer")
@@ -1646,7 +1725,7 @@ fun sema_closure_index(program: AstProgram, id: i64): i64 {
     ret 0 - 1
 }
 fun sema_is_builtin_value(name: str): i64 {
-    if name == "u8" || name == "i64" || name == "list_fill" || name == "print" || name == "println" || name == "eprint" || name == "eprintln" || name == "exit" || name == "itoa" || name == "assert" || name == "push" || name == "extend" {
+    if is_float_builtin(name) == 1 || name == "u8" || name == "i64" || name == "list_fill" || name == "print" || name == "println" || name == "eprint" || name == "eprintln" || name == "exit" || name == "itoa" || name == "assert" || name == "push" || name == "extend" {
         ret 1
     }
     if name == "bytes" || name == "parse_i64" || name == "str_slice" || name == "str_new" || name == "file_exists" || name == "read_file" || name == "write_file" {
@@ -2611,14 +2690,17 @@ fun sema_check_match(ctx: SemaCtx, expr: AstExpr, expected: str, discard: i64): 
     ret result_t
 }
 fun sema_is_comparable(program: AstProgram, t: str): i64 {
-    ret sema_is_comparable_rec(program, t, [])
+    ret sema_is_comparable_rec(program, t, [], 1)
 }
-fun sema_is_comparable_rec(program: AstProgram, t: str, visited: str[]): i64 {
+fun sema_is_comparable_rec(program: AstProgram, t: str, visited: str[], allow_float: i64): i64 {
     if sema_is_err(t) == 1 {
         ret 1
     }
     if sema_is_fn(t) == 1 {
         ret 0
+    }
+    if is_float_type(t) == 1 {
+        ret allow_float
     }
     if t == "i64" || t == "u8" || t == "bool" || t == "str" {
         ret 1
@@ -2630,14 +2712,14 @@ fun sema_is_comparable_rec(program: AstProgram, t: str, visited: str[]): i64 {
         ret 0
     }
     if sema_is_option(t) == 1 {
-        ret sema_is_comparable_rec(program, sema_option_inner(t), visited)
+        ret sema_is_comparable_rec(program, sema_option_inner(t), visited, allow_float)
     }
     if sema_is_result(t) == 1 {
         let ok_t = sema_result_ok(t)
-        if ok_t != "void" && sema_is_comparable_rec(program, ok_t, visited) == 0 {
+        if ok_t != "void" && sema_is_comparable_rec(program, ok_t, visited, allow_float) == 0 {
             ret 0
         }
-        ret sema_is_comparable_rec(program, sema_result_err(t), visited)
+        ret sema_is_comparable_rec(program, sema_result_err(t), visited, allow_float)
     }
     if sema_visited_has(visited, t) == 1 {
         ret 1
@@ -2649,7 +2731,7 @@ fun sema_is_comparable_rec(program: AstProgram, t: str, visited: str[]): i64 {
         let ok = 1
         let i = 0
         for i < st.fields.len {
-            if sema_is_comparable_rec(program, st.fields.data[i].type_name, visited) == 0 {
+            if sema_is_comparable_rec(program, st.fields.data[i].type_name, visited, allow_float) == 0 {
                 ok = 0
             }
             i = i + 1
@@ -2666,13 +2748,13 @@ fun sema_is_comparable_rec(program: AstProgram, t: str, visited: str[]): i64 {
         for i < en.variants.len {
             let v = en.variants.data[i]
             if v.kind == "Tuple" {
-                if sema_is_comparable_rec(program, v.payload_type, visited) == 0 {
+                if sema_is_comparable_rec(program, v.payload_type, visited, allow_float) == 0 {
                     ok = 0
                 }
             } else if v.kind == "Struct" {
                 let j = 0
                 for j < v.fields.len {
-                    if sema_is_comparable_rec(program, v.fields.data[j].type_name, visited) == 0 {
+                    if sema_is_comparable_rec(program, v.fields.data[j].type_name, visited, allow_float) == 0 {
                         ok = 0
                     }
                     j = j + 1
@@ -2685,8 +2767,12 @@ fun sema_is_comparable_rec(program: AstProgram, t: str, visited: str[]): i64 {
     }
     ret 1
 }
-fun sema_check_binary(ctx: SemaCtx, expr: AstExpr): str {
-    let lt = sema_check_expr(ctx, expr_left(expr))
+fun sema_check_binary(ctx: SemaCtx, expr: AstExpr, expected: str): str {
+    let hint = ""
+    if is_float_type(expected) == 1 {
+        hint = expected
+    }
+    let lt = sema_check_expr_expect(ctx, expr_left(expr), hint)
     let peer = lt
     if peer == "<never>" {
         peer = ""
@@ -2706,6 +2792,21 @@ fun sema_check_binary(ctx: SemaCtx, expr: AstExpr): str {
             diag_detail(d, "bool", sema_fmt_type(rt), "")
         }
         ret "bool"
+    }
+    if is_float_type(lt) == 1 || is_float_type(rt) == 1 {
+        if lt == rt || rt == "<never>" {
+            if op == "+" || op == "-" || op == "*" || op == "/" {
+                ret lt
+            }
+            if op == "==" || op == "!=" || op == "<" || op == "<=" || op == ">" || op == ">=" {
+                ret "bool"
+            }
+        }
+        if sema_is_err(lt) == 0 && sema_is_err(rt) == 0 {
+            let d = sema_err_expr(ctx, "E0313", expr, "invalid floating operands for '" + op + "'")
+            diag_detail(d, "matching float types for arithmetic or comparison", lt + " " + op + " " + rt, "convert explicitly with f32(...) or f64(...)")
+        }
+        ret "<error>"
     }
     if op == "==" || op == "!=" {
         if sema_is_comparable(ctx.program, lt) == 0 || sema_is_comparable(ctx.program, rt) == 0 {
@@ -3053,6 +3154,27 @@ fun sema_check_expr_expect_inner(ctx: SemaCtx, expr: AstExpr, expected: str): st
     if expr.kind == "" {
         ret sema_set_type(expr, "<error>")
     }
+    if expr.kind == "Float" {
+        let width = "f64"
+        if expected == "f32" {
+            width = "f32"
+        }
+        let bits = decimal_float_bits(expr.value, width)
+        if bits == 0 - 3 {
+            # The lexer already reported the malformed token at its full span.
+            ret sema_set_type(expr, "<error>")
+        }
+        if bits < 0 {
+            let message = "floating literal overflows " + width
+            if bits == 0 - 2 {
+                message = "floating literal exceeds 2048 bytes"
+            }
+            sema_err_expr(ctx, "E0008", expr, message)
+            ret sema_set_type(expr, "<error>")
+        }
+        expr.type_name = itoa(bits)
+        ret sema_set_type(expr, width)
+    }
     if expr.kind == "Literal" {
         # A positive i64::MIN magnitude was kept by the lexer so `-9223372036854775808` can fold. Bare, it is still out of range.
         if expr.value.len > 0 && expr.value.data[0] != 45 {
@@ -3229,7 +3351,11 @@ fun sema_check_expr_expect_inner(ctx: SemaCtx, expr: AstExpr, expected: str): st
         ret sema_set_type(expr, en.name)
     }
     if expr.kind == "Unary" {
-        let rt = sema_check_expr(ctx, expr_right(expr))
+        let inner = ""
+        if expr.op == "-" && is_float_type(expected) == 1 {
+            inner = expected
+        }
+        let rt = sema_check_expr_expect(ctx, expr_right(expr), inner)
         if expr.op == "!" {
             if sema_is_err(rt) == 0 && rt != "bool" {
                 let d = sema_err_expr(ctx, "E0303", expr, "unary '!' requires bool operand")
@@ -3239,6 +3365,9 @@ fun sema_check_expr_expect_inner(ctx: SemaCtx, expr: AstExpr, expected: str): st
             ret sema_set_type(expr, "bool")
         }
         if expr.op == "-" {
+            if is_float_type(rt) == 1 {
+                ret sema_set_type(expr, rt)
+            }
             if sema_is_err(rt) == 0 && sema_is_int(rt) == 0 {
                 let d = sema_err_expr(ctx, "E0313", expr, "unary '-' requires integer operand")
                 diag_detail(d, "i64", sema_fmt_type(rt), "")
@@ -3258,7 +3387,7 @@ fun sema_check_expr_expect_inner(ctx: SemaCtx, expr: AstExpr, expected: str): st
         ret sema_set_type(expr, sema_check_match(ctx, expr, expected, 0))
     }
     if expr.kind == "Binary" {
-        ret sema_set_type(expr, sema_check_binary(ctx, expr))
+        ret sema_set_type(expr, sema_check_binary(ctx, expr, expected))
     }
     if expr.kind == "Closure" {
         ret sema_set_type(expr, sema_check_closure(ctx, expr))
@@ -3411,13 +3540,13 @@ fun sema_report_bad_map_key(d: Diagnostic, bad_key: str): Diagnostic {
     ret d
 }
 fun sema_assign_rhs(ctx: SemaCtx, stmt: AstStmt, typ: str): str {
-    if stmt.op != "=" && typ != "i64" && (typ != "str" || stmt.op != "+=") && sema_is_err(typ) == 0 {
+    if stmt.op != "=" && typ != "i64" && is_float_type(typ) == 0 && (typ != "str" || stmt.op != "+=") && sema_is_err(typ) == 0 {
         let d = sema_err_stmt(ctx, "E0304", stmt, "invalid target for '" + stmt.op + "'")
         let hint = ""
         if typ == "u8" {
             hint = "use u8(...) explicitly"
         }
-        diag_detail(d, "i64 (or str for +=)", sema_fmt_type(typ), hint)
+        diag_detail(d, "i64, f32, f64 (or str for +=)", sema_fmt_type(typ), hint)
         sema_check_expr(ctx, stmt.value_expr)
         ret "<error>"
     }

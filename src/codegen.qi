@@ -295,6 +295,9 @@ fun array_elem_name(name: str): str {
     ret name
 }
 fun user_type(name: str): TypeInfo {
+    if is_float_type(name) == 1 {
+        ret type_info(name, "")
+    }
     if name == "i64" {
         ret type_i64()
     }
@@ -337,7 +340,7 @@ fun user_type(name: str): TypeInfo {
     ret type_struct(name)
 }
 fun type_str_repr(t: TypeInfo): str {
-    if t.kind == "i64" || t.kind == "u8" || t.kind == "bool" || t.kind == "str" || t.kind == "void" {
+    if t.kind == "i64" || t.kind == "u8" || t.kind == "bool" || t.kind == "str" || t.kind == "void" || is_float_type(t.kind) == 1 {
         ret t.kind
     }
     if t.kind == "option" || t.kind == "result" || t.kind == "map" || t.kind == "struct" {
@@ -465,6 +468,9 @@ fun panic_prefix(expr: AstExpr): str {
 fun collect_expr_strings(e: EmitterState, node: AstExpr): i64 {
     if node.kind == "" {
         ret 0
+    }
+    if node.kind == "Call" && node.name == "i64" && node.args.len == 1 && is_float_type(node.args.data[0].resolved_type) == 1 {
+        get_string_id(e, "RUNTIME ERROR: float outside i64 range\n")
     }
     if node.kind == "String" || node.kind == "Embed" {
         get_string_id(e, node.value)
@@ -1428,14 +1434,67 @@ fun find_extern_index(e: EmitterState, name: str): i64 {
     }
     ret 0 - 1
 }
+fun float_suffix(typ: str): str {
+    if typ == "f32" {
+        ret "ss"
+    }
+    ret "sd"
+}
+fun emit_float_result(e: EmitterState, typ: str): i64 {
+    if typ == "f32" {
+        ret emit_inst(e, "movd eax, xmm0")
+    }
+    ret emit_inst(e, "movq rax, xmm0")
+}
+fun emit_numeric_cast(e: EmitterState, src: str, dst: str): i64 {
+    if dst == "u8" {
+        ret emit_inst(e, "movzx eax, al")
+    }
+    if src == dst {
+        ret 0
+    }
+    if is_float_type(src) == 1 {
+        emit_inst(e, "movq xmm0, rax")
+        if dst == "i64" {
+            # CVTT returns i64::MIN for invalid inputs. Only -2^63 itself
+            # can legitimately truncate to that result at either precision.
+            let valid = fresh_label(e)
+            emit_inst(e, "mov rcx, rax")
+            emit_inst(e, "cvtt" + float_suffix(src) + "2si rax, xmm0")
+            emit_mov(e, "rdx", "0x8000000000000000")
+            emit_inst(e, "cmp rax, rdx")
+            emit_jmp_id(e, "jne", "L", valid)
+            if src == "f64" {
+                emit_mov(e, "rdx", "0xc3e0000000000000")
+            } else {
+                emit_mov(e, "edx", "0xdf000000")
+            }
+            emit_inst(e, "cmp rcx, rdx")
+            emit_jmp_id(e, "je", "L", valid)
+            emit_fail_exit(e, "RUNTIME ERROR: float outside i64 range\n")
+            emit_label_id(e, "L", valid)
+            ret 0
+        }
+        emit_inst(e, "cvt" + float_suffix(src) + "2" + float_suffix(dst) + " xmm0, xmm0")
+    } else if is_float_type(dst) == 1 {
+        emit_inst(e, "cvtsi2" + float_suffix(dst) + " xmm0, rax")
+    } else {
+        ret 0
+    }
+    ret emit_float_result(e, dst)
+}
 fun emit_call_expr(e: EmitterState, expr: AstExpr): i64 {
     let name = expr.name
-    if name == "u8" || name == "i64" {
+    if is_float_bits_builtin(name) == 1 {
         emit_expr(e, expr.args.data[0])
-        if name == "u8" {
-            emit_inst(e, "movzx eax, al")
+        if name == "f32_from_bits" {
+            emit_inst(e, "mov eax, eax")
         }
         ret 0
+    }
+    if name == "u8" || name == "i64" || is_float_type(name) == 1 {
+        emit_expr(e, expr.args.data[0])
+        ret emit_numeric_cast(e, expr.args.data[0].resolved_type, name)
     }
     let external = 0 - 1
     if expr.type_name == "" {
@@ -1724,6 +1783,47 @@ fun emit_call_expr(e: EmitterState, expr: AstExpr): i64 {
     emit_call_with_slots(e, slots, name)
     ret 0
 }
+# Qi transports bits in GPRs. XMM0/1 are scratch only, never live over a call.
+# rax is the LHS and rcx the RHS. Reverse '<' comparisons to use A/AE:
+# both are false for unordered (CF=ZF=PF=1).
+fun emit_float_binary(e: EmitterState, typ: str, op: str): i64 {
+    let suffix = float_suffix(typ)
+    emit_inst(e, "movq xmm0, rax")
+    emit_inst(e, "movq xmm1, rcx")
+    let inst = ""
+    if op == "+" || op == "+=" {
+        inst = "add"
+    } else if op == "-" || op == "-=" {
+        inst = "sub"
+    } else if op == "*" {
+        inst = "mul"
+    } else if op == "/" {
+        inst = "div"
+    }
+    if inst != "" {
+        emit_inst(e, inst + suffix + " xmm0, xmm1")
+        ret emit_float_result(e, typ)
+    }
+    if op == "<" || op == "<=" {
+        emit_inst(e, "ucomi" + suffix + " xmm1, xmm0")
+    } else {
+        emit_inst(e, "ucomi" + suffix + " xmm0, xmm1")
+    }
+    if op == "==" {
+        emit_inst(e, "sete al")
+        emit_inst(e, "setnp cl")
+        emit_inst(e, "and al, cl")
+    } else if op == "!=" {
+        emit_inst(e, "setne al")
+        emit_inst(e, "setp cl")
+        emit_inst(e, "or al, cl")
+    } else if op == "<" || op == ">" {
+        emit_inst(e, "seta al")
+    } else {
+        emit_inst(e, "setae al")
+    }
+    ret emit_inst(e, "movzx eax, al")
+}
 fun emit_binary(e: EmitterState, expr: AstExpr): i64 {
     if expr.op == "&&" || expr.op == "||" {
         let end_id = fresh_label(e)
@@ -1741,6 +1841,10 @@ fun emit_binary(e: EmitterState, expr: AstExpr): i64 {
     emit_expr(e, expr_right(expr))
     let tmp = temp_save_rax(e)
     emit_expr(e, expr_left(expr))
+    if is_float_type(left_type.kind) == 1 {
+        emit_stack_load(e, "rcx", tmp)
+        ret emit_float_binary(e, left_type.kind, expr.op)
+    }
     if expr.op == "+" && left_type.kind == "str" && right_type.kind == "str" {
         emit_mov(e, "rcx", "rax")
         emit_stack_load(e, "rdx", tmp)
@@ -1866,6 +1970,14 @@ fun emit_binary(e: EmitterState, expr: AstExpr): i64 {
 }
 fun emit_comparison_jump(e: EmitterState, expr: AstExpr, jump_if_true: i64, label: i64): i64 {
     let left_type = expr_type(e, expr_left(expr))
+    if is_float_type(left_type.kind) == 1 {
+        emit_binary(e, expr)
+        emit_inst(e, "test eax, eax")
+        if jump_if_true == 1 {
+            ret emit_jmp_id(e, "jnz", "L", label)
+        }
+        ret emit_jmp_id(e, "jz", "L", label)
+    }
     let right_type = expr_type(e, expr_right(expr))
     emit_expr(e, expr_right(expr))
     let tmp = temp_save_rax(e)
@@ -2591,6 +2703,9 @@ fun emit_match(e: EmitterState, expr: AstExpr): i64 {
     ret 0
 }
 fun emit_expr(e: EmitterState, expr: AstExpr): i64 {
+    if expr.kind == "Float" {
+        ret emit_mov(e, "rax", expr.type_name)
+    }
     if expr.kind == "Literal" {
         emit_mov(e, "rax", expr.value)
         ret 0
@@ -2724,6 +2839,12 @@ fun emit_expr(e: EmitterState, expr: AstExpr): i64 {
             emit_inst(e, "cmp rax, 0")
             emit_inst(e, "sete al")
             emit_inst(e, "movzx eax, al")
+        } else if expr.resolved_type == "f32" {
+            emit_mov(e, "ecx", "0x80000000")
+            emit_inst(e, "xor rax, rcx")
+        } else if expr.resolved_type == "f64" {
+            emit_mov(e, "rcx", "0x8000000000000000")
+            emit_inst(e, "xor rax, rcx")
         } else if expr.op == "-" {
             emit_inst(e, "neg rax")
         }
@@ -2827,6 +2948,11 @@ fun emit_let(e: EmitterState, stmt: AstStmt): i64 {
 fun emit_compound_value(e: EmitterState, stmt: AstStmt, typ: TypeInfo): i64 {
     let old = temp_save_rax(e)
     emit_expr(e, stmt.value_expr)
+    if is_float_type(typ.kind) == 1 {
+        emit_mov(e, "rcx", "rax")
+        emit_stack_load(e, "rax", old)
+        ret emit_float_binary(e, typ.kind, stmt.op)
+    }
     emit_stack_load(e, "rcx", old)
     if typ.kind == "str" {
         let rhs = temp_save_rax(e)
@@ -3211,6 +3337,9 @@ fun emit_fn_def(e: EmitterState, fn: AstFunDef): i64 {
     emit_prologue(e)
     if sym == "main" {
         emit_call_inst(e, "_rt_init")
+        # Round to nearest/even, mask exceptions, preserve subnormals.
+        emit_inst(e, "mov dword [rsp], 0x1f80")
+        emit_inst(e, "ldmxcsr dword [rsp]")
     }
     let reg_i = 0
     if fn.recv_type.len > 0 {
@@ -3259,6 +3388,13 @@ fun emit_fn_def(e: EmitterState, fn: AstFunDef): i64 {
     ret 0
 }
 fun emit_eq_val_check(e: EmitterState, typ_str: str, fail_id: i64): i64 {
+    if is_float_type(typ_str) == 1 {
+        emit_mov(e, "rax", "rcx")
+        emit_mov(e, "rcx", "rdx")
+        emit_float_binary(e, typ_str, "==")
+        emit_inst(e, "test eax, eax")
+        ret emit_jmp_id(e, "jz", "L", fail_id)
+    }
     if typ_str == "str" {
         emit_call_inst(e, "_str_equal")
         emit_inst(e, "cmp eax, 1")
@@ -3267,7 +3403,8 @@ fun emit_eq_val_check(e: EmitterState, typ_str: str, fail_id: i64): i64 {
     }
     if needs_structural_eq(e, typ_str) == 1 {
         let sub = get_eq_helper_name(e, typ_str)
-        emit_call_inst(e, sub)
+        emit_mov(e, "r8", "rbp")
+        emit_call_inst(e, sub + "_walk")
         emit_inst(e, "cmp eax, 1")
         emit_jmp_id(e, "jne", "L", fail_id)
         ret 0
@@ -3276,17 +3413,39 @@ fun emit_eq_val_check(e: EmitterState, typ_str: str, fail_id: i64): i64 {
     emit_jmp_id(e, "jne", "L", fail_id)
     ret 0
 }
-fun emit_eq_one_helper(e: EmitterState, id: i64, typ_str: str): i64 {
+fun emit_eq_one_helper(e: EmitterState, id: i64, typ_str: str, reflexive: i64): i64 {
     let true_id = fresh_label(e)
     let false_id = fresh_label(e)
     emit_label(e, "_qi_eq_" + itoa(id))
+    emit_inst(e, "xor r8d, r8d")
+    emit_label(e, "_qi_eq_" + itoa(id) + "_walk")
     emit_inst(e, "push rbp")
     emit_mov(e, "rbp", "rsp")
     emit_inst(e, "sub rsp, 64")
     emit_mov(e, "[rbp-8]", "rcx")
     emit_mov(e, "[rbp-16]", "rdx")
-    emit_inst(e, "cmp rcx, rdx")
+    emit_mov(e, "[rbp-24]", "r8")
+    if reflexive == 1 {
+        emit_inst(e, "cmp rcx, rdx")
+        emit_jmp_id(e, "je", "L", true_id)
+    } else {
+    # Identity cannot imply equality for a payload containing NaN. Stop a
+    # cycle only after this pair has already been visited on the active path.
+    let scan = fresh_label(e)
+    let next = fresh_label(e)
+    let compare = fresh_label(e)
+    emit_label_id(e, "L", scan)
+    emit_inst(e, "test r8, r8")
+    emit_jmp_id(e, "jz", "L", compare)
+    emit_inst(e, "cmp rcx, [r8-8]")
+    emit_jmp_id(e, "jne", "L", next)
+    emit_inst(e, "cmp rdx, [r8-16]")
     emit_jmp_id(e, "je", "L", true_id)
+    emit_label_id(e, "L", next)
+    emit_mov(e, "r8", "[r8-24]")
+    emit_jmp_id(e, "jmp", "L", scan)
+    emit_label_id(e, "L", compare)
+    }
     emit_inst(e, "test rcx, rcx")
     emit_jmp_id(e, "jz", "L", false_id)
     emit_inst(e, "test rdx, rdx")
@@ -3400,10 +3559,12 @@ fun emit_eq_one_helper(e: EmitterState, id: i64, typ_str: str): i64 {
     out_nl(e)
     ret 0
 }
-fun emit_eq_helpers(e: EmitterState): i64 {
+fun emit_eq_helpers(e: EmitterState, ast: AstProgram): i64 {
     let i = 0
     for i < e.eq_types.len {
-        emit_eq_one_helper(e, i, e.eq_types.data[i])
+        let typ = e.eq_types.data[i]
+        let reflexive = sema_is_comparable_rec(ast, typ, [], 0)
+        emit_eq_one_helper(e, i, typ, reflexive)
         i = i + 1
     }
     ret 0
@@ -3547,7 +3708,7 @@ fun emit_program(e: EmitterState, ast: AstProgram): i64 {
         emit_closure_fn(e, ast.closures.data[i])
         i = i + 1
     }
-    emit_eq_helpers(e)
+    emit_eq_helpers(e, ast)
     emit_hash_helpers(e)
     emit_runtime_helpers(e)
     if e.out_path.len > 0 {

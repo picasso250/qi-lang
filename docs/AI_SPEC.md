@@ -1,4 +1,4 @@
-# Qi AI Spec (M6.2 Implemented Subset)
+# Qi AI Spec (M7 Implemented Subset)
 
 > Use `qi check` for diagnostics and `qi test` to run native tests.
 
@@ -28,10 +28,14 @@ qi fmt   [--check] [--stdout] <file.qi | pkg_dir>...
 
 ## 3. Types and expressions
 
-- Primitives: `bool` (`true`/`false`), `i64` (no floats), `u8`, `str` (immutable: `s.len`, bounds-checked read-only `s[i]: u8` and `s.data[i]: u8`, slice `s[a..b]`, `s1 + s2`, chars `'a'`/`'\n'`), `void`. Writing `s[i]` is `E0317` (use `list[u8]` + `str_new`).
+- Primitives: `bool` (`true`/`false`), `i64`, `u8`, `f32` (IEEE 754 binary32), `f64` (IEEE 754 binary64), `str` (immutable: `s.len`, bounds-checked read-only `s[i]: u8` and `s.data[i]: u8`, slice `s[a..b]`, `s1 + s2`, chars `'a'`/`'\n'`), `void`. Writing `s[i]` is `E0317` (use `list[u8]` + `str_new`).
+- **M7 floats:** `1.25`, `0.5`, `1e-3`, `2.0e+4` are decimal floating literals (default `f64`, or `f32` in an `f32` expected context such as `let x: f32 = 0.1` / `f32(0.1)`); `-0.0` preserves its sign. Integer literals remain integers (`let x: f32 = 3` is `E0304`); `0..n` stays a range. No literal suffix or implicit integer/float or `f32`/`f64` conversion. Float literals are correctly rounded to nearest/even at their final width (direct `f32` rounding, not via `f64`), including subnormals; nonzero literal overflow and decimal tokens over 2048 bytes are `E0008`, malformed exponent `E0009`.
+- **Float ops:** `+ - * /`, unary `-`, `+=`/`-=`, and `== != < <= > >=` on matching floating types. IEEE 754 semantics: division by zero gives infinities/NaNs, `NaN != NaN`, every ordered comparison with NaN is false, and `+0.0 == -0.0`. `%`, bitwise/shift operators and float conditions are rejected. Float fields, `list`/`slice`, `option`/`result`, enum payloads, closures, arguments, returns and nested comparisons work; float types (including nested float-bearing enums) are **not valid map keys** (`E0316`).
+- **Numeric casts:** `f32(i64|u8|f32|f64)`, `f64(i64|u8|f32|f64)`, `i64(f32|f64)`; conversions to floating-point use round-to-nearest/even. `i64(float)` truncates toward zero, including negative values; NaN, infinity and out-of-range values print `RUNTIME ERROR: float outside i64 range` and exit 1. `u8(float)` is not supported. Explicit `f32`↔`f64` casting is required even when widening.
+- **Float text and bits:** `parse_f32(str): option[f32]`, `parse_f64(str): option[f64]` accept a signed ASCII decimal (including integers/exponents), and signed `inf` / `nan` (lowercase); invalid/overflow returns `none`, with no whitespace trimming. `format_f32(f32): str` / `format_f64(f64): str` emit the **exact decimal value of the stored binary float**, not a shortest-roundtrip string; finite integers include `.0`, signed zero is preserved, NaN/Inf use lowercase. `f32_bits(f32): i64`, `f64_bits(f64): i64`, `f32_from_bits(i64): f32`, `f64_from_bits(i64): f64` expose raw IEEE bit patterns (`f32` uses low 32 bits). Text routines are linked only if used.
 - `str` methods (fresh results; literals allowed): `contains`, `starts_with`, `ends_with` (empty matches), `find(sub): option[i64]` (`some(0)` for `""`), `trim` (space/tab/CR/LF), `split(sep): list[str]` (`""` splits bytes).
 - Loops (`break`/`continue` allowed): `for cond { ... }`; half-open `for i in 0..n { ... }` (`i: i64`, bounds once, fresh binding per iter); `for x in coll { ... }` on `list[T]`/`slice[T]` (`x: T`) or `str` (`x: u8`; length snapshotted, data reloaded so `push` is safe). `in` is contextual (`for in_word > 0` stays conditional). `for true` without a `break` targeting it satisfies `E0205`. `if` expr requires `else` (supports `else if`, value or `ret`/`break`/`continue` per branch). Conditions must be `bool`. `argv: list[str]` has exe path at `0`.
-- Ops: `+ - * / %`, `& |`, `<< >>`, `< <= > >= == !=`, `! && ||`. `+=`/`-=` on writable `i64` locals/fields/list elements (`i64`/`u8` RHS) and `str += str`; target/index evaluated once. Bytes: `b = u8(b + x)`. `0x` hex allowed; `-9223372036854775808` / `-0x8000000000000000` is min `i64` (bare magnitude is `E0005`).
+- Ops: `+ - * / %`, `& |`, `<< >>`, `< <= > >= == !=`, `! && ||`. `+=`/`-=` on writable `i64`/`f32`/`f64` locals/fields/list elements (matching float operands; `i64` accepts `u8`) and `str += str`; target/index evaluated once. Bytes: `b = u8(b + x)`. `0x` hex allowed; `-9223372036854775808` / `-0x8000000000000000` is min `i64` (bare magnitude is `E0005`).
 - Builtin parametric types (prelude names, not keywords):
   - `list[T]`: bounds-checked `xs[i]`/`xs[i] = v`, `xs.len`, `push(xs, v)`, empty `[]`, pre-filled `list_fill(n, val)` (e.g. `list_fill(n, none)`).
   - `slice[T]`: read-only zero-copy view (`xs[a..b]`, `xs[a..]`, `xs[..b]`, `xs[..]`, bounds-checked, end-exclusive; range on `str` returns `str`).
@@ -70,12 +74,12 @@ fun clamp_add(a: i64, b: i64): i64
 
 ## 5. Builtins & System Escape Hatches
 
-`u8(i64|u8): u8`, `i64(i64|u8): i64`, `list_fill(i64, T): list[T]`, `str_new(ptr_u8, i64): str` (e.g. `str_new(buf.data, buf.len)`), `print(str)` / `eprint(str)` (stderr) omit `\n`; `println(str)` / `eprintln(str)` append `\n`; `itoa(i64): str`, `assert(bool[, str])`, `exit(i64)`, `push(list[T], T)`, `extend(list[u8], list[u8]|str)`, `bytes(str): list[u8]`, `str_slice(str, i64, i64): str`, `embed("rel/path"): list[u8]`.
+`u8(i64|u8): u8`, `i64(i64|u8|f32|f64): i64`, `f32(i64|u8|f32|f64): f32`, `f64(i64|u8|f32|f64): f64`, `list_fill(i64, T): list[T]`, `str_new(ptr_u8, i64): str` (e.g. `str_new(buf.data, buf.len)`), `print(str)` / `eprint(str)` (stderr) omit `\n`; `println(str)` / `eprintln(str)` append `\n`; `itoa(i64): str`, `assert(bool[, str])`, `exit(i64)`, `push(list[T], T)`, `extend(list[u8], list[u8]|str)`, `bytes(str): list[u8]`, `str_slice(str, i64, i64): str`, `embed("rel/path"): list[u8]`.
 
 OS primitives: `host_os(): str` (`"windows"`/`"linux"`), `file_exists(str): i64` (`1`/`0`), `read_file(str): list[u8]`, `write_file(str, list[u8]): i64` (bytes written or `-1`), `os_pid(): i64`, `os_is_dir(str): i64` (`1`/`0`), `os_list_dir(str): list[str]`, `os_remove(str): i64` (`0`/`-1`), `os_run(path: str): i64` (run executable path, return exit code or `-1`).
 
 Native OS escape hatches (pass raw pointers via `.data`):
-- **Windows**: `extern "user32.dll" fun MessageBoxA(hwnd: i64, text: i64, cap: i64, flags: i64): i64` (PE IAT, `i64`/raw ptr/`void` only; rejected on Linux).
+- **Windows**: `extern "user32.dll" fun MessageBoxA(hwnd: i64, text: i64, cap: i64, flags: i64): i64` (PE IAT, `i64`/raw ptr/`void` only; floating extern arguments/returns are rejected `E0107`/`E0106`, since the external XMM ABI is not yet supported; Windows externs are rejected on Linux).
 - **Linux**: `syscall(nr [, a1..a6]): i64` (1–7 `i64`/raw ptr args, omitted regs zeroed; direct x86-64 `syscall` on Linux, runtime trap on Windows so `if host_os() == "linux" { syscall(...) }` builds everywhere).
 
 `parse_i64(s: str): option[i64]` parses optional `-` + ASCII decimal digits; invalid text or 64-bit signed overflow returns `none`.
@@ -96,7 +100,7 @@ let text = str_new(buf.data, buf.len)
 
 JSON diagnostics include `code`, `severity`, `file`, `line`, `col`, `end_col`, `message`, `expected`, `found`, `def`, `hint`.
 
-Key codes: `E0005` out-of-range integer, `E000x` lex, `E01xx` parse, `E0201` duplicate decl/method-field clash, `E0203` unknown type, `E0204` missing struct field / missing main, `E0205` missing return (functions, closures, and `for true` only when that loop has a `break`), `E0301` non-bool cond, `E0304` type mismatch, `E0306` undefined var, `E0309` unknown field/variant, `E0310` invalid index/iterate/range operand, `E0311` call/method/function-value error, `E0312` builtin error, `E0313` binary op / `??` / non-comparable (including `fun`), `E0316` non-hashable map key (including `fun`), `E0317` read-only assignment (slice/map/`str`, captured variables), `E0401` non-exhaustive match, `E0402` duplicate/unreachable arm, `E0403` cannot infer `none`/`ok`/`err`/`[]`/`{}`, `E0404` duplicate field init, `E0405`/`E0406` invalid `?`, `E0501` cyclic import, `E0502` missing package, `E0503` duplicate alias, `E0504` private symbol access.
+Key codes: `E0005` out-of-range integer, `E0008` float literal overflow/size, `E0009` malformed decimal float, `E000x` lex, `E01xx` parse, `E0201` duplicate decl/method-field clash, `E0203` unknown type, `E0204` missing struct field / missing main, `E0205` missing return (functions, closures, and `for true` only when that loop has a `break`), `E0301` non-bool cond, `E0304` type mismatch, `E0306` undefined var, `E0309` unknown field/variant, `E0310` invalid index/iterate/range operand, `E0311` call/method/function-value error, `E0312` builtin error, `E0313` binary op / `??` / non-comparable (including `fun`), `E0316` non-hashable map key (including `fun`), `E0317` read-only assignment (slice/map/`str`, captured variables), `E0401` non-exhaustive match, `E0402` duplicate/unreachable arm, `E0403` cannot infer `none`/`ok`/`err`/`[]`/`{}`, `E0404` duplicate field init, `E0405`/`E0406` invalid `?`, `E0501` cyclic import, `E0502` missing package, `E0503` duplicate alias, `E0504` private symbol access.
 
 ## 7. Canonical Example
 

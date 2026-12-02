@@ -282,7 +282,7 @@ fun asm_parse_mem(image: ExeImage, text: str, width: i64): AsmOperand {
     }
     ret op
 }
-fun asm_parse_operand(image: ExeImage, raw: str): AsmOperand {
+fun asm_parse_operand(image: ExeImage, raw: str, allow_xmm: i64): AsmOperand {
     let text = asm_trim(raw)
     let width = 0
     if asm_starts(text, "byte ") == 1 {
@@ -299,6 +299,11 @@ fun asm_parse_operand(image: ExeImage, raw: str): AsmOperand {
         ret asm_parse_mem(image, text, width)
     }
     let op = asm_operand_empty()
+    if allow_xmm == 1 && text.len == 4 && text.data[0] == 120 && text.data[1] == 109 && text.data[2] == 109 && text.data[3] >= 48 && text.data[3] <= 55 {
+        op.kind = 5
+        op.reg = text.data[3] - 48
+        ret op
+    }
     let r = asm_reg(text)
     if r >= 0 {
         op.kind = 1
@@ -855,6 +860,18 @@ fun asm_emit_jump(image: ExeImage, name: str, target: AsmOperand): i64 {
     ret 0
 }
 fun asm_setcc_code(name: str): i64 {
+    if name == "seta" {
+        ret 151
+    }
+    if name == "setae" {
+        ret 147
+    }
+    if name == "setp" {
+        ret 154
+    }
+    if name == "setnp" {
+        ret 155
+    }
     if name == "sete" {
         ret 148
     }
@@ -886,7 +903,86 @@ fun asm_emit_setcc(image: ExeImage, name: str, target: AsmOperand): i64 {
     asm_modrm(image, 3, 0, target.reg)
     ret 0
 }
+# Register-only scalar SSE2 subset. reg_field is the XMM operand except
+# CVTT*, where it selects the integer destination. Prefix precedes REX.W.
+fun asm_emit_sse(image: ExeImage, name: str, a: AsmOperand, b: AsmOperand): i64 {
+    let prefix = 0
+    let opcode = 0
+    let reg_field = a.reg
+    let rm = b.reg
+    let width = 32
+    if name == "movd" || name == "movq" {
+        prefix = 102
+        width = 32
+        if name == "movq" {
+            width = 64
+        }
+        if a.kind == 5 && b.kind == 1 && b.width == width {
+            opcode = 110
+        } else if a.kind == 1 && b.kind == 5 && a.width == width {
+            opcode = 126
+            reg_field = b.reg
+            rm = a.reg
+        }
+    } else if name == "cvtsi2sd" || name == "cvtsi2ss" {
+        if a.kind == 5 && b.kind == 1 && b.width == 64 {
+            width = 64
+            opcode = 42
+        }
+    } else if name == "cvttsd2si" || name == "cvttss2si" {
+        if a.kind == 1 && a.width == 64 && b.kind == 5 {
+            width = 64
+            opcode = 44
+        }
+    } else if a.kind == 5 && b.kind == 5 {
+        if name == "addsd" || name == "addss" {
+            opcode = 88
+        } else if name == "subsd" || name == "subss" {
+            opcode = 92
+        } else if name == "mulsd" || name == "mulss" {
+            opcode = 89
+        } else if name == "divsd" || name == "divss" {
+            opcode = 94
+        } else if name == "cvtss2sd" || name == "cvtsd2ss" {
+            opcode = 90
+        } else if name == "ucomiss" || name == "ucomisd" {
+            opcode = 46
+            if name == "ucomisd" {
+                prefix = 102
+            }
+        }
+    }
+    if opcode == 0 {
+        asm_die("invalid scalar SSE2 instruction: " + name)
+    }
+    if prefix == 0 && opcode != 46 {
+        prefix = 243
+        if name.data[name.len - 1] == 100 || name == "cvttsd2si" || name == "cvtsd2ss" {
+            prefix = 242
+        }
+        if name == "cvtss2sd" {
+            prefix = 243
+        }
+    }
+    if prefix != 0 {
+        asm_byte(image, prefix)
+    }
+    asm_rex(image, asm_rex_bits(width, reg_field, 0 - 1, rm), 0)
+    asm_byte(image, 15)
+    asm_byte(image, opcode)
+    asm_modrm(image, 3, reg_field, rm)
+    ret 0
+}
 fun asm_emit_instruction(image: ExeImage, name: str, a: AsmOperand, b: AsmOperand): i64 {
+    if name == "ldmxcsr" && a.kind == 3 && a.width == 32 && b.kind == 0 {
+        asm_rex(image, asm_rex_bits(32, 2, a.index, a.base), 0)
+        asm_byte(image, 15)
+        asm_byte(image, 174)
+        ret asm_emit_rm(image, 2, a)
+    }
+    if a.kind == 5 || b.kind == 5 {
+        ret asm_emit_sse(image, name, a, b)
+    }
     let count = 0
     if a.kind != 0 {
         count = 1
@@ -1109,11 +1205,11 @@ fun asm_parse_inst_line(image: ExeImage, line: str): i64 {
     if args.len != 0 {
         let comma = asm_find(args, 44)
         if comma < 0 {
-            a = asm_parse_operand(image, args)
+            a = asm_parse_operand(image, args, 0)
             count = 1
         } else {
-            a = asm_parse_operand(image, asm_slice(args, 0, comma))
-            b = asm_parse_operand(image, asm_slice(args, comma + 1, args.len))
+            a = asm_parse_operand(image, asm_slice(args, 0, comma), 1)
+            b = asm_parse_operand(image, asm_slice(args, comma + 1, args.len), 1)
             count = 2
         }
     }

@@ -1,0 +1,100 @@
+import "geom"
+
+enum Value {
+    Single(f32)
+    Double { number: f64 }
+}
+type Node {
+    next: option[Node]
+    value: f64
+}
+fun xmm0(): f32 { ret 0.5 }
+fun main(): void {
+    let x: f32 = 0.1
+    assert(f32_bits(x) == 0x3dcccccd)
+    assert(f64_bits(0.1) == 0x3fb999999999999a)
+    let smallest = f64_from_bits(1)
+    assert(f64_bits(smallest + smallest) == 2)
+    assert(f32_bits(f32_from_bits(1) / f32(2)) == 0)
+    assert(f32_bits(f32_from_bits(-1)) == 4294967295)
+    assert(f64_bits(-0.0) == -9223372036854775808)
+    assert(f32_bits(f32(-0.0)) == 0x80000000)
+    let negzero: f32 = -0.0
+    assert(negzero == 0.0 && !(negzero != 0.0))
+    assert(f64_bits(1.0 / -0.0) == f64_bits(-1e308 * 1e308))
+    let inf = 1.0 / 0.0
+    let nan = inf - inf
+    let narrow_nan = f32(0.0) / f32(0)
+    assert(nan != nan && !(nan == nan))
+    assert(!(nan < 0.0) && !(nan <= 0.0) && !(0.0 > nan) && !(0.0 >= nan))
+    let ordered = narrow_nan >= x
+    let unequal = narrow_nan != narrow_nan
+    assert(!ordered && unequal && !(narrow_nan == narrow_nan))
+    assert(-inf < -0.1 && inf >= inf && !(inf > inf))
+    assert(x > negzero && x >= x && negzero <= x && negzero < x)
+
+    assert(i64(-9.875) == -9 && i64(f32(9.875)) == 9)
+    assert(i64(-9223372036854775808.0) == -9223372036854775808)
+    assert(i64(f32(-9223372036854775808)) == -9223372036854775808)
+    assert(f64(9007199254740993) == 9007199254740992.0)
+    assert(f32_bits(f32(16777217)) == 0x4b800000)
+    let big: f32 = 16777216.0
+    assert((big + 1.0) - big == f32(0))
+    assert(f64(x) != 0.1 && f32_bits(f32(f64(x))) == f32_bits(x))
+    # Just above the exact f32 midpoint. Rounding through f64 would give 1.
+    let direct: f32 = 1.0000000596046447753906250000000000000001
+    assert(f32_bits(direct) == 0x3f800001)
+    assert(f32_bits(f32(f64(1.0000000596046447753906250000000000000001))) == 0x3f800000)
+    assert(f32_bits(f32(1.000000059604644775390625)) == 0x3f800000)
+    assert(f64_bits(1e-99999) == 0 && f64_bits(5e-324) == 1)
+
+    let p = geom.Point { x: 1.25, y: -2.5 }
+    assert(p.move(0.25, -3.0) == 2.0)
+    assert(geom.mixed(9.0, 6, 2.5, 1.5, 4.0, 2.0) == 4.75)
+    let bias = xmm0()
+    let scale = fun(a: f32, b: f64, c: f32, d: f64, e: f32): f64 {
+        ret f64((a - c) * (e + bias)) + b / d + p.y
+    }
+    let callbacks = [scale]
+    assert(callbacks[0](2.0, 6.0, 1.5, 3.0, 0.5) == 3.0)
+    let xs: list[f32] = list_fill(2, -0.0)
+    xs[0] += 0.75
+    xs.data[1] = x
+    for i in 0..50 {
+        push(xs, f32(i))
+    }
+    xs[0] -= 0.25
+    let view = xs[0..2]
+    assert(view[0] == bias && f32_bits(view[1]) == f32_bits(x))
+    let vals: list[f64] = [1.25, 2.75]
+    let total = 0.0
+    for v in vals {
+        total += v
+    }
+    assert(total == 4.0)
+    let m: map[str, f32] = {"x": x}
+    assert(m.get("x") == some(x))
+    let tagged = Value.Double { number: nan }
+    assert(tagged != tagged && Value.Single(negzero) == Value.Single(0.0))
+    let pair: result[f64, str] = ok(nan)
+    assert(pair != pair)
+    let n = Node { next: none, value: 1.0 }
+    n.next = some(n)
+    assert(n == n)
+    n.value = nan
+    assert(n != n)
+
+    assert(format_f32(x) == "0.100000001490116119384765625")
+    assert(format_f64(-0.0) == "-0.0" && format_f64(inf) == "inf")
+    assert(format_f64(-12.125) == "-12.125")
+    assert(f64_bits(parse_f64(format_f64(smallest)) ?? 0.0) == 1)
+    assert(parse_f64("+2.0E+4") == some(20000.0))
+    assert(parse_f32("1e100") == none && parse_f64("0e-") == none)
+    assert(parse_f64(" 1") == none && parse_f32("1.") == none)
+    assert(parse_f64("1.2.3") == none && parse_f64("e3") == none)
+    let snan = f32_from_bits(0x7f800001)
+    assert(snan != snan && format_f32(snan) == "nan")
+    assert(f32_bits(parse_f32("-inf") ?? 0.0) == 0xff800000)
+    assert(f64_bits(parse_f64("-0") ?? 1.0) == -9223372036854775808)
+    println("native floats OK")
+}

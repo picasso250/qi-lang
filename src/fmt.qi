@@ -159,6 +159,7 @@ fun ft_tokenize(src: str): FTok[] {
                 for i < n && ft_is_digit(p[i]) == 1 {
                     i = i + 1
                 }
+                i = decimal_suffix_end(src, i)
             }
             push(toks, ft_new(1, str_new(p + start, i - start)))
             consumed = 1
