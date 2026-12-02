@@ -304,6 +304,9 @@ fun user_type(name: str): TypeInfo {
     if name == "str" {
         ret type_str()
     }
+    if name.len >= 5 && name.data[0] == 99 && name.data[1] == 112 && name.data[2] == 116 && name.data[3] == 114 && name.data[4] == 58 {
+        ret type_info("ptr", str_new(name.data + 5, name.len - 5))
+    }
     if name.len >= 4 && name.data[0] == 112 && name.data[1] == 116 && name.data[2] == 114 && name.data[3] == 58 {
         ret type_info("ptr", str_new(name.data + 4, name.len - 4))
     }
@@ -745,8 +748,9 @@ fun find_local_slot_bound(e: EmitterState, name: str, binding_id: i64): i64 {
             }
             i = i + 1
         }
+        die("undefined local")
+        ret 0
     }
-    i = 0
     for i < e.locals.len {
         if e.locals.data[i].name == name {
             ret e.locals.data[i].slot
@@ -768,8 +772,8 @@ fun find_local_type_bound(e: EmitterState, name: str, binding_id: i64): TypeInfo
             }
             i = i + 1
         }
+        ret type_i64()
     }
-    i = 0
     for i < e.locals.len {
         if e.locals.data[i].name == name {
             ret e.locals.data[i].typ
@@ -908,7 +912,7 @@ fun pre_scan_expr(e: EmitterState, expr: AstExpr): i64 {
         }
         ret 0
     }
-    if expr.kind == "MethodCall" {
+    if expr.kind == "MethodCall" || expr.kind == "MapMethod" {
         pre_scan_expr(e, expr.object)
         let i = 0
         for i < expr.args.len {
@@ -1573,6 +1577,33 @@ fun emit_new(e: EmitterState, expr: AstExpr): i64 {
     let info = find_struct_info(e, expr.name)
     emit_mov_i(e, "rcx", info.size)
     emit_call_inst(e, "_rt_alloc")
+    let opt_count = 0
+    let i = 0
+    for i < info.fields.len {
+        if info.fields.data[i].typ.kind == "option" {
+            opt_count = opt_count + 1
+        }
+        i = i + 1
+    }
+    if opt_count == 0 {
+        ret 0
+    }
+    let saved_temps = e.temp_count
+    let obj_slot = temp_save_rax(e)
+    i = 0
+    for i < info.fields.len {
+        let field = info.fields.data[i]
+        if field.typ.kind == "option" {
+            emit_opt_none(e)
+            emit_stack_load(e, "rcx", obj_slot)
+            out_s(e, "    mov [rcx+")
+            out_i(e, field.offset)
+            out_line(e, "], rax")
+        }
+        i = i + 1
+    }
+    emit_stack_load(e, "rax", obj_slot)
+    e.temp_count = saved_temps
     ret 0
 }
 fun emit_new_array(e: EmitterState, expr: AstExpr): i64 {
@@ -1750,25 +1781,50 @@ fun emit_map_method(e: EmitterState, expr: AstExpr): i64 {
         push(slots, temp_save_rax(e))
         i = i + 1
     }
+    let key_u8 = 0
+    let val_u8 = 0
+    if sema_is_map(expr.type_name) == 1 {
+        if sema_map_key(expr.type_name) == "u8" {
+            key_u8 = 1
+        }
+        if sema_map_val(expr.type_name) == "u8" {
+            val_u8 = 1
+        }
+    }
     emit_stack_load(e, "rcx", slots.data[0])
     if expr.name == "set" {
         emit_stack_load(e, "rdx", slots.data[1])
+        if key_u8 == 1 {
+            emit_inst(e, "movzx edx, dl")
+        }
         emit_stack_load(e, "r8", slots.data[2])
+        if val_u8 == 1 {
+            emit_inst(e, "movzx r8d, r8b")
+        }
         emit_call_inst(e, "_map_set")
         ret 0
     }
     if expr.name == "get" {
         emit_stack_load(e, "rdx", slots.data[1])
+        if key_u8 == 1 {
+            emit_inst(e, "movzx edx, dl")
+        }
         emit_call_inst(e, "_map_get")
         ret 0
     }
     if expr.name == "has" {
         emit_stack_load(e, "rdx", slots.data[1])
+        if key_u8 == 1 {
+            emit_inst(e, "movzx edx, dl")
+        }
         emit_call_inst(e, "_map_has")
         ret 0
     }
     if expr.name == "del" {
         emit_stack_load(e, "rdx", slots.data[1])
+        if key_u8 == 1 {
+            emit_inst(e, "movzx edx, dl")
+        }
         emit_call_inst(e, "_map_del")
         ret 0
     }
@@ -1789,7 +1845,20 @@ fun emit_opt_none(e: EmitterState): i64 {
     emit_call_inst(e, "_rt_alloc")
     ret 0
 }
-fun emit_tagged_one(e: EmitterState, tag: i64, val_expr: AstExpr): i64 {
+fun tagged_payload_u8(expr: AstExpr): i64 {
+    let t = expr.resolved_type
+    if expr.kind == "OptSome" && sema_is_option(t) == 1 && sema_option_inner(t) == "u8" {
+        ret 1
+    }
+    if expr.kind == "ResOk" && sema_is_result(t) == 1 && sema_result_ok(t) == "u8" {
+        ret 1
+    }
+    if expr.kind == "ResErr" && sema_is_result(t) == 1 && sema_result_err(t) == "u8" {
+        ret 1
+    }
+    ret 0
+}
+fun emit_tagged_one(e: EmitterState, tag: i64, val_expr: AstExpr, trunc_u8: i64): i64 {
     let has_val = 0
     let val_slot = 0
     if val_expr.kind != "" {
@@ -1806,6 +1875,9 @@ fun emit_tagged_one(e: EmitterState, tag: i64, val_expr: AstExpr): i64 {
     }
     if has_val == 1 {
         emit_stack_load(e, "rcx", val_slot)
+        if trunc_u8 == 1 {
+            emit_inst(e, "movzx ecx, cl")
+        }
         emit_mov(e, "[rax+8]", "rcx")
     }
     ret 0
@@ -1860,6 +1932,27 @@ fun emit_try(e: EmitterState, expr: AstExpr): i64 {
     let ok_id = fresh_label(e)
     emit_inst(e, "cmp qword [rax], 0")
     emit_jmp_id(e, "je", "L", ok_id)
+    let op_t = expr.right.resolved_type
+    let fn_t = type_str_repr(e.current_ret_type)
+    let rewrap = 0
+    if sema_is_result(op_t) == 1 && sema_is_result(fn_t) == 1 {
+        if sema_result_err(fn_t) == "u8" && sema_result_err(op_t) != "u8" {
+            rewrap = 1
+        }
+    }
+    if rewrap == 1 {
+        emit_mov(e, "rdx", "[rax+8]")
+        emit_inst(e, "movzx edx, dl")
+        let saved_temps = e.temp_count
+        let vslot = temp_save_rax(e)
+        emit_stack_store(e, vslot, "rdx")
+        emit_mov(e, "rcx", "16")
+        emit_call_inst(e, "_rt_alloc")
+        emit_mov(e, "qword [rax]", "1")
+        emit_stack_load(e, "rdx", vslot)
+        emit_mov(e, "[rax+8]", "rdx")
+        e.temp_count = saved_temps
+    }
     emit_jmp_id(e, "jmp", "L", e.current_ep_id)
     emit_label_id(e, "L", ok_id)
     emit_mov(e, "rax", "[rax+8]")
@@ -1997,15 +2090,15 @@ fun emit_expr(e: EmitterState, expr: AstExpr): i64 {
         ret 0
     }
     if expr.kind == "OptSome" {
-        emit_tagged_one(e, 1, expr.right)
+        emit_tagged_one(e, 1, expr.right, tagged_payload_u8(expr))
         ret 0
     }
     if expr.kind == "ResOk" {
-        emit_tagged_one(e, 0, expr.right)
+        emit_tagged_one(e, 0, expr.right, tagged_payload_u8(expr))
         ret 0
     }
     if expr.kind == "ResErr" {
-        emit_tagged_one(e, 1, expr.right)
+        emit_tagged_one(e, 1, expr.right, tagged_payload_u8(expr))
         ret 0
     }
     if expr.kind == "EnumUnit" {
@@ -2013,7 +2106,7 @@ fun emit_expr(e: EmitterState, expr: AstExpr): i64 {
         ret 0
     }
     if expr.kind == "EnumTuple" {
-        emit_tagged_one(e, expr.binding_id, expr.right)
+        emit_tagged_one(e, expr.binding_id, expr.right, 0)
         ret 0
     }
     if expr.kind == "EnumStructLit" {

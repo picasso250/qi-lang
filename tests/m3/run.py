@@ -279,6 +279,225 @@ fun f(): void {
 """
 
 
+REGRESS_RT_SRC = """type OptBox {
+    o: option[i64]
+}
+
+fun pick(b: bool): i64 {
+    match b {
+        true => { ret 1 }
+        false => { ret 2 }
+    }
+}
+
+fun empty_map(b: bool): map[i64, i64] {
+    ret match b {
+        true => {}
+        false => {}
+    }
+}
+
+fun void_match(b: bool): void {
+    match b {
+        true => {}
+        false => {}
+    }
+}
+
+fun f_err(): result[i64, i64] {
+    ret err(257)
+}
+
+fun g_err(): result[i64, u8] {
+    let v = f_err()?
+    ret ok(v)
+}
+
+test "match binding passed to map.set does not clobber an outer local" {
+    let m: map[i64, i64] = {}
+    let x: option[i64] = some(7)
+    m.set(1, match x {
+        some(v) => v
+        none => 0
+    })
+    assert(m.get(1) == some(7), "bound value stored")
+    let v = 99
+    m.set(2, match x {
+        some(v) => v
+        none => 0
+    })
+    assert(v == 99, "outer v preserved")
+    assert(m.get(2) == some(7), "inner binding stored")
+}
+
+test "new struct option fields compare equal to none" {
+    let s = new OptBox
+    assert(s.o == none, "zero option is none")
+}
+
+test "map[u8, i64] truncates keys and ? truncates i64 errors to u8" {
+    let m: map[u8, i64] = {}
+    m.set(257, 9)
+    assert(m.has(m.keys()[0]), "stored key matches keys()[0]")
+    assert(m.get(1) == some(9), "257 truncates to 1")
+    assert(g_err() == err(1), "propagated err(257) becomes err(1)")
+}
+
+test "exhaustive match of returns is a valid i64 function" {
+    assert(pick(true) == 1, "true arm")
+    assert(pick(false) == 2, "false arm")
+}
+
+test "empty match arm {} is an empty map when that type is expected" {
+    assert(empty_map(true).len == 0, "true map")
+    assert(empty_map(false).len == 0, "false map")
+    void_match(true)
+    void_match(false)
+}
+
+test "str.data stays readable and usable as a pointer" {
+    let k = "ab"
+    assert(k.data[0] == 97, "read data[0]")
+    let p = k.data
+    assert(p[0] == 97, "read through local pointer")
+    assert(str_new(k.data, k.len) == "ab", "str_new from data")
+    let q = k.data + 1
+    assert(q[0] == 98, "pointer add")
+}
+"""
+
+REGRESS_CMP_SRC = """fun bad(): void {
+    let a: option[list[i64]] = some([])
+    let b: option[list[i64]] = some([])
+    let c = a == b
+}
+"""
+
+REGRESS_MUT_SRC = """fun bad(m: map[i64, i64], k: str): void {
+    m.len = 0
+    k.len = 1
+    k.data = k.data
+    k.data[0] = 99
+    let p = k.data
+    p[0] = 99
+}
+"""
+
+REGRESS_SUB_SRC = """pub fun go(): i64 {
+    let h = new Hidden
+    let r = new Root
+    ret 1
+}
+"""
+
+REGRESS_PRIV_LIB = """type Hidden {
+    x: i64
+}
+
+enum Secret {
+    N(i64)
+}
+
+pub fun make(): Secret {
+    ret Secret.N(3)
+}
+"""
+
+REGRESS_PRIV_MAIN = """import "lib"
+
+fun bad(): void {
+    let xs = new list[lib.Hidden]
+    let v = match lib.make() {
+        lib.Secret.N(n) => n
+        _ => 0
+    }
+}
+"""
+
+REGRESS_PRIV_WILD = """import "lib"
+
+test "wildcard match does not open a private enum" {
+    let n = match lib.make() {
+        _ => 4
+    }
+    assert(n == 4, "wild")
+}
+"""
+
+REGRESS_EXT_LIB = """extern "kernel32" fun GetCurrentProcessId(): i64
+
+pub extern "kernel32" fun GetTickCount(): i64
+"""
+
+REGRESS_EXT_LEAK = """import "lib"
+
+fun main(): void {
+    let a = GetCurrentProcessId()
+    let b = lib.GetCurrentProcessId()
+}
+"""
+
+REGRESS_EXT_OK = """import "lib"
+
+fun main(): void {
+    let t = lib.GetTickCount()
+    print(itoa(t))
+}
+"""
+
+REGRESS_SYM_MAIN = """import "lib"
+
+fun _p1_f(): i64 {
+    ret 3
+}
+
+fun main(): void {
+    print(itoa(lib.f() + _p1_f()))
+}
+"""
+
+REGRESS_CASE_MAIN = """import "Lib" as a
+import "lib" as b
+
+fun main(): void {
+    let p: a.Point = b.Point { x: 7 }
+    print(itoa(p.x))
+}
+"""
+
+
+def regress_hash_src() -> str:
+    inner = "Box"
+    for _ in range(17):
+        inner = f"option[{inner}]"
+    return (
+        "type Box {\n"
+        "    x: i64\n"
+        "}\n\n"
+        "fun bad(): void {\n"
+        f"    let m: map[{inner}, i64] = {{}}\n"
+        "    let xs = new list[map[Box, i64]]\n"
+        "}\n"
+    )
+
+
+def expect_codes(compiler: Path, cwd: Path, src: str, expected: list[str], label: str) -> bool:
+    res = run_qi(compiler, cwd, "check", "--error-format=json", src)
+    if res.returncode == 0:
+        print(f"  FAIL  {label}: check unexpectedly passed")
+        return False
+    try:
+        codes = [d["code"] for d in json.loads(res.stdout)]
+    except json.JSONDecodeError:
+        print(f"  FAIL  {label}: expected JSON diagnostics, got:\n{res.stdout}\n{res.stderr}")
+        return False
+    if codes != expected:
+        print(f"  FAIL  {label}: expected {expected}, got {codes}\n{res.stdout}")
+        return False
+    print(f"  PASS  {label} ({', '.join(codes)})")
+    return True
+
+
 def run_qi(compiler: Path, cwd: Path, *args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         [str(compiler), *args],
@@ -461,6 +680,147 @@ def main() -> int:
             print(f"  FAIL  circular import was not caught with E0501:\n{res.stdout}")
             return 1
         print("  PASS  import verifier caught duplicate alias (E0503), missing pkg (E0502), and cycle (E0501)")
+
+        # 7. Regressions for the 15 M3 compiler bugs
+        (work / "regress_rt.qi").write_text(REGRESS_RT_SRC, encoding="utf-8", newline="\n")
+        res = run_qi(compiler, work, "test", "regress_rt.qi")
+        if res.returncode != 0 or "6 passed, 0 failed" not in res.stdout:
+            print(f"  FAIL  regress_rt.qi failed:\n{res.stdout}\n{res.stderr}")
+            return 1
+        print("  PASS  match-binding map args, new option==none, u8 map/?, exhaustive match, empty map arms, str.data reads")
+
+        (work / "regress_cmp.qi").write_text(REGRESS_CMP_SRC, encoding="utf-8", newline="\n")
+        if not expect_codes(compiler, work, "regress_cmp.qi", ["E0313"], "nested option[list] compare"):
+            return 1
+        (work / "regress_mut.qi").write_text(REGRESS_MUT_SRC, encoding="utf-8", newline="\n")
+        if not expect_codes(compiler, work, "regress_mut.qi", ["E0317", "E0317", "E0317", "E0317", "E0317"], "map.len and str.data writes"):
+            return 1
+        (work / "regress_hash.qi").write_text(regress_hash_src(), encoding="utf-8", newline="\n")
+        if not expect_codes(compiler, work, "regress_hash.qi", ["E0316", "E0316"], "deep and new-list map keys"):
+            return 1
+
+        utf_src = (
+            "fun add(a: i64, b: i64): i64 {\n"
+            "    ret a + b\n"
+            "}\n\n"
+            "fun f(): void {\n"
+            '    let n = add("' + ("中" * 40) + '", 2)\n'
+            "}\n"
+        )
+        (work / "regress_utf8.qi").write_text(utf_src, encoding="utf-8", newline="\n")
+        res = run_qi(compiler, work, "check", "regress_utf8.qi")
+        if res.returncode == 0 or "at:" not in res.stdout:
+            print(f"  FAIL  utf-8 diagnostic did not report an at: snippet:\n{res.stdout!r}")
+            return 1
+        at_line = next(line for line in res.stdout.splitlines() if line.startswith("  at:"))
+        if "中" not in at_line:
+            print(f"  FAIL  utf-8 at: snippet lost characters: {at_line!r}")
+            return 1
+        print("  PASS  long UTF-8 diagnostic at: snippet stays on a codepoint boundary")
+
+        scan_dir = work / "scan_qi"
+        scan_dir.mkdir()
+        (scan_dir / "main.qi").write_text("fun main(): void {\n}\n", encoding="utf-8", newline="\n")
+        (scan_dir / "oops.qi").mkdir()
+        res = run_qi(compiler, work, "check", "scan_qi")
+        if res.returncode != 0 or res.stdout.strip() != "OK":
+            print(f"  FAIL  directory named oops.qi was treated as a source file:\n{res.stdout}\n{res.stderr}")
+            return 1
+        print("  PASS  .qi directories are skipped while scanning a package")
+
+        root_dir = work / "rootleak"
+        sub_dir = root_dir / "a"
+        sub_dir.mkdir(parents=True)
+        (root_dir / "main.qi").write_text(
+            'type Hidden {\n    x: i64\n}\n\ntype Root {\n    y: i64\n}\n\nimport "a"\n\nfun main(): void {\n}\n',
+            encoding="utf-8",
+            newline="\n",
+        )
+        (sub_dir / "a.qi").write_text(REGRESS_SUB_SRC, encoding="utf-8", newline="\n")
+        res = run_qi(compiler, work, "check", "--error-format=json", "rootleak")
+        if res.returncode == 0:
+            print("  FAIL  subpackage saw root types without import")
+            return 1
+        root_codes = [d["code"] for d in json.loads(res.stdout)]
+        if root_codes != ["E0203", "E0203"]:
+            print(f"  FAIL  root type leak expected [E0203, E0203], got {root_codes}\n{res.stdout}")
+            return 1
+        print("  PASS  subpackage unqualified names do not fall back to root types")
+
+        priv_dir = work / "privapp"
+        priv_lib = priv_dir / "lib"
+        priv_lib.mkdir(parents=True)
+        (priv_lib / "h.qi").write_text(REGRESS_PRIV_LIB, encoding="utf-8", newline="\n")
+        (priv_dir / "main.qi").write_text(REGRESS_PRIV_MAIN, encoding="utf-8", newline="\n")
+        res = run_qi(compiler, work, "check", "--error-format=json", str(priv_dir / "main.qi"))
+        if res.returncode == 0:
+            print("  FAIL  private type/enum leaked across packages")
+            return 1
+        priv_codes = [d["code"] for d in json.loads(res.stdout)]
+        if priv_codes != ["E0504", "E0504"]:
+            print(f"  FAIL  private leak expected [E0504, E0504], got {priv_codes}\n{res.stdout}")
+            return 1
+        (priv_dir / "wild.qi").write_text(REGRESS_PRIV_WILD, encoding="utf-8", newline="\n")
+        res = run_qi(compiler, priv_dir, "test", "wild.qi")
+        if res.returncode != 0 or "1 passed, 0 failed" not in res.stdout:
+            print(f"  FAIL  wildcard match on private enum failed:\n{res.stdout}\n{res.stderr}")
+            return 1
+        print("  PASS  private struct/enum stay hidden; wildcard match still allowed")
+
+        ext_dir = work / "extapp"
+        ext_lib = ext_dir / "lib"
+        ext_lib.mkdir(parents=True)
+        (ext_lib / "k.qi").write_text(REGRESS_EXT_LIB, encoding="utf-8", newline="\n")
+        (ext_dir / "leak.qi").write_text(REGRESS_EXT_LEAK, encoding="utf-8", newline="\n")
+        res = run_qi(compiler, work, "check", "--error-format=json", str(ext_dir / "leak.qi"))
+        if res.returncode == 0:
+            print("  FAIL  non-pub extern leaked out of its package")
+            return 1
+        ext_codes = [d["code"] for d in json.loads(res.stdout)]
+        if ext_codes != ["E0311", "E0504"]:
+            print(f"  FAIL  extern leak expected [E0311, E0504], got {ext_codes}\n{res.stdout}")
+            return 1
+        (ext_dir / "ok.qi").write_text(REGRESS_EXT_OK, encoding="utf-8", newline="\n")
+        res = run_qi(compiler, work, "check", str(ext_dir / "ok.qi"))
+        if res.returncode != 0 or res.stdout.strip() != "OK":
+            print(f"  FAIL  pub extern was not visible as lib.GetTickCount:\n{res.stdout}\n{res.stderr}")
+            return 1
+        print("  PASS  externs stay in their package; pub extern is callable via the alias")
+
+        sym_dir = work / "symapp"
+        sym_lib = sym_dir / "lib"
+        sym_lib.mkdir(parents=True)
+        (sym_lib / "f.qi").write_text("pub fun f(): i64 {\n    ret 7\n}\n", encoding="utf-8", newline="\n")
+        (sym_dir / "main.qi").write_text(REGRESS_SYM_MAIN, encoding="utf-8", newline="\n")
+        sym_exe = work / ("symapp" if is_linux else "symapp.exe")
+        res = run_qi(compiler, work, "build", "-o", str(sym_exe), str(sym_dir / "main.qi"))
+        if res.returncode != 0:
+            print(f"  FAIL  package symbol collided with fun _p1_f:\n{res.stdout}\n{res.stderr}")
+            return 1
+        sym_run = subprocess.run([str(sym_exe)], cwd=work, capture_output=True, text=True, timeout=5)
+        if sym_run.returncode != 0 or sym_run.stdout.strip() != "10":
+            print(f"  FAIL  mangled package call returned {sym_run.stdout!r} rc={sym_run.returncode}")
+            return 1
+        print("  PASS  package symbols no longer collide with fun _p1_f")
+
+        if sys.platform.startswith("win"):
+            case_dir = work / "caseapp"
+            case_lib = case_dir / "Lib"
+            case_lib.mkdir(parents=True)
+            (case_lib / "p.qi").write_text("pub type Point {\n    x: i64\n}\n", encoding="utf-8", newline="\n")
+            (case_dir / "main.qi").write_text(REGRESS_CASE_MAIN, encoding="utf-8", newline="\n")
+            case_exe = work / "caseapp.exe"
+            res = run_qi(compiler, work, "build", "-o", str(case_exe), str(case_dir / "main.qi"))
+            if res.returncode != 0:
+                print(f"  FAIL  Lib/lib imports were distinct packages:\n{res.stdout}\n{res.stderr}")
+                return 1
+            case_run = subprocess.run([str(case_exe)], cwd=work, capture_output=True, text=True, timeout=5)
+            if case_run.returncode != 0 or case_run.stdout.strip() != "7":
+                print(f"  FAIL  case-insensitive import result {case_run.stdout!r}")
+                return 1
+            print("  PASS  Windows import paths Lib and lib are one package")
+        else:
+            print("  PASS  Windows import case folding (skipped on this host)")
 
     return 0
 

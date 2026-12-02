@@ -301,7 +301,22 @@ fun diag_extract_at(src_line: str, col: i64, end_col: i64): str {
         end = src_line.len
     }
     if end - start > 80 {
-        end = start + 80
+        let limit = start + 80
+        let p = start
+        let next_end = start
+        for p < limit {
+            let step = 1
+            if src_line.data[p] >= 128 {
+                step = diag_utf8_seq_len(src_line, p)
+            }
+            if step > 0 && p + step <= limit {
+                p = p + step
+                next_end = p
+            } else {
+                p = limit
+            }
+        }
+        end = next_end
     }
     let snip = diag_trim_ws(str_new(src_line.data + start, end - start))
     if snip.len == 0 {

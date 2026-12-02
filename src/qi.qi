@@ -178,13 +178,41 @@ fun list_qi_files_in_dir(dir: str, include_tests: i64): str[] {
         let name = entries.data[i]
         if str_ends_with(name, ".qi") == 1 {
             if include_tests == 1 || str_ends_with(name, "_test.qi") == 0 {
-                push(out, path_join(dir, name))
+                let full = path_join(dir, name)
+                if os_is_dir(full) == 0 {
+                    push(out, full)
+                }
             }
         }
         i = i + 1
     }
     sort_strs(out)
     ret out
+}
+fun path_ascii_lower(c: i64): i64 {
+    if c >= 65 && c <= 90 {
+        ret c + 32
+    }
+    ret c
+}
+fun path_key_eq(a: str, b: str): i64 {
+    if host_os() != "windows" {
+        if a == b {
+            ret 1
+        }
+        ret 0
+    }
+    if a.len != b.len {
+        ret 0
+    }
+    let i = 0
+    for i < a.len {
+        if path_ascii_lower(a.data[i]) != path_ascii_lower(b.data[i]) {
+            ret 0
+        }
+        i = i + 1
+    }
+    ret 1
 }
 fun sanitize_pkg_id(dir: str, root_dir: str): str {
     let norm = path_normalize(dir)
@@ -441,7 +469,7 @@ fun make_pkg_loader(bag: DiagBag, root_dir: str, mode: str): PkgLoader {
 fun pkg_find_dir(loader: PkgLoader, norm_dir: str): i64 {
     let i = 0
     for i < loader.pkg_dirs.len {
-        if loader.pkg_dirs.data[i] == norm_dir {
+        if path_key_eq(loader.pkg_dirs.data[i], norm_dir) == 1 {
             ret i
         }
         i = i + 1
@@ -480,7 +508,7 @@ fun pkg_tag_ast(ast: AstProgram, pkg_id: str, pkg_sym: str): i64 {
         f.pkg = pkg_id
         if pkg_id.len > 0 {
             if f.recv_type.len > 0 {
-                f.symbol_name = "_m_" + pkg_sym + f.recv_type + "__" + f.name
+                f.symbol_name = "$m$" + pkg_sym + f.recv_type + "__" + f.name
                 f.recv_type = pkg_id + "::" + f.recv_type
             } else {
                 f.symbol_name = pkg_sym + f.name
@@ -506,7 +534,7 @@ fun pkg_cycle_chain(loader: PkgLoader, target_dir: str): str {
     let started = 0
     let i = 0
     for i < loader.stack_dirs.len {
-        if loader.stack_dirs.data[i] == target_dir {
+        if path_key_eq(loader.stack_dirs.data[i], target_dir) == 1 {
             started = 1
         }
         if started == 1 {
@@ -558,7 +586,7 @@ fun pkg_load_imported_dir(loader: PkgLoader, norm_dir: str, imp: AstImport): str
     if pkg_id.len == 0 || pkg_id == "." {
         pkg_id = "pkg" + itoa(idx)
     }
-    let pkg_sym = "_p" + itoa(idx) + "_"
+    let pkg_sym = "$p" + itoa(idx) + "$"
     push(loader.pkg_dirs, norm_dir)
     push(loader.pkg_ids, pkg_id)
     push(loader.pkg_syms, pkg_sym)

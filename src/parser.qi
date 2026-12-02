@@ -555,7 +555,7 @@ fun parse_fn_def(p: Parser): AstFunDef {
     node.recv_type = recv_type
     node.symbol_name = name.text
     if recv_type.len > 0 {
-        node.symbol_name = "qi_m__" + recv_type + "__" + name.text
+        node.symbol_name = "$m$" + recv_type + "__" + name.text
     }
     node.params = params
     node.type_name = ret_type
