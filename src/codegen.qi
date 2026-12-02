@@ -5,6 +5,7 @@ type Local {
     name: str
     typ: TypeInfo
     slot: i64
+    binding_id: i64
 }
 type FuncInfo {
     name: str
@@ -295,6 +296,9 @@ fun user_type(name: str): TypeInfo {
     if name == "str" {
         ret type_str()
     }
+    if name.len >= 4 && name.data[0] == 112 && name.data[1] == 116 && name.data[2] == 114 && name.data[3] == 58 {
+        ret type_info("ptr", str_new(name.data + 4, name.len - 4))
+    }
     if is_array_type_name(name) == 1 {
         ret type_array(array_elem_name(name))
     }
@@ -354,6 +358,7 @@ fun collect_expr_strings(e: EmitterState, node: AstExpr): i64 {
     } else if node.kind == "FieldAccess" {
         collect_expr_strings(e, node.object)
     } else if node.kind == "Subscript" {
+        get_string_id(e, "RUNTIME ERROR: list index out of bounds\n")
         collect_expr_strings(e, node.base)
         collect_expr_strings(e, node.index)
     } else if node.kind == "NewArray" {
@@ -370,6 +375,7 @@ fun collect_stmt_strings(e: EmitterState, node: AstStmt): i64 {
         collect_expr_strings(e, node.object)
         collect_expr_strings(e, node.value_expr)
     } else if node.kind == "SubscriptAssign" {
+        get_string_id(e, "RUNTIME ERROR: list index out of bounds\n")
         collect_expr_strings(e, node.base)
         collect_expr_strings(e, node.index)
         collect_expr_strings(e, node.value_expr)
@@ -397,7 +403,9 @@ fun collect_block_strings(e: EmitterState, block: AstBlock): i64 {
 fun collect_program_strings(e: EmitterState, program: AstProgram): i64 {
     let i = 0
     for i < program.funcs.len {
-        collect_block_strings(e, program.funcs.data[i].body)
+        if program.funcs.data[i].is_ignored_main == 0 {
+            collect_block_strings(e, program.funcs.data[i].body)
+        }
         i = i + 1
     }
     ret 0
@@ -535,10 +543,37 @@ fun reset_locals(e: EmitterState): i64 {
     e.temp_peak = 0
     ret 0
 }
-fun add_local(e: EmitterState, name: str, typ: TypeInfo): i64 {
+fun find_field_on_type(e: EmitterState, obj_type: TypeInfo, field_name: str): FieldInfo {
+    if obj_type.kind == "array" {
+        let f = new FieldInfo
+        f.name = field_name
+        if field_name == "data" {
+            f.typ = type_info("ptr", obj_type.name)
+            f.offset = 0
+            ret f
+        }
+        if field_name == "len" {
+            f.typ = type_i64()
+            f.offset = 8
+            ret f
+        }
+        if field_name == "cap" {
+            f.typ = type_i64()
+            f.offset = 16
+            ret f
+        }
+        die("unknown list field")
+    }
+    ret find_field_info(e, field_layout_name(obj_type), field_name)
+}
+fun add_local_bound(e: EmitterState, name: str, typ: TypeInfo, binding_id: i64): i64 {
     let i = 0
     for i < e.locals.len {
-        if e.locals.data[i].name == name {
+        if binding_id > 0 {
+            if e.locals.data[i].binding_id == binding_id {
+                ret e.locals.data[i].slot
+            }
+        } else if e.locals.data[i].name == name {
             ret e.locals.data[i].slot
         }
         i = i + 1
@@ -548,14 +583,27 @@ fun add_local(e: EmitterState, name: str, typ: TypeInfo): i64 {
     l.name = name
     l.typ = typ
     l.slot = 0 - e.local_bytes
+    l.binding_id = binding_id
     push(e.locals, l)
     ret l.slot
 }
-fun find_local_slot(e: EmitterState, name: str): i64 {
+fun add_local(e: EmitterState, name: str, typ: TypeInfo): i64 {
+    ret add_local_bound(e, name, typ, 0)
+}
+fun find_local_slot_bound(e: EmitterState, name: str, binding_id: i64): i64 {
     if name == "argv" {
         ret 0
     }
     let i = 0
+    if binding_id > 0 {
+        for i < e.locals.len {
+            if e.locals.data[i].binding_id == binding_id {
+                ret e.locals.data[i].slot
+            }
+            i = i + 1
+        }
+    }
+    i = 0
     for i < e.locals.len {
         if e.locals.data[i].name == name {
             ret e.locals.data[i].slot
@@ -565,11 +613,20 @@ fun find_local_slot(e: EmitterState, name: str): i64 {
     die("undefined local")
     ret 0
 }
-fun find_local_type(e: EmitterState, name: str): TypeInfo {
+fun find_local_type_bound(e: EmitterState, name: str, binding_id: i64): TypeInfo {
     if name == "argv" {
         ret type_array("str")
     }
     let i = 0
+    if binding_id > 0 {
+        for i < e.locals.len {
+            if e.locals.data[i].binding_id == binding_id {
+                ret e.locals.data[i].typ
+            }
+            i = i + 1
+        }
+    }
+    i = 0
     for i < e.locals.len {
         if e.locals.data[i].name == name {
             ret e.locals.data[i].typ
@@ -578,7 +635,16 @@ fun find_local_type(e: EmitterState, name: str): TypeInfo {
     }
     ret type_i64()
 }
+fun find_local_slot(e: EmitterState, name: str): i64 {
+    ret find_local_slot_bound(e, name, 0)
+}
+fun find_local_type(e: EmitterState, name: str): TypeInfo {
+    ret find_local_type_bound(e, name, 0)
+}
 fun expr_type(e: EmitterState, expr: AstExpr): TypeInfo {
+    if expr.resolved_type.len > 0 && expr.resolved_type != "<error>" {
+        ret user_type(expr.resolved_type)
+    }
     if expr.kind == "String" {
         ret type_str()
     }
@@ -611,7 +677,7 @@ fun expr_type(e: EmitterState, expr: AstExpr): TypeInfo {
         ret type_i64()
     }
     if expr.kind == "Var" {
-        ret find_local_type(e, expr.name)
+        ret find_local_type_bound(e, expr.name, expr.binding_id)
     }
     if expr.kind == "Call" {
         if expr.name == "itoa" {
@@ -632,7 +698,7 @@ fun expr_type(e: EmitterState, expr: AstExpr): TypeInfo {
         if expr.name == "write_file" {
             ret type_i64()
         }
-        if expr.name == "file_exists" || expr.name == "os_run" || expr.name == "os_remove" {
+        if expr.name == "file_exists" || expr.name == "os_pid" || expr.name == "os_run" || expr.name == "os_remove" {
             ret type_i64()
         }
         if expr.name == "host_os" {
@@ -655,15 +721,7 @@ fun expr_type(e: EmitterState, expr: AstExpr): TypeInfo {
     }
     if expr.kind == "FieldAccess" {
         let base_type = expr_type(e, expr.object)
-        let layout = ""
-        if base_type.kind == "str" {
-            layout = "str"
-        } else if base_type.kind == "array" {
-            layout = array_layout_name(base_type.name)
-        } else {
-            layout = base_type.name
-        }
-        let f = find_field_info(e, layout, expr.name)
+        let f = find_field_on_type(e, base_type, expr.name)
         ret f.typ
     }
     if expr.kind == "Subscript" {
@@ -691,7 +749,7 @@ fun pre_scan_block(e: EmitterState, block: AstBlock): i64 {
     for i < block.stmts.len {
         let stmt = block.stmts.data[i]
         if stmt.kind == "Let" {
-            add_local(e, stmt.name, infer_let_type(e, stmt.value_expr))
+            add_local_bound(e, stmt.name, infer_let_type(e, stmt.value_expr), stmt.binding_id)
         } else if stmt.kind == "If" {
             pre_scan_block(e, stmt.then_block)
             pre_scan_block(e, stmt.else_block)
@@ -855,6 +913,13 @@ fun emit_call_expr(e: EmitterState, expr: AstExpr): i64 {
             codegen_error("host_os expects no arguments")
         }
         emit_call_inst(e, "_host_os")
+        ret 0
+    }
+    if name == "os_pid" {
+        if expr.args.len != 0 {
+            codegen_error("os_pid expects no arguments")
+        }
+        emit_call_inst(e, "_os_pid")
         ret 0
     }
     if name == "os_run" {
@@ -1288,10 +1353,27 @@ fun field_layout_name(t: TypeInfo): str {
     }
     ret ""
 }
+fun emit_list_bounds_and_data(e: EmitterState): i64 {
+    let oob_id = fresh_label(e)
+    let ok_id = fresh_label(e)
+    emit_inst(e, "test rax, rax")
+    emit_jmp_id(e, "jl", "L", oob_id)
+    emit_inst(e, "cmp rax, [rcx+8]")
+    emit_jmp_id(e, "jl", "L", ok_id)
+    emit_label_id(e, "L", oob_id)
+    let msg_id = get_string_id(e, "RUNTIME ERROR: list index out of bounds\n")
+    emit_lea_ref_id(e, "rcx", "_str_obj_", msg_id)
+    emit_call_inst(e, "_rt_print")
+    emit_mov(e, "ecx", "1")
+    emit_call_inst(e, "_rt_exit")
+    emit_label_id(e, "L", ok_id)
+    emit_mov(e, "rcx", "[rcx]")
+    ret 0
+}
 fun emit_field_access(e: EmitterState, expr: AstExpr): i64 {
     let obj_type = expr_type(e, expr.object)
     emit_expr(e, expr.object)
-    let field = find_field_info(e, field_layout_name(obj_type), expr.name)
+    let field = find_field_on_type(e, obj_type, expr.name)
     if type_is_u8(field.typ) == 1 {
         out_s(e, "    movzx rax, byte [rax+")
         out_i(e, field.offset)
@@ -1304,11 +1386,15 @@ fun emit_field_access(e: EmitterState, expr: AstExpr): i64 {
     ret 0
 }
 fun emit_subscript(e: EmitterState, expr: AstExpr): i64 {
+    let base_type = expr_type(e, expr.base)
     let elem_type = expr_type(e, expr)
     emit_expr(e, expr.base)
     let base_slot = temp_save_rax(e)
     emit_expr(e, expr.index)
     emit_stack_load(e, "rcx", base_slot)
+    if base_type.kind == "array" {
+        emit_list_bounds_and_data(e)
+    }
     if type_is_u8(elem_type) == 1 {
         emit_inst(e, "movzx rax, byte [rcx+rax]")
     } else {
@@ -1338,12 +1424,12 @@ fun emit_expr(e: EmitterState, expr: AstExpr): i64 {
             emit_mov(e, "rax", "[_argv]")
             ret 0
         }
-        if type_is_u8(find_local_type(e, expr.name)) == 1 {
+        if type_is_u8(find_local_type_bound(e, expr.name, expr.binding_id)) == 1 {
             out_s(e, "    movzx rax, byte ")
-            emit_slot_ref(e, find_local_slot(e, expr.name))
+            emit_slot_ref(e, find_local_slot_bound(e, expr.name, expr.binding_id))
             out_nl(e)
         } else {
-            emit_stack_load(e, "rax", find_local_slot(e, expr.name))
+            emit_stack_load(e, "rax", find_local_slot_bound(e, expr.name, expr.binding_id))
         }
         ret 0
     }
@@ -1418,33 +1504,34 @@ fun emit_let(e: EmitterState, stmt: AstStmt): i64 {
         ret 0
     }
     emit_expr(e, stmt.value_expr)
-    if type_is_u8(find_local_type(e, stmt.name)) == 1 {
-        emit_stack_store(e, find_local_slot(e, stmt.name), "al")
+    if type_is_u8(find_local_type_bound(e, stmt.name, stmt.binding_id)) == 1 {
+        emit_stack_store(e, find_local_slot_bound(e, stmt.name, stmt.binding_id), "al")
     } else {
-        emit_stack_store(e, find_local_slot(e, stmt.name), "rax")
+        emit_stack_store(e, find_local_slot_bound(e, stmt.name, stmt.binding_id), "rax")
     }
     ret 0
 }
 fun emit_assign(e: EmitterState, stmt: AstStmt): i64 {
     emit_expr(e, stmt.value_expr)
-    if type_is_u8(find_local_type(e, stmt.name)) == 1 {
-        emit_stack_store(e, find_local_slot(e, stmt.name), "al")
+    if type_is_u8(find_local_type_bound(e, stmt.name, stmt.binding_id)) == 1 {
+        emit_stack_store(e, find_local_slot_bound(e, stmt.name, stmt.binding_id), "al")
     } else {
-        emit_stack_store(e, find_local_slot(e, stmt.name), "rax")
+        emit_stack_store(e, find_local_slot_bound(e, stmt.name, stmt.binding_id), "rax")
     }
     ret 0
 }
 fun emit_subscript_assign(e: EmitterState, stmt: AstStmt): i64 {
-    let synth = ast_expr("Subscript")
-    synth.base = stmt.base
-    synth.index = stmt.index
-    let elem_type = expr_type(e, synth)
+    let base_type = expr_type(e, stmt.base)
+    let elem_type = user_type(base_type.name)
     emit_expr(e, stmt.value_expr)
     let val_slot = temp_save_rax(e)
     emit_expr(e, stmt.base)
     let base_slot = temp_save_rax(e)
     emit_expr(e, stmt.index)
     emit_stack_load(e, "rcx", base_slot)
+    if base_type.kind == "array" {
+        emit_list_bounds_and_data(e)
+    }
     if type_is_u8(elem_type) == 1 {
         emit_inst(e, "lea rcx, [rcx+rax]")
     } else {
@@ -1460,7 +1547,7 @@ fun emit_subscript_assign(e: EmitterState, stmt: AstStmt): i64 {
 }
 fun emit_field_set(e: EmitterState, stmt: AstStmt): i64 {
     let obj_type = expr_type(e, stmt.object)
-    let field = find_field_info(e, field_layout_name(obj_type), stmt.name)
+    let field = find_field_on_type(e, obj_type, stmt.name)
     emit_expr(e, stmt.value_expr)
     let val_slot = temp_save_rax(e)
     emit_expr(e, stmt.object)
@@ -1573,7 +1660,8 @@ fun emit_fn_def(e: EmitterState, fn: AstFunDef): i64 {
     e.current_ep_id = fresh_label(e)
     let i = 0
     for i < fn.params.len {
-        add_local(e, fn.params.data[i].name, user_type(fn.params.data[i].type_name))
+        let p = fn.params.data[i]
+        add_local_bound(e, p.name, user_type(p.type_name), p.binding_id)
         i = i + 1
     }
     pre_scan_block(e, fn.body)
@@ -1589,35 +1677,39 @@ fun emit_fn_def(e: EmitterState, fn: AstFunDef): i64 {
         emit_call_inst(e, "_rt_init")
     }
     if fn.params.len > 0 {
-        if type_is_u8(find_local_type(e, fn.params.data[0].name)) == 1 {
-            emit_stack_store(e, find_local_slot(e, fn.params.data[0].name), "cl")
+        let p0 = fn.params.data[0]
+        if type_is_u8(find_local_type_bound(e, p0.name, p0.binding_id)) == 1 {
+            emit_stack_store(e, find_local_slot_bound(e, p0.name, p0.binding_id), "cl")
         }
         else {
-            emit_stack_store(e, find_local_slot(e, fn.params.data[0].name), "rcx")
+            emit_stack_store(e, find_local_slot_bound(e, p0.name, p0.binding_id), "rcx")
         }
     }
     if fn.params.len > 1 {
-        if type_is_u8(find_local_type(e, fn.params.data[1].name)) == 1 {
-            emit_stack_store(e, find_local_slot(e, fn.params.data[1].name), "dl")
+        let p1 = fn.params.data[1]
+        if type_is_u8(find_local_type_bound(e, p1.name, p1.binding_id)) == 1 {
+            emit_stack_store(e, find_local_slot_bound(e, p1.name, p1.binding_id), "dl")
         }
         else {
-            emit_stack_store(e, find_local_slot(e, fn.params.data[1].name), "rdx")
+            emit_stack_store(e, find_local_slot_bound(e, p1.name, p1.binding_id), "rdx")
         }
     }
     if fn.params.len > 2 {
-        if type_is_u8(find_local_type(e, fn.params.data[2].name)) == 1 {
-            emit_stack_store(e, find_local_slot(e, fn.params.data[2].name), "r8b")
+        let p2 = fn.params.data[2]
+        if type_is_u8(find_local_type_bound(e, p2.name, p2.binding_id)) == 1 {
+            emit_stack_store(e, find_local_slot_bound(e, p2.name, p2.binding_id), "r8b")
         }
         else {
-            emit_stack_store(e, find_local_slot(e, fn.params.data[2].name), "r8")
+            emit_stack_store(e, find_local_slot_bound(e, p2.name, p2.binding_id), "r8")
         }
     }
     if fn.params.len > 3 {
-        if type_is_u8(find_local_type(e, fn.params.data[3].name)) == 1 {
-            emit_stack_store(e, find_local_slot(e, fn.params.data[3].name), "r9b")
+        let p3 = fn.params.data[3]
+        if type_is_u8(find_local_type_bound(e, p3.name, p3.binding_id)) == 1 {
+            emit_stack_store(e, find_local_slot_bound(e, p3.name, p3.binding_id), "r9b")
         }
         else {
-            emit_stack_store(e, find_local_slot(e, fn.params.data[3].name), "r9")
+            emit_stack_store(e, find_local_slot_bound(e, p3.name, p3.binding_id), "r9")
         }
     }
     if e.locals.len > fn.params.len {
@@ -1677,12 +1769,17 @@ fun emit_program(e: EmitterState, ast: AstProgram): i64 {
     out_nl(e)
     i = 0
     for i < ast.funcs.len {
-        emit_fn_def(e, ast.funcs.data[i])
+        if ast.funcs.data[i].is_ignored_main == 0 {
+            emit_fn_def(e, ast.funcs.data[i])
+        }
         i = i + 1
     }
     emit_runtime_helpers(e)
     if e.out_path.len > 0 {
-        write_file(e.out_path, e.out_buf)
+        let written = write_file(e.out_path, e.out_buf)
+        if written != e.out_buf.len {
+            codegen_error("failed to write assembly output: " + e.out_path)
+        }
     }
     ret 0
 }

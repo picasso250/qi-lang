@@ -13,6 +13,7 @@ extern CreateProcessA
 extern WaitForSingleObject
 extern GetExitCodeProcess
 extern DeleteFileA
+extern GetCurrentProcessId
 
 section .data
 _written:
@@ -416,18 +417,37 @@ _os_run_spawn:
     mov rcx, [rbp-48]               ; hProcess
     mov rdx, -1                     ; INFINITE (0xFFFFFFFF)
     call WaitForSingleObject
+    test eax, eax
+    jnz _os_run_fail_close
     mov rcx, [rbp-48]               ; hProcess
     lea rdx, [rbp-16]               ; &exit_code
     call GetExitCodeProcess
+    test eax, eax
+    jz _os_run_fail_close
     mov rcx, [rbp-40]               ; hThread
     call CloseHandle
     mov rcx, [rbp-48]               ; hProcess
     call CloseHandle
     mov eax, [rbp-16]
     jmp _os_run_done
+_os_run_fail_close:
+    mov rcx, [rbp-40]
+    call CloseHandle
+    mov rcx, [rbp-48]
+    call CloseHandle
 _os_run_fail:
     mov rax, -1
 _os_run_done:
+    mov rsp, rbp
+    pop rbp
+    ret
+
+; ── _os_pid: return current process ID in rax ──
+_os_pid:
+    push rbp
+    mov rbp, rsp
+    sub rsp, 32
+    call GetCurrentProcessId
     mov rsp, rbp
     pop rbp
     ret

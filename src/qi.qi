@@ -61,7 +61,8 @@ fun check_duplicate_struct(out: AstProgram, s: AstStructDef, bag: DiagBag): i64 
 fun check_duplicate_func(out: AstProgram, f: AstFunDef, bag: DiagBag): i64 {
     let i = 0
     for i < out.funcs.len {
-        if out.funcs.data[i].name == f.name {
+        let existing = out.funcs.data[i]
+        if existing.is_ignored_main == 0 && existing.name == f.name {
             let d = diag_new("E0201", f.file, f.line, f.col)
             diag_msg(d, f.end_col, "duplicate function '" + f.name + "'")
             diag_push(bag, d)
@@ -103,8 +104,11 @@ fun merge_one_diags(out: AstProgram, ast: AstProgram, is_main_file: i64, bag: Di
     for i < ast.funcs.len {
         let f = ast.funcs.data[i]
         if f.name == "main" && is_main_file == 0 {
+            f.is_ignored_main = 1
+            push(out.funcs, f)
             i = i + 1
         } else {
+            f.is_ignored_main = 0
             if check_duplicate_func(out, f, bag) == 0 {
                 push(out.funcs, f)
             }
@@ -236,9 +240,11 @@ fun print_diags_and_exit(bag: DiagBag, fmt: str): i64 {
 fun make_print_stmt(text: str): AstStmt {
     let s = ast_expr("String")
     s.value = text
+    s.resolved_type = "str"
     let call = ast_expr("Call")
     call.name = "print"
     call.args = new AstExpr[]
+    call.resolved_type = "void"
     push(call.args, s)
     let st = ast_stmt("ExprStmt")
     st.expr = call
@@ -248,18 +254,72 @@ fun make_void_call_stmt(name: str): AstStmt {
     let call = ast_expr("Call")
     call.name = name
     call.args = new AstExpr[]
+    call.resolved_type = "void"
     let st = ast_stmt("ExprStmt")
     st.expr = call
     ret st
 }
-fun build_test_program(ast: AstProgram, filter: str): AstProgram {
+fun make_write_status_stmt(status_path: str, token: str): AstStmt {
+    let p_expr = ast_expr("String")
+    p_expr.value = status_path
+    p_expr.resolved_type = "str"
+    let t_expr = ast_expr("String")
+    t_expr.value = token
+    t_expr.resolved_type = "str"
+    let b_call = ast_expr("Call")
+    b_call.name = "bytes"
+    b_call.args = new AstExpr[]
+    b_call.resolved_type = "u8[]"
+    push(b_call.args, t_expr)
+    let w_call = ast_expr("Call")
+    w_call.name = "write_file"
+    w_call.args = new AstExpr[]
+    w_call.resolved_type = "i64"
+    push(w_call.args, p_expr)
+    push(w_call.args, b_call)
+    let st = ast_stmt("ExprStmt")
+    st.expr = w_call
+    ret st
+}
+fun func_name_taken(ast: AstProgram, name: str): i64 {
+    let i = 0
+    for i < ast.funcs.len {
+        if ast.funcs.data[i].name == name {
+            ret 1
+        }
+        i = i + 1
+    }
+    i = 0
+    for i < ast.externs.len {
+        if ast.externs.data[i].name == name {
+            ret 1
+        }
+        i = i + 1
+    }
+    ret 0
+}
+fun unique_test_fn_name(out: AstProgram, idx: i64): str {
+    let candidate = "__qi_test_" + itoa(idx)
+    let salt = 0
+    for func_name_taken(out, candidate) == 1 {
+        salt = salt + 1
+        candidate = "__qi_test_" + itoa(idx) + "_" + itoa(salt)
+    }
+    ret candidate
+}
+type TestBuildResult {
+    program: AstProgram
+    matched_count: i64
+}
+fun build_test_program(ast: AstProgram, filter: str, status_path: str): TestBuildResult {
     let out = ast_program()
     out.structs = ast.structs
     out.externs = ast.externs
     let i = 0
     for i < ast.funcs.len {
-        if ast.funcs.data[i].name != "main" {
-            push(out.funcs, ast.funcs.data[i])
+        let fn = ast.funcs.data[i]
+        if fn.name != "main" && fn.is_ignored_main == 0 {
+            push(out.funcs, fn)
         }
         i = i + 1
     }
@@ -269,12 +329,13 @@ fun build_test_program(ast: AstProgram, filter: str): AstProgram {
     for i < ast.tests.len {
         let t = ast.tests.data[i]
         if str_contains(t.name, filter) == 1 {
-            let fn_name = "__qi_test_" + itoa(matched_count)
+            let fn_name = unique_test_fn_name(out, matched_count)
             let tf = new AstFunDef
             tf.name = fn_name
             tf.type_name = "void"
             tf.params = new AstParam[]
             tf.body = t.body
+            tf.is_ignored_main = 0
             tf.file = t.file
             tf.line = t.line
             tf.col = t.col
@@ -288,13 +349,42 @@ fun build_test_program(ast: AstProgram, filter: str): AstProgram {
         i = i + 1
     }
     push(main_body.stmts, make_print_stmt("\n" + itoa(matched_count) + " passed, 0 failed\n"))
+    if status_path.len > 0 {
+        push(main_body.stmts, make_write_status_stmt(status_path, "OK:" + itoa(matched_count)))
+    }
     let main_fn = new AstFunDef
     main_fn.name = "main"
     main_fn.type_name = "void"
     main_fn.params = new AstParam[]
     main_fn.body = main_body
+    main_fn.is_ignored_main = 0
     push(out.funcs, main_fn)
-    ret out
+    let res = new TestBuildResult
+    res.program = out
+    res.matched_count = matched_count
+    ret res
+}
+fun unique_tmp_base(target: str): str {
+    let pid = os_pid()
+    let prefix = ".qi_test_"
+    if target == "linux" {
+        prefix = "./.qi_test_"
+    }
+    let seq = 0
+    for seq < 10000 {
+        let base = prefix + itoa(pid) + "_" + itoa(seq)
+        let exe_p = base + ".exe"
+        if target == "linux" {
+            exe_p = base
+        }
+        let st_p = base + ".ok"
+        if file_exists(exe_p) == 0 && file_exists(st_p) == 0 {
+            ret base
+        }
+        seq = seq + 1
+    }
+    die_driver("could not allocate unique temporary test path")
+    ret ""
 }
 fun compile_ast_to_exe(ast: AstProgram, target: str, asm_path: str, output_path: str): i64 {
     let e = make_emitter(asm_path, target)
@@ -328,29 +418,54 @@ fun main(): void {
         exit(0)
     }
     if options.mode == "test" {
-        let test_ast = build_test_program(ast, options.filter)
+        if options.emit_only == 0 && options.target != host_os() {
+            die_driver("cannot execute --target " + options.target + " test binary on " + host_os() + " (pass --emit-only to cross-compile)")
+        }
+        let tmp_base = unique_tmp_base(options.target)
         let runner_path = options.output_path
-        let cleanup = 0
+        let cleanup_runner = 0
         if runner_path.len == 0 {
             if options.target == "linux" {
-                runner_path = "./.qi_test_tmp"
+                runner_path = tmp_base
             } else {
-                runner_path = ".qi_test_tmp.exe"
+                runner_path = tmp_base + ".exe"
             }
-            cleanup = 1
+            cleanup_runner = 1
         }
-        compile_ast_to_exe(test_ast, options.target, options.asm_path, runner_path)
+        let status_path = ""
+        if options.emit_only == 0 {
+            status_path = tmp_base + ".ok"
+        }
+        let built = build_test_program(ast, options.filter, status_path)
+        if built.matched_count == 0 {
+            die_driver("no tests matched")
+        }
+        compile_ast_to_exe(built.program, options.target, options.asm_path, runner_path)
         if options.emit_only == 1 {
             print(runner_path)
             print("\n")
             exit(0)
         }
         let rc = os_run(runner_path)
-        if cleanup == 1 {
+        let expected_token = "OK:" + itoa(built.matched_count)
+        let completed_ok = 0
+        if file_exists(status_path) == 1 {
+            let st_bytes = read_file(status_path)
+            let st_str = str_new(st_bytes.data, st_bytes.len)
+            if st_str == expected_token {
+                completed_ok = 1
+            }
+            os_remove(status_path)
+        }
+        if cleanup_runner == 1 {
             os_remove(runner_path)
         }
         if rc < 0 {
             die_driver("failed to execute test runner: " + runner_path)
+        }
+        if rc == 0 && completed_ok == 0 {
+            print("qi: FAIL test runner exited early before completing all tests\n")
+            exit(1)
         }
         exit(rc)
     }

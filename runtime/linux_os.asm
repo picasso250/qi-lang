@@ -404,14 +404,18 @@ _os_run_fork:
     test rax, rax
     jl _os_run_fail
     jz _os_run_child
-    ; parent: wait4(pid, &wstatus, 0, NULL)
-    mov rdi, rax
+    ; parent: wait4(pid, &wstatus, 0, NULL) with EINTR retry
+    mov [rbp-48], rax               ; save child pid
+_os_run_wait:
+    mov rdi, [rbp-48]
     lea rsi, [rbp-16]
     mov qword [rbp-16], 0
     xor edx, edx
     xor r10d, r10d
     mov eax, 61                     ; sys_wait4
     syscall
+    cmp rax, -4                     ; EINTR
+    je _os_run_wait
     test rax, rax
     jl _os_run_fail
     mov eax, [rbp-16]
@@ -477,4 +481,10 @@ _os_remove_fail:
 _os_remove_done:
     mov rsp, rbp
     pop rbp
+    ret
+
+; ── _os_pid: return current process ID via sys_getpid ──
+_os_pid:
+    mov eax, 39
+    syscall
     ret

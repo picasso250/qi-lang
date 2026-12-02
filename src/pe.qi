@@ -117,7 +117,7 @@ fun pe_import_find(items: PeImport[], name: str): i64 {
     ret 0 - 1
 }
 fun pe_dll_for(name: str): str {
-    if name == "ExitProcess" || name == "GetStdHandle" || name == "WriteFile" || name == "CreateFileA" || name == "ReadFile" || name == "SetFilePointer" || name == "CloseHandle" || name == "GetFileSize" || name == "GetCommandLineA" || name == "HeapAlloc" || name == "GetProcessHeap" || name == "CreateProcessA" || name == "WaitForSingleObject" || name == "GetExitCodeProcess" || name == "DeleteFileA" {
+    if name == "ExitProcess" || name == "GetStdHandle" || name == "WriteFile" || name == "CreateFileA" || name == "ReadFile" || name == "SetFilePointer" || name == "CloseHandle" || name == "GetFileSize" || name == "GetCommandLineA" || name == "HeapAlloc" || name == "GetProcessHeap" || name == "CreateProcessA" || name == "WaitForSingleObject" || name == "GetExitCodeProcess" || name == "DeleteFileA" || name == "GetCurrentProcessId" {
         ret "KERNEL32.dll"
     }
     ret ""
@@ -473,6 +473,9 @@ fun pe_build_exe(image: ExeImage, externs: AstExternDef[]): u8[] {
 }
 fun pe_write_exe(path: str, image: ExeImage, externs: AstExternDef[]): i64 {
     let out = pe_build_exe(image, externs)
-    write_file(path, out)
+    let written = write_file(path, out)
+    if written != out.len {
+        pe_die("failed to write executable: " + path)
+    }
     ret out.len
 }

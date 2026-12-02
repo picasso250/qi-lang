@@ -14,6 +14,8 @@ type AstExpr {
     base: AstExpr
     index: AstExpr
     count: AstExpr
+    binding_id: i64
+    resolved_type: str
     file: str
     line: i64
     col: i64
@@ -30,6 +32,8 @@ type AstStmt {
     then_block: AstBlock
     else_block: AstBlock
     body: AstBlock
+    binding_id: i64
+    has_init: i64
     file: str
     line: i64
     col: i64
@@ -42,6 +46,7 @@ type AstBlock {
 type AstParam {
     name: str
     type_name: str
+    binding_id: i64
     file: str
     line: i64
     col: i64
@@ -68,6 +73,7 @@ type AstFunDef {
     type_name: str
     params: AstParam[]
     body: AstBlock
+    is_ignored_main: i64
     file: str
     line: i64
     col: i64
@@ -109,12 +115,14 @@ type Parser {
 fun ast_expr_empty(): AstExpr {
     let n = new AstExpr
     n.kind = ""
+    n.resolved_type = ""
     n.file = ""
     ret n
 }
 fun ast_expr(kind: str): AstExpr {
     let n = new AstExpr
     n.kind = kind
+    n.resolved_type = ""
     n.file = ""
     ret n
 }
@@ -239,7 +247,7 @@ fun skip_newlines(p: Parser): i64 {
     ret 0
 }
 fun sync_stmt(p: Parser): i64 {
-    for peek_kind(p, "EOF") == 0 && peek_kind(p, "NEWLINE") == 0 && peek_kind(p, "RBRACE") == 0 {
+    for peek_kind(p, "EOF") == 0 && peek_kind(p, "NEWLINE") == 0 && peek_kind(p, "RBRACE") == 0 && is_top_level_start(peek(p).kind) == 0 {
         advance(p)
     }
     skip_newlines(p)
@@ -280,7 +288,7 @@ fun parse_type(p: Parser): str {
         if t.kind != "EOF" && t.kind != "NEWLINE" && t.kind != "RPAREN" && t.kind != "LBRACE" {
             advance(p)
         }
-        ret "i64"
+        ret "<error>"
     }
     advance(p)
     let typ = t.text
@@ -450,10 +458,19 @@ fun parse_block(p: Parser): AstBlock {
             parser_err_tok(p, "E0109", t, "unexpected end of file in block")
             ret node
         }
+        if is_top_level_start(peek(p).kind) == 1 {
+            let t = peek(p)
+            parser_err_tok(p, "E0109", t, "missing '}' before top-level declaration")
+            ret node
+        }
+        let start_pos = p.pos
         p.had_stmt_err = 0
         let stmt = parse_stmt(p)
         if stmt.kind.len > 0 {
             push(node.stmts, stmt)
+        }
+        if p.pos == start_pos && peek_kind(p, "EOF") == 0 && peek_kind(p, "RBRACE") == 0 && is_top_level_start(peek(p).kind) == 0 {
+            advance(p)
         }
         skip_newlines(p)
     }
@@ -515,6 +532,7 @@ fun parse_let_stmt(p: Parser): AstStmt {
     set_stmt_span(node, p.source_path, name)
     node.name = name.text
     node.value_expr = ast_expr_empty()
+    node.has_init = 0
     if peek_kind(p, "COLON") == 1 {
         let t = peek(p)
         parser_err_tok(p, "E0110", t, "let type annotations are not supported yet")
@@ -522,6 +540,7 @@ fun parse_let_stmt(p: Parser): AstStmt {
         ret ast_stmt("")
     }
     if check(p, "ASSIGN") == 1 {
+        node.has_init = 1
         node.value_expr = parse_expr(p)
     }
     expect_stmt_end(p)

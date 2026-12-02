@@ -58,10 +58,11 @@
 
 > **命名与语法正交规则**：所有内置原语与内置容器/组合类型**一律小写**，且全部统一采用 `name[Args...]` 结构（`list[T]`、`map[K, V]`、`option[T]`、`result[T, E]`）。它们都是内置 prelude 预定义类型名，**不增加任何词法关键字**；用户自定义的 `type` / `enum` 习惯用大驼峰（如 `Item`、`IoErr`），一眼分清内置与用户类型。符号 `?` 在整门语言中只保留唯一含义：**错误传播**。
 
-### 3.1.1 内置结构相等与泛型分档策略
+### 3.1.1 语义契约表：相等、哈希键、复制与泛型分档
 
-- **内置结构相等（`==` / `!=`）**：
-  标量、`str`、纯数据 `type` 结构体、`enum` 与 `option[T]` 默认由编译器提供**值语义结构相等**（逐字段对比、纯函数、零副作用、不可被用户重载）。这样 AI 写 `if a == b` 或 `assert(got == want)` 自然直白，且不存在运算符重载魔法。含函数/闭包或 `map[K, V]` 的类型不默认支持 `==`。
+- **值相等（Comparable）与哈希键（Hashable Key）严格分离**：
+  - **可比较（`==` / `!=`）**：标量、`str`、无函数/无 `map` 字段的 `enum`、`option[T]`、`result[T, E]` 以及值语义/无环结构体支持值相等（纯操作、零副作用、不可被用户重载）；禁止对 `void` 做比较。
+  - **可作 `map[K, V]` 键（Hashable）**：首版严格限定为**不可变值类型**（整数、`bool`、`str` 及仅含上述不可变字段的 `enum`）。**禁止可变 `type` 结构体或 `list[T]` 作为 `map` 键**，从根源消灭“插入后修改键字段导致哈希漂移”的暗坑。
 - **泛型分档策略**：
   - **M0–M3（档位 1，仅内置四件套）**：语言内置 **`list[T]`、`map[K, V]`、`option[T]`、`result[T, E]`** 四个最高频容器/组合子，不做用户自定义泛型。既能覆盖 95%+ 实际业务与编译器开发，又把编译器和 AI 心智复杂度压在极低甜点。
   - **M4+（档位 2，按需极简泛型）**：若写标准库/通用数据结构确有刚需，再引入极简参数多态（`type Queue[T]` / `fun swap[T]`），沿用同一套 `[...]` 语法，仅支持简单单态化。
@@ -89,7 +90,7 @@
 
 ### 3.3 带负载 `enum`（Tagged Union）与穷尽 `match`
 
-支持无负载（unit）与带负载变体，`match` 编译期强制穷尽：
+支持无负载（unit）与带负载变体，`enum` 统一采用 **GC 管理的堆对象引用表示（`{ tag: i64, payload... }`）**，因此递归定义（如 `Expr.Add { lhs: Expr, rhs: Expr }`）天然拥有有限尺寸，无需手动装箱。`match` 编译期强制穷尽，函数体仍遵循统一显式 `ret`：
 
 ```qi
 enum Expr {
@@ -99,7 +100,7 @@ enum Expr {
 }
 
 fun describe(e: Expr): str {
-    match e {
+    ret match e {
         Expr.Int(n) => "int:" + itoa(n)
         Expr.Str(s) => "str:" + s
         Expr.Add { lhs, rhs } => "(" + describe(lhs) + "+" + describe(rhs) + ")"
@@ -148,7 +149,7 @@ fun describe(e: Expr): str {
 
 - 保持无分号（换行断句）、`{}` 块、`if` / `for` 条件不加括号。
 - **Go 风格的接收者方法（无继承、无重载）**：
-  允许为 `type` / `enum` 关联静态分发方法（本质是 `Type_method(x, ...)` 的语法糖，无虚表、无隐式 `this`），便于 AI 按类型聚合发现可用操作：
+  允许在**定义该类型的同一个包内**为 `type` / `enum` 关联静态分发方法（禁止跨包追加方法、禁止方法名与字段名冲突、内部汇编符号按 `(pkg, type, method)` 唯一编码避免与普通函数冲突），无虚表、无隐式 `this`，便于 AI 按类型聚合发现可用操作：
   ```qi
   fun (p: Parser) peek(): Token {
       ret p.tokens[p.pos]
@@ -284,11 +285,12 @@ qi fmt    <path>                               # 单一标准格式，消除代�
 
 | 阶段 | 核心目标 | 验收标志 |
 | --- | --- | --- |
-| **M0：种子起仓** | 从 `yi-lang` 复制纯净底座至 `qi-lang`，重命名为 `.qi` / `qi`，建立 `qi build` 子命令与 LF/CI 契约 | 双端编译通过，`gen1 == gen2` 不动点，耗时 < 0.3s |
-| **M1：AI 裁判闭环** | 拆出独立 `sema.qi`；严格 `bool`；支持多错误收集；实现 `qi check --error-format=json`；实现一等 `test` 与 `qi test` | 故意注入 3 个独立类型错误，`qi check --error-format=json` 单次精准报出 3 条结构化 JSON |
-| **M2：去 `null` + Tagged Union + 结构相等** | 全字段结构体字面量构造、移除 `new Type`；带负载 `enum` + 穷尽 `match`；`list[T]`、`option[T]` 与 `result[T, E]` + `?` 传播；内置结构 `==`/`!=` 与接收者方法；编译器自身 dogfood | 全仓零 `null`，漏分支与漏字段均在 `qi check` 拦截 |
-| **M3：局部性 + 内置 `map` + 双端 GC** | 实现 Folder-as-Package 模块系统（`import` / `pub`）；内置哈希表 `map[K, V]`（查找返回 `option[V]`）；落地双端保守式 Mark-and-Sweep GC（Win + Linux 压力测试） | 跨包编译与可见性检查生效；>60 MiB 临时分配压测下内存平稳回收 |
-| **M4：实用化与 AI 压测** | 突破 4 参数限制；不可变切片 `str`/`list[T]`；值捕获闭包；轻量 `requires`/`ensures`；按需评估档位 2 极简泛型；产出 `docs/AI_SPEC.md`（≤ 4k tokens）并用真实 Agent 零样本端到端写程序压测 | 仅喂 `AI_SPEC.md`，Agent 借助 `qi check --error-format=json` + `qi test` 一次任务交付可运行 Win/Linux 双端原生程序 |
+| **M0：种子起仓** | 从 `yi-lang` 复制纯净底座至 `qi-lang`，重命名为 `.qi` / `qi`，建立 `qi build` 子命令与 LF/CI 契约 | 双端编译通过，`gen1 == gen2` 不动点，耗时 < 0.3s（已完成） |
+| **M1：AI 裁判闭环** | 拆出独立 `sema.qi`；严格 `bool`；支持多错误收集；实现 `qi check --error-format=json`；实现一等 `test` 与 `qi test` | 单次精准收集独立错误 JSON，原生 `qi test` 闭环跑通（已完成） |
+| **M1.5：信任链加固** | `sema` 唯一 `binding_id` 与 `resolved_type` 打通后端；`list[T]` 直接下标 + 越界检查；通用列表头布局；独立 `<error>` 哨兵；`write_file` 失败检测；`qi test` 防 `exit(0)` 假绿/独占临时文件/跨目标拦截；无损 UTF-8 JSON 转义；O(N) 词法缓冲；落盘 `docs/AI_SPEC.md` | Codex 评审指出的全部 P0/P1 与闭环断点均由回归测试锁死，不动点持续成立 |
+| **M2：去 `null` + Tagged Union + 结构相等** | 全字段结构体字面量构造、移除 `new Type`；带负载 `enum`（堆引用布局）+ 穷尽 `match`；`option[T]` 与 `result[T, E]` + `?` 传播；无环结构 `==`/`!=` 与接收者方法；明确 `stage0` 过渡边界并让编译器 AST 率先 dogfood | 全仓零 `null`，漏分支与漏字段均在 `qi check` 拦截 |
+| **M3：局部性 + 内置 `map` + 双端 GC** | 实现 Folder-as-Package 模块系统（`import` / `pub`）；内置不可变键哈希表 `map[K, V]`（查找返回 `option[V]`）；先冻结根存活协议（切片视图与寄存器保活），再落地双端保守式 Mark-and-Sweep GC（含活视图/环/扩容压测） | 跨包编译与可见性检查生效；双端 GC 活对象零误收且峰值内存受控 |
+| **M4：实用化与 AI 压测** | 突破 4 参数限制；不可变切片 `str`/`list[T]`；值捕获闭包；轻量 `requires`/`ensures`；按需评估档位 2 极简泛型；基于 `docs/AI_SPEC.md`（≤ 4k tokens）用真实 Agent 零样本端到端写程序压测 | 仅喂 `AI_SPEC.md`，Agent 借助 `qi check --error-format=json` + `qi test` 一次任务交付可运行 Win/Linux 双端原生程序 |
 
 ---
 

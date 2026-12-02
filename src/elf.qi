@@ -148,6 +148,12 @@ fun elf_build_exe(image: ExeImage): u8[] {
 }
 fun elf_write_exe(path: str, image: ExeImage): i64 {
     let out = elf_build_exe(image)
-    write_file(path, out)
+    let written = write_file(path, out)
+    if written != out.len {
+        print("elf: failed to write executable: ")
+        print(path)
+        print("\n")
+        exit(1)
+    }
     ret out.len
 }
