@@ -278,11 +278,15 @@ def main() -> int:
 
         # 1. Full M2 program passes `qi check`, `qi test`, `qi build`, and cross-compile
         (work / "m2_app.qi").write_text(M2_FULL_PROGRAM, encoding="utf-8", newline="\n")
+        res = run_qi(compiler, work, "check", "m2_app.qi")
+        if res.returncode != 0 or res.stdout.strip() != "OK":
+            print(f"  FAIL  m2_app.qi failed default qi check:\n{res.stdout}\n{res.stderr}")
+            return 1
         res = run_qi(compiler, work, "check", "--error-format=json", "m2_app.qi")
         if res.returncode != 0 or json.loads(res.stdout) != []:
-            print(f"  FAIL  m2_app.qi failed qi check:\n{res.stdout}\n{res.stderr}")
+            print(f"  FAIL  m2_app.qi failed qi check json:\n{res.stdout}\n{res.stderr}")
             return 1
-        print("  PASS  m2_app.qi passed qi check --error-format=json cleanly")
+        print("  PASS  m2_app.qi passed qi check (OK) and --error-format=json ([]) cleanly")
 
         res = run_qi(compiler, work, "test", "m2_app.qi")
         if res.returncode != 0 or "5 passed, 0 failed" not in res.stdout:
@@ -324,7 +328,53 @@ def main() -> int:
         if "Color.Green" not in ex_diag["message"] or "Color.Blue" not in ex_diag["message"]:
             print(f"  FAIL  non-exhaustive match diagnostic did not list missing variants: {ex_diag}")
             return 1
+        if "enum Color { Red, Green, Blue }" not in ex_diag["def"]:
+            print(f"  FAIL  E0401 JSON diagnostic missing enum def: {ex_diag}")
+            return 1
         print("  PASS  M2 diagnostics caught all 8 exact errors in one pass with missing-variant details")
+
+        # 3. Default text diagnostics show source line, carets, def: context, and rich payload variant shapes
+        res_txt = run_qi(compiler, work, "check", "m2_err.qi")
+        if res_txt.returncode == 0:
+            print("  FAIL  m2_err.qi unexpectedly passed default qi check")
+            return 1
+        for needle in [
+            "def: type Item { label: str, value: i64 } (m2_err.qi:1)",
+            "def: enum Color { Red, Green, Blue } (m2_err.qi:6)",
+            "def: fun bad_struct_and_match(c: Color, o: option[i64]): i64 (m2_err.qi:16)",
+            "def: fun bad_err_mismatch(): result[i64, i64] (m2_err.qi:33)",
+            "17 |     let a = Item { value: 10 }",
+        ]:
+            if needle not in res_txt.stdout:
+                print(f"  FAIL  m2_err text output missing {needle!r}:\n{res_txt.stdout}")
+                return 1
+
+        rich_enum_src = """enum CalcErr {
+    DivZero
+    Negative(i64)
+    Range { lo: i64, hi: i64 }
+}
+
+fun explain(e: CalcErr): str {
+    ret match e {
+        CalcErr.DivZero => "div0"
+    }
+}
+"""
+        (work / "rich_enum.qi").write_text(rich_enum_src, encoding="utf-8", newline="\n")
+        res_rich = run_qi(compiler, work, "check", "rich_enum.qi")
+        if res_rich.returncode == 0:
+            print("  FAIL  rich_enum.qi unexpectedly passed qi check")
+            return 1
+        for needle in [
+            "CalcErr.Negative(i64)",
+            "CalcErr.Range { lo: i64, hi: i64 }",
+            "def: enum CalcErr { DivZero, Negative(i64), Range { lo: i64, hi: i64 } } (rich_enum.qi:1)",
+        ]:
+            if needle not in res_rich.stdout:
+                print(f"  FAIL  rich enum text diagnostic missing {needle!r}:\n{res_rich.stdout}")
+                return 1
+        print("  PASS  self-contained text diagnostics render payload variant shapes and def: context")
 
     return 0
 

@@ -1,0 +1,1246 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Qi（契）— 为全自动 AI 时代而生的原生编程语言</title>
+<style>
+  :root {
+    --paper: #F7F5F0;
+    --paper-2: #EFECE4;
+    --ink: #17171A;
+    --ink-soft: #4B4B52;
+    --ink-muted: #76767F;
+    --seal: #C63B29;
+    --seal-soft: rgba(198, 59, 41, 0.09);
+    --jade: #1F6E58;
+    --jade-soft: rgba(31, 110, 88, 0.1);
+    --line: #DED9CE;
+    --code-bg: #141619;
+    --code-surface: #1C1F24;
+    --code-border: #2A2E36;
+    --code-fg: #E6E8EC;
+    --code-muted: #7F8796;
+    --syn-kw: #FF7B6B;
+    --syn-type: #7DD3FC;
+    --syn-str: #A7F3D0;
+    --syn-num: #FCD34D;
+    --syn-fn: #C4B5FD;
+    --syn-com: #6B7280;
+    --serif: "Songti SC", "Noto Serif SC", "STSong", Georgia, serif;
+    --sans: "PingFang SC", "Microsoft YaHei UI", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --mono: "JetBrains Mono", "Cascadia Code", Consolas, "SFMono-Regular", monospace;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--sans);
+    line-height: 1.7;
+    -webkit-font-smoothing: antialiased;
+    background-image:
+      linear-gradient(to right, rgba(23,23,26,0.03) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(23,23,26,0.03) 1px, transparent 1px);
+    background-size: 48px 48px;
+  }
+
+  a { color: inherit; text-decoration: none; }
+
+  .wrap {
+    max-width: 1120px;
+    margin: 0 auto;
+    padding: 0 28px;
+  }
+
+  /* ── Top Nav ── */
+  header {
+    position: sticky;
+    top: 0;
+    z-index: 50;
+    background: rgba(247, 245, 240, 0.88);
+    backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--line);
+  }
+  .nav {
+    height: 64px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+  .seal-mark {
+    width: 30px;
+    height: 30px;
+    border: 1.8px solid var(--seal);
+    color: var(--seal);
+    border-radius: 4px;
+    display: grid;
+    place-items: center;
+    font-family: var(--serif);
+    font-size: 16px;
+    font-weight: 700;
+    background: var(--seal-soft);
+    transform: rotate(-2deg);
+  }
+  .brand-name {
+    font-family: var(--mono);
+    font-size: 18px;
+  }
+  .brand-tag {
+    font-size: 12px;
+    font-family: var(--mono);
+    color: var(--ink-muted);
+    border-left: 1px solid var(--line);
+    padding-left: 12px;
+  }
+  .nav-links {
+    display: flex;
+    align-items: center;
+    gap: 24px;
+    font-size: 14px;
+    color: var(--ink-soft);
+  }
+  .nav-links a:hover { color: var(--seal); }
+  .nav-cta {
+    font-family: var(--mono);
+    font-size: 13px;
+    padding: 7px 14px;
+    border-radius: 6px;
+    background: var(--ink);
+    color: var(--paper) !important;
+    transition: transform 0.15s ease, background 0.15s ease;
+  }
+  .nav-cta:hover { background: var(--seal); transform: translateY(-1px); }
+
+  /* ── Hero ── */
+  .hero {
+    padding: 84px 0 64px;
+    border-bottom: 1px solid var(--line);
+  }
+  .eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--seal);
+    background: var(--seal-soft);
+    border: 1px solid rgba(198, 59, 41, 0.22);
+    padding: 4px 11px;
+    border-radius: 999px;
+    margin-bottom: 24px;
+  }
+  .eyebrow .dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--seal);
+  }
+  .hero-grid {
+    display: grid;
+    grid-template-columns: 1.15fr 0.85fr;
+    gap: 44px;
+    align-items: center;
+  }
+  h1 {
+    font-family: var(--serif);
+    font-size: clamp(36px, 5vw, 54px);
+    line-height: 1.16;
+    letter-spacing: -0.02em;
+    font-weight: 700;
+    margin-bottom: 22px;
+  }
+  h1 .accent { color: var(--seal); }
+  .hero-lead {
+    font-size: 17px;
+    color: var(--ink-soft);
+    max-width: 560px;
+    margin-bottom: 30px;
+  }
+  .hero-lead strong { color: var(--ink); font-weight: 600; }
+  .hero-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-bottom: 24px;
+  }
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 20px;
+    border-radius: 8px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    border: 1px solid transparent;
+    transition: all 0.16s ease;
+  }
+  .btn-primary {
+    background: var(--ink);
+    color: var(--paper);
+  }
+  .btn-primary:hover { background: var(--seal); transform: translateY(-1px); }
+  .btn-ghost {
+    background: transparent;
+    border-color: var(--line);
+    color: var(--ink);
+  }
+  .btn-ghost:hover { border-color: var(--ink); background: rgba(23,23,26,0.03); }
+
+  .hero-quote {
+    font-size: 13px;
+    color: var(--ink-muted);
+    font-family: var(--mono);
+  }
+
+  /* Hero terminal card */
+  .term-card {
+    background: var(--code-bg);
+    color: var(--code-fg);
+    border-radius: 12px;
+    border: 1px solid var(--code-border);
+    box-shadow: 0 24px 48px -20px rgba(20, 22, 25, 0.35);
+    overflow: hidden;
+  }
+  .term-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 11px 16px;
+    background: var(--code-surface);
+    border-bottom: 1px solid var(--code-border);
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--code-muted);
+  }
+  .term-dots { display: flex; gap: 6px; }
+  .term-dots span {
+    width: 10px; height: 10px; border-radius: 50%;
+    background: #333842;
+  }
+  .term-dots span:first-child { background: #C63B29; }
+  .term-body {
+    padding: 18px 20px;
+    font-family: var(--mono);
+    font-size: 13px;
+    line-height: 1.65;
+    overflow-x: auto;
+  }
+  .t-cmd { color: #F9FAFB; }
+  .t-prompt { color: #FF7B6B; user-select: none; }
+  .t-ok { color: #6EE7B7; }
+  .t-dim { color: #8A93A5; }
+  .t-hash { color: #93C5FD; }
+
+  /* ── Metrics Strip ── */
+  .metrics {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    border-bottom: 1px solid var(--line);
+    background: var(--paper-2);
+  }
+  .metric {
+    padding: 28px 24px;
+    border-right: 1px solid var(--line);
+  }
+  .metric:last-child { border-right: none; }
+  .metric-val {
+    font-family: var(--mono);
+    font-size: 30px;
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink);
+  }
+  .metric-val .unit { font-size: 15px; color: var(--seal); font-weight: 600; }
+  .metric-label {
+    margin-top: 6px;
+    font-size: 13px;
+    color: var(--ink-soft);
+  }
+
+  /* ── Sections ── */
+  section {
+    padding: 76px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .sec-head {
+    max-width: 720px;
+    margin-bottom: 42px;
+  }
+  .sec-kicker {
+    font-family: var(--mono);
+    font-size: 12px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--seal);
+    margin-bottom: 10px;
+  }
+  h2 {
+    font-family: var(--serif);
+    font-size: clamp(26px, 3.4vw, 36px);
+    line-height: 1.24;
+    letter-spacing: -0.015em;
+    margin-bottom: 12px;
+  }
+  .sec-desc {
+    font-size: 16px;
+    color: var(--ink-soft);
+  }
+
+  /* ── Why Qi (3-column cards) ── */
+  .cards-3 {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 20px;
+  }
+  .card {
+    background: #FDFBF7;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 26px;
+    transition: border-color 0.18s ease, transform 0.18s ease;
+  }
+  .card:hover {
+    border-color: var(--ink);
+    transform: translateY(-2px);
+  }
+  .card-num {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--seal);
+    margin-bottom: 12px;
+  }
+  .card h3 {
+    font-size: 18px;
+    margin-bottom: 10px;
+    letter-spacing: -0.01em;
+  }
+  .card p {
+    font-size: 14px;
+    color: var(--ink-soft);
+    line-height: 1.7;
+  }
+  .card .vs {
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px dashed var(--line);
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--ink-muted);
+  }
+
+  /* ── Interactive Code Playground ── */
+  .play-shell {
+    background: var(--code-bg);
+    border-radius: 12px;
+    border: 1px solid var(--code-border);
+    overflow: hidden;
+    box-shadow: 0 20px 44px -22px rgba(20, 22, 25, 0.4);
+  }
+  .play-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    background: var(--code-surface);
+    border-bottom: 1px solid var(--code-border);
+    padding: 0 12px;
+    gap: 4px;
+  }
+  .play-tab {
+    background: transparent;
+    border: none;
+    color: var(--code-muted);
+    font-family: var(--mono);
+    font-size: 13px;
+    padding: 13px 16px;
+    cursor: pointer;
+    border-bottom: 2px solid transparent;
+    transition: color 0.15s, border-color 0.15s;
+  }
+  .play-tab:hover { color: #FFF; }
+  .play-tab.active {
+    color: #FFF;
+    border-bottom-color: var(--seal);
+  }
+  .play-body {
+    display: grid;
+    grid-template-columns: 1.15fr 0.85fr;
+    min-height: 410px;
+  }
+  .play-code {
+    padding: 22px 24px;
+    border-right: 1px solid var(--code-border);
+    overflow-x: auto;
+    font-family: var(--mono);
+    font-size: 13px;
+    line-height: 1.68;
+    color: var(--code-fg);
+    white-space: pre;
+  }
+  .play-out {
+    display: flex;
+    flex-direction: column;
+    background: #101215;
+  }
+  .play-out-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 18px;
+    border-bottom: 1px solid var(--code-border);
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--code-muted);
+  }
+  .fmt-switch {
+    display: inline-flex;
+    background: var(--code-surface);
+    border-radius: 6px;
+    padding: 2px;
+    border: 1px solid var(--code-border);
+  }
+  .fmt-btn {
+    border: none;
+    background: transparent;
+    color: var(--code-muted);
+    font-family: var(--mono);
+    font-size: 11px;
+    padding: 4px 9px;
+    border-radius: 4px;
+    cursor: pointer;
+  }
+  .fmt-btn.active {
+    background: var(--seal);
+    color: #FFF;
+  }
+  .play-out-pre {
+    padding: 18px 20px;
+    font-family: var(--mono);
+    font-size: 12.5px;
+    line-height: 1.65;
+    color: #D6DBE4;
+    white-space: pre-wrap;
+    overflow-y: auto;
+    flex: 1;
+  }
+  .play-note {
+    padding: 14px 20px;
+    border-top: 1px solid var(--code-border);
+    background: var(--code-surface);
+    font-size: 13px;
+    color: #B8C0CC;
+  }
+  .play-note strong { color: #FFF; }
+
+  /* Syntax colors */
+  .kw { color: var(--syn-kw); }
+  .ty { color: var(--syn-type); }
+  .st { color: var(--syn-str); }
+  .nu { color: var(--syn-num); }
+  .fn { color: var(--syn-fn); }
+  .cm { color: var(--syn-com); font-style: italic; }
+
+  /* ── Orthogonal Type System ── */
+  .ortho-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 16px;
+  }
+  .ortho-box {
+    background: #FDFBF7;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 22px;
+  }
+  .ortho-sig {
+    font-family: var(--mono);
+    font-size: 18px;
+    font-weight: 700;
+    color: var(--ink);
+    margin-bottom: 10px;
+  }
+  .ortho-sig span { color: var(--seal); }
+  .ortho-box p {
+    font-size: 13.5px;
+    color: var(--ink-soft);
+  }
+  .badge {
+    display: inline-block;
+    margin-top: 12px;
+    font-family: var(--mono);
+    font-size: 11px;
+    padding: 2px 8px;
+    border-radius: 999px;
+  }
+  .badge-done { background: var(--jade-soft); color: var(--jade); }
+  .badge-next { background: rgba(23,23,26,0.07); color: var(--ink-soft); }
+
+  /* ── Comparison Table ── */
+  .table-wrap {
+    overflow-x: auto;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: #FDFBF7;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 14px;
+  }
+  th, td {
+    text-align: left;
+    padding: 15px 18px;
+    border-bottom: 1px solid var(--line);
+  }
+  th {
+    font-family: var(--mono);
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--ink-muted);
+    background: var(--paper-2);
+  }
+  tr:last-child td { border-bottom: none; }
+  td.col-qi {
+    background: rgba(198, 59, 41, 0.045);
+    font-weight: 600;
+    color: var(--ink);
+  }
+  th.col-qi {
+    background: rgba(198, 59, 41, 0.1);
+    color: var(--seal);
+  }
+
+  /* ── Architecture Pipeline ── */
+  .pipe-box {
+    background: #FDFBF7;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 32px;
+    overflow-x: auto;
+  }
+
+  /* ── Roadmap ── */
+  .road {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 16px;
+  }
+  .mile {
+    background: #FDFBF7;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 20px 22px;
+  }
+  .mile.done { border-left: 3px solid var(--jade); }
+  .mile.next { border-left: 3px solid var(--ink-muted); opacity: 0.88; }
+  .mile-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 8px;
+    font-family: var(--mono);
+    font-size: 13px;
+    font-weight: 700;
+  }
+  .mile p { font-size: 13.5px; color: var(--ink-soft); }
+
+  /* ── Quick Start ── */
+  .qs-box {
+    background: var(--code-bg);
+    color: var(--code-fg);
+    border-radius: 12px;
+    padding: 28px;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 24px;
+    align-items: center;
+  }
+  .qs-pre {
+    font-family: var(--mono);
+    font-size: 13.5px;
+    line-height: 1.8;
+    overflow-x: auto;
+  }
+  .copy-btn {
+    background: var(--code-surface);
+    color: #FFF;
+    border: 1px solid var(--code-border);
+    padding: 10px 16px;
+    border-radius: 8px;
+    font-family: var(--mono);
+    font-size: 13px;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: all 0.15s;
+  }
+  .copy-btn:hover { border-color: var(--seal); background: var(--seal); }
+
+  footer {
+    padding: 40px 0 56px;
+    color: var(--ink-muted);
+    font-size: 13px;
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    font-family: var(--mono);
+  }
+
+  @media (max-width: 900px) {
+    .hero-grid, .play-body, .qs-box { grid-template-columns: 1fr; }
+    .metrics, .ortho-grid { grid-template-columns: repeat(2, 1fr); }
+    .cards-3, .road { grid-template-columns: 1fr; }
+    .metric { border-bottom: 1px solid var(--line); }
+    .play-code { border-right: none; border-bottom: 1px solid var(--code-border); }
+    .nav-links .hide-sm { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap nav">
+    <a class="brand" href="#">
+      <div class="seal-mark">契</div>
+      <span class="brand-name">qi-lang</span>
+      <span class="brand-tag">M2 · self-hosted</span>
+    </a>
+    <nav class="nav-links">
+      <a class="hide-sm" href="#why">设计哲学</a>
+      <a class="hide-sm" href="#playground">代码实测</a>
+      <a class="hide-sm" href="#compare">横向对比</a>
+      <a class="hide-sm" href="#roadmap">真实进度</a>
+      <a class="nav-cta" href="#quickstart">30 秒上手</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <!-- ── HERO ── -->
+  <section class="hero">
+    <div class="wrap hero-grid">
+      <div>
+        <div class="eyebrow"><span class="dot"></span> 契约优先 · 零外部依赖 · Windows &amp; Linux 原生自举</div>
+        <h1>
+          写代码已进入全自动时代。<br>
+          是时候换一门<span class="accent">为 AI 心智</span>设计的语言了。
+        </h1>
+        <p class="hero-lead">
+          过去 70 年，编程语言都在讨好人类的手指——省打字、加语法糖、搞隐式魔法。
+          但 AI Agent <strong>不怕多敲字，只怕隐式黑箱、空指针暗雷和三分钟一次的编译反馈</strong>。
+          <strong>Qi（契）</strong> 把 Go 的极简直白、ML/Rust 的无 <code>null</code> 强护栏、和 0.4 秒单文件双端原生编译焊在一起。
+        </p>
+        <div class="hero-actions">
+          <a class="btn btn-primary" href="#playground">看真实代码与自包含裁判 →</a>
+          <a class="btn btn-ghost" href="#quickstart">本地 1 秒自举体验</a>
+        </div>
+        <div class="hero-quote">源自 yi-lang（易）种子 · 0 GCC · 0 LLVM · 0 NASM · 0 libc</div>
+      </div>
+
+      <div class="term-card">
+        <div class="term-bar">
+          <div class="term-dots"><span></span><span></span><span></span></div>
+          <span>pwsh — C:\projects\qi-lang</span>
+        </div>
+        <div class="term-body"><span class="t-prompt">$</span> <span class="t-cmd">python build.py</span>
+<span class="t-dim">=== [1/3] Stage-0 (pure Python) -> qi-seed.exe ===</span>
+<span class="t-dim">=== [2/3] Seed -> Generation 1 (self-hosted) ===</span>
+<span class="t-dim">gen1: 395776 bytes  (0.378 s)</span>
+<span class="t-dim">=== [3/3] Gen 1 -> Gen 2 (fixed-point check) ===</span>
+<span class="t-dim">gen2: 395776 bytes  (0.410 s)</span>
+<span class="t-hash">sha256: 87985fb1ccf46ba5485aadf2...888bb1de9</span>
+<span class="t-ok">OK: byte-identical fixed point -> build\qi.exe</span>
+
+<span class="t-prompt">$</span> <span class="t-cmd">.\build\qi.exe check m2_app.qi</span>
+<span class="t-ok">OK</span>
+
+<span class="t-prompt">$</span> <span class="t-cmd">.\build\qi.exe test m2_app.qi</span>
+<span class="t-ok">  PASS</span>  struct literals, [] &amp; receiver methods
+<span class="t-ok">  PASS</span>  option[T] linked list without null
+<span class="t-ok">  PASS</span>  recursive enum, match &amp; structural eq
+<span class="t-ok">  PASS</span>  result[T, E] and ? propagation
+<span class="t-ok">5 passed, 0 failed</span>
+
+<span class="t-prompt">$</span> <span class="t-cmd">.\build\qi.exe build --target linux -o app m2_app.qi</span>
+<span class="t-ok">app  (static ELF64, zero libc)</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── REAL METRICS ── -->
+  <div class="metrics">
+    <div class="metric">
+      <div class="metric-val">396 <span class="unit">KB</span></div>
+      <div class="metric-label">单个 <code>qi.exe</code> 包含完整前端、语义检查、x64 汇编器与 Win/Linux 双端写入器</div>
+    </div>
+    <div class="metric">
+      <div class="metric-val">0.4 <span class="unit">s</span></div>
+      <div class="metric-label">编译器完整自举耗时，每次构建严格检验 <code>gen1 == gen2</code> 逐字节不动点</div>
+    </div>
+    <div class="metric">
+      <div class="metric-val">0 <span class="unit">依赖</span></div>
+      <div class="metric-label">无需安装 GCC、LLVM、MSVC、NASM、ld 或 libc；Windows 上直接出 Linux 静态 ELF</div>
+    </div>
+    <div class="metric">
+      <div class="metric-val">&lt; 2 <span class="unit">k tok</span></div>
+      <div class="metric-label">完整 <code>AI_SPEC.md</code> 精炼规范体量，大模型读完即可零样本写出可过编程序</div>
+    </div>
+  </div>
+
+  <!-- ── WHY QI ── -->
+  <section id="why">
+    <div class="wrap">
+      <div class="sec-head">
+        <div class="sec-kicker">01 / First Principles</div>
+        <h2>如果你只是路过，为什么值得花 2 分钟看它？</h2>
+        <p class="sec-desc">
+          现在写代码越来越像“人定意图 + Agent 全自动写、检、测、交付”。
+          真正决定交付质量的，不再是手写少敲几行，而是<strong>编译期裁判有多严、多快、多清晰</strong>。
+        </p>
+      </div>
+
+      <div class="cards-3">
+        <div class="card">
+          <div class="card-num">PRINCIPLE 01</div>
+          <h3>自包含的编译期裁判（Self-Contained Verifier）</h3>
+          <p>
+            不要 <code>null</code>，也不要让 AI 读完报错后再来回 <code>read_file</code> / <code>rg</code> 翻定义。
+            <code>qi check</code> 通过即返回一个 <code>OK</code>；报错则以紧凑纯文本一次性附带<strong>出错源码行、<code>^^^</code> 锚点、关联 <code>def:</code> 声明与修复 <code>hint</code></strong>（并保留可选 <code>--error-format=json</code> 供脚本集成）。
+          </p>
+          <div class="vs">vs 传统报错 / 冗长 JSON：零语法税、零多余工具调用，AI 读完直接一轮改对</div>
+        </div>
+
+        <div class="card">
+          <div class="card-num">PRINCIPLE 02</div>
+          <h3>极致显式，零魔法（Explicit over Magic）</h3>
+          <p>
+            没有继承链、没有方法重载、没有自由运算符重载、没有宏展开黑箱、没有隐式 <code>try/catch</code> 异常。
+            所有函数显式 <code>ret</code>，所有错误用 <code>result[T, E]</code> + <code>?</code> 显式传播。你或 AI 只看当前 30 行代码，就知道全部真相。
+          </p>
+          <div class="vs">vs C++ / Rust：砍掉模板体操和生命周期死循环，只留高价值护栏</div>
+        </div>
+
+        <div class="card">
+          <div class="card-num">PRINCIPLE 03</div>
+          <h3>小到能一口气读完的原生工具链</h3>
+          <p>
+            不是套壳转译 C，也不是 2 GB 的 LLVM 前端。一个 396 KB 单文件二进制搞定 <code>qi check</code>、<code>qi test</code>（自带防 <code>exit(0)</code> 假绿校验）和 <code>qi build</code>，并能零依赖跨平台直出 Windows PE32+ 与 Linux 静态 ELF64。
+          </p>
+          <div class="vs">vs Go / Rust：比 Go 更严的空值/和类型护栏，比 Rust 快一个量级的反馈环</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── INTERACTIVE PLAYGROUND ── -->
+  <section id="playground">
+    <div class="wrap">
+      <div class="sec-head">
+        <div class="sec-kicker">02 / Live Taste</div>
+        <h2>4 段已经真实跑通的 Qi 代码</h2>
+        <p class="sec-desc">
+          下面不是 PPT 伪代码——它们全部已由仓库里的自举编译器 <code>build/qi.exe</code> 实测通过（点击顶部标签切换，最后一页默认展示 AI 最舒服的自包含 <code>TEXT</code> 诊断，也可切换可选 <code>JSON</code>）。
+        </p>
+      </div>
+
+      <div class="play-shell">
+        <div class="play-tabs" id="playTabs">
+          <button class="play-tab active" data-key="enum">01 · 递归 enum &amp; 结构相等</button>
+          <button class="play-tab" data-key="option">02 · 无 null 链表 (option)</button>
+          <button class="play-tab" data-key="result">03 · result &amp; ? 传播</button>
+          <button class="play-tab" data-key="verifier">04 · AI 裁判多错误实战</button>
+        </div>
+        <div class="play-body">
+          <div class="play-code" id="playCode"></div>
+          <div class="play-out">
+            <div class="play-out-head">
+              <span id="playCmd">$ qi test m2_app.qi</span>
+              <div class="fmt-switch" id="fmtSwitch" style="display:none;">
+                <button class="fmt-btn active" data-fmt="text">TEXT（默认）</button>
+                <button class="fmt-btn" data-fmt="json">JSON</button>
+              </div>
+            </div>
+            <div class="play-out-pre" id="playOut"></div>
+            <div class="play-note" id="playNote"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── ORTHOGONAL TYPES ── -->
+  <section>
+    <div class="wrap">
+      <div class="sec-head">
+        <div class="sec-kicker">03 / Minimal Orthogonal Core</div>
+        <h2>内置四件套：全小写、同一套语法、零新增关键字</h2>
+        <p class="sec-desc">
+          没有五花八门的后缀符号和大小写混用。四个最高频容器/组合子全部统一为 <code>name[Args...]</code>，而 <code>?</code> 在整门语言里只专职一件事：错误传播。
+        </p>
+      </div>
+      <div class="ortho-grid">
+        <div class="ortho-box">
+          <div class="ortho-sig">list<span>[T]</span></div>
+          <p>动态列表，支持任意嵌套（<code>list[list[i64]]</code>）、空字面量 <code>[]</code> 推导，<code>xs[i]</code> 自带运行期越界捕获。</p>
+          <span class="badge badge-done">M1.5 / M2 已实装</span>
+        </div>
+        <div class="ortho-box">
+          <div class="ortho-sig">option<span>[T]</span></div>
+          <p><code>some(v)</code> / <code>none</code> 替代 <code>null</code>。普通类型永远非空，缺失必须显式标注并经 <code>match</code> 解包。</p>
+          <span class="badge badge-done">M2 已实装</span>
+        </div>
+        <div class="ortho-box">
+          <div class="ortho-sig">result<span>[T, E]</span></div>
+          <p><code>ok(v)</code> / <code>err(e)</code> 配合 <code>?</code> 零分配短路传播。底层用强类型 <code>enum</code>，上层可直接用 <code>result[T, str]</code>。</p>
+          <span class="badge badge-done">M2 已实装</span>
+        </div>
+        <div class="ortho-box">
+          <div class="ortho-sig">map<span>[K, V]</span></div>
+          <p>内置哈希表，查找返回 <code>option[V]</code>，键限定为不可变值类型，彻底消灭改字段导致哈希漂移的暗坑。</p>
+          <span class="badge badge-next">M3 即将落地</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── COMPARE ── -->
+  <section id="compare">
+    <div class="wrap">
+      <div class="sec-head">
+        <div class="sec-kicker">04 / Positioning</div>
+        <h2>路人必问：已经有 Go / Rust / Python 了，Qi 站在哪？</h2>
+        <p class="sec-desc">
+          Qi 不打算取代 C++ 写 CUDA 算子，也不打算跟 Rust 拼极限裸机控制。它瞄准的是<strong>“全自动 AI 写系统工具、CLI、后端服务与 Agent 运行时”</strong>的甜蜜区间。
+        </p>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>维度</th>
+              <th>Python</th>
+              <th>Go</th>
+              <th>Rust</th>
+              <th class="col-qi">Qi（契）</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>空值与错误处理</td>
+              <td>运行期 <code>None</code> / 异常</td>
+              <td><code>nil</code> 指针 + 易漏 <code>if err</code></td>
+              <td>无 null + <code>Option/Result</code></td>
+              <td class="col-qi">无 null + <code>option/result/?</code> + 穷尽 <code>match</code></td>
+            </tr>
+            <tr>
+              <td>编译反馈速度</td>
+              <td>无编译期强校验</td>
+              <td>秒级</td>
+              <td>大项目较慢（拖慢 Agent 循环）</td>
+              <td class="col-qi">毫秒级（0.4s 完整自举）</td>
+            </tr>
+            <tr>
+              <td>AI 心智摩擦</td>
+              <td>动态类型易藏隐性 bug</td>
+              <td>低（显式直白）</td>
+              <td>生命周期 / Trait 体操易陷入死循环</td>
+              <td class="col-qi">极低（自动 GC 规划 + 零宏零继承）</td>
+            </tr>
+            <tr>
+              <td>AI 诊断舒适度</td>
+              <td>需拼凑外部 linter/typechecker</td>
+              <td>简洁但缺少关联定义</td>
+              <td>提示丰富但依赖重工具链</td>
+              <td class="col-qi">通过即 <code>OK</code>；失败自包含源码行 + <code>def:</code> 声明，免多余 <code>read_file</code></td>
+            </tr>
+            <tr>
+              <td>工具链体量</td>
+              <td>解释器 + 虚拟环境依赖</td>
+              <td>数百 MB 工具链</td>
+              <td>GB 级 LLVM + Cargo</td>
+              <td class="col-qi">396 KB 单文件，Win/Linux 零依赖交叉直出</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── ARCHITECTURE ── -->
+  <section>
+    <div class="wrap">
+      <div class="sec-head">
+        <div class="sec-kicker">05 / Zero-Dependency Pipeline</div>
+        <h2>一条肉眼就能看穿的编译管线</h2>
+        <p class="sec-desc">
+          整个自举编译器只有 9 个 <code>.qi</code> 文件，内置 x86-64 汇编器与 PE32+/ELF64 二进制写入器，且把两套 OS 运行时通过 <code>embed()</code> 编进自身。
+        </p>
+      </div>
+      <div class="pipe-box">
+        <svg viewBox="0 0 980 210" width="100%" height="auto" role="img" aria-label="Qi compiler pipeline">
+          <defs>
+            <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#76767F"/>
+            </marker>
+            <marker id="arr-red" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#C63B29"/>
+            </marker>
+          </defs>
+
+          <!-- Boxes -->
+          <g font-family="Consolas, monospace" font-size="13" text-anchor="middle">
+            <rect x="10" y="75" width="96" height="54" rx="8" fill="#EFECE4" stroke="#17171A" stroke-width="1.4"/>
+            <text x="58" y="100" font-weight="700" fill="#17171A">.qi 源码</text>
+            <text x="58" y="118" font-size="11" fill="#52525B">UTF-8 / LF</text>
+
+            <line x1="106" y1="102" x2="142" y2="102" stroke="#76767F" stroke-width="1.5" marker-end="url(#arr)"/>
+
+            <rect x="146" y="75" width="124" height="54" rx="8" fill="#FDFBF7" stroke="#DED9CE" stroke-width="1.4"/>
+            <text x="208" y="100" font-weight="700" fill="#17171A">lexer + parser</text>
+            <text x="208" y="118" font-size="11" fill="#52525B">精确行列 &amp; 恢复</text>
+
+            <line x1="270" y1="102" x2="306" y2="102" stroke="#76767F" stroke-width="1.5" marker-end="url(#arr)"/>
+
+            <rect x="310" y="68" width="160" height="68" rx="8" fill="rgba(198,59,41,0.08)" stroke="#C63B29" stroke-width="1.8"/>
+            <text x="390" y="96" font-weight="700" fill="#C63B29">sema 契约裁判</text>
+            <text x="390" y="116" font-size="11" fill="#4B4B52">无 null · 穷尽 · binding_id</text>
+
+            <!-- Top branch: qi check -->
+            <path d="M 390 68 L 390 34 L 540 34" fill="none" stroke="#C63B29" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#arr-red)"/>
+            <rect x="546" y="10" width="224" height="46" rx="8" fill="#141619"/>
+            <text x="658" y="31" font-weight="700" fill="#FF7B6B">qi check (OK / 自包含文本)</text>
+            <text x="658" y="47" font-size="11" fill="#A7F3D0">源码行 + ^^^ + def: (可选 JSON)</text>
+
+            <!-- Main branch: codegen + asm -->
+            <line x1="470" y1="102" x2="516" y2="102" stroke="#76767F" stroke-width="1.5" marker-end="url(#arr)"/>
+            <rect x="520" y="75" width="150" height="54" rx="8" fill="#FDFBF7" stroke="#DED9CE" stroke-width="1.4"/>
+            <text x="595" y="100" font-weight="700" fill="#17171A">codegen + x64 asm</text>
+            <text x="595" y="118" font-size="11" fill="#52525B">内存汇编 · 越界保护</text>
+
+            <!-- Output PE -->
+            <path d="M 670 92 L 730 92 L 730 78 L 776 78" fill="none" stroke="#76767F" stroke-width="1.5" marker-end="url(#arr)"/>
+            <rect x="782" y="52" width="186" height="50" rx="8" fill="#FDFBF7" stroke="#1F6E58" stroke-width="1.5"/>
+            <text x="875" y="75" font-weight="700" fill="#1F6E58">Windows PE32+ (.exe)</text>
+            <text x="875" y="92" font-size="11" fill="#52525B">kernel32 直连 · 无 MSVC</text>
+
+            <!-- Output ELF -->
+            <path d="M 670 112 L 730 112 L 730 148 L 776 148" fill="none" stroke="#76767F" stroke-width="1.5" marker-end="url(#arr)"/>
+            <rect x="782" y="122" width="186" height="50" rx="8" fill="#FDFBF7" stroke="#1F6E58" stroke-width="1.5"/>
+            <text x="875" y="145" font-weight="700" fill="#1F6E58">Linux 静态 ELF64</text>
+            <text x="875" y="162" font-size="11" fill="#52525B">纯 raw syscall · 零 libc</text>
+
+            <!-- qi test badge -->
+            <path d="M 595 129 L 595 178 L 540 178" fill="none" stroke="#76767F" stroke-width="1.4"/>
+            <rect x="310" y="156" width="230" height="42" rx="8" fill="#EFECE4" stroke="#DED9CE" stroke-width="1.2"/>
+            <text x="425" y="175" font-weight="700" fill="#17171A">qi test 原生运行器</text>
+            <text x="425" y="190" font-size="11" fill="#52525B">独占临时文件 · 防 exit(0) 假绿</text>
+          </g>
+        </svg>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── ROADMAP ── -->
+  <section id="roadmap">
+    <div class="wrap">
+      <div class="sec-head">
+        <div class="sec-kicker">06 / Honest Status</div>
+        <h2>不画大饼：哪些已经跑通，哪些正在路上</h2>
+        <p class="sec-desc">
+          每个已勾选项都附带真实端到端测试与 <code>gen1 == gen2</code> 逐字节不动点验证，拒绝“仅存在于 README 的功能”。
+        </p>
+      </div>
+      <div class="road">
+        <div class="mile done">
+          <div class="mile-head"><span>M0 · 种子起仓</span><span class="badge badge-done">DONE</span></div>
+          <p>基于 <code>yi-lang</code> 零依赖双端种子单主线起仓，达成 Windows/Linux 交叉编译与字节级不动点。</p>
+        </div>
+        <div class="mile done">
+          <div class="mile-head"><span>M1 · AI 裁判闭环</span><span class="badge badge-done">DONE</span></div>
+          <p>独立 <code>sema.qi</code>、严格 <code>bool</code>、多错误收集与 <code>qi check</code>、一等 <code>test</code> 块与原生 <code>qi test</code>。</p>
+        </div>
+        <div class="mile done">
+          <div class="mile-head"><span>M1.5 · 信任链加固</span><span class="badge badge-done">DONE</span></div>
+          <p>唯一 <code>binding_id</code> 块作用域隔离、<code>list[T]</code> 越界检查、防 <code>exit(0)</code> 假绿、无损 UTF-8 JSON、O(N) 词法缓冲。</p>
+        </div>
+        <div class="mile done">
+          <div class="mile-head"><span>M2 · 无 null、和类型与自包含诊断</span><span class="badge badge-done">DONE</span></div>
+          <p>全字段结构体字面量、带负载递归 <code>enum</code>、穷尽 <code>match</code>、<code>option/result/?</code>、结构 <code>==</code>、接收者方法与附带 <code>def:</code> 的自包含文本诊断。</p>
+        </div>
+        <div class="mile next">
+          <div class="mile-head"><span>M3 · 包、map 与双端 GC</span><span class="badge badge-next">NEXT</span></div>
+          <p>Folder-as-Package 模块系统（<code>import</code> / <code>pub</code>）、不可变键 <code>map[K, V]</code>、双端保守式 Mark-and-Sweep GC。</p>
+        </div>
+        <div class="mile next">
+          <div class="mile-head"><span>M4 · 实用化与 Agent 压测</span><span class="badge badge-next">PLANNED</span></div>
+          <p>突破 4 参数限制、不可变切片、值捕获闭包、<code>requires/ensures</code> 契约与真实 Agent 零样本压测。</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── QUICK START ── -->
+  <section id="quickstart" style="border-bottom:none;">
+    <div class="wrap">
+      <div class="sec-head">
+        <div class="sec-kicker">07 / Try It Locally</div>
+        <h2>30 秒在你的机器上亲眼看它自举</h2>
+        <p class="sec-desc">只需要系统里本来就有的 Python 3（仅标准库，不装任何 pip 包或 C 编译器）。</p>
+      </div>
+      <div class="qs-box">
+        <pre class="qs-pre" id="qsCmds">cd C:\Users\MECHREV\projects\qi-lang
+python build.py                                           # 0.4s 孵化 + gen1 == gen2 不动点
+python test.py                                            # 跑全套 stage0 / e2e / M1 / M2 测试
+.\build\qi.exe check examples\00_hello_world.qi           # 通过直接返回 OK
+.\build\qi.exe build --target linux -o hello-linux examples\00_hello_world.qi</pre>
+        <button class="copy-btn" id="copyBtn">复制命令</button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div class="wrap">
+  <footer>
+    <span>Qi (契) · MIT License · Local Prototype @ C:\Users\MECHREV\projects\qi-lang</span>
+    <span>Spec: DESIGN.md · docs/AI_SPEC.md</span>
+  </footer>
+</div>
+
+<script>
+const EXAMPLES = {
+  enum: {
+    cmd: "$ qi test m2_app.qi --filter \"recursive\"",
+    hasFmt: false,
+    code: `<span class="kw">enum</span> <span class="ty">Expr</span> {
+    Zero
+    Int(<span class="ty">i64</span>)
+    Str(<span class="ty">str</span>)
+    Add { lhs: <span class="ty">Expr</span>, rhs: <span class="ty">Expr</span> }
+}
+
+<span class="cm"># Go 风格接收者方法：静态分发，无继承无重载</span>
+<span class="kw">fun</span> (e: <span class="ty">Expr</span>) <span class="fn">eval</span>(): <span class="ty">i64</span> {
+    <span class="kw">ret</span> <span class="kw">match</span> e {
+        <span class="ty">Expr</span>.Zero =&gt; <span class="nu">0</span>
+        <span class="ty">Expr</span>.Int(n) =&gt; n
+        <span class="ty">Expr</span>.Str(_) =&gt; <span class="nu">0</span>
+        <span class="ty">Expr</span>.Add { lhs, rhs } =&gt; lhs.<span class="fn">eval</span>() + rhs.<span class="fn">eval</span>()
+    }
+}
+
+<span class="kw">test</span> <span class="st">"recursive enum &amp; structural eq"</span> {
+    <span class="kw">let</span> a = <span class="ty">Expr</span>.Add { lhs: <span class="ty">Expr</span>.Int(<span class="nu">40</span>), rhs: <span class="ty">Expr</span>.Int(<span class="nu">2</span>) }
+    <span class="kw">let</span> b = <span class="ty">Expr</span>.Add { lhs: <span class="ty">Expr</span>.Int(<span class="nu">40</span>), rhs: <span class="ty">Expr</span>.Int(<span class="nu">2</span>) }
+    <span class="fn">assert</span>(a.<span class="fn">eval</span>() == <span class="nu">42</span>, <span class="st">"eval == 42"</span>)
+    <span class="fn">assert</span>(a == b, <span class="st">"深层递归值相等，无需手写 eq"</span>)
+}`,
+    out: `  RUN   recursive enum &amp; structural eq
+  PASS  recursive enum &amp; structural eq
+
+1 passed, 0 failed
+<span class="t-dim">exit code: 0  (native x86-64 PE32+, 0 external tools)</span>`,
+    note: `<strong>看点：</strong> <code>enum</code> 采用堆引用布局，递归 AST 天然有限大小；编译器按需自动生成递归值相等函数 <code>_qi_eq_*</code>；漏写任意变体会在编译期直接报错。`
+  },
+  option: {
+    cmd: "$ qi test m2_app.qi --filter \"option\"",
+    hasFmt: false,
+    code: `<span class="kw">type</span> <span class="ty">Node</span> {
+    val: <span class="ty">i64</span>
+    next: <span class="ty">option</span>[<span class="ty">Node</span>]   <span class="cm"># 只有显式包进 option 才允许缺失</span>
+}
+
+<span class="kw">fun</span> <span class="fn">sum_nodes</span>(head: <span class="ty">option</span>[<span class="ty">Node</span>]): <span class="ty">i64</span> {
+    <span class="kw">ret</span> <span class="kw">match</span> head {
+        <span class="fn">some</span>(n) =&gt; n.val + <span class="fn">sum_nodes</span>(n.next)
+        none =&gt; <span class="nu">0</span>
+    }
+}
+
+<span class="kw">test</span> <span class="st">"option[T] linked list without null"</span> {
+    <span class="cm"># 全字段构造：少写任何一个字段直接编译失败</span>
+    <span class="kw">let</span> tail = <span class="ty">Node</span> { val: <span class="nu">30</span>, next: none }
+    <span class="kw">let</span> mid  = <span class="ty">Node</span> { val: <span class="nu">10</span>, next: <span class="fn">some</span>(tail) }
+    <span class="kw">let</span> head = <span class="ty">Node</span> { val: <span class="nu">2</span>,  next: <span class="fn">some</span>(mid) }
+    <span class="fn">assert</span>(<span class="fn">sum_nodes</span>(<span class="fn">some</span>(head)) == <span class="nu">42</span>, <span class="st">"42"</span>)
+}`,
+    out: `  RUN   option[T] linked list without null
+  PASS  option[T] linked list without null
+
+1 passed, 0 failed
+<span class="t-dim">exit code: 0</span>`,
+    note: `<strong>看点：</strong> 普通 <code>Node</code> 永远 100% 非空，<code>none</code> 通过字段类型上下文自动双向推导，彻底堵死空指针解引用。`
+  },
+  result: {
+    cmd: "$ qi test m2_app.qi --filter \"result\"",
+    hasFmt: false,
+    code: `<span class="kw">enum</span> <span class="ty">CalcErr</span> {
+    DivByZero
+    Negative(<span class="ty">i64</span>)
+}
+
+<span class="kw">fun</span> <span class="fn">safe_div</span>(a: <span class="ty">i64</span>, b: <span class="ty">i64</span>): <span class="ty">result</span>[<span class="ty">i64</span>, <span class="ty">CalcErr</span>] {
+    <span class="kw">if</span> b == <span class="nu">0</span> { <span class="kw">ret</span> <span class="fn">err</span>(<span class="ty">CalcErr</span>.DivByZero) }
+    <span class="kw">if</span> a &lt; <span class="nu">0</span>  { <span class="kw">ret</span> <span class="fn">err</span>(<span class="ty">CalcErr</span>.Negative(a)) }
+    <span class="kw">ret</span> <span class="fn">ok</span>(a / b)
+}
+
+<span class="kw">fun</span> <span class="fn">pipeline</span>(a: <span class="ty">i64</span>, b: <span class="ty">i64</span>): <span class="ty">result</span>[<span class="ty">i64</span>, <span class="ty">CalcErr</span>] {
+    <span class="kw">let</span> q = <span class="fn">safe_div</span>(a, b)?         <span class="cm"># err 时零分配短路返回</span>
+    <span class="kw">let</span> r = <span class="fn">safe_div</span>(q + <span class="nu">10</span>, <span class="nu">2</span>)?
+    <span class="kw">ret</span> <span class="fn">ok</span>(r)
+}
+
+<span class="kw">test</span> <span class="st">"result[T, E] and ? propagation"</span> {
+    <span class="kw">let</span> want_ok:  <span class="ty">result</span>[<span class="ty">i64</span>, <span class="ty">CalcErr</span>] = <span class="fn">ok</span>(<span class="nu">7</span>)
+    <span class="kw">let</span> want_err: <span class="ty">result</span>[<span class="ty">i64</span>, <span class="ty">CalcErr</span>] = <span class="fn">err</span>(<span class="ty">CalcErr</span>.DivByZero)
+    <span class="fn">assert</span>(<span class="fn">pipeline</span>(<span class="nu">20</span>, <span class="nu">5</span>) == want_ok)
+    <span class="fn">assert</span>(<span class="fn">pipeline</span>(<span class="nu">20</span>, <span class="nu">0</span>) == want_err)
+}`,
+    out: `  RUN   result[T, E] and ? propagation
+  PASS  result[T, E] and ? propagation
+
+1 passed, 0 failed
+<span class="t-dim">exit code: 0</span>`,
+    note: `<strong>看点：</strong> 无 <code>try/catch</code> 隐式跳转，也不像 Go 那样可能忘了判 <code>err</code> 就误用返回值；上层脚本也可以直接用轻量的 <code>result[T, str]</code>。`
+  },
+  verifier: {
+    cmd: "$ qi check broken.qi",
+    hasFmt: true,
+    code: `<span class="kw">type</span> <span class="ty">Item</span> {
+    label: <span class="ty">str</span>
+    value: <span class="ty">i64</span>
+}
+
+<span class="kw">enum</span> <span class="ty">Color</span> {
+    Red
+    Green
+    Rgb(<span class="ty">i64</span>)
+}
+
+<span class="kw">fun</span> <span class="fn">demo</span>(c: <span class="ty">Color</span>): <span class="ty">i64</span> {
+    <span class="kw">let</span> a = <span class="ty">Item</span> { value: <span class="nu">10</span> }      <span class="cm"># 1. 漏填 label 字段</span>
+    <span class="kw">let</span> x = none                    <span class="cm"># 2. 无法推导 option 类型</span>
+    <span class="kw">ret</span> <span class="kw">match</span> c {                   <span class="cm"># 3. 漏写 Green, Rgb(i64)</span>
+        <span class="ty">Color</span>.Red =&gt; <span class="nu">1</span>
+    }
+}`,
+    outText: `error[E0204] broken.qi:13:13: missing field 'label' in 'Item' literal
+  13 |     let a = Item { value: 10 }
+     |             ^^^^
+  expected: label: str, found: missing
+  def: type Item { label: str, value: i64 } (broken.qi:1)
+  hint: add 'label: &lt;str&gt;' to the literal
+
+error[E0403] broken.qi:14:13: cannot infer type of 'none'
+  14 |     let x = none
+     |             ^^^^
+  expected: option[T] context, found: none
+  hint: add a type annotation like 'let x: option[i64] = none'
+
+error[E0401] broken.qi:15:9: non-exhaustive match: missing Color.Green, Color.Rgb(i64)
+  15 |     ret match c {
+     |         ^^^^^
+  expected: all variants handled, found: missing: Color.Green, Color.Rgb(i64)
+  def: enum Color { Red, Green, Rgb(i64) } (broken.qi:6)
+  hint: add arm(s) for Color.Green, Color.Rgb(i64)`,
+    outJson: `[
+  {
+    "code": "E0204",
+    "file": "broken.qi", "line": 13, "col": 13,
+    "message": "missing field 'label' in 'Item' literal",
+    "expected": "label: str", "found": "missing",
+    "def": "type Item { label: str, value: i64 } (broken.qi:1)",
+    "hint": "add 'label: &lt;str&gt;' to the literal"
+  },
+  {
+    "code": "E0403",
+    "file": "broken.qi", "line": 14, "col": 13,
+    "message": "cannot infer type of 'none'",
+    "expected": "option[T] context", "found": "none",
+    "def": "",
+    "hint": "add a type annotation like 'let x: option[i64] = none'"
+  },
+  {
+    "code": "E0401",
+    "file": "broken.qi", "line": 15, "col": 9,
+    "message": "non-exhaustive match: missing Color.Green, Color.Rgb(i64)",
+    "expected": "all variants handled",
+    "found": "missing: Color.Green, Color.Rgb(i64)",
+    "def": "enum Color { Red, Green, Rgb(i64) } (broken.qi:6)",
+    "hint": "add arm(s) for Color.Green, Color.Rgb(i64)"
+  }
+]`,
+    note: `<strong>看点：</strong> AI 看自包含文本比看 JSON 更省 token，也无需再额外调用 <code>read_file</code> 或 <code>rg</code>——出错行、<code>^^^</code> 锚点、<code>Item</code>/<code>Color</code> 完整定义和带负载的 <code>Color.Rgb(i64)</code> 一次性给齐；通过时仅输出 <code>OK</code>。`
+  }
+};
+
+let currentKey = "enum";
+let currentFmt = "text";
+
+const codeEl = document.getElementById("playCode");
+const outEl = document.getElementById("playOut");
+const cmdEl = document.getElementById("playCmd");
+const noteEl = document.getElementById("playNote");
+const fmtSwitch = document.getElementById("fmtSwitch");
+
+function renderPlay() {
+  const ex = EXAMPLES[currentKey];
+  codeEl.innerHTML = ex.code;
+  noteEl.innerHTML = ex.note;
+  if (ex.hasFmt) {
+    fmtSwitch.style.display = "inline-flex";
+    cmdEl.textContent = currentFmt === "json"
+      ? "$ qi check --error-format=json broken.qi"
+      : "$ qi check broken.qi";
+    outEl.innerHTML = currentFmt === "json" ? ex.outJson : ex.outText;
+  } else {
+    fmtSwitch.style.display = "none";
+    cmdEl.textContent = ex.cmd;
+    outEl.innerHTML = ex.out;
+  }
+}
+
+document.getElementById("playTabs").addEventListener("click", (e) => {
+  const btn = e.target.closest(".play-tab");
+  if (!btn) return;
+  document.querySelectorAll(".play-tab").forEach(b => b.classList.remove("active"));
+  btn.classList.add("active");
+  currentKey = btn.dataset.key;
+  renderPlay();
+});
+
+fmtSwitch.addEventListener("click", (e) => {
+  const btn = e.target.closest(".fmt-btn");
+  if (!btn) return;
+  fmtSwitch.querySelectorAll(".fmt-btn").forEach(b => b.classList.remove("active"));
+  btn.classList.add("active");
+  currentFmt = btn.dataset.fmt;
+  renderPlay();
+});
+
+document.getElementById("copyBtn").addEventListener("click", async () => {
+  const text = document.getElementById("qsCmds").textContent;
+  try {
+    await navigator.clipboard.writeText(text);
+    const btn = document.getElementById("copyBtn");
+    btn.textContent = "已复制 ✓";
+    setTimeout(() => { btn.textContent = "复制命令"; }, 1600);
+  } catch (_) {}
+});
+
+renderPlay();
+</script>
+</body>
+</html>

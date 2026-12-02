@@ -1,6 +1,10 @@
 #
-# Qi structured diagnostics collector and text/JSON formatter.
+# Qi structured diagnostics collector and self-contained AI-friendly formatter.
 #
+type DiagSource {
+    path: str
+    text: str
+}
 type Diagnostic {
     code: str
     severity: str
@@ -11,17 +15,72 @@ type Diagnostic {
     message: str
     expected: str
     found: str
+    def_info: str
     hint: str
 }
 type DiagBag {
     items: Diagnostic[]
+    sources: DiagSource[]
     error_count: i64
 }
 fun diag_bag(): DiagBag {
     let bag = new DiagBag
     bag.items = new Diagnostic[]
+    bag.sources = new DiagSource[]
     bag.error_count = 0
     ret bag
+}
+fun diag_register_source(bag: DiagBag, path: str, text: str): i64 {
+    let i = 0
+    for i < bag.sources.len {
+        if bag.sources.data[i].path == path {
+            bag.sources.data[i].text = text
+            ret 0
+        }
+        i = i + 1
+    }
+    let s = new DiagSource
+    s.path = path
+    s.text = text
+    push(bag.sources, s)
+    ret 0
+}
+fun diag_get_line(bag: DiagBag, path: str, target_line: i64): str {
+    if path.len == 0 || target_line <= 0 {
+        ret ""
+    }
+    let idx = 0 - 1
+    let i = 0
+    for i < bag.sources.len {
+        if bag.sources.data[i].path == path {
+            idx = i
+        }
+        i = i + 1
+    }
+    if idx < 0 {
+        ret ""
+    }
+    let src = bag.sources.data[idx].text
+    let cur_line = 1
+    let pos = 0
+    for pos < src.len && cur_line < target_line {
+        if src.data[pos] == 10 {
+            cur_line = cur_line + 1
+        }
+        pos = pos + 1
+    }
+    if cur_line != target_line {
+        ret ""
+    }
+    let start = pos
+    for pos < src.len && src.data[pos] != 10 {
+        pos = pos + 1
+    }
+    let end = pos
+    if end > start && src.data[end - 1] == 13 {
+        end = end - 1
+    }
+    ret str_new(src.data + start, end - start)
 }
 fun diag_new(code: str, file: str, line: i64, col: i64): Diagnostic {
     let d = new Diagnostic
@@ -34,6 +93,7 @@ fun diag_new(code: str, file: str, line: i64, col: i64): Diagnostic {
     d.message = ""
     d.expected = ""
     d.found = ""
+    d.def_info = ""
     d.hint = ""
     ret d
 }
@@ -50,6 +110,10 @@ fun diag_detail(d: Diagnostic, expected: str, found: str, hint: str): Diagnostic
     d.expected = expected
     d.found = found
     d.hint = hint
+    ret d
+}
+fun diag_def(d: Diagnostic, def_info: str): Diagnostic {
+    d.def_info = def_info
     ret d
 }
 fun diag_push(bag: DiagBag, d: Diagnostic): i64 {
@@ -201,6 +265,7 @@ fun diag_format_json(bag: DiagBag): str {
         diag_json_field_str(buf, "message", d.message, 1)
         diag_json_field_str(buf, "expected", d.expected, 1)
         diag_json_field_str(buf, "found", d.found, 1)
+        diag_json_field_str(buf, "def", d.def_info, 1)
         diag_json_field_str(buf, "hint", d.hint, 0)
         if i + 1 < bag.items.len {
             extend(buf, "  },\n")
@@ -212,11 +277,43 @@ fun diag_format_json(bag: DiagBag): str {
     extend(buf, "]\n")
     ret str_new(buf.data, buf.len)
 }
+fun diag_append_spaces(buf: u8[], count: i64): i64 {
+    let i = 0
+    for i < count {
+        push(buf, 32)
+        i = i + 1
+    }
+    ret 0
+}
+fun diag_append_carets(buf: u8[], count: i64): i64 {
+    let n = count
+    if n < 1 {
+        n = 1
+    }
+    let i = 0
+    for i < n {
+        push(buf, 94)
+        i = i + 1
+    }
+    ret 0
+}
 fun diag_format_text(bag: DiagBag): str {
     let buf = new u8[]
+    let max_show = 15
+    let limit = bag.items.len
+    if limit > max_show {
+        limit = max_show
+    }
     let i = 0
-    for i < bag.items.len {
+    for i < limit {
+        if i > 0 {
+            extend(buf, "\n")
+        }
         let d = bag.items.data[i]
+        extend(buf, d.severity)
+        extend(buf, "[")
+        extend(buf, d.code)
+        extend(buf, "] ")
         if d.file.len > 0 {
             extend(buf, d.file)
             extend(buf, ":")
@@ -225,17 +322,55 @@ fun diag_format_text(bag: DiagBag): str {
         extend(buf, ":")
         extend(buf, itoa(d.col))
         extend(buf, ": ")
-        extend(buf, d.severity)
-        extend(buf, "[")
-        extend(buf, d.code)
-        extend(buf, "]: ")
         extend(buf, d.message)
         extend(buf, "\n")
+        let src_line = diag_get_line(bag, d.file, d.line)
+        if src_line.len > 0 {
+            let lnum = itoa(d.line)
+            extend(buf, "  ")
+            extend(buf, lnum)
+            extend(buf, " | ")
+            extend(buf, src_line)
+            extend(buf, "\n")
+            extend(buf, "  ")
+            diag_append_spaces(buf, lnum.len)
+            extend(buf, " | ")
+            let pad = d.col - 1
+            if pad < 0 {
+                pad = 0
+            }
+            if pad > src_line.len {
+                pad = src_line.len
+            }
+            let k = 0
+            for k < pad {
+                if src_line.data[k] == 9 {
+                    push(buf, 9)
+                } else {
+                    push(buf, 32)
+                }
+                k = k + 1
+            }
+            let span = d.end_col - d.col + 1
+            if span < 1 {
+                span = 1
+            }
+            if span > 64 {
+                span = 64
+            }
+            diag_append_carets(buf, span)
+            extend(buf, "\n")
+        }
         if d.expected.len > 0 || d.found.len > 0 {
             extend(buf, "  expected: ")
             extend(buf, d.expected)
             extend(buf, ", found: ")
             extend(buf, d.found)
+            extend(buf, "\n")
+        }
+        if d.def_info.len > 0 {
+            extend(buf, "  def: ")
+            extend(buf, d.def_info)
             extend(buf, "\n")
         }
         if d.hint.len > 0 {
@@ -244,6 +379,11 @@ fun diag_format_text(bag: DiagBag): str {
             extend(buf, "\n")
         }
         i = i + 1
+    }
+    if bag.items.len > max_show {
+        extend(buf, "... and ")
+        extend(buf, itoa(bag.items.len - max_show))
+        extend(buf, " more error(s)\n")
     }
     ret str_new(buf.data, buf.len)
 }

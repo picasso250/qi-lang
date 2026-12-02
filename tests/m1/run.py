@@ -258,13 +258,43 @@ def main() -> int:
             return 1
         print("  PASS  qi check --error-format=json collected exact 5 diagnostics with spans & hints")
 
-        # 2. Clean library check (no main required)
+        # 2. Clean library check (default text returns OK; json returns [])
         (work / "lib.qi").write_text(VALID_LIB_SRC, encoding="utf-8", newline="\n")
+        res = run_qi(compiler, work, "check", "lib.qi")
+        if res.returncode != 0 or res.stdout.strip() != "OK":
+            print(f"  FAIL  valid library text check failed: rc={res.returncode} out={res.stdout!r}")
+            return 1
         res = run_qi(compiler, work, "check", "--error-format=json", "lib.qi")
         if res.returncode != 0 or json.loads(res.stdout) != []:
-            print(f"  FAIL  valid library check failed: rc={res.returncode} out={res.stdout!r}")
+            print(f"  FAIL  valid library json check failed: rc={res.returncode} out={res.stdout!r}")
             return 1
-        print("  PASS  qi check accepts main-less library with list[T] direct indexing")
+        print("  PASS  qi check returns OK (text) and [] (json) on main-less library")
+
+        # 2b. Default self-contained text diagnostics: source line, carets, def:, and truncation
+        res = run_qi(compiler, work, "check", "multi_err.qi")
+        if res.returncode == 0:
+            print("  FAIL  multi_err.qi unexpectedly passed default text check")
+            return 1
+        must_contain = [
+            "error[E0309] multi_err.qi:13:",
+            "13 |     let v = p.z",
+            "^",
+            "def: type Point { x: i64, y: i64 } (multi_err.qi:1)",
+            "error[E0311] multi_err.qi:14:",
+            '14 |     let n = add("oops", 2)',
+            "def: fun add(a: i64, b: i64): i64 (multi_err.qi:6)",
+        ]
+        for needle in must_contain:
+            if needle not in res.stdout:
+                print(f"  FAIL  default text diagnostic missing {needle!r}:\n{res.stdout}")
+                return 1
+        many_lines = ["fun spam(): void {"] + [f"    let v{i} = missing_{i}" for i in range(20)] + ["}", ""]
+        (work / "many_err.qi").write_text("\n".join(many_lines), encoding="utf-8", newline="\n")
+        res = run_qi(compiler, work, "check", "many_err.qi")
+        if res.returncode == 0 or "... and 5 more error(s)" not in res.stdout:
+            print(f"  FAIL  default text diagnostic did not cap at 15 errors:\n{res.stdout}")
+            return 1
+        print("  PASS  default text diagnostics include source line, carets, def:, and 15-error cap")
 
         # 3. `qi test` exercises P0 list indexing, list[bool], nested lists, shadowing, and __qi_test_0
         (work / "app.qi").write_text(BUILD_AND_TEST_SRC, encoding="utf-8", newline="\n")

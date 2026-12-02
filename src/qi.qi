@@ -41,6 +41,7 @@ fun parse_file_diags(path: str, bag: DiagBag): AstProgram {
     }
     let source_bytes = read_file(path)
     let src = str_new(source_bytes.data, source_bytes.len)
+    diag_register_source(bag, path, src)
     let tokens = lex_with_diags(src, path, bag)
     let p = make_parser_diags(tokens, path, bag)
     ret parse_program(p)

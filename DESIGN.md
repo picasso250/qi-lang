@@ -18,8 +18,8 @@
    彻底移除 `null`，用带负载的 `enum`（Tagged Union）+ 穷尽 `match` 在编译期堵死空指针与漏判错误。
 3. **高局部性（Locality）**
    目录即包（Folder-as-Package），显式 `import` 与 `pub` 可见性，避免 AI 为改一个文件不得不把全仓库塞进上下文。
-4. **毫秒级机器可读闭环（Fast & Rich Feedback）**
-   单文件原生编译器，内置汇编器与 PE/ELF 输出，支持毫秒级 `qi check --error-format=json` 多错误收集与内建 `qi test`。
+4. **毫秒级自包含反馈闭环（Fast & Self-Contained Feedback）**
+   单文件原生编译器，内置汇编器与 PE/ELF 输出，默认 `qi check` 通过即输出极简 `OK`（退出码 `0`），报错即以**高密度自包含文本**一次性输出全部独立错误（出错源码行 + `^^^` 锚点 + 关联类型/函数/枚举 `def:` 声明 + `hint`），让 AI 无需额外 `read_file`/`rg` 即可一轮修净；同时保留 `--error-format=json` 供外部脚本/工具按需接入。
 5. **低语料税（Minimal Orthogonal Core）**
    同一件事尽量只有一种标准写法，保持整份语言规范可压缩在 **≤ 4,000 tokens** 的 `docs/AI_SPEC.md` 内，让无预训练语料的 AI 也能零样本稳定编写。
 
@@ -205,26 +205,25 @@ qi test   [--filter name] [--error-format=text|json] <path>
 qi fmt    <path>                               # 单一标准格式，消除代码风格熵
 ```
 
-### 4.1 多错误恢复 + JSON 诊断输出
+### 4.1 多错误恢复 + 自包含诊断输出
 
 编译器前端（`lexer` / `parser` / `sema`）**不得遇到第一个错误就 `exit(1)`**，应尽量恢复并在单次 `qi check` 中返回所有独立错误。
 
-`--error-format=json` 输出稳定 schema（每行一个 JSON 对象或数组）：
+AI 读文本比读 JSON 更省 token 也更自然，真正决定 AI 修复轮数的不是“是不是 JSON”，而是**诊断是否自包含（能否省掉多余的 `read_file`/`rg` 工具调用）**：
 
-```json
-{
-  "code": "E0204",
-  "severity": "error",
-  "file": "src/parser.qi",
-  "line": 42,
-  "col": 17,
-  "end_col": 25,
-  "message": "missing field 'label' in struct literal 'Item'",
-  "expected": "Item { label: str, value: i64 }",
-  "found": "Item { value: i64 }",
-  "hint": "add 'label: <str>' to the struct literal"
-}
+- **通过**：`qi check` 仅输出 `OK`（退出码 `0`），对 AI、CI 与 RL 零噪声。
+- **失败（默认文本格式）**：每个错误自包含出错源码行、`^^^` 列锚点、`expected/found`、关联的 `def:` 声明（结构体字段、函数/方法签名、枚举完整变体形态）以及 `hint`，默认上限 15 条（超出折叠为 `... and N more error(s)`）：
+
+```text
+error[E0204] broken.qi:13:13: missing field 'label' in 'Item' literal
+  13 |     let a = Item { value: 10 }
+     |             ^^^^
+  expected: label: str, found: missing
+  def: type Item { label: str, value: i64 } (broken.qi:1)
+  hint: add 'label: <str>' to the literal
 ```
+
+- **可选脚本接口（`--error-format=json`）**：供外部脚本、统计工具或编辑器集成使用，包含字段 `code`、`severity`、`file`、`line`、`col`、`end_col`、`message`、`expected`、`found`、`def`、`hint`。
 
 ### 4.2 上下文友好规范（`docs/AI_SPEC.md`）
 
@@ -286,11 +285,11 @@ qi fmt    <path>                               # 单一标准格式，消除代�
 | 阶段 | 核心目标 | 验收标志 |
 | --- | --- | --- |
 | **M0：种子起仓** | 从 `yi-lang` 复制纯净底座至 `qi-lang`，重命名为 `.qi` / `qi`，建立 `qi build` 子命令与 LF/CI 契约 | 双端编译通过，`gen1 == gen2` 不动点，耗时 < 0.3s（已完成） |
-| **M1：AI 裁判闭环** | 拆出独立 `sema.qi`；严格 `bool`；支持多错误收集；实现 `qi check --error-format=json`；实现一等 `test` 与 `qi test` | 单次精准收集独立错误 JSON，原生 `qi test` 闭环跑通（已完成） |
+| **M1：AI 裁判闭环** | 拆出独立 `sema.qi`；严格 `bool`；支持多错误收集；实现 `qi check`（文本 / JSON）与一等 `test` / 原生 `qi test` | 单次精准收集独立错误，原生 `qi test` 闭环跑通（已完成） |
 | **M1.5：信任链加固** | `sema` 唯一 `binding_id` 与 `resolved_type` 打通后端；`list[T]` 直接下标 + 越界检查；通用列表头布局；独立 `<error>` 哨兵；`write_file` 失败检测；`qi test` 防 `exit(0)` 假绿/独占临时文件/跨目标拦截；无损 UTF-8 JSON 转义；O(N) 词法缓冲；落盘 `docs/AI_SPEC.md` | Codex 评审指出的全部 P0/P1 与闭环断点均由回归测试锁死，不动点持续成立（已完成） |
-| **M2：去 `null` + Tagged Union + 结构相等** | 全字段结构体字面量构造、`let x: T = expr`、`[]` 空列表；带负载递归 `enum`（堆引用布局）+ 穷尽 `match`（表达式与语句）；`option[T]` 与 `result[T, E]` + `?` 传播；按需递归结构 `==`/`!=` 与接收者方法 | `tests/m2/run.py` 全绿，漏字段、漏分支与错误传播均在 `qi check` 拦截，自举不动点持续成立（已完成） |
+| **M2：去 `null` + Tagged Union + 自包含诊断** | 全字段结构体字面量构造、`let x: T = expr`、`[]` 空列表；带负载递归 `enum`（堆引用布局）+ 穷尽 `match`（表达式与语句）；`option[T]` 与 `result[T, E]` + `?` 传播；按需递归结构 `==`/`!=` 与接收者方法；自包含文本诊断（源码行 + `^^^` + `def:` 声明 + 15 条截断） | `tests/m2/run.py` 全绿，漏字段、漏分支与错误传播均在 `qi check` 输出自包含诊断并拦截，自举不动点持续成立（已完成） |
 | **M3：局部性 + 内置 `map` + 双端 GC** | 实现 Folder-as-Package 模块系统（`import` / `pub`）；内置不可变键哈希表 `map[K, V]`（查找返回 `option[V]`）；先冻结根存活协议（切片视图与寄存器保活），再落地双端保守式 Mark-and-Sweep GC（含活视图/环/扩容压测） | 跨包编译与可见性检查生效；双端 GC 活对象零误收且峰值内存受控 |
-| **M4：实用化与 AI 压测** | 突破 4 参数限制；不可变切片 `str`/`list[T]`；值捕获闭包；轻量 `requires`/`ensures`；按需评估档位 2 极简泛型；基于 `docs/AI_SPEC.md`（≤ 4k tokens）用真实 Agent 零样本端到端写程序压测 | 仅喂 `AI_SPEC.md`，Agent 借助 `qi check --error-format=json` + `qi test` 一次任务交付可运行 Win/Linux 双端原生程序 |
+| **M4：实用化与 AI 压测** | 突破 4 参数限制；不可变切片 `str`/`list[T]`；值捕获闭包；轻量 `requires`/`ensures`；按需评估档位 2 极简泛型；基于 `docs/AI_SPEC.md`（≤ 4k tokens）用真实 Agent 零样本端到端写程序压测 | 仅喂 `AI_SPEC.md`，Agent 借助 `qi check` + `qi test` 一次任务交付可运行 Win/Linux 双端原生程序 |
 
 ---
 
