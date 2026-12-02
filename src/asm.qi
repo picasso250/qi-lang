@@ -791,11 +791,23 @@ fun asm_emit_group(image: ExeImage, opcode: i64, ext: i64, target: AsmOperand): 
     ret 0
 }
 fun asm_jump_code(name: str): i64 {
+    if name == "jb" {
+        ret 130
+    }
+    if name == "jae" {
+        ret 131
+    }
     if name == "je" || name == "jz" {
         ret 132
     }
     if name == "jne" || name == "jnz" {
         ret 133
+    }
+    if name == "jbe" {
+        ret 134
+    }
+    if name == "ja" {
+        ret 135
     }
     if name == "jl" {
         ret 140
@@ -892,8 +904,16 @@ fun asm_emit_instruction(image: ExeImage, name: str, a: AsmOperand, b: AsmOperan
         ret asm_emit_imul(image, a, b)
     }
     if name == "call" && count == 1 {
+        if a.kind == 1 && a.width == 64 {
+            if a.reg >= 8 {
+                asm_byte(image, 65)
+            }
+            asm_byte(image, 255)
+            asm_byte(image, 208 + (a.reg & 7))
+            ret 0
+        }
         if a.kind != 4 {
-            asm_die("call target must be a symbol")
+            asm_die("call target must be a symbol or 64-bit register")
         }
         asm_byte(image, 232)
         asm_reloc(image, 1, a.symbol, 0)

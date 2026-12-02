@@ -32,6 +32,178 @@ fun str_contains(hay: str, needle: str): i64 {
     }
     ret 0
 }
+fun str_ends_with(s: str, suffix: str): i64 {
+    if suffix.len > s.len {
+        ret 0
+    }
+    let off = s.len - suffix.len
+    let i = 0
+    for i < suffix.len {
+        if s.data[off + i] != suffix.data[i] {
+            ret 0
+        }
+        i = i + 1
+    }
+    ret 1
+}
+fun str_lt(a: str, b: str): i64 {
+    let n = a.len
+    if b.len < n {
+        n = b.len
+    }
+    let i = 0
+    for i < n {
+        if a.data[i] < b.data[i] {
+            ret 1
+        }
+        if a.data[i] > b.data[i] {
+            ret 0
+        }
+        i = i + 1
+    }
+    if a.len < b.len {
+        ret 1
+    }
+    ret 0
+}
+fun sort_strs(xs: str[]): i64 {
+    let i = 1
+    for i < xs.len {
+        let key = xs.data[i]
+        let j = i - 1
+        let done = 0
+        for j >= 0 && done == 0 {
+            if str_lt(key, xs.data[j]) == 1 {
+                xs.data[j + 1] = xs.data[j]
+                j = j - 1
+            } else {
+                done = 1
+            }
+        }
+        xs.data[j + 1] = key
+        i = i + 1
+    }
+    ret 0
+}
+fun path_dirname(path: str): str {
+    let i = path.len
+    for i > 0 {
+        i = i - 1
+        if path.data[i] == 47 || path.data[i] == 92 {
+            if i == 0 {
+                ret "/"
+            }
+            ret str_new(path.data, i)
+        }
+    }
+    ret "."
+}
+fun path_normalize(raw: str): str {
+    let abs_unix = 0
+    let drive = ""
+    let start = 0
+    if raw.len >= 2 && raw.data[1] == 58 {
+        drive = str_new(raw.data, 2)
+        start = 2
+        if raw.len > 2 && (raw.data[2] == 47 || raw.data[2] == 92) {
+            abs_unix = 1
+            start = 3
+        }
+    } else if raw.len > 0 && (raw.data[0] == 47 || raw.data[0] == 92) {
+        abs_unix = 1
+        start = 1
+    }
+    let parts = new str[]
+    let i = start
+    for i < raw.len {
+        for i < raw.len && (raw.data[i] == 47 || raw.data[i] == 92) {
+            i = i + 1
+        }
+        let s = i
+        for i < raw.len && raw.data[i] != 47 && raw.data[i] != 92 {
+            i = i + 1
+        }
+        if i > s {
+            let seg = str_new(raw.data + s, i - s)
+            if seg == "." {
+                let noop = 0
+            } else if seg == ".." {
+                if parts.len > 0 && parts.data[parts.len - 1] != ".." {
+                    parts.len = parts.len - 1
+                } else if abs_unix == 0 {
+                    push(parts, seg)
+                }
+            } else {
+                push(parts, seg)
+            }
+        }
+    }
+    let buf = new u8[]
+    if drive.len > 0 {
+        extend(buf, drive)
+    }
+    if abs_unix == 1 {
+        push(buf, 47)
+    }
+    let k = 0
+    for k < parts.len {
+        if k > 0 {
+            push(buf, 47)
+        }
+        extend(buf, parts.data[k])
+        k = k + 1
+    }
+    if buf.len == 0 {
+        ret "."
+    }
+    ret str_new(buf.data, buf.len)
+}
+fun path_join(dir: str, rel: str): str {
+    if rel.len >= 2 && rel.data[1] == 58 {
+        ret path_normalize(rel)
+    }
+    if rel.len > 0 && (rel.data[0] == 47 || rel.data[0] == 92) {
+        ret path_normalize(rel)
+    }
+    if dir.len == 0 || dir == "." {
+        ret path_normalize(rel)
+    }
+    ret path_normalize(dir + "/" + rel)
+}
+fun list_qi_files_in_dir(dir: str, include_tests: i64): str[] {
+    let entries = os_list_dir(dir)
+    let out = new str[]
+    let i = 0
+    for i < entries.len {
+        let name = entries.data[i]
+        if str_ends_with(name, ".qi") == 1 {
+            if include_tests == 1 || str_ends_with(name, "_test.qi") == 0 {
+                push(out, path_join(dir, name))
+            }
+        }
+        i = i + 1
+    }
+    sort_strs(out)
+    ret out
+}
+fun sanitize_pkg_id(dir: str, root_dir: str): str {
+    let norm = path_normalize(dir)
+    let r = path_normalize(root_dir)
+    if r != "." && norm.len > r.len + 1 {
+        let matched = 1
+        let i = 0
+        for i < r.len && matched == 1 {
+            if norm.data[i] != r.data[i] {
+                matched = 0
+            }
+            i = i + 1
+        }
+        if matched == 1 && norm.data[r.len] == 47 {
+            ret str_new(norm.data + r.len + 1, norm.len - r.len - 1)
+        }
+    }
+    ret norm
+}
 fun parse_file_diags(path: str, bag: DiagBag): AstProgram {
     if file_exists(path) == 0 {
         let d = diag_new("E0000", path, 1, 1)
@@ -240,19 +412,274 @@ fun parse_driver_options(): DriverOptions {
     }
     ret options
 }
-fun merge_inputs_diags(inputs: str[], bag: DiagBag): AstProgram {
-    let out = ast_program()
+type PkgLoader {
+    out: AstProgram
+    bag: DiagBag
+    root_dir: str
+    mode: str
+    pkg_dirs: str[]
+    pkg_ids: str[]
+    pkg_syms: str[]
+    pkg_states: i64[]
+    stack_dirs: str[]
+    stack_ids: str[]
+}
+fun make_pkg_loader(bag: DiagBag, root_dir: str, mode: str): PkgLoader {
+    let l = new PkgLoader
+    l.out = ast_program()
+    l.bag = bag
+    l.root_dir = path_normalize(root_dir)
+    l.mode = mode
+    l.pkg_dirs = new str[]
+    l.pkg_ids = new str[]
+    l.pkg_syms = new str[]
+    l.pkg_states = new i64[]
+    l.stack_dirs = new str[]
+    l.stack_ids = new str[]
+    ret l
+}
+fun pkg_find_dir(loader: PkgLoader, norm_dir: str): i64 {
     let i = 0
-    for i < inputs.len {
-        let ast = parse_file_diags(inputs.data[i], bag)
-        let is_main = 0
-        if i == 0 {
-            is_main = 1
+    for i < loader.pkg_dirs.len {
+        if loader.pkg_dirs.data[i] == norm_dir {
+            ret i
         }
-        merge_one_diags(out, ast, is_main, bag)
         i = i + 1
     }
-    ret out
+    ret 0 - 1
+}
+fun pkg_register_file(out: AstProgram, file: str, pkg_id: str): i64 {
+    let fp = new AstFilePkg
+    fp.file = file
+    fp.pkg = pkg_id
+    push(out.file_pkgs, fp)
+    ret 0
+}
+fun pkg_tag_ast(ast: AstProgram, pkg_id: str, pkg_sym: str): i64 {
+    let i = 0
+    for i < ast.structs.len {
+        let s = ast.structs.data[i]
+        s.pkg = pkg_id
+        if pkg_id.len > 0 {
+            s.name = pkg_id + "::" + s.name
+        }
+        i = i + 1
+    }
+    i = 0
+    for i < ast.enums.len {
+        let en = ast.enums.data[i]
+        en.pkg = pkg_id
+        if pkg_id.len > 0 {
+            en.name = pkg_id + "::" + en.name
+        }
+        i = i + 1
+    }
+    i = 0
+    for i < ast.funcs.len {
+        let f = ast.funcs.data[i]
+        f.pkg = pkg_id
+        if pkg_id.len > 0 {
+            if f.recv_type.len > 0 {
+                f.symbol_name = "_m_" + pkg_sym + f.recv_type + "__" + f.name
+                f.recv_type = pkg_id + "::" + f.recv_type
+            } else {
+                f.symbol_name = pkg_sym + f.name
+                f.name = pkg_id + "::" + f.name
+            }
+        }
+        i = i + 1
+    }
+    i = 0
+    for i < ast.externs.len {
+        ast.externs.data[i].pkg = pkg_id
+        i = i + 1
+    }
+    i = 0
+    for i < ast.tests.len {
+        ast.tests.data[i].pkg = pkg_id
+        i = i + 1
+    }
+    ret 0
+}
+fun pkg_cycle_chain(loader: PkgLoader, target_dir: str): str {
+    let buf = new u8[]
+    let started = 0
+    let i = 0
+    for i < loader.stack_dirs.len {
+        if loader.stack_dirs.data[i] == target_dir {
+            started = 1
+        }
+        if started == 1 {
+            if buf.len > 0 {
+                extend(buf, " -> ")
+            }
+            let lbl = loader.stack_ids.data[i]
+            if lbl.len == 0 {
+                lbl = "main"
+            }
+            extend(buf, lbl)
+        }
+        i = i + 1
+    }
+    let end_lbl = target_dir
+    let idx = pkg_find_dir(loader, target_dir)
+    if idx >= 0 {
+        end_lbl = loader.pkg_ids.data[idx]
+        if end_lbl.len == 0 {
+            end_lbl = "main"
+        }
+    }
+    extend(buf, " -> ")
+    extend(buf, end_lbl)
+    ret str_new(buf.data, buf.len)
+}
+fun pkg_load_imported_dir(loader: PkgLoader, norm_dir: str, imp: AstImport): str {
+    let existing = pkg_find_dir(loader, norm_dir)
+    if existing >= 0 {
+        if loader.pkg_states.data[existing] == 1 {
+            let chain = pkg_cycle_chain(loader, norm_dir)
+            let d = diag_new("E0501", imp.file, imp.line, imp.col)
+            diag_msg(d, imp.end_col, "cyclic import detected: " + chain)
+            diag_detail(d, "acyclic package graph", chain, "break the circular import between these packages")
+            diag_push(loader.bag, d)
+            ret ""
+        }
+        ret loader.pkg_ids.data[existing]
+    }
+    let files = list_qi_files_in_dir(norm_dir, 0)
+    if files.len == 0 {
+        let d = diag_new("E0502", imp.file, imp.line, imp.col)
+        diag_msg(d, imp.end_col, "imported package '" + imp.path + "' contains no .qi files")
+        diag_push(loader.bag, d)
+        ret ""
+    }
+    let idx = loader.pkg_dirs.len
+    let pkg_id = sanitize_pkg_id(norm_dir, loader.root_dir)
+    if pkg_id.len == 0 || pkg_id == "." {
+        pkg_id = "pkg" + itoa(idx)
+    }
+    let pkg_sym = "_p" + itoa(idx) + "_"
+    push(loader.pkg_dirs, norm_dir)
+    push(loader.pkg_ids, pkg_id)
+    push(loader.pkg_syms, pkg_sym)
+    push(loader.pkg_states, 1)
+    push(loader.stack_dirs, norm_dir)
+    push(loader.stack_ids, pkg_id)
+    let pending_imports = new AstImport[]
+    let i = 0
+    for i < files.len {
+        let fpath = files.data[i]
+        pkg_register_file(loader.out, fpath, pkg_id)
+        let ast = parse_file_diags(fpath, loader.bag)
+        pkg_tag_ast(ast, pkg_id, pkg_sym)
+        ast.tests = new AstTestDef[]
+        merge_one_diags(loader.out, ast, 0, loader.bag)
+        let k = 0
+        for k < ast.imports.len {
+            push(pending_imports, ast.imports.data[k])
+            k = k + 1
+        }
+        i = i + 1
+    }
+    pkg_process_imports(loader, pending_imports)
+    loader.pkg_states.data[idx] = 2
+    loader.stack_dirs.len = loader.stack_dirs.len - 1
+    loader.stack_ids.len = loader.stack_ids.len - 1
+    ret pkg_id
+}
+fun pkg_process_imports(loader: PkgLoader, imps: AstImport[]): i64 {
+    let i = 0
+    for i < imps.len {
+        let imp = imps.data[i]
+        let dup = 0
+        let j = 0
+        for j < loader.out.imports.len {
+            let prev = loader.out.imports.data[j]
+            if prev.file == imp.file && prev.alias == imp.alias {
+                let d = diag_new("E0503", imp.file, imp.line, imp.col)
+                diag_msg(d, imp.end_col, "duplicate import alias '" + imp.alias + "' in same file")
+                diag_detail(d, "unique alias", imp.alias, "use 'import \"" + imp.path + "\" as <other_name>'")
+                diag_push(loader.bag, d)
+                dup = 1
+            }
+            j = j + 1
+        }
+        if dup == 0 && imp.path.len > 0 {
+            let cand = path_join(path_dirname(imp.file), imp.path)
+            if os_is_dir(cand) == 0 {
+                cand = path_join(loader.root_dir, imp.path)
+            }
+            if os_is_dir(cand) == 0 {
+                let d = diag_new("E0502", imp.file, imp.line, imp.col)
+                diag_msg(d, imp.end_col, "imported package directory not found: '" + imp.path + "'")
+                diag_detail(d, "directory containing .qi files", imp.path, "create directory '" + imp.path + "' with .qi files or check the import path")
+                diag_push(loader.bag, d)
+            } else {
+                let target_pkg = pkg_load_imported_dir(loader, cand, imp)
+                if target_pkg.len > 0 {
+                    imp.target_pkg = target_pkg
+                    push(loader.out.imports, imp)
+                }
+            }
+        }
+        i = i + 1
+    }
+    ret 0
+}
+fun load_program_packages(inputs: str[], mode: str, bag: DiagBag): AstProgram {
+    let root_files = new str[]
+    let root_is_dir = 0
+    let root_dir = "."
+    if inputs.len == 1 && os_is_dir(inputs.data[0]) == 1 {
+        root_is_dir = 1
+        root_dir = path_normalize(inputs.data[0])
+        let inc_tests = 1
+        if mode == "build" {
+            inc_tests = 0
+        }
+        root_files = list_qi_files_in_dir(root_dir, inc_tests)
+        if root_files.len == 0 {
+            let d = diag_new("E0000", root_dir, 1, 1)
+            diag_msg(d, 1, "package directory contains no .qi files: " + root_dir)
+            diag_push(bag, d)
+            ret ast_program()
+        }
+    } else {
+        root_files = inputs
+        if inputs.len > 0 {
+            root_dir = path_dirname(inputs.data[0])
+        }
+    }
+    let loader = make_pkg_loader(bag, root_dir, mode)
+    push(loader.pkg_dirs, loader.root_dir)
+    push(loader.pkg_ids, "")
+    push(loader.pkg_syms, "")
+    push(loader.pkg_states, 1)
+    push(loader.stack_dirs, loader.root_dir)
+    push(loader.stack_ids, "")
+    let root_imports = new AstImport[]
+    let i = 0
+    for i < root_files.len {
+        let fpath = root_files.data[i]
+        pkg_register_file(loader.out, fpath, "")
+        let ast = parse_file_diags(fpath, bag)
+        let is_main = 0
+        if root_is_dir == 1 || i == 0 {
+            is_main = 1
+        }
+        merge_one_diags(loader.out, ast, is_main, bag)
+        let k = 0
+        for k < ast.imports.len {
+            push(root_imports, ast.imports.data[k])
+            k = k + 1
+        }
+        i = i + 1
+    }
+    pkg_process_imports(loader, root_imports)
+    loader.pkg_states.data[0] = 2
+    loader.stack_dirs.len = 0
+    loader.stack_ids.len = 0
+    ret loader.out
 }
 fun print_diags_and_exit(bag: DiagBag, fmt: str): i64 {
     if fmt == "json" {
@@ -359,6 +786,8 @@ fun build_test_program(ast: AstProgram, filter: str, status_path: str): TestBuil
             let fn_name = unique_test_fn_name(out, matched_count)
             let tf = new AstFunDef
             tf.name = fn_name
+            tf.pkg = ""
+            tf.is_pub = 0
             tf.recv_name = ""
             tf.recv_type = ""
             tf.symbol_name = fn_name
@@ -384,6 +813,8 @@ fun build_test_program(ast: AstProgram, filter: str, status_path: str): TestBuil
     }
     let main_fn = new AstFunDef
     main_fn.name = "main"
+    main_fn.pkg = ""
+    main_fn.is_pub = 0
     main_fn.recv_name = ""
     main_fn.recv_type = ""
     main_fn.symbol_name = "main"
@@ -434,7 +865,7 @@ fun compile_ast_to_exe(ast: AstProgram, target: str, asm_path: str, output_path:
 fun main(): void {
     let options = parse_driver_options()
     let bag = diag_bag()
-    let ast = merge_inputs_diags(options.inputs, bag)
+    let ast = load_program_packages(options.inputs, options.mode, bag)
     let require_main = 0
     if options.mode == "build" {
         require_main = 1

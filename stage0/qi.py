@@ -24,6 +24,7 @@ REPO_ROOT = os.path.dirname(SCRIPT_DIR)
 BUILD_DIR = os.path.join(REPO_ROOT, "build", "stage0")
 RUNTIME_DIR = os.path.join(REPO_ROOT, "runtime")
 PORTABLE_RUNTIME_ASM_FILES = [
+    "gc.asm",
     "str_alloc.asm",
     "bytes.asm",
     "str_cat.asm",

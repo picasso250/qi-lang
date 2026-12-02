@@ -97,6 +97,8 @@ type AstStructField {
 }
 type AstStructDef {
     name: str
+    pkg: str
+    is_pub: i64
     fields: AstStructField[]
     file: str
     line: i64
@@ -116,6 +118,8 @@ type AstEnumVariant {
 }
 type AstEnumDef {
     name: str
+    pkg: str
+    is_pub: i64
     variants: AstEnumVariant[]
     file: str
     line: i64
@@ -124,6 +128,8 @@ type AstEnumDef {
 }
 type AstFunDef {
     name: str
+    pkg: str
+    is_pub: i64
     type_name: str
     recv_name: str
     recv_type: str
@@ -140,6 +146,8 @@ type AstFunDef {
 type AstExternDef {
     library: str
     name: str
+    pkg: str
+    is_pub: i64
     type_name: str
     params: AstParam[]
     file: str
@@ -149,11 +157,25 @@ type AstExternDef {
 }
 type AstTestDef {
     name: str
+    pkg: str
     body: AstBlock
     file: str
     line: i64
     col: i64
     end_col: i64
+}
+type AstImport {
+    path: str
+    alias: str
+    target_pkg: str
+    file: str
+    line: i64
+    col: i64
+    end_col: i64
+}
+type AstFilePkg {
+    file: str
+    pkg: str
 }
 type AstProgram {
     funcs: AstFunDef[]
@@ -161,6 +183,8 @@ type AstProgram {
     enums: AstEnumDef[]
     externs: AstExternDef[]
     tests: AstTestDef[]
+    imports: AstImport[]
+    file_pkgs: AstFilePkg[]
 }
 type Parser {
     tokens: Token[]
@@ -225,6 +249,8 @@ fun ast_program(): AstProgram {
     program.enums = new AstEnumDef[]
     program.externs = new AstExternDef[]
     program.tests = new AstTestDef[]
+    program.imports = new AstImport[]
+    program.file_pkgs = new AstFilePkg[]
     ret program
 }
 fun make_parser_diags(tokens: Token[], source_path: str, bag: DiagBag): Parser {
@@ -310,7 +336,7 @@ fun skip_newlines(p: Parser): i64 {
     ret 0
 }
 fun is_top_level_start(kind: str): i64 {
-    if kind == "FUN" || kind == "TYPE" || kind == "ENUM" || kind == "EXTERN" || kind == "TEST" || kind == "EOF" {
+    if kind == "FUN" || kind == "TYPE" || kind == "ENUM" || kind == "EXTERN" || kind == "TEST" || kind == "IMPORT" || kind == "PUB" || kind == "EOF" {
         ret 1
     }
     ret 0
@@ -369,6 +395,15 @@ fun parse_type(p: Parser): str {
         let err_t = parse_type(p)
         expect(p, "RBRACKET")
         typ = "result[" + ok_t + "," + err_t + "]"
+    } else if typ == "map" && check(p, "LBRACKET") == 1 {
+        let key_t = parse_type(p)
+        expect(p, "COMMA")
+        let val_t = parse_type(p)
+        expect(p, "RBRACKET")
+        typ = "map[" + key_t + "," + val_t + "]"
+    } else if check(p, "DOT") == 1 {
+        let sub = expect(p, "ID")
+        typ = typ + "." + sub.text
     }
     for check(p, "LBRACKET") == 1 {
         expect(p, "RBRACKET")
@@ -580,24 +615,90 @@ fun parse_extern_def(p: Parser): AstExternDef {
     node.end_col = name.end_col
     ret node
 }
+fun default_import_alias(path: str): str {
+    let end = path.len
+    for end > 0 && (path.data[end - 1] == 47 || path.data[end - 1] == 92) {
+        end = end - 1
+    }
+    let start = end
+    for start > 0 && path.data[start - 1] != 47 && path.data[start - 1] != 92 {
+        start = start - 1
+    }
+    ret str_new(path.data + start, end - start)
+}
+fun parse_import_def(p: Parser): AstImport {
+    let kw = expect(p, "IMPORT")
+    let path_tok = expect(p, "STRING")
+    let alias = default_import_alias(path_tok.text)
+    let end_col = path_tok.end_col
+    if peek_kind(p, "ID") == 1 && peek(p).text == "as" {
+        advance(p)
+        let atok = expect(p, "ID")
+        alias = atok.text
+        end_col = atok.end_col
+    }
+    expect_stmt_end(p)
+    let node = new AstImport
+    node.path = path_tok.text
+    node.alias = alias
+    node.target_pkg = ""
+    node.file = p.source_path
+    node.line = kw.line
+    node.col = kw.col
+    node.end_col = end_col
+    if path_tok.text.len == 0 || alias.len == 0 {
+        parser_err_tok(p, "E0502", path_tok, "import path must not be empty")
+    }
+    ret node
+}
 fun parse_program(p: Parser): AstProgram {
     let node = ast_program()
     skip_newlines(p)
     for peek_kind(p, "EOF") == 0 {
-        if peek_kind(p, "FUN") == 1 {
-            push(node.funcs, parse_fn_def(p))
-        } else if peek_kind(p, "EXTERN") == 1 {
-            push(node.externs, parse_extern_def(p))
-        } else if peek_kind(p, "TYPE") == 1 {
-            push(node.structs, parse_struct_def(p))
-        } else if peek_kind(p, "ENUM") == 1 {
-            push(node.enums, parse_enum_def(p))
-        } else if peek_kind(p, "TEST") == 1 {
-            push(node.tests, parse_test_def(p))
+        if peek_kind(p, "IMPORT") == 1 {
+            push(node.imports, parse_import_def(p))
         } else {
-            let t = peek(p)
-            parser_err_tok(p, "E0108", t, "unexpected token at top level")
-            sync_top_level(p)
+            let is_pub = 0
+            let pub_tok = peek(p)
+            if check(p, "PUB") == 1 {
+                is_pub = 1
+            }
+            if peek_kind(p, "FUN") == 1 {
+                let fn = parse_fn_def(p)
+                fn.pkg = ""
+                fn.is_pub = is_pub
+                push(node.funcs, fn)
+            } else if peek_kind(p, "EXTERN") == 1 {
+                let ex = parse_extern_def(p)
+                ex.pkg = ""
+                ex.is_pub = is_pub
+                push(node.externs, ex)
+            } else if peek_kind(p, "TYPE") == 1 {
+                let st = parse_struct_def(p)
+                st.pkg = ""
+                st.is_pub = is_pub
+                push(node.structs, st)
+            } else if peek_kind(p, "ENUM") == 1 {
+                let en = parse_enum_def(p)
+                en.pkg = ""
+                en.is_pub = is_pub
+                push(node.enums, en)
+            } else if peek_kind(p, "TEST") == 1 {
+                if is_pub == 1 {
+                    parser_err_tok(p, "E0118", pub_tok, "'pub' cannot be applied to test blocks")
+                }
+                let td = parse_test_def(p)
+                td.pkg = ""
+                push(node.tests, td)
+            } else {
+                let t = peek(p)
+                if is_pub == 1 {
+                    parser_err_tok(p, "E0118", pub_tok, "'pub' must precede fun, type, enum, or extern")
+                } else {
+                    parser_err_tok(p, "E0108", t, "unexpected token at top level")
+                }
+                sync_top_level(p)
+            }
         }
         skip_newlines(p)
     }
@@ -1023,6 +1124,10 @@ fun parse_match_arm(p: Parser): AstMatchArm {
             arm.enum_name = id.text
             expect(p, "DOT")
             let vtok = expect(p, "ID")
+            if check(p, "DOT") == 1 {
+                arm.enum_name = id.text + "." + vtok.text
+                vtok = expect(p, "ID")
+            }
             arm.variant_name = vtok.text
             arm.end_col = vtok.end_col
             if check(p, "LPAREN") == 1 {
@@ -1116,6 +1221,13 @@ fun parse_postfix(p: Parser, node: AstExpr): AstExpr {
                 n.name = field.text
                 n.field_inits = parse_field_inits(p)
                 current = n
+            } else if p.allow_struct_lit == 1 && current.kind == "FieldAccess" && current.object.kind == "Var" && peek_kind(p, "LBRACE") == 1 {
+                let n = ast_expr("EnumStructLit")
+                set_expr_span(n, p.source_path, field)
+                n.type_name = current.object.name + "." + current.name
+                n.name = field.text
+                n.field_inits = parse_field_inits(p)
+                current = n
             } else {
                 let n = ast_expr("FieldAccess")
                 set_expr_span(n, p.source_path, field)
@@ -1191,6 +1303,13 @@ fun parse_primary(p: Parser): AstExpr {
         let lb = advance(p)
         expect(p, "RBRACKET")
         let n = ast_expr("EmptyList")
+        set_expr_span(n, p.source_path, lb)
+        ret parse_postfix(p, n)
+    }
+    if peek_kind(p, "LBRACE") == 1 {
+        let lb = advance(p)
+        expect(p, "RBRACE")
+        let n = ast_expr("EmptyMap")
         set_expr_span(n, p.source_path, lb)
         ret parse_postfix(p, n)
     }

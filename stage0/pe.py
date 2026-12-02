@@ -27,9 +27,9 @@ DOS_STUB = bytes.fromhex(
 RUNTIME_KERNEL32 = {
     "ExitProcess", "GetStdHandle", "WriteFile", "CreateFileA",
     "ReadFile", "SetFilePointer", "CloseHandle", "GetFileSize",
-    "GetCommandLineA", "HeapAlloc", "GetProcessHeap",
+    "GetCommandLineA", "HeapAlloc", "HeapFree", "VirtualAlloc", "GetProcessHeap",
     "CreateProcessA", "WaitForSingleObject", "GetExitCodeProcess", "DeleteFileA",
-    "GetCurrentProcessId",
+    "GetCurrentProcessId", "FindFirstFileA", "FindNextFileA", "FindClose", "GetFileAttributesA",
 }
 
 

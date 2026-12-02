@@ -288,7 +288,7 @@ error[E0204] broken.qi:13:13: missing field 'label' in 'Item' literal
 | **M1：AI 裁判闭环** | 拆出独立 `sema.qi`；严格 `bool`；支持多错误收集；实现 `qi check`（文本 / JSON）与一等 `test` / 原生 `qi test` | 单次精准收集独立错误，原生 `qi test` 闭环跑通（已完成） |
 | **M1.5：信任链加固** | `sema` 唯一 `binding_id` 与 `resolved_type` 打通后端；`list[T]` 直接下标 + 越界检查；通用列表头布局；独立 `<error>` 哨兵；`write_file` 失败检测；`qi test` 防 `exit(0)` 假绿/独占临时文件/跨目标拦截；无损 UTF-8 JSON 转义；O(N) 词法缓冲；落盘 `docs/AI_SPEC.md` | Codex 评审指出的全部 P0/P1 与闭环断点均由回归测试锁死，不动点持续成立（已完成） |
 | **M2：去 `null` + Tagged Union + 自包含诊断** | 全字段结构体字面量构造、`let x: T = expr`、`[]` 空列表；带负载递归 `enum`（堆引用布局）+ 穷尽 `match`（表达式与语句）；`option[T]` 与 `result[T, E]` + `?` 传播；按需递归结构 `==`/`!=` 与接收者方法；自包含文本诊断（源码行 + `at:` 精确片段 + `def:` 声明 + 15 条截断） | `tests/m2/run.py` 全绿，漏字段、漏分支与错误传播均在 `qi check` 输出自包含诊断并拦截，自举不动点持续成立（已完成） |
-| **M3：局部性 + 内置 `map` + 双端 GC** | 实现 Folder-as-Package 模块系统（`import` / `pub`）；内置不可变键哈希表 `map[K, V]`（查找返回 `option[V]`）；先冻结根存活协议（切片视图与寄存器保活），再落地双端保守式 Mark-and-Sweep GC（含活视图/环/扩容压测） | 跨包编译与可见性检查生效；双端 GC 活对象零误收且峰值内存受控 |
+| **M3：局部性 + 内置 `map` + 双端 GC** | 实现 Folder-as-Package 模块系统（`import` / `as` / `pub`，含循环依赖与可见性校验）；内置不可变键哈希表 `map[K, V]`（`{}`、`set`/`get`/`has`/`del`/`keys`/`len`，拒绝可变键 `E0316`）；落地双端可移植保守式 Mark-and-Sweep GC（8 档 8–256B Slab + 大对象 `HeapAlloc`/`mmap` + 无符号指针边界 + 全寄存器压栈） | `tests/m3/run.py` 全绿：180+ MiB 压力峰值工作集 12.5 MiB 且活环/切片/map 零误收；跨包编译、可见性 `E0504` 与循环导入 `E0501` 全部生效；`gen1 == gen2` 字节不动点成立（已完成） |
 | **M4：实用化与 AI 压测** | 突破 4 参数限制；不可变切片 `str`/`list[T]`；值捕获闭包；轻量 `requires`/`ensures`；按需评估档位 2 极简泛型；基于 `docs/AI_SPEC.md`（≤ 4k tokens）用真实 Agent 零样本端到端写程序压测 | 仅喂 `AI_SPEC.md`，Agent 借助 `qi check` + `qi test` 一次任务交付可运行 Win/Linux 双端原生程序 |
 
 ---

@@ -52,6 +52,7 @@ type EmitterState {
     structs: StructInfo[]
     enums: AstEnumDef[]
     eq_types: str[]
+    hash_types: str[]
     loop_starts: i64[]
     loop_ends: i64[]
 }
@@ -179,6 +180,8 @@ fun emit_runtime(e: EmitterState, source: u8[]): i64 {
     ret 0
 }
 fun emit_runtime_helpers(e: EmitterState): i64 {
+    emit_runtime(e, embed("../runtime/gc.asm"))
+    emit_runtime(e, embed("../runtime/map.asm"))
     emit_runtime(e, embed("../runtime/str_alloc.asm"))
     emit_runtime(e, embed("../runtime/bytes.asm"))
     emit_runtime(e, embed("../runtime/str_cat.asm"))
@@ -218,6 +221,7 @@ fun make_emitter(out_path: str, target: str): EmitterState {
     e.structs = new StructInfo[]
     e.enums = new AstEnumDef[]
     e.eq_types = new str[]
+    e.hash_types = new str[]
     e.loop_starts = new i64[]
     e.loop_ends = new i64[]
     ret e
@@ -312,13 +316,16 @@ fun user_type(name: str): TypeInfo {
     if sema_is_result(name) == 1 {
         ret type_info("result", name)
     }
+    if sema_is_map(name) == 1 {
+        ret type_info("map", name)
+    }
     ret type_struct(name)
 }
 fun type_str_repr(t: TypeInfo): str {
     if t.kind == "i64" || t.kind == "u8" || t.kind == "bool" || t.kind == "str" || t.kind == "void" {
         ret t.kind
     }
-    if t.kind == "option" || t.kind == "result" || t.kind == "struct" {
+    if t.kind == "option" || t.kind == "result" || t.kind == "map" || t.kind == "struct" {
         ret t.name
     }
     if t.kind == "array" {
@@ -373,6 +380,33 @@ fun get_eq_helper_name(e: EmitterState, typ_str: str): str {
     push(e.eq_types, typ_str)
     ret "_qi_eq_" + itoa(id)
 }
+fun get_map_eq_fn_name(e: EmitterState, typ_str: str): str {
+    if typ_str == "i64" || typ_str == "u8" || typ_str == "bool" {
+        ret "_eq_i64"
+    }
+    if typ_str == "str" {
+        ret "_eq_str"
+    }
+    ret get_eq_helper_name(e, typ_str)
+}
+fun get_hash_fn_name(e: EmitterState, typ_str: str): str {
+    if typ_str == "i64" || typ_str == "u8" || typ_str == "bool" {
+        ret "_hash_i64"
+    }
+    if typ_str == "str" {
+        ret "_hash_str"
+    }
+    let i = 0
+    for i < e.hash_types.len {
+        if e.hash_types.data[i] == typ_str {
+            ret "_qi_hash_" + itoa(i)
+        }
+        i = i + 1
+    }
+    let id = e.hash_types.len
+    push(e.hash_types, typ_str)
+    ret "_qi_hash_" + itoa(id)
+}
 fun codegen_error(message: str): i64 {
     print("codegen: ")
     print(message)
@@ -419,7 +453,7 @@ fun collect_expr_strings(e: EmitterState, node: AstExpr): i64 {
             collect_expr_strings(e, node.field_inits.data[i].value)
             i = i + 1
         }
-    } else if node.kind == "MethodCall" {
+    } else if node.kind == "MethodCall" || node.kind == "MapMethod" {
         collect_expr_strings(e, node.object)
         let i = 0
         for i < node.args.len {
@@ -663,6 +697,16 @@ fun find_field_on_type(e: EmitterState, obj_type: TypeInfo, field_name: str): Fi
         }
         die("unknown list field")
     }
+    if obj_type.kind == "map" {
+        let f = new FieldInfo
+        f.name = field_name
+        if field_name == "len" {
+            f.typ = type_i64()
+            f.offset = 8
+            ret f
+        }
+        die("unknown map field")
+    }
     ret find_field_info(e, field_layout_name(obj_type), field_name)
 }
 fun add_local_bound(e: EmitterState, name: str, typ: TypeInfo, binding_id: i64): i64 {
@@ -797,8 +841,11 @@ fun expr_type(e: EmitterState, expr: AstExpr): TypeInfo {
         if expr.name == "write_file" {
             ret type_i64()
         }
-        if expr.name == "file_exists" || expr.name == "os_pid" || expr.name == "os_run" || expr.name == "os_remove" {
+        if expr.name == "file_exists" || expr.name == "os_pid" || expr.name == "os_run" || expr.name == "os_remove" || expr.name == "os_is_dir" {
             ret type_i64()
+        }
+        if expr.name == "os_list_dir" {
+            ret type_array("str")
         }
         if expr.name == "host_os" {
             ret type_str()
@@ -1130,6 +1177,24 @@ fun emit_call_expr(e: EmitterState, expr: AstExpr): i64 {
         emit_expr(e, expr.args.data[0])
         emit_mov(e, "rcx", "rax")
         emit_call_inst(e, "_os_remove")
+        ret 0
+    }
+    if name == "os_is_dir" {
+        if expr.args.len != 1 {
+            codegen_error("os_is_dir expects (str)")
+        }
+        emit_expr(e, expr.args.data[0])
+        emit_mov(e, "rcx", "rax")
+        emit_call_inst(e, "_os_is_dir")
+        ret 0
+    }
+    if name == "os_list_dir" {
+        if expr.args.len != 1 {
+            codegen_error("os_list_dir expects (str)")
+        }
+        emit_expr(e, expr.args.data[0])
+        emit_mov(e, "rcx", "rax")
+        emit_call_inst(e, "_os_list_dir")
         ret 0
     }
     if name == "assert" {
@@ -1666,6 +1731,59 @@ fun emit_empty_list(e: EmitterState, expr: AstExpr): i64 {
     emit_mov(e, "rax", "rcx")
     ret 0
 }
+fun emit_empty_map(e: EmitterState, expr: AstExpr): i64 {
+    let kt = sema_map_key(expr.type_name)
+    let hfn = get_hash_fn_name(e, kt)
+    let efn = get_map_eq_fn_name(e, kt)
+    out_line(e, "    lea rcx, [" + hfn + "]")
+    out_line(e, "    lea rdx, [" + efn + "]")
+    emit_call_inst(e, "_map_new")
+    ret 0
+}
+fun emit_map_method(e: EmitterState, expr: AstExpr): i64 {
+    let slots = new i64[]
+    emit_expr(e, expr.object)
+    push(slots, temp_save_rax(e))
+    let i = 0
+    for i < expr.args.len {
+        emit_expr(e, expr.args.data[i])
+        push(slots, temp_save_rax(e))
+        i = i + 1
+    }
+    emit_stack_load(e, "rcx", slots.data[0])
+    if expr.name == "set" {
+        emit_stack_load(e, "rdx", slots.data[1])
+        emit_stack_load(e, "r8", slots.data[2])
+        emit_call_inst(e, "_map_set")
+        ret 0
+    }
+    if expr.name == "get" {
+        emit_stack_load(e, "rdx", slots.data[1])
+        emit_call_inst(e, "_map_get")
+        ret 0
+    }
+    if expr.name == "has" {
+        emit_stack_load(e, "rdx", slots.data[1])
+        emit_call_inst(e, "_map_has")
+        ret 0
+    }
+    if expr.name == "del" {
+        emit_stack_load(e, "rdx", slots.data[1])
+        emit_call_inst(e, "_map_del")
+        ret 0
+    }
+    if expr.name == "keys" {
+        let kt = sema_map_key(expr.type_name)
+        let el_size = 8
+        if kt == "u8" {
+            el_size = 1
+        }
+        emit_mov_i(e, "rdx", el_size)
+        emit_call_inst(e, "_map_keys")
+        ret 0
+    }
+    ret 0
+}
 fun emit_opt_none(e: EmitterState): i64 {
     emit_mov(e, "rcx", "16")
     emit_call_inst(e, "_rt_alloc")
@@ -1866,6 +1984,10 @@ fun emit_expr(e: EmitterState, expr: AstExpr): i64 {
         emit_empty_list(e, expr)
         ret 0
     }
+    if expr.kind == "EmptyMap" {
+        emit_empty_map(e, expr)
+        ret 0
+    }
     if expr.kind == "StructLit" {
         emit_struct_lit(e, expr)
         ret 0
@@ -1904,6 +2026,10 @@ fun emit_expr(e: EmitterState, expr: AstExpr): i64 {
     }
     if expr.kind == "MethodCall" {
         emit_method_call(e, expr)
+        ret 0
+    }
+    if expr.kind == "MapMethod" {
+        emit_map_method(e, expr)
         ret 0
     }
     if expr.kind == "Match" {
@@ -2392,6 +2518,97 @@ fun emit_eq_helpers(e: EmitterState): i64 {
     }
     ret 0
 }
+fun emit_hash_combine_field(e: EmitterState, typ_str: str): i64 {
+    let hfn = get_hash_fn_name(e, typ_str)
+    emit_call_inst(e, hfn)
+    emit_mov(e, "rcx", "[rbp-16]")
+    emit_mov(e, "rdx", "rax")
+    emit_call_inst(e, "_hash_combine")
+    emit_mov(e, "[rbp-16]", "rax")
+    ret 0
+}
+fun emit_hash_one_helper(e: EmitterState, id: i64, typ_str: str): i64 {
+    let done_id = fresh_label(e)
+    emit_label(e, "_qi_hash_" + itoa(id))
+    emit_inst(e, "push rbp")
+    emit_mov(e, "rbp", "rsp")
+    emit_inst(e, "sub rsp, 48")
+    emit_mov(e, "[rbp-8]", "rcx")
+    emit_mov(e, "rcx", "[rcx]")
+    emit_call_inst(e, "_hash_i64")
+    emit_mov(e, "[rbp-16]", "rax")
+    if sema_is_option(typ_str) == 1 {
+        let inner_t = sema_option_inner(typ_str)
+        emit_mov(e, "rax", "[rbp-8]")
+        emit_inst(e, "cmp qword [rax], 1")
+        emit_jmp_id(e, "jne", "L", done_id)
+        emit_mov(e, "rcx", "[rax+8]")
+        emit_hash_combine_field(e, inner_t)
+    } else if sema_is_result(typ_str) == 1 {
+        let ok_t = sema_result_ok(typ_str)
+        let err_t = sema_result_err(typ_str)
+        let err_branch = fresh_label(e)
+        emit_mov(e, "rax", "[rbp-8]")
+        emit_inst(e, "cmp qword [rax], 0")
+        emit_jmp_id(e, "jne", "L", err_branch)
+        if ok_t != "void" {
+            emit_mov(e, "rcx", "[rax+8]")
+            emit_hash_combine_field(e, ok_t)
+        }
+        emit_jmp_id(e, "jmp", "L", done_id)
+        emit_label_id(e, "L", err_branch)
+        emit_mov(e, "rax", "[rbp-8]")
+        emit_mov(e, "rcx", "[rax+8]")
+        emit_hash_combine_field(e, err_t)
+    } else if find_enum_def(e, typ_str) >= 0 {
+        let en = e.enums.data[find_enum_def(e, typ_str)]
+        let vi = 0
+        for vi < en.variants.len {
+            let v = en.variants.data[vi]
+            if v.kind != "Unit" {
+                let next_v = fresh_label(e)
+                emit_mov(e, "rax", "[rbp-8]")
+                emit_mov(e, "rax", "[rax]")
+                out_s(e, "    cmp rax, ")
+                out_i(e, v.tag)
+                out_nl(e)
+                emit_jmp_id(e, "jne", "L", next_v)
+                if v.kind == "Tuple" {
+                    emit_mov(e, "rax", "[rbp-8]")
+                    emit_mov(e, "rcx", "[rax+8]")
+                    emit_hash_combine_field(e, v.payload_type)
+                } else if v.kind == "Struct" {
+                    let fi = 0
+                    for fi < v.fields.len {
+                        let f = v.fields.data[fi]
+                        emit_mov(e, "rax", "[rbp-8]")
+                        out_s(e, "    mov rcx, [rax+")
+                        out_i(e, 8 + fi * 8)
+                        out_line(e, "]")
+                        emit_hash_combine_field(e, f.type_name)
+                        fi = fi + 1
+                    }
+                }
+                emit_jmp_id(e, "jmp", "L", done_id)
+                emit_label_id(e, "L", next_v)
+            }
+            vi = vi + 1
+        }
+    }
+    emit_label_id(e, "L", done_id)
+    emit_mov(e, "rax", "[rbp-16]")
+    emit_epilogue(e)
+    out_nl(e)
+    ret 0
+}
+fun emit_hash_helpers(e: EmitterState): i64 {
+    let i = 0
+    for i < e.hash_types.len {
+        emit_hash_one_helper(e, i, e.hash_types.data[i])
+        i = i + 1
+    }
+    ret 0
+}
 fun emit_program(e: EmitterState, ast: AstProgram): i64 {
     e.externs = ast.externs
     e.enums = ast.enums
@@ -2435,6 +2652,7 @@ fun emit_program(e: EmitterState, ast: AstProgram): i64 {
         i = i + 1
     }
     emit_eq_helpers(e)
+    emit_hash_helpers(e)
     emit_runtime_helpers(e)
     if e.out_path.len > 0 {
         let written = write_file(e.out_path, e.out_buf)

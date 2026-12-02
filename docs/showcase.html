@@ -688,7 +688,7 @@
     <a class="brand" href="#">
       <div class="seal-mark">契</div>
       <span class="brand-name">qi-lang</span>
-      <span class="brand-tag">M2 · self-hosted</span>
+      <span class="brand-tag">M3 · self-hosted + GC</span>
     </a>
     <nav class="nav-links">
       <a class="hide-sm" href="#why">设计哲学</a>
@@ -713,13 +713,13 @@
         <p class="hero-lead">
           过去 70 年，编程语言都在讨好人类的手指——省打字、加语法糖、搞隐式魔法。
           但 AI Agent <strong>不怕多敲字，只怕隐式黑箱、空指针暗雷和三分钟一次的编译反馈</strong>。
-          <strong>Qi（契）</strong> 把 Go 的极简直白、ML/Rust 的无 <code>null</code> 强护栏、和 0.4 秒单文件双端原生编译焊在一起。
+          <strong>Qi（契）</strong> 把 Go 的极简直白、ML/Rust 的无 <code>null</code> 强护栏、双端自动 GC 和 0.48 秒单文件原生编译焊在一起。
         </p>
         <div class="hero-actions">
           <a class="btn btn-primary" href="#playground">看真实代码与自包含裁判 →</a>
           <a class="btn btn-ghost" href="#quickstart">本地 1 秒自举体验</a>
         </div>
-        <div class="hero-quote">源自 yi-lang（易）种子 · 0 GCC · 0 LLVM · 0 NASM · 0 libc</div>
+        <div class="hero-quote">源自 yi-lang（易）种子 · 0 GCC · 0 LLVM · 0 NASM · 0 libc · 双端自动 GC</div>
       </div>
 
       <div class="term-card">
@@ -730,24 +730,21 @@
         <div class="term-body"><span class="t-prompt">$</span> <span class="t-cmd">python build.py</span>
 <span class="t-dim">=== [1/3] Stage-0 (pure Python) -> qi-seed.exe ===</span>
 <span class="t-dim">=== [2/3] Seed -> Generation 1 (self-hosted) ===</span>
-<span class="t-dim">gen1: 395776 bytes  (0.348 s)</span>
+<span class="t-dim">gen1: 514048 bytes  (0.494 s)</span>
 <span class="t-dim">=== [3/3] Gen 1 -> Gen 2 (fixed-point check) ===</span>
-<span class="t-dim">gen2: 395776 bytes  (0.355 s)</span>
-<span class="t-hash">sha256: 6ebbfda7078f7a68c5f17f9f...c98e4497</span>
+<span class="t-dim">gen2: 514048 bytes  (0.476 s)</span>
+<span class="t-hash">sha256: 0e0c1da5c93136ffd31f39d4...1814356</span>
 <span class="t-ok">OK: byte-identical fixed point -> build\qi.exe</span>
 
-<span class="t-prompt">$</span> <span class="t-cmd">.\build\qi.exe check m2_app.qi</span>
+<span class="t-prompt">$</span> <span class="t-cmd">.\build\qi.exe check app</span>
 <span class="t-ok">OK</span>
 
-<span class="t-prompt">$</span> <span class="t-cmd">.\build\qi.exe test m2_app.qi</span>
-<span class="t-ok">  PASS</span>  struct literals, [] &amp; receiver methods
-<span class="t-ok">  PASS</span>  option[T] linked list without null
-<span class="t-ok">  PASS</span>  recursive enum, match &amp; structural eq
-<span class="t-ok">  PASS</span>  result[T, E] and ? propagation
-<span class="t-ok">5 passed, 0 failed</span>
+<span class="t-prompt">$</span> <span class="t-cmd">.\build\qi.exe test app</span>
+<span class="t-ok">  PASS</span>  cross-package types, methods, enums, map &amp; GC
+<span class="t-ok">1 passed, 0 failed</span>
 
-<span class="t-prompt">$</span> <span class="t-cmd">.\build\qi.exe build --target linux -o app m2_app.qi</span>
-<span class="t-ok">app  (static ELF64, zero libc)</span></div>
+<span class="t-prompt">$</span> <span class="t-cmd">.\build\qi.exe build --target linux -o app-linux app</span>
+<span class="t-ok">app-linux  (static ELF64 + GC, zero libc)</span></div>
       </div>
     </div>
   </section>
@@ -755,12 +752,12 @@
   <!-- ── REAL METRICS ── -->
   <div class="metrics">
     <div class="metric">
-      <div class="metric-val">396 <span class="unit">KB</span></div>
-      <div class="metric-label">单个 <code>qi.exe</code> 包含完整前端、语义检查、x64 汇编器与 Win/Linux 双端写入器</div>
+      <div class="metric-val">514 <span class="unit">KB</span></div>
+      <div class="metric-label">单个 <code>qi.exe</code> 包含完整前端、包系统、x64 汇编器、双端 GC 与 PE/ELF 写入器</div>
     </div>
     <div class="metric">
-      <div class="metric-val">0.4 <span class="unit">s</span></div>
-      <div class="metric-label">编译器完整自举耗时，每次构建严格检验 <code>gen1 == gen2</code> 逐字节不动点</div>
+      <div class="metric-val">0.48 <span class="unit">s</span></div>
+      <div class="metric-label">编译器完整自举耗时（内置 GC 实跑），严格验证 <code>gen1 == gen2</code> 逐字节不动点</div>
     </div>
     <div class="metric">
       <div class="metric-val">0 <span class="unit">依赖</span></div>
@@ -809,7 +806,7 @@
           <div class="card-num">PRINCIPLE 03</div>
           <h3>小到能一口气读完的原生工具链</h3>
           <p>
-            不是套壳转译 C，也不是 2 GB 的 LLVM 前端。一个 396 KB 单文件二进制搞定 <code>qi check</code>、<code>qi test</code>（自带防 <code>exit(0)</code> 假绿校验）和 <code>qi build</code>，并能零依赖跨平台直出 Windows PE32+ 与 Linux 静态 ELF64。
+            不是套壳转译 C，也不是 2 GB 的 LLVM 前端。一个 514 KB 单文件二进制搞定 <code>qi check</code>、<code>qi test</code>（自带防 <code>exit(0)</code> 假绿校验）和 <code>qi build</code>，内置双端保守式 GC 并零依赖直出 Windows PE32+ 与 Linux 静态 ELF64。
           </p>
           <div class="vs">vs Go / Rust：比 Go 更严的空值/和类型护栏，比 Rust 快一个量级的反馈环</div>
         </div>
@@ -881,20 +878,22 @@
         </div>
         <div class="ortho-box">
           <div class="ortho-sig">map<span>[K, V]</span></div>
-          <p>内置哈希表，查找返回 <code>option[V]</code>，键限定为不可变值类型，彻底消灭改字段导致哈希漂移的暗坑。</p>
-          <span class="badge badge-next">M3 即将落地</span>
+          <p>内置 GC 哈希表，<code>{}</code> 空字面量，<code>get(k)</code> 返回 <code>option[V]</code>，键限定为不可变值类型（拒绝可变 struct/list），彻底消灭哈希漂移暗坑。</p>
+          <span class="badge badge-done">M3 已实装</span>
         </div>
       </div>
 
       <div class="kw-panel">
         <div class="kw-panel-head">
-          <h3>全语言仅 16 个关键字——且几乎全部是 LL(1) 前导引导词</h3>
-          <span class="kw-panel-meta">Qi 16 · Go 25 · Python 35 · Rust 38+ · C++ 90+</span>
+          <h3>全语言仅 18 个关键字——且几乎全部是 LL(1) 前导引导词</h3>
+          <span class="kw-panel-meta">Qi 18 · Go 25 · Python 35 · Rust 38+ · C++ 90+</span>
         </div>
         <div class="kw-groups">
           <div>
-            <div class="kw-group-title">顶层前导声明（5）</div>
+            <div class="kw-group-title">顶层前导声明与包边界（7）</div>
             <div class="kw-chips">
+              <span class="kw-chip lead">import</span>
+              <span class="kw-chip lead">pub</span>
               <span class="kw-chip lead">fun</span>
               <span class="kw-chip lead">type</span>
               <span class="kw-chip lead">enum</span>
@@ -965,28 +964,28 @@
               <td>无编译期强校验</td>
               <td>秒级</td>
               <td>大项目较慢（拖慢 Agent 循环）</td>
-              <td class="col-qi">毫秒级（0.4s 完整自举）</td>
+              <td class="col-qi">毫秒级（0.48s 完整自举）</td>
             </tr>
             <tr>
               <td>AI 心智摩擦</td>
               <td>动态类型易藏隐性 bug</td>
               <td>低（显式直白）</td>
               <td>生命周期 / Trait 体操易陷入死循环</td>
-              <td class="col-qi">极低（自动 GC 规划 + 零宏零继承）</td>
+              <td class="col-qi">极低（内置双端 GC + 零宏零继承）</td>
             </tr>
             <tr>
               <td>AI 诊断舒适度</td>
               <td>需拼凑外部 linter/typechecker</td>
               <td>简洁但缺少关联定义</td>
               <td>提示丰富但依赖重工具链</td>
-              <td class="col-qi">通过即 <code>OK</code>；失败自包含源码行 + <code>def:</code> 声明，免多余 <code>read_file</code></td>
+              <td class="col-qi">通过即 <code>OK</code>；失败自包含源码行 + <code>at:</code> + <code>def:</code>，免多余 <code>read_file</code></td>
             </tr>
             <tr>
               <td>工具链体量</td>
               <td>解释器 + 虚拟环境依赖</td>
               <td>数百 MB 工具链</td>
               <td>GB 级 LLVM + Cargo</td>
-              <td class="col-qi">396 KB 单文件，Win/Linux 零依赖交叉直出</td>
+              <td class="col-qi">514 KB 单文件，内置双端 GC，Win/Linux 零依赖直出</td>
             </tr>
           </tbody>
         </table>
@@ -1095,12 +1094,12 @@
           <div class="mile-head"><span>M2 · 无 null、和类型与自包含诊断</span><span class="badge badge-done">DONE</span></div>
           <p>全字段结构体字面量、带负载递归 <code>enum</code>、穷尽 <code>match</code>、<code>option/result/?</code>、结构 <code>==</code>、接收者方法与附带 <code>def:</code> 的自包含文本诊断。</p>
         </div>
-        <div class="mile next">
-          <div class="mile-head"><span>M3 · 包、map 与双端 GC</span><span class="badge badge-next">NEXT</span></div>
-          <p>Folder-as-Package 模块系统（<code>import</code> / <code>pub</code>）、不可变键 <code>map[K, V]</code>、双端保守式 Mark-and-Sweep GC。</p>
+        <div class="mile done">
+          <div class="mile-head"><span>M3 · 包、map 与双端 GC</span><span class="badge badge-done">DONE</span></div>
+          <p>Folder-as-Package 模块系统（<code>import</code> / <code>as</code> / <code>pub</code> + 环与可见性校验）、不可变键 <code>map[K, V]</code>、双端保守式 Mark-and-Sweep GC（180 MiB 压测峰值 12.5 MiB）。</p>
         </div>
         <div class="mile next">
-          <div class="mile-head"><span>M4 · 实用化与 Agent 压测</span><span class="badge badge-next">PLANNED</span></div>
+          <div class="mile-head"><span>M4 · 实用化与 Agent 压测</span><span class="badge badge-next">NEXT</span></div>
           <p>突破 4 参数限制、不可变切片、值捕获闭包、<code>requires/ensures</code> 契约与真实 Agent 零样本压测。</p>
         </div>
       </div>
@@ -1117,8 +1116,8 @@
       </div>
       <div class="qs-box">
         <pre class="qs-pre" id="qsCmds">cd C:\Users\MECHREV\projects\qi-lang
-python build.py                                           # 0.4s 孵化 + gen1 == gen2 不动点
-python test.py                                            # 跑全套 stage0 / e2e / M1 / M2 测试
+python build.py                                           # 0.5s 孵化 + gen1 == gen2 不动点
+python test.py                                            # 跑全套 stage0 / e2e / M1 / M2 / M3 测试
 .\build\qi.exe check examples\00_hello_world.qi           # 通过直接返回 OK
 .\build\qi.exe build --target linux -o hello-linux examples\00_hello_world.qi</pre>
         <button class="copy-btn" id="copyBtn">复制命令</button>

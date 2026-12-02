@@ -27,7 +27,10 @@ REGS: dict[str, tuple[int, int]] = {
 ALU_EXT = {"add": 0, "or": 1, "and": 4, "sub": 5, "xor": 6, "cmp": 7}
 ALU_LOAD_OP = {"add": 0x03, "or": 0x0B, "and": 0x23, "sub": 0x2B, "xor": 0x33, "cmp": 0x3B}
 ALU_STORE_OP = {"add": 0x01, "or": 0x09, "and": 0x21, "sub": 0x29, "xor": 0x31, "cmp": 0x39}
-JUMP_CC = {"je": 0x84, "jz": 0x84, "jne": 0x85, "jnz": 0x85, "jns": 0x89, "jl": 0x8C, "jge": 0x8D, "jle": 0x8E, "jg": 0x8F}
+JUMP_CC = {
+    "jb": 0x82, "jae": 0x83, "je": 0x84, "jz": 0x84, "jne": 0x85, "jnz": 0x85,
+    "jbe": 0x86, "ja": 0x87, "jns": 0x89, "jl": 0x8C, "jge": 0x8D, "jle": 0x8E, "jg": 0x8F,
+}
 SET_CC = {"sete": 0x94, "setne": 0x95, "setl": 0x9C, "setge": 0x9D, "setle": 0x9E, "setg": 0x9F}
 SCALE_BITS = {1: 0, 2: 1, 4: 2, 8: 3}
 
@@ -410,11 +413,17 @@ def _emit_instruction(image: ExeImage, name: str, a: AsmOperand, b: AsmOperand) 
         else:
             raise RuntimeError("assembler: unsupported imul operands")
     elif name == "call" and count == 1:
-        if a.kind != 4:
-            raise RuntimeError("assembler: call target must be a symbol")
-        _emit_u8(image, 0xE8)
-        _reloc(image, 1, a.symbol)
-        _emit_u32(image, 0)
+        if a.kind == 1 and a.width == 64:
+            if a.reg >= 8:
+                _emit_u8(image, 0x41)
+            _emit_u8(image, 0xFF)
+            _emit_u8(image, 0xD0 + (a.reg & 7))
+        elif a.kind == 4:
+            _emit_u8(image, 0xE8)
+            _reloc(image, 1, a.symbol)
+            _emit_u32(image, 0)
+        else:
+            raise RuntimeError("assembler: call target must be a symbol or 64-bit register")
     elif name == "jmp" or name in JUMP_CC:
         if a.kind != 4:
             raise RuntimeError("assembler: jump target must be a label")

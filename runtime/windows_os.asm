@@ -8,12 +8,18 @@ extern CloseHandle
 extern GetFileSize
 extern GetCommandLineA
 extern HeapAlloc
+extern HeapFree
+extern VirtualAlloc
 extern GetProcessHeap
 extern CreateProcessA
 extern WaitForSingleObject
 extern GetExitCodeProcess
 extern DeleteFileA
 extern GetCurrentProcessId
+extern GetFileAttributesA
+extern FindFirstFileA
+extern FindNextFileA
+extern FindClose
 
 section .data
 _written:
@@ -28,30 +34,82 @@ _host_os_obj:
 
 section .text
 
-; ── _rt_init: initialize Windows process heap and argv ──
+; ── _rt_init: initialize Windows process heap, GC, and argv ──
+; rcx = initial rsp at _start (above main's stack frame)
 _rt_init:
     push rbp
     mov rbp, rsp
     sub rsp, 32
+    and rcx, -8
+    mov [_gc_stack_high], rcx
     call GetProcessHeap
     mov [_heap], rax
+    call _gc_init
     call _argv_init
     mov [_argv], rax
     mov rsp, rbp
     pop rbp
     ret
 
-; ── _rt_alloc: allocate rcx zero-initialized bytes from process heap ──
+; ── _os_raw_try_alloc: raw zeroed HeapAlloc (returns 0 on OOM) ──
 ; rcx = byte count
-; returns: rax = pointer
-_rt_alloc:
+_os_raw_try_alloc:
     push rbp
     mov rbp, rsp
     sub rsp, 32
+    cmp rcx, 0
+    jg _os_raw_try_alloc_go
+    mov rcx, 8
+_os_raw_try_alloc_go:
     mov r8, rcx
     mov rcx, [_heap]
     mov edx, 8              ; HEAP_ZERO_MEMORY
     call HeapAlloc
+    mov rsp, rbp
+    pop rbp
+    ret
+
+; ── _os_raw_free: release a raw HeapAlloc block ──
+; rcx = pointer (ignored if 0)
+_os_raw_free:
+    push rbp
+    mov rbp, rsp
+    sub rsp, 32
+    test rcx, rcx
+    jz _os_raw_free_done
+    mov r8, rcx
+    mov rcx, [_heap]
+    xor edx, edx
+    call HeapFree
+_os_raw_free_done:
+    mov rsp, rbp
+    pop rbp
+    ret
+
+; ── _os_arena_reserve: reserve virtual address space for GC slab arena ──
+; rcx = size in bytes, returns rax = base or 0
+_os_arena_reserve:
+    push rbp
+    mov rbp, rsp
+    sub rsp, 32
+    mov rdx, rcx
+    xor ecx, ecx
+    mov r8d, 8192           ; MEM_RESERVE
+    mov r9d, 4              ; PAGE_READWRITE
+    call VirtualAlloc
+    mov rsp, rbp
+    pop rbp
+    ret
+
+; ── _os_arena_commit: commit one slab page inside reserved arena ──
+; rcx = address, rdx = size in bytes, returns rax = addr or 0
+_os_arena_commit:
+    push rbp
+    mov rbp, rsp
+    sub rsp, 32
+    mov r8d, 4096           ; MEM_COMMIT
+    mov r9d, 4              ; PAGE_READWRITE
+    call VirtualAlloc
     mov rsp, rbp
     pop rbp
     ret
@@ -479,6 +537,136 @@ _os_remove_do:
 _os_remove_fail:
     mov rax, -1
 _os_remove_done:
+    mov rsp, rbp
+    pop rbp
+    ret
+
+; ── _os_is_dir: return 1 if path (&str in rcx) is a directory, 0 otherwise ──
+_os_is_dir:
+    push rbp
+    mov rbp, rsp
+    sub rsp, 48
+    mov [rbp-8], rcx
+    mov rdx, [rcx]
+    mov r8, [rcx+8]
+    xor r9, r9
+_os_is_dir_scan:
+    cmp r9, r8
+    jge _os_is_dir_check
+    cmp byte [rdx+r9], 0
+    je _os_is_dir_no
+    inc r9
+    jmp _os_is_dir_scan
+_os_is_dir_check:
+    mov rcx, [rbp-8]
+    mov rcx, [rcx]
+    call GetFileAttributesA
+    cmp eax, -1
+    je _os_is_dir_no
+    and eax, 16                     ; FILE_ATTRIBUTE_DIRECTORY
+    test eax, eax
+    jz _os_is_dir_no
+    mov rax, 1
+    jmp _os_is_dir_done
+_os_is_dir_no:
+    xor eax, eax
+_os_is_dir_done:
+    mov rsp, rbp
+    pop rbp
+    ret
+
+; ── _os_list_dir: return str[] of entry names in dir (&str in rcx), excluding . and .. ──
+_os_list_dir:
+    push rbp
+    mov rbp, rsp
+    sub rsp, 96
+    mov [rbp-8], rcx                ; &path str
+    ; Allocate output str[] header
+    mov rcx, 24
+    call _rt_alloc
+    mov [rbp-16], rax               ; out list
+    ; Reject interior NUL
+    mov rcx, [rbp-8]
+    mov rdx, [rcx]
+    mov r8, [rcx+8]
+    xor r9, r9
+_os_ld_scan:
+    cmp r9, r8
+    jge _os_ld_build_pat
+    cmp byte [rdx+r9], 0
+    je _os_ld_done
+    inc r9
+    jmp _os_ld_scan
+_os_ld_build_pat:
+    ; Build pattern: path + "\\*\0"
+    mov rcx, r8
+    add rcx, 3
+    call _rt_alloc
+    mov [rbp-24], rax               ; pattern buf
+    mov rcx, [rbp-8]
+    mov rdx, [rcx]                  ; src
+    mov r8, [rcx+8]                 ; len
+    xor r9, r9
+_os_ld_copy:
+    cmp r9, r8
+    jge _os_ld_copy_end
+    mov r10b, [rdx+r9]
+    mov [rax+r9], r10b
+    inc r9
+    jmp _os_ld_copy
+_os_ld_copy_end:
+    mov byte [rax+r8], 92           ; '\\'
+    mov byte [rax+r8+1], 42         ; '*'
+    mov byte [rax+r8+2], 0
+    ; Allocate WIN32_FIND_DATAA (320 bytes; cFileName at +44)
+    mov rcx, 320
+    call _rt_alloc
+    mov [rbp-32], rax               ; find_data
+    mov rcx, [rbp-24]
+    mov rdx, rax
+    call FindFirstFileA
+    cmp rax, -1
+    je _os_ld_done
+    mov [rbp-40], rax               ; handle
+_os_ld_loop:
+    mov r8, [rbp-32]
+    add r8, 44                      ; cFileName
+    xor r9, r9
+_os_ld_strlen:
+    cmp byte [r8+r9], 0
+    je _os_ld_check_dot
+    inc r9
+    jmp _os_ld_strlen
+_os_ld_check_dot:
+    cmp r9, 1
+    jne _os_ld_check_dotdot
+    cmp byte [r8], 46               ; '.'
+    je _os_ld_next
+_os_ld_check_dotdot:
+    cmp r9, 2
+    jne _os_ld_push
+    cmp byte [r8], 46
+    jne _os_ld_push
+    cmp byte [r8+1], 46
+    je _os_ld_next
+_os_ld_push:
+    mov rcx, r8
+    mov rdx, r9
+    call _str_alloc
+    mov rcx, [rbp-16]
+    mov rdx, rax
+    mov r8, 8
+    call _arr_push
+_os_ld_next:
+    mov rcx, [rbp-40]
+    mov rdx, [rbp-32]
+    call FindNextFileA
+    test eax, eax
+    jnz _os_ld_loop
+    mov rcx, [rbp-40]
+    call FindClose
+_os_ld_done:
+    mov rax, [rbp-16]
     mov rsp, rbp
     pop rbp
     ret

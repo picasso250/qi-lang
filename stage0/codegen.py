@@ -19,6 +19,7 @@ class Emitter:
             "print", "itoa", "str_new", "bytes",
             "read_file", "write_file", "str_slice", "push", "extend",
             "exit", "file_exists", "host_os", "os_pid", "os_run", "os_remove",
+            "os_is_dir", "os_list_dir",
         }
         self.local_offset = {}  # var name -> stack offset relative to rbp
         self.local_types = {}
@@ -617,6 +618,18 @@ class Emitter:
                 self.emit_expr(args[0])
                 self.emit_mov("rcx", "rax")
                 self.emit_call_inst("_os_remove")
+            elif name == "os_is_dir":
+                if len(args) != 1 or self._expr_type(args[0]) != "&str":
+                    raise RuntimeError("os_is_dir expects (str)")
+                self.emit_expr(args[0])
+                self.emit_mov("rcx", "rax")
+                self.emit_call_inst("_os_is_dir")
+            elif name == "os_list_dir":
+                if len(args) != 1 or self._expr_type(args[0]) != "&str":
+                    raise RuntimeError("os_list_dir expects (str)")
+                self.emit_expr(args[0])
+                self.emit_mov("rcx", "rax")
+                self.emit_call_inst("_os_list_dir")
             elif name == "itoa":
                 # itoa(n) → &str (heap-allocated)
                 self.emit_expr(args[0])     # rax = n
@@ -945,8 +958,11 @@ class Emitter:
             if name in ("bytes", "read_file"):
                 self._ensure_array_type("u8")
                 return "&_arr_u8"
-            if name in ("write_file", "file_exists", "os_pid", "os_run", "os_remove"):
+            if name in ("write_file", "file_exists", "os_pid", "os_run", "os_remove", "os_is_dir"):
                 return "i64"
+            if name == "os_list_dir":
+                self._ensure_array_type("str")
+                return "&_arr_str"
             if name in ("print", "extend", "exit"):
                 return "void"
             # User-defined function

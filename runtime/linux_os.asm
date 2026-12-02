@@ -1,10 +1,6 @@
 ; ── Linux x86-64 static syscall OS runtime (zero libc) ──
 
 section .data
-_heap_cur:
-    dq 0
-_heap_end:
-    dq 0
 _host_os_bytes:
     db 108, 105, 110, 117, 120, 0
 _host_os_obj:
@@ -13,75 +9,115 @@ _host_os_obj:
 
 section .text
 
-; ── _rt_init: initialize argv from Linux kernel entry stack pointer ──
-; rcx = initial rsp at _start ([rcx] = argc, [rcx+8] = argv[0], ...)
+; ── _rt_init: initialize GC and argv from Linux kernel entry stack pointer ──
+; rcx = initial rsp at _start ([rcx] = argc, [rcx+8] = argv[0], ..., above main's frame)
 _rt_init:
     push rbp
     mov rbp, rsp
     sub rsp, 32
+    mov [rbp-8], rcx
+    and rcx, -8
+    mov [_gc_stack_high], rcx
+    call _gc_init
+    mov rcx, [rbp-8]
     call _argv_init
     mov [_argv], rax
     mov rsp, rbp
     pop rbp
     ret
 
-; ── _rt_alloc: bump-allocate rcx zero-initialized bytes backed by mmap ──
-; rcx = byte count
-; returns: rax = 8-byte-aligned pointer to zeroed memory
-_rt_alloc:
-    cmp rcx, 0
-    jg _rt_alloc_align
-    mov rcx, 8
-_rt_alloc_align:
-    add rcx, 7
-    and rcx, -8
-    mov rax, [_heap_cur]
-    mov rdx, rax
-    add rdx, rcx
-    cmp rdx, [_heap_end]
-    jg _rt_alloc_mmap
-    mov [_heap_cur], rdx
-    ret
-_rt_alloc_mmap:
+; ── _os_raw_try_alloc: raw zeroed mmap allocation with 16-byte length header ──
+; rcx = byte count, returns rax = pointer or 0 on failure
+_os_raw_try_alloc:
     push rbp
     mov rbp, rsp
     sub rsp, 32
-    mov [rbp-8], rcx        ; requested aligned size
-    mov rax, 1048576        ; 1 MiB default arena chunk
-    cmp rcx, rax
-    jle _rt_alloc_chunk_ready
-    mov rax, rcx
-    add rax, 4095
-    and rax, -4096
-_rt_alloc_chunk_ready:
-    mov [rbp-16], rax       ; mmap length
-    ; sys_mmap(NULL, length, PROT_READ|PROT_WRITE=3, MAP_PRIVATE|MAP_ANON=34, -1, 0)
+    cmp rcx, 0
+    jg _os_raw_try_alloc_align
+    mov rcx, 8
+_os_raw_try_alloc_align:
+    add rcx, 16
+    add rcx, 4095
+    and rcx, -4096
+    mov [rbp-8], rcx
+    ; sys_mmap(NULL, total, PROT_READ|PROT_WRITE=3, MAP_PRIVATE|MAP_ANON=34, -1, 0)
     mov eax, 9
     xor edi, edi
-    mov rsi, [rbp-16]
+    mov rsi, rcx
     mov edx, 3
     mov r10d, 34
     mov r8, -1
     xor r9d, r9d
     syscall
     test rax, rax
-    jl _rt_alloc_oom
-    mov rcx, [rbp-8]
-    cmp rcx, 1048576
-    jg _rt_alloc_done
-    mov rdx, rax
-    add rdx, rcx
-    mov [_heap_cur], rdx
-    mov rdx, rax
-    add rdx, [rbp-16]
-    mov [_heap_end], rdx
-_rt_alloc_done:
+    jl _os_raw_try_alloc_fail
+    mov rdx, [rbp-8]
+    mov [rax], rdx
+    mov qword [rax+8], 0
+    add rax, 16
     mov rsp, rbp
     pop rbp
     ret
-_rt_alloc_oom:
-    mov ecx, 1
-    call _rt_exit
+_os_raw_try_alloc_fail:
+    xor eax, eax
+    mov rsp, rbp
+    pop rbp
+    ret
+
+; ── _os_raw_free: release a raw mmap block via munmap ──
+; rcx = pointer (ignored if 0)
+_os_raw_free:
+    test rcx, rcx
+    jz _os_raw_free_done
+    lea rdi, [rcx-16]
+    mov rsi, [rdi]
+    mov eax, 11             ; sys_munmap
+    syscall
+_os_raw_free_done:
+    ret
+
+; ── _os_arena_reserve: reserve virtual address space for GC slab arena ──
+; rcx = size in bytes, returns rax = base or 0
+_os_arena_reserve:
+    ; sys_mmap(NULL, size, PROT_NONE=0, MAP_PRIVATE|MAP_ANON|MAP_NORESERVE=0x4022, -1, 0)
+    mov eax, 9
+    xor edi, edi
+    mov rsi, rcx
+    xor edx, edx
+    mov r10d, 16418
+    mov r8, -1
+    xor r9d, r9d
+    syscall
+    test rax, rax
+    jl _os_arena_reserve_fail
+    ret
+_os_arena_reserve_fail:
+    xor eax, eax
+    ret
+
+; ── _os_arena_commit: commit one slab page inside reserved arena via mprotect ──
+; rcx = address, rdx = size in bytes, returns rax = addr or 0
+_os_arena_commit:
+    push rbp
+    mov rbp, rsp
+    sub rsp, 32
+    mov [rbp-8], rcx
+    mov rdi, rcx
+    mov rsi, rdx
+    mov edx, 3              ; PROT_READ|PROT_WRITE
+    mov eax, 10             ; sys_mprotect
+    syscall
+    test rax, rax
+    jnz _os_arena_commit_fail
+    mov rax, [rbp-8]
+    mov rsp, rbp
+    pop rbp
+    ret
+_os_arena_commit_fail:
+    xor eax, eax
+    mov rsp, rbp
+    pop rbp
+    ret
 
 ; ── _rt_exit: terminate process with exit code in rcx ──
 _rt_exit:
@@ -487,4 +523,138 @@ _os_remove_done:
 _os_pid:
     mov eax, 39
     syscall
+    ret
+
+; ── _os_is_dir: return 1 if path (&str in rcx) is a directory, 0 otherwise ──
+_os_is_dir:
+    push rbp
+    mov rbp, rsp
+    sub rsp, 16
+    mov [rbp-8], rcx
+    mov rdx, [rcx]
+    mov r8, [rcx+8]
+    xor r9, r9
+_os_is_dir_scan:
+    cmp r9, r8
+    jge _os_is_dir_open
+    cmp byte [rdx+r9], 0
+    je _os_is_dir_no
+    inc r9
+    jmp _os_is_dir_scan
+_os_is_dir_open:
+    mov rcx, [rbp-8]
+    mov rdi, [rcx]
+    mov esi, 65536                  ; O_RDONLY | O_DIRECTORY (0x10000)
+    xor edx, edx
+    mov eax, 2                      ; sys_open
+    syscall
+    test rax, rax
+    jl _os_is_dir_no
+    mov rdi, rax
+    mov eax, 3                      ; sys_close
+    syscall
+    mov rax, 1
+    jmp _os_is_dir_done
+_os_is_dir_no:
+    xor eax, eax
+_os_is_dir_done:
+    mov rsp, rbp
+    pop rbp
+    ret
+
+; ── _os_list_dir: return str[] of entry names in dir (&str in rcx), excluding . and .. ──
+_os_list_dir:
+    push rbp
+    mov rbp, rsp
+    sub rsp, 80
+    mov [rbp-8], rcx                ; &path
+    mov rcx, 24
+    call _rt_alloc
+    mov [rbp-16], rax               ; out list
+    mov rcx, [rbp-8]
+    mov rdx, [rcx]
+    mov r8, [rcx+8]
+    xor r9, r9
+_os_ld_scan:
+    cmp r9, r8
+    jge _os_ld_open
+    cmp byte [rdx+r9], 0
+    je _os_ld_done
+    inc r9
+    jmp _os_ld_scan
+_os_ld_open:
+    mov rcx, [rbp-8]
+    mov rdi, [rcx]
+    mov esi, 65536                  ; O_RDONLY | O_DIRECTORY
+    xor edx, edx
+    mov eax, 2                      ; sys_open
+    syscall
+    test rax, rax
+    jl _os_ld_done
+    mov [rbp-24], rax               ; fd
+    mov rcx, 4096
+    call _rt_alloc
+    mov [rbp-32], rax               ; dirent buf
+_os_ld_read_chunk:
+    mov rdi, [rbp-24]
+    mov rsi, [rbp-32]
+    mov edx, 4096
+    mov eax, 217                    ; sys_getdents64
+    syscall
+    test rax, rax
+    jle _os_ld_close
+    mov [rbp-40], rax               ; nread
+    mov qword [rbp-48], 0           ; pos
+_os_ld_entry:
+    mov rax, [rbp-48]
+    cmp rax, [rbp-40]
+    jge _os_ld_read_chunk
+    mov r8, [rbp-32]
+    add r8, rax
+    movzx r9d, byte [r8+16]         ; d_reclen low byte
+    movzx r10d, byte [r8+17]        ; d_reclen high byte
+    mov cl, 8
+    shl r10, cl
+    or r9, r10
+    mov [rbp-56], r9                ; reclen
+    add r8, 19                      ; d_name
+    xor r9, r9
+_os_ld_strlen:
+    cmp byte [r8+r9], 0
+    je _os_ld_check_dot
+    inc r9
+    jmp _os_ld_strlen
+_os_ld_check_dot:
+    cmp r9, 1
+    jne _os_ld_check_dotdot
+    cmp byte [r8], 46
+    je _os_ld_advance
+_os_ld_check_dotdot:
+    cmp r9, 2
+    jne _os_ld_push
+    cmp byte [r8], 46
+    jne _os_ld_push
+    cmp byte [r8+1], 46
+    je _os_ld_advance
+_os_ld_push:
+    mov rcx, r8
+    mov rdx, r9
+    call _str_alloc
+    mov rcx, [rbp-16]
+    mov rdx, rax
+    mov r8, 8
+    call _arr_push
+_os_ld_advance:
+    mov rax, [rbp-48]
+    add rax, [rbp-56]
+    mov [rbp-48], rax
+    jmp _os_ld_entry
+_os_ld_close:
+    mov rdi, [rbp-24]
+    mov eax, 3                      ; sys_close
+    syscall
+_os_ld_done:
+    mov rax, [rbp-16]
+    mov rsp, rbp
+    pop rbp
     ret

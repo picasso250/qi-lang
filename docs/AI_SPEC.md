@@ -1,49 +1,55 @@
-# Qi AI Spec (M2 Implemented Subset)
+# Qi AI Spec (M3 Implemented Subset)
 
-> Compact, authoritative specification of what `qi` **actually compiles and verifies today** (M2). Always use `qi check` and `qi test` as the ground-truth verifier loop.
+> Compact, authoritative specification of what `qi` **actually compiles and verifies today** (M3). Always use `qi check` and `qi test` as the ground-truth verifier loop.
 
 ## 1. CLI Workflow
 
 ```text
-qi check <file.qi>...
-qi test  [--filter substr] [--emit-only] [-o out] <file.qi>...
-qi build [--target windows|linux] [-o out] [--asm out.asm] <file.qi>...
+qi check <file.qi | pkg_dir>...
+qi test  [--filter substr] [--emit-only] [-o out] <file.qi | pkg_dir>...
+qi build [--target windows|linux] [-o out] [--asm out.asm] <file.qi | pkg_dir>...
 ```
 
-- `qi check` validates all supplied files (no `main` required). Exit `0` prints `OK`. Exit `1` prints compact self-contained diagnostics (verbatim source line, `at:` exact offending slice, `expected`/`found`, associated `def:` declaration, and `hint`, capped at 15 errors) so fixes require no extra file reads. Pass `--error-format=json` only when integrating external scripts/tools.
-- `qi test` validates, compiles, runs matching `test "..." { ... }` blocks natively, verifies full completion (detects early `exit(0)`), and cleans up temporary files. Zero matched tests exits `1`. Cross-target requires `--emit-only`.
-- `qi build` requires `fun main(): void`, strips `test` blocks, and emits deterministic native Windows PE32+ or static zero-libc Linux ELF64.
+- `qi check` validates all supplied files or package directory (no `main` required). Exit `0` prints `OK`. Exit `1` prints compact self-contained diagnostics (verbatim source line, `at:` exact offending slice, `expected`/`found`, associated `def:` declaration, and `hint`, capped at 15 errors) so fixes require no extra file reads. Pass `--error-format=json` only when integrating external scripts/tools.
+- `qi test` validates, compiles, runs matching `test "..." { ... }` blocks natively (including `*_test.qi` when targeting a directory), verifies full completion (detects early `exit(0)`), and cleans up temporary files. Zero matched tests exits `1`. Cross-target requires `--emit-only`.
+- `qi build` requires `fun main(): void`, skips `*_test.qi` and strips `test` blocks, and emits deterministic native Windows PE32+ or static zero-libc Linux ELF64 with built-in dual-OS conservative Mark-and-Sweep GC.
 
 ## 2. Syntax Rules
 
 - Statements end at newlines (`;` is a lex error `E0006`). Comments start with `#`.
-- Keywords: `fun`, `type`, `enum`, `match`, `extern`, `test`, `let`, `ret`, `if`, `else`, `for`, `break`, `continue`, `new`, `true`, `false`. (`return` and `while` are rejected.)
+- 18 Keywords: `fun`, `type`, `enum`, `extern`, `test`, `import`, `pub`, `let`, `ret`, `if`, `else`, `for`, `match`, `break`, `continue`, `true`, `false`, `new` (`as` is contextual after `import "..."`; `return` and `while` are rejected).
 - Explicit types on function parameters, return types, struct fields, and optional `let x: Type = expr`.
 - Every non-`void` function must explicitly `ret <expr>` on all control paths (`E0205`). Do not call `main()`.
 - Lexical block scoping: inner `let x = ...` shadows outer `x` without mutating it.
-- Functions accept up to 4 parameters (receiver counts as 1 of the 4 in M2).
+- Functions accept up to 4 parameters (receiver counts as 1 of the 4 in M3).
+- Automatic memory management: portable single-threaded conservative Mark-and-Sweep GC (no manual `free` or `gc()`).
 
-## 3. Types (All Builtins Lowercase & Orthogonal)
+## 3. Types (All 4 Builtin Parametric Types Lowercase & Orthogonal)
 
 - Primitives: `bool` (`true`/`false`), `i64`, `u8`, `str`, `void`.
 - Builtin parametric types (prelude names, not keywords):
   - `list[T]`: dynamic list, `xs[i]` / `xs[i] = v` bounds-checked at runtime, `xs.len`, `push(xs, v)`, empty literal `let xs: list[T] = []`.
+  - `map[K, V]`: GC-managed hash table, empty literal `let m: map[K, V] = {}`; `m.len`, `m.set(k, v)`, `m.get(k): option[V]`, `m.has(k): bool`, `m.del(k): bool`, `m.keys(): list[K]`. Key `K` must be an immutable value type (`i64`, `u8`, `bool`, `str`, or immutable `enum`/`option`/`result`; mutable structs/lists/maps are rejected `E0316`).
   - `option[T]`: `some(v)` / `none` (inferred from expected `option[T]` context).
   - `result[T, E]`: `ok(v)` (or `ok()` when `T` is `void`) / `err(e)` (inferred from expected `result[T, E]` context).
 - User types:
   - `type Name { field: Type ... }` — construct via full-field struct literal `Name { field: expr, ... }` (missing field is `E0204`, unknown field is `E0309`, duplicate field is `E0404`).
   - `enum Name { Unit, Tuple(T), Struct { a: A, b: B } }` — heap-allocated tagged union supporting recursion (`Expr.Add { lhs: Expr, rhs: Expr }`).
 - Strict `bool`: `if`, `for`, `&&`, `||`, `!`, `assert` require `bool`.
-- Structural equality (`==` / `!=`): supported on scalars, `str`, structs, enums, `option[T]`, `result[T, E]` (pure recursive value equality; disallowed on `void` and `list[T]`).
+- Structural equality (`==` / `!=`): supported on scalars, `str`, structs, enums, `option[T]`, `result[T, E]` (pure recursive value equality; disallowed on `void`, `list[T]`, and `map[K, V]`).
 
-## 4. Exhaustive `match`, `?` Propagation & Receiver Methods
+## 4. Packages (`import` / `pub`), Exhaustive `match`, `?` & Receiver Methods
 
+- **Folder-as-Package**:
+  - All `*.qi` files in a folder share one package namespace. Declarations are package-private by default; prefix with `pub` (`pub fun`, `pub type`, `pub enum`, `pub extern`) to export.
+  - Import another package folder with `import "rel/pkg"` (alias = last segment) or `import "rel/pkg" as alias`. Access exported items via `alias.fn(...)`, `alias.Type { ... }`, `alias.Enum.Variant`, and `alias.Type` in annotations.
+  - Circular imports are `E0501`, missing/empty dirs `E0502`, duplicate aliases `E0503`, private cross-package access `E0504`.
 - **`match`** works as an expression (`ret match e { ... }`, `let v = match e { ... }`) or statement (`match e { ... }`) over `enum`, `option[T]`, `result[T, E]`, and `bool`:
-  - Patterns: `Enum.Unit`, `Enum.Tuple(x)`, `Enum.Struct { a, b }`, `some(x)`, `none`, `ok(v)`, `err(e)`, `true`, `false`, `_`.
-  - Missing variants are `E0401` (lists missing variants); duplicate/unreachable arms are `E0402`.
+  - Patterns: `Enum.Unit`, `Enum.Tuple(x)`, `Enum.Struct { a, b }` (and `alias.Enum.Variant`), `some(x)`, `none`, `ok(v)`, `err(e)`, `true`, `false`, `_`.
+  - Missing variants are `E0401` (lists full variant payload shapes); duplicate/unreachable arms are `E0402`.
 - **`?` operator**: postfix `expr?` inside a function returning `result[_, E]` unwraps `ok(v)` to `v` or immediately returns `err(e)`. Outside `result` functions is `E0405`; mismatched error type is `E0406`.
 - **Receiver methods** (Go-style static dispatch, no inheritance, no overloading):
-  `fun (p: Point) sum(): i64 { ret p.x + p.y }` → call as `p.sum()`. Method names cannot collide with struct fields (`E0201`).
+  `pub fun (p: Point) sum(): i64 { ret p.x + p.y }` → call as `p.sum()`. Method names cannot collide with struct fields (`E0201`).
 
 ## 5. Builtins
 
@@ -54,15 +60,12 @@ qi build [--target windows|linux] [-o out] [--asm out.asm] <file.qi>...
 Default `qi check` text format includes the verbatim source line, `at:` exact offending slice (BPE-friendly, no 2D `^^^` whitespace alignment), `expected`/`found`, `def:` (struct fields / enum variants / function signature with file:line), and `hint`. Optional `--error-format=json` emits objects with keys:
 `code`, `severity`, `file`, `line`, `col`, `end_col`, `message`, `expected`, `found`, `def`, `hint`.
 
-Key codes: `E000x` lex, `E01xx` parse, `E0201` duplicate decl/method-field clash, `E0203` unknown type, `E0204` missing struct field / missing main, `E0205` missing return, `E0301` non-bool cond, `E0304` type mismatch, `E0306` undefined var, `E0309` unknown field/variant, `E0311` call/method error, `E0312` builtin error, `E0313` binary op error, `E0401` non-exhaustive match (prints full variant payload shapes), `E0402` duplicate/unreachable arm, `E0403` cannot infer `none`/`ok`/`err`/`[]`, `E0404` duplicate field init, `E0405`/`E0406` invalid `?`.
+Key codes: `E000x` lex, `E01xx` parse, `E0201` duplicate decl/method-field clash, `E0203` unknown type, `E0204` missing struct field / missing main, `E0205` missing return, `E0301` non-bool cond, `E0304` type mismatch, `E0306` undefined var, `E0309` unknown field/variant, `E0311` call/method error, `E0312` builtin error, `E0313` binary op error, `E0316` non-hashable map key, `E0401` non-exhaustive match, `E0402` duplicate/unreachable arm, `E0403` cannot infer `none`/`ok`/`err`/`[]`/`{}`, `E0404` duplicate field init, `E0405`/`E0406` invalid `?`, `E0501` cyclic import, `E0502` missing package, `E0503` duplicate alias, `E0504` private symbol access.
 
-## 7. Canonical M2 Example
+## 7. Canonical M3 Example
 
 ```qi
-type Node {
-    val: i64
-    next: option[Node]
-}
+import "geom" as g
 
 enum Expr {
     Int(i64)
@@ -88,10 +91,14 @@ fun calc(a: i64, b: i64): result[i64, str] {
     ret ok(q + 1)
 }
 
-test "M2 showcase" {
+test "M3 showcase" {
     let e = Expr.Add { lhs: Expr.Int(40), rhs: Expr.Int(2) }
     assert(e.eval() == 42, "eval == 42")
-    assert(e == Expr.Add { lhs: Expr.Int(40), rhs: Expr.Int(2) }, "structural eq")
+    let cache: map[Expr, i64] = {}
+    cache.set(e, e.eval())
+    assert(cache.get(e) == some(42), "immutable enum map key")
+    let p = g.Point { x: 10, y: 32 }
+    assert(p.sum() == 42, "cross-package pub method")
     let expected: result[i64, str] = ok(6)
     assert(calc(10, 2) == expected, "? propagation")
 }
