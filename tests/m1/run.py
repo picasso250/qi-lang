@@ -270,7 +270,7 @@ def main() -> int:
             return 1
         print("  PASS  qi check returns OK (text) and [] (json) on main-less library")
 
-        # 2b. Default self-contained text diagnostics: source line, carets, def:, and truncation
+        # 2b. Default self-contained text diagnostics: source line, at: slice, def:, and truncation
         res = run_qi(compiler, work, "check", "multi_err.qi")
         if res.returncode == 0:
             print("  FAIL  multi_err.qi unexpectedly passed default text check")
@@ -278,10 +278,10 @@ def main() -> int:
         must_contain = [
             "error[E0309] multi_err.qi:13:",
             "13 |     let v = p.z",
-            "^",
             "def: type Point { x: i64, y: i64 } (multi_err.qi:1)",
             "error[E0311] multi_err.qi:14:",
             '14 |     let n = add("oops", 2)',
+            'at: "oops"',
             "def: fun add(a: i64, b: i64): i64 (multi_err.qi:6)",
         ]
         for needle in must_contain:
@@ -294,7 +294,7 @@ def main() -> int:
         if res.returncode == 0 or "... and 5 more error(s)" not in res.stdout:
             print(f"  FAIL  default text diagnostic did not cap at 15 errors:\n{res.stdout}")
             return 1
-        print("  PASS  default text diagnostics include source line, carets, def:, and 15-error cap")
+        print("  PASS  default text diagnostics include source line, at: slice, def:, and 15-error cap")
 
         # 3. `qi test` exercises P0 list indexing, list[bool], nested lists, shadowing, and __qi_test_0
         (work / "app.qi").write_text(BUILD_AND_TEST_SRC, encoding="utf-8", newline="\n")

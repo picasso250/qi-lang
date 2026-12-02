@@ -333,7 +333,7 @@ def main() -> int:
             return 1
         print("  PASS  M2 diagnostics caught all 8 exact errors in one pass with missing-variant details")
 
-        # 3. Default text diagnostics show source line, carets, def: context, and rich payload variant shapes
+        # 3. Default text diagnostics show source line, at: slice, def: context, and rich payload variant shapes
         res_txt = run_qi(compiler, work, "check", "m2_err.qi")
         if res_txt.returncode == 0:
             print("  FAIL  m2_err.qi unexpectedly passed default qi check")
@@ -344,6 +344,8 @@ def main() -> int:
             "def: fun bad_struct_and_match(c: Color, o: option[i64]): i64 (m2_err.qi:16)",
             "def: fun bad_err_mismatch(): result[i64, i64] (m2_err.qi:33)",
             "17 |     let a = Item { value: 10 }",
+            "at: Item",
+            "at: none",
         ]:
             if needle not in res_txt.stdout:
                 print(f"  FAIL  m2_err text output missing {needle!r}:\n{res_txt.stdout}")

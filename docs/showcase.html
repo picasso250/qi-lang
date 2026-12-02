@@ -486,6 +486,79 @@
   .badge-done { background: var(--jade-soft); color: var(--jade); }
   .badge-next { background: rgba(23,23,26,0.07); color: var(--ink-soft); }
 
+  /* ── Keyword Panel ── */
+  .kw-panel {
+    margin-top: 24px;
+    background: #FDFBF7;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 24px 26px;
+  }
+  .kw-panel-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-bottom: 18px;
+    padding-bottom: 14px;
+    border-bottom: 1px dashed var(--line);
+  }
+  .kw-panel-head h3 {
+    font-size: 17px;
+    font-weight: 700;
+  }
+  .kw-panel-meta {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--ink-muted);
+  }
+  .kw-groups {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 18px;
+  }
+  .kw-group-title {
+    font-family: var(--mono);
+    font-size: 11.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--ink-muted);
+    margin-bottom: 10px;
+  }
+  .kw-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+  }
+  .kw-chip {
+    font-family: var(--mono);
+    font-size: 13px;
+    font-weight: 600;
+    padding: 4px 10px;
+    border-radius: 6px;
+    background: var(--paper-2);
+    border: 1px solid var(--line);
+    color: var(--ink);
+  }
+  .kw-chip.lead {
+    border-color: rgba(198, 59, 41, 0.3);
+    background: var(--seal-soft);
+    color: var(--seal);
+  }
+  .kw-chip.legacy {
+    color: var(--ink-muted);
+    border-style: dashed;
+  }
+  .kw-foot {
+    margin-top: 16px;
+    font-size: 13px;
+    color: var(--ink-soft);
+  }
+  @media (max-width: 900px) {
+    .kw-groups { grid-template-columns: 1fr; }
+  }
+
   /* ── Comparison Table ── */
   .table-wrap {
     overflow-x: auto;
@@ -657,10 +730,10 @@
         <div class="term-body"><span class="t-prompt">$</span> <span class="t-cmd">python build.py</span>
 <span class="t-dim">=== [1/3] Stage-0 (pure Python) -> qi-seed.exe ===</span>
 <span class="t-dim">=== [2/3] Seed -> Generation 1 (self-hosted) ===</span>
-<span class="t-dim">gen1: 395776 bytes  (0.378 s)</span>
+<span class="t-dim">gen1: 395776 bytes  (0.348 s)</span>
 <span class="t-dim">=== [3/3] Gen 1 -> Gen 2 (fixed-point check) ===</span>
-<span class="t-dim">gen2: 395776 bytes  (0.410 s)</span>
-<span class="t-hash">sha256: 87985fb1ccf46ba5485aadf2...888bb1de9</span>
+<span class="t-dim">gen2: 395776 bytes  (0.355 s)</span>
+<span class="t-hash">sha256: 6ebbfda7078f7a68c5f17f9f...c98e4497</span>
 <span class="t-ok">OK: byte-identical fixed point -> build\qi.exe</span>
 
 <span class="t-prompt">$</span> <span class="t-cmd">.\build\qi.exe check m2_app.qi</span>
@@ -717,7 +790,7 @@
           <h3>自包含的编译期裁判（Self-Contained Verifier）</h3>
           <p>
             不要 <code>null</code>，也不要让 AI 读完报错后再来回 <code>read_file</code> / <code>rg</code> 翻定义。
-            <code>qi check</code> 通过即返回一个 <code>OK</code>；报错则以紧凑纯文本一次性附带<strong>出错源码行、<code>^^^</code> 锚点、关联 <code>def:</code> 声明与修复 <code>hint</code></strong>（并保留可选 <code>--error-format=json</code> 供脚本集成）。
+            <code>qi check</code> 通过即返回一个 <code>OK</code>；报错则以紧凑纯文本一次性附带<strong>原样源码行、<code>at:</code> 精确出错片段、关联 <code>def:</code> 声明与修复 <code>hint</code></strong>（砍掉对 BPE 分词器不友好的二维空格 <code>^^^</code> 对齐，并保留可选 <code>--error-format=json</code> 供脚本集成）。
           </p>
           <div class="vs">vs 传统报错 / 冗长 JSON：零语法税、零多余工具调用，AI 读完直接一轮改对</div>
         </div>
@@ -811,6 +884,49 @@
           <p>内置哈希表，查找返回 <code>option[V]</code>，键限定为不可变值类型，彻底消灭改字段导致哈希漂移的暗坑。</p>
           <span class="badge badge-next">M3 即将落地</span>
         </div>
+      </div>
+
+      <div class="kw-panel">
+        <div class="kw-panel-head">
+          <h3>全语言仅 16 个关键字——且几乎全部是 LL(1) 前导引导词</h3>
+          <span class="kw-panel-meta">Qi 16 · Go 25 · Python 35 · Rust 38+ · C++ 90+</span>
+        </div>
+        <div class="kw-groups">
+          <div>
+            <div class="kw-group-title">顶层前导声明（5）</div>
+            <div class="kw-chips">
+              <span class="kw-chip lead">fun</span>
+              <span class="kw-chip lead">type</span>
+              <span class="kw-chip lead">enum</span>
+              <span class="kw-chip lead">extern</span>
+              <span class="kw-chip lead">test</span>
+            </div>
+          </div>
+          <div>
+            <div class="kw-group-title">语句与控制流前导词（8）</div>
+            <div class="kw-chips">
+              <span class="kw-chip lead">let</span>
+              <span class="kw-chip lead">ret</span>
+              <span class="kw-chip lead">if</span>
+              <span class="kw-chip">else</span>
+              <span class="kw-chip lead">for</span>
+              <span class="kw-chip lead">match</span>
+              <span class="kw-chip lead">break</span>
+              <span class="kw-chip lead">continue</span>
+            </div>
+          </div>
+          <div>
+            <div class="kw-group-title">布尔字面量 &amp; 自举兼容（3）</div>
+            <div class="kw-chips">
+              <span class="kw-chip">true</span>
+              <span class="kw-chip">false</span>
+              <span class="kw-chip legacy" title="仅用于 stage0 自举兼容，用户代码使用全字段字面量与 []">new*</span>
+            </div>
+          </div>
+        </div>
+        <p class="kw-foot">
+          <strong>为什么强调前导关键字（朱红标注）？</strong> 读到句首第 1 个 token 就 100% 确定语法分支，零回溯、O(N) 线性解析；出错时跳过到下一个前导词即可精准恢复（不吞后续函数）；同时天然贴合 LLM 从左到右的自回归生成顺序。<code>return</code> 与 <code>while</code> 被刻意移除，保证同一语义只有唯一写法。
+        </p>
       </div>
     </div>
   </section>
@@ -921,7 +1037,7 @@
             <path d="M 390 68 L 390 34 L 540 34" fill="none" stroke="#C63B29" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#arr-red)"/>
             <rect x="546" y="10" width="224" height="46" rx="8" fill="#141619"/>
             <text x="658" y="31" font-weight="700" fill="#FF7B6B">qi check (OK / 自包含文本)</text>
-            <text x="658" y="47" font-size="11" fill="#A7F3D0">源码行 + ^^^ + def: (可选 JSON)</text>
+            <text x="658" y="47" font-size="11" fill="#A7F3D0">源码行 + at: + def: (可选 JSON)</text>
 
             <!-- Main branch: codegen + asm -->
             <line x1="470" y1="102" x2="516" y2="102" stroke="#76767F" stroke-width="1.5" marker-end="url(#arr)"/>
@@ -1138,20 +1254,20 @@ const EXAMPLES = {
 }`,
     outText: `error[E0204] broken.qi:13:13: missing field 'label' in 'Item' literal
   13 |     let a = Item { value: 10 }
-     |             ^^^^
+  at: Item
   expected: label: str, found: missing
   def: type Item { label: str, value: i64 } (broken.qi:1)
   hint: add 'label: &lt;str&gt;' to the literal
 
 error[E0403] broken.qi:14:13: cannot infer type of 'none'
   14 |     let x = none
-     |             ^^^^
+  at: none
   expected: option[T] context, found: none
   hint: add a type annotation like 'let x: option[i64] = none'
 
 error[E0401] broken.qi:15:9: non-exhaustive match: missing Color.Green, Color.Rgb(i64)
   15 |     ret match c {
-     |         ^^^^^
+  at: match
   expected: all variants handled, found: missing: Color.Green, Color.Rgb(i64)
   def: enum Color { Red, Green, Rgb(i64) } (broken.qi:6)
   hint: add arm(s) for Color.Green, Color.Rgb(i64)`,
@@ -1182,7 +1298,7 @@ error[E0401] broken.qi:15:9: non-exhaustive match: missing Color.Green, Color.Rg
     "hint": "add arm(s) for Color.Green, Color.Rgb(i64)"
   }
 ]`,
-    note: `<strong>看点：</strong> AI 看自包含文本比看 JSON 更省 token，也无需再额外调用 <code>read_file</code> 或 <code>rg</code>——出错行、<code>^^^</code> 锚点、<code>Item</code>/<code>Color</code> 完整定义和带负载的 <code>Color.Rgb(i64)</code> 一次性给齐；通过时仅输出 <code>OK</code>。`
+    note: `<strong>看点：</strong> 刻意不用需要二维等宽对齐的 <code>^^^</code>（BPE 分词器数不准空格），而是直接给原样源码行 + <code>at:</code> 精确片段 + <code>def:</code> 声明；通过时只输出 <code>OK</code>，零多余 <code>read_file</code>/<code>rg</code>。`
   }
 };
 

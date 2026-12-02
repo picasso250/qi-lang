@@ -10,7 +10,7 @@ qi test  [--filter substr] [--emit-only] [-o out] <file.qi>...
 qi build [--target windows|linux] [-o out] [--asm out.asm] <file.qi>...
 ```
 
-- `qi check` validates all supplied files (no `main` required). Exit `0` prints `OK`. Exit `1` prints compact self-contained diagnostics (offending source line, `^^^` carets, `expected`/`found`, associated `def:` declaration, and `hint`, capped at 15 errors) so fixes require no extra file reads. Pass `--error-format=json` only when integrating external scripts/tools.
+- `qi check` validates all supplied files (no `main` required). Exit `0` prints `OK`. Exit `1` prints compact self-contained diagnostics (verbatim source line, `at:` exact offending slice, `expected`/`found`, associated `def:` declaration, and `hint`, capped at 15 errors) so fixes require no extra file reads. Pass `--error-format=json` only when integrating external scripts/tools.
 - `qi test` validates, compiles, runs matching `test "..." { ... }` blocks natively, verifies full completion (detects early `exit(0)`), and cleans up temporary files. Zero matched tests exits `1`. Cross-target requires `--emit-only`.
 - `qi build` requires `fun main(): void`, strips `test` blocks, and emits deterministic native Windows PE32+ or static zero-libc Linux ELF64.
 
@@ -51,7 +51,7 @@ qi build [--target windows|linux] [-o out] [--asm out.asm] <file.qi>...
 
 ## 6. Diagnostics Reference
 
-Default `qi check` text format includes the offending line, `^^^` caret span, `expected`/`found`, `def:` (struct fields / enum variants / function signature with file:line), and `hint`. Optional `--error-format=json` emits objects with keys:
+Default `qi check` text format includes the verbatim source line, `at:` exact offending slice (BPE-friendly, no 2D `^^^` whitespace alignment), `expected`/`found`, `def:` (struct fields / enum variants / function signature with file:line), and `hint`. Optional `--error-format=json` emits objects with keys:
 `code`, `severity`, `file`, `line`, `col`, `end_col`, `message`, `expected`, `found`, `def`, `hint`.
 
 Key codes: `E000x` lex, `E01xx` parse, `E0201` duplicate decl/method-field clash, `E0203` unknown type, `E0204` missing struct field / missing main, `E0205` missing return, `E0301` non-bool cond, `E0304` type mismatch, `E0306` undefined var, `E0309` unknown field/variant, `E0311` call/method error, `E0312` builtin error, `E0313` binary op error, `E0401` non-exhaustive match (prints full variant payload shapes), `E0402` duplicate/unreachable arm, `E0403` cannot infer `none`/`ok`/`err`/`[]`, `E0404` duplicate field init, `E0405`/`E0406` invalid `?`.

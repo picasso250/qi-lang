@@ -277,25 +277,40 @@ fun diag_format_json(bag: DiagBag): str {
     extend(buf, "]\n")
     ret str_new(buf.data, buf.len)
 }
-fun diag_append_spaces(buf: u8[], count: i64): i64 {
-    let i = 0
-    for i < count {
-        push(buf, 32)
-        i = i + 1
+fun diag_trim_ws(s: str): str {
+    let start = 0
+    for start < s.len && (s.data[start] == 32 || s.data[start] == 9) {
+        start = start + 1
     }
-    ret 0
+    let end = s.len
+    for end > start && (s.data[end - 1] == 32 || s.data[end - 1] == 9) {
+        end = end - 1
+    }
+    ret str_new(s.data + start, end - start)
 }
-fun diag_append_carets(buf: u8[], count: i64): i64 {
-    let n = count
-    if n < 1 {
-        n = 1
+fun diag_extract_at(src_line: str, col: i64, end_col: i64): str {
+    let start = col - 1
+    if start < 0 || start >= src_line.len {
+        ret ""
     }
-    let i = 0
-    for i < n {
-        push(buf, 94)
-        i = i + 1
+    let end = end_col
+    if end <= start {
+        end = start + 1
     }
-    ret 0
+    if end > src_line.len {
+        end = src_line.len
+    }
+    if end - start > 80 {
+        end = start + 80
+    }
+    let snip = diag_trim_ws(str_new(src_line.data + start, end - start))
+    if snip.len == 0 {
+        ret ""
+    }
+    if snip == diag_trim_ws(src_line) {
+        ret ""
+    }
+    ret snip
 }
 fun diag_format_text(bag: DiagBag): str {
     let buf = new u8[]
@@ -326,40 +341,17 @@ fun diag_format_text(bag: DiagBag): str {
         extend(buf, "\n")
         let src_line = diag_get_line(bag, d.file, d.line)
         if src_line.len > 0 {
-            let lnum = itoa(d.line)
             extend(buf, "  ")
-            extend(buf, lnum)
+            extend(buf, itoa(d.line))
             extend(buf, " | ")
             extend(buf, src_line)
             extend(buf, "\n")
-            extend(buf, "  ")
-            diag_append_spaces(buf, lnum.len)
-            extend(buf, " | ")
-            let pad = d.col - 1
-            if pad < 0 {
-                pad = 0
+            let at_snip = diag_extract_at(src_line, d.col, d.end_col)
+            if at_snip.len > 0 {
+                extend(buf, "  at: ")
+                extend(buf, at_snip)
+                extend(buf, "\n")
             }
-            if pad > src_line.len {
-                pad = src_line.len
-            }
-            let k = 0
-            for k < pad {
-                if src_line.data[k] == 9 {
-                    push(buf, 9)
-                } else {
-                    push(buf, 32)
-                }
-                k = k + 1
-            }
-            let span = d.end_col - d.col + 1
-            if span < 1 {
-                span = 1
-            }
-            if span > 64 {
-                span = 64
-            }
-            diag_append_carets(buf, span)
-            extend(buf, "\n")
         }
         if d.expected.len > 0 || d.found.len > 0 {
             extend(buf, "  expected: ")
