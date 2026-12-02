@@ -146,6 +146,27 @@ type AstFunDef {
     col: i64
     end_col: i64
 }
+type AstCapture {
+    name: str
+    type_name: str
+    outer_binding_id: i64
+    local_binding_id: i64
+}
+type AstClosure {
+    id: i64
+    symbol: str
+    mode: str
+    target: str
+    params: AstParam[]
+    ret_type: str
+    captures: AstCapture[]
+    body: AstBlock
+    fn_type: str
+    file: str
+    line: i64
+    col: i64
+    end_col: i64
+}
 type AstExternDef {
     library: str
     name: str
@@ -188,6 +209,7 @@ type AstProgram {
     tests: AstTestDef[]
     imports: AstImport[]
     file_pkgs: AstFilePkg[]
+    closures: AstClosure[]
 }
 type Parser {
     tokens: Token[]
@@ -198,6 +220,7 @@ type Parser {
     source_path: str
     bag: DiagBag
     had_stmt_err: i64
+    closures: AstClosure[]
 }
 fun ast_expr_empty(): AstExpr {
     let n = new AstExpr
@@ -254,6 +277,7 @@ fun ast_program(): AstProgram {
     program.tests = new AstTestDef[]
     program.imports = new AstImport[]
     program.file_pkgs = new AstFilePkg[]
+    program.closures = new AstClosure[]
     ret program
 }
 fun make_parser_diags(tokens: Token[], source_path: str, bag: DiagBag): Parser {
@@ -277,6 +301,7 @@ fun make_parser_diags(tokens: Token[], source_path: str, bag: DiagBag): Parser {
     p.source_path = source_path
     p.bag = bag
     p.had_stmt_err = 0
+    p.closures = new AstClosure[]
     ret p
 }
 fun make_parser_at(tokens: Token[], source_path: str): Parser {
@@ -373,8 +398,55 @@ fun expect_stmt_end(p: Parser): i64 {
     sync_stmt(p)
     ret 1
 }
+fun parse_fn_type(p: Parser): str {
+    expect(p, "FUN")
+    expect(p, "LPAREN")
+    let parts = new str[]
+    if peek_kind(p, "RPAREN") == 0 {
+        push(parts, parse_type(p))
+        for check(p, "COMMA") == 1 {
+            push(parts, parse_type(p))
+        }
+    }
+    expect(p, "RPAREN")
+    expect(p, "COLON")
+    let ret_t = parse_type(p)
+    ret sema_fn_join(parts, ret_t)
+}
+fun parse_closure(p: Parser): AstExpr {
+    let kw = expect(p, "FUN")
+    expect(p, "LPAREN")
+    let params = parse_params(p, 0)
+    expect(p, "RPAREN")
+    expect(p, "COLON")
+    let ret_type = parse_type(p)
+    let body = parse_block(p)
+    let cl = new AstClosure
+    cl.id = p.closures.len
+    cl.symbol = "$cl$" + itoa(cl.id)
+    cl.mode = "body"
+    cl.target = ""
+    cl.params = params
+    cl.ret_type = ret_type
+    cl.captures = new AstCapture[]
+    cl.body = body
+    cl.fn_type = ""
+    cl.file = p.source_path
+    cl.line = kw.line
+    cl.col = kw.col
+    cl.end_col = kw.end_col
+    push(p.closures, cl)
+    let n = ast_expr("Closure")
+    set_expr_span(n, p.source_path, kw)
+    n.binding_id = cl.id
+    n.name = cl.symbol
+    ret n
+}
 fun parse_type(p: Parser): str {
     let t = peek(p)
+    if t.kind == "FUN" {
+        ret parse_fn_type(p)
+    }
     if t.kind != "ID" {
         parser_err_tok(p, "E0103", t, "expected type name")
         if t.kind != "EOF" && t.kind != "NEWLINE" && t.kind != "RPAREN" && t.kind != "LBRACE" {
@@ -387,7 +459,7 @@ fun parse_type(p: Parser): str {
     if typ == "list" && check(p, "LBRACKET") == 1 {
         let elem = parse_type(p)
         expect(p, "RBRACKET")
-        typ = elem + "[]"
+        typ = sema_list_type(elem)
     } else if typ == "option" && check(p, "LBRACKET") == 1 {
         let inner = parse_type(p)
         expect(p, "RBRACKET")
@@ -414,7 +486,7 @@ fun parse_type(p: Parser): str {
     }
     for check(p, "LBRACKET") == 1 {
         expect(p, "RBRACKET")
-        typ = typ + "[]"
+        typ = sema_list_type(typ)
     }
     ret typ
 }
@@ -741,6 +813,7 @@ fun parse_program(p: Parser): AstProgram {
         }
         skip_newlines(p)
     }
+    node.closures = p.closures
     ret node
 }
 fun parse_block(p: Parser): AstBlock {
@@ -1319,6 +1392,16 @@ fun parse_postfix(p: Parser, node: AstExpr): AstExpr {
             set_expr_span(n, p.source_path, qt)
             n.right = current
             current = n
+        } else if peek_kind(p, "LPAREN") == 1 {
+            let lp = advance(p)
+            let n = ast_expr("Call")
+            set_expr_span(n, p.source_path, lp)
+            n.name = ""
+            n.object = current
+            n.args = parse_args(p)
+            let rp = expect(p, "RPAREN")
+            n.end_col = rp.end_col
+            current = n
         } else {
             done = 1
         }
@@ -1363,6 +1446,9 @@ fun read_embed(p: Parser, path_tok: Token): str {
     ret str_new(data.data, data.len)
 }
 fun parse_primary(p: Parser): AstExpr {
+    if peek_kind(p, "FUN") == 1 {
+        ret parse_postfix(p, parse_closure(p))
+    }
     if peek_kind(p, "MATCH") == 1 {
         ret parse_match_expr(p)
     }

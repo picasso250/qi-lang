@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""M4.1: unbounded params, slice[T], requires/ensures, enum u8 truncation."""
+"""M4.1–M4.2: slices, contracts, and value-capturing closures."""
 
 from __future__ import annotations
 
@@ -320,6 +320,221 @@ fun main(): void {
 }
 """
 
+FN_SRC = r"""type Holder {
+    cb: fun(i64): i64
+}
+
+fun add2(x: i64, y: i64): i64 {
+    ret x + y
+}
+
+fun make_adder(k: i64): fun(i64): i64 {
+    ret fun(x: i64): i64 {
+        ret x + k
+    }
+}
+
+fun apply(f: fun(i64, i64): i64, a: i64, b: i64): i64 {
+    ret f(a, b)
+}
+
+fun parse_num(s: str): result[i64, str] {
+    if s == "no" {
+        ret err("bad")
+    }
+    ret ok(3)
+}
+
+test "snapshot ignores later assignment" {
+    let k = 10
+    let f = fun(x: i64): i64 {
+        ret x + k
+    }
+    k = 99
+    assert(f(1) == 11, "snapshot")
+}
+
+test "higher order and returned closure" {
+    let add = fun(x: i64, y: i64): i64 {
+        ret x + y
+    }
+    assert(apply(add, 20, 22) == 42, "apply")
+    assert(apply(add2, 20, 22) == 42, "named fun")
+    assert(make_adder(10)(32) == 42, "make_adder")
+}
+
+test "three level capture bubble" {
+    let a = 1
+    let f = fun(b: i64): i64 {
+        let g = fun(c: i64): i64 {
+            let h = fun(d: i64): i64 {
+                ret a + b + c + d
+            }
+            ret h(4)
+        }
+        ret g(3)
+    }
+    assert(f(2) == 10, "nested")
+}
+
+test "six parameter closure abi" {
+    let f = fun(a: u8, b: i64, c: i64, d: i64, e: i64, g: u8): i64 {
+        ret a + b + c + d + e + g
+    }
+    assert(f(300, 1, 1, 1, 1, 300) == 92, "u8 trunc and stack args")
+}
+
+test "function values in containers" {
+    let cbs: list[fun(i64): i64] = []
+    push(cbs, fun(x: i64): i64 { ret x + 1 })
+    assert(cbs[0](41) == 42, "list")
+    let m: map[str, fun(i64, i64): i64] = {}
+    m.set("add", fun(a: i64, b: i64): i64 { ret a + b })
+    let got = m.get("add")
+    let n = match got {
+        some(f) => f(20, 22)
+        none => 0
+    }
+    assert(n == 42, "map")
+    let r: result[fun(i64, i64): i64, str] = ok(fun(a: i64, b: i64): i64 { ret a + b })
+    let rn = match r {
+        ok(f) => f(20, 22)
+        err(e) => e.len
+    }
+    assert(rn == 42, "result")
+    let o: option[fun(i64): i64] = some(fun(x: i64): i64 { ret x + 1 })
+    let on = match o {
+        some(f) => f(41)
+        none => 0
+    }
+    assert(on == 42, "option")
+    let h = Holder { cb: fun(x: i64): i64 { ret x + 1 } }
+    assert(h.cb(41) == 42, "field")
+    let mk = fun(): i64[] {
+        let xs: list[i64] = []
+        push(xs, 42)
+        ret xs
+    }
+    assert(mk()[0] == 42, "fun returns list")
+    let f = fun(s: str): result[i64, str] {
+        let v = parse_num(s)?
+        ret ok(v + 1)
+    }
+    let expected: result[i64, str] = ok(4)
+    assert(f("yes") == expected, "question")
+}
+
+fun main(): void {
+}
+"""
+
+FN_LIB = """pub fun add(x: i64, y: i64): i64 {
+    ret x + y
+}
+
+fun hidden(x: i64): i64 {
+    ret x
+}
+"""
+
+FN_PKG = """import "lib" as lib
+
+test "cross package pub fun value" {
+    let f = lib.add
+    assert(f(20, 22) == 42, "pub fun")
+}
+"""
+
+FN_PRIV = """import "lib" as lib
+
+fun main(): void {
+    let f = lib.hidden
+    print(itoa(f(1)))
+}
+"""
+
+FN_BAD = r"""extern "kernel32.dll" fun GetTickCount(): i64
+
+fun missing(): void {
+    let f = fun(): i64 {
+        let x = 1
+    }
+}
+
+fun cmp(a: fun(i64): i64, b: fun(i64): i64): bool {
+    ret a == b
+}
+
+fun key(): void {
+    let m: map[fun(i64): i64, i64] = {}
+}
+
+fun call_bad(): i64 {
+    let x = 1
+    ret x()
+}
+
+fun arity(): i64 {
+    let f = fun(x: i64): i64 { ret x }
+    ret f(1, 2)
+}
+
+fun cap(k: i64): i64 {
+    let f = fun(): i64 {
+        k = 2
+        ret k
+    }
+    ret f()
+}
+
+fun use_main(): fun(): void {
+    ret main
+}
+
+fun use_print(): fun(str): void {
+    ret print
+}
+
+fun use_ext(): fun(): i64 {
+    ret GetTickCount
+}
+"""
+
+FN_GC = r"""fun make(): fun(): i64 {
+    let xs: list[i64] = []
+    push(xs, 42)
+    push(xs, 7)
+    let s = "hello"
+    ret fun(): i64 {
+        ret xs[0] + xs[1] + s.len
+    }
+}
+
+fun churn(): i64 {
+    let i = 0
+    let acc = 0
+    for i < 20000 {
+        let junk: list[i64] = []
+        let j = 0
+        for j < 48 {
+            push(junk, i + j)
+            j = j + 1
+        }
+        acc = acc + junk[47]
+        i = i + 1
+    }
+    ret acc
+}
+
+fun main(): void {
+    let f = make()
+    let n = churn()
+    assert(f() == 54, "captured heap")
+    assert(n > 0, "churn")
+    print("OK\n")
+}
+"""
+
 
 def run_qi(compiler: Path, cwd: Path, *args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
@@ -413,6 +628,81 @@ def main() -> int:
             failed = True
         if not expect_run(compiler, work, "str_oob.qi", STR_OOB, 1, ""):
             failed = True
+
+        fn_path = work / "fn.qi"
+        fn_path.write_text(FN_SRC, encoding="utf-8", newline="\n")
+        res = run_qi(compiler, work, "test", "fn.qi")
+        if res.returncode != 0 or "5 passed, 0 failed" not in res.stdout:
+            print(f"  FAIL  fn.qi:\n{res.stdout}\n{res.stderr}")
+            failed = True
+        else:
+            print("  PASS  fn.qi (5 tests)")
+        fn_cross = work / "fn_cross"
+        res = run_qi(compiler, work, "build", "--target", cross, "-o", str(fn_cross), "fn.qi")
+        if res.returncode != 0 or not fn_cross.is_file() or not fn_cross.read_bytes().startswith(magic):
+            print(f"  FAIL  fn cross-build ({cross}):\n{res.stdout}\n{res.stderr}")
+            failed = True
+        else:
+            print(f"  PASS  fn cross-build ({cross})")
+
+        pkg = work / "fnpkg"
+        (pkg / "lib").mkdir(parents=True)
+        (pkg / "lib" / "math.qi").write_text(FN_LIB, encoding="utf-8", newline="\n")
+        (pkg / "use.qi").write_text(FN_PKG, encoding="utf-8", newline="\n")
+        res = run_qi(compiler, pkg, "test", ".")
+        if res.returncode != 0 or "1 passed, 0 failed" not in res.stdout:
+            print(f"  FAIL  cross-package fun value:\n{res.stdout}\n{res.stderr}")
+            failed = True
+        else:
+            print("  PASS  cross-package pub fun value")
+
+        priv = work / "privpkg"
+        (priv / "lib").mkdir(parents=True)
+        (priv / "lib" / "math.qi").write_text(FN_LIB, encoding="utf-8", newline="\n")
+        (priv / "main.qi").write_text(FN_PRIV, encoding="utf-8", newline="\n")
+        res = run_qi(compiler, priv, "check", "--error-format=json", ".")
+        priv_codes = []
+        if res.stdout.strip().startswith("["):
+            try:
+                priv_codes = [d["code"] for d in json.loads(res.stdout)]
+            except json.JSONDecodeError:
+                priv_codes = []
+        if res.returncode == 0 or priv_codes != ["E0504"]:
+            print(f"  FAIL  private fun value: codes={priv_codes}\n{res.stdout}\n{res.stderr}")
+            failed = True
+        else:
+            print("  PASS  private fun value (E0504)")
+
+        if not expect_codes(
+            compiler,
+            work,
+            "fn_bad.qi",
+            FN_BAD,
+            ["E0205", "E0313", "E0316", "E0311", "E0311", "E0317", "E0311", "E0311", "E0311"],
+        ):
+            failed = True
+
+        gc_fn = work / "fn_gc.qi"
+        gc_fn.write_text(FN_GC, encoding="utf-8", newline="\n")
+        gc_fn_exe = work / ("fn_gc" if is_linux else "fn_gc.exe")
+        res = run_qi(compiler, work, "build", "-o", str(gc_fn_exe), "fn_gc.qi")
+        if res.returncode != 0:
+            print(f"  FAIL  fn_gc build:\n{res.stdout}\n{res.stderr}")
+            failed = True
+        else:
+            run = subprocess.run([str(gc_fn_exe)], cwd=work, capture_output=True, text=True, timeout=120)
+            if run.returncode != 0 or "OK" not in run.stdout:
+                print(f"  FAIL  fn_gc runtime rc={run.returncode} out={run.stdout!r} err={run.stderr!r}")
+                failed = True
+            else:
+                print("  PASS  closure capture survives GC")
+            gc_fn_cross = work / "fn_gc_cross"
+            res = run_qi(compiler, work, "build", "--target", cross, "-o", str(gc_fn_cross), "fn_gc.qi")
+            if res.returncode != 0 or not gc_fn_cross.read_bytes().startswith(magic):
+                print(f"  FAIL  fn_gc cross-build ({cross}):\n{res.stdout}\n{res.stderr}")
+                failed = True
+            else:
+                print(f"  PASS  fn_gc cross-build ({cross})")
 
         gc_path = work / "gc_view.qi"
         gc_path.write_text(GC_SRC, encoding="utf-8", newline="\n")

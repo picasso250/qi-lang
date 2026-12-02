@@ -290,6 +290,156 @@ fun check_duplicate_func(out: AstProgram, f: AstFunDef, bag: DiagBag): i64 {
     }
     ret 0
 }
+fun remap_expr_ids(expr: AstExpr, base: i64): i64 {
+    if expr.kind == "" {
+        ret 0
+    }
+    if expr.kind == "Closure" {
+        expr.binding_id = expr.binding_id + base
+        ret 0
+    }
+    if expr.kind == "Unary" || expr.kind == "Try" {
+        remap_expr_ids(expr.right, base)
+        ret 0
+    }
+    if expr.kind == "Binary" {
+        remap_expr_ids(expr.left, base)
+        remap_expr_ids(expr.right, base)
+        ret 0
+    }
+    if expr.kind == "Call" {
+        if expr.name.len == 0 {
+            remap_expr_ids(expr.object, base)
+        }
+        let i = 0
+        for i < expr.args.len {
+            remap_expr_ids(expr.args.data[i], base)
+            i = i + 1
+        }
+        ret 0
+    }
+    if expr.kind == "MethodCall" {
+        remap_expr_ids(expr.object, base)
+        let i = 0
+        for i < expr.args.len {
+            remap_expr_ids(expr.args.data[i], base)
+            i = i + 1
+        }
+        ret 0
+    }
+    if expr.kind == "StructLit" || expr.kind == "EnumStructLit" {
+        let i = 0
+        for i < expr.field_inits.len {
+            remap_expr_ids(expr.field_inits.data[i].value, base)
+            i = i + 1
+        }
+        ret 0
+    }
+    if expr.kind == "FieldAccess" {
+        remap_expr_ids(expr.object, base)
+        ret 0
+    }
+    if expr.kind == "Subscript" {
+        remap_expr_ids(expr.base, base)
+        remap_expr_ids(expr.index, base)
+        ret 0
+    }
+    if expr.kind == "Slice" {
+        remap_expr_ids(expr.base, base)
+        remap_expr_ids(expr.index, base)
+        remap_expr_ids(expr.right, base)
+        ret 0
+    }
+    if expr.kind == "NewArray" {
+        remap_expr_ids(expr.count, base)
+        ret 0
+    }
+    if expr.kind == "Match" {
+        remap_expr_ids(expr.left, base)
+        let i = 0
+        for i < expr.arms.len {
+            let arm = expr.arms.data[i]
+            if arm.is_block == 1 {
+                remap_block_ids(arm.body, base)
+            } else {
+                remap_expr_ids(arm.expr, base)
+            }
+            i = i + 1
+        }
+    }
+    ret 0
+}
+fun remap_stmt_ids(stmt: AstStmt, base: i64): i64 {
+    if stmt.kind == "Let" || stmt.kind == "Assign" {
+        remap_expr_ids(stmt.value_expr, base)
+    } else if stmt.kind == "Return" || stmt.kind == "ExprStmt" {
+        remap_expr_ids(stmt.expr, base)
+    } else if stmt.kind == "FieldSet" {
+        remap_expr_ids(stmt.object, base)
+        remap_expr_ids(stmt.value_expr, base)
+    } else if stmt.kind == "SubscriptAssign" {
+        remap_expr_ids(stmt.base, base)
+        remap_expr_ids(stmt.index, base)
+        remap_expr_ids(stmt.value_expr, base)
+    } else if stmt.kind == "If" {
+        remap_expr_ids(stmt.expr, base)
+        remap_block_ids(stmt.then_block, base)
+        remap_block_ids(stmt.else_block, base)
+    } else if stmt.kind == "While" {
+        remap_expr_ids(stmt.expr, base)
+        remap_block_ids(stmt.body, base)
+    }
+    ret 0
+}
+fun remap_block_ids(block: AstBlock, base: i64): i64 {
+    if block.present == 0 {
+        ret 0
+    }
+    let i = 0
+    for i < block.stmts.len {
+        remap_stmt_ids(block.stmts.data[i], base)
+        i = i + 1
+    }
+    ret 0
+}
+fun merge_closures(out: AstProgram, ast: AstProgram): i64 {
+    let base = out.closures.len
+    let i = 0
+    for i < ast.closures.len {
+        let c = ast.closures.data[i]
+        c.id = c.id + base
+        c.symbol = "$cl$" + itoa(c.id)
+        i = i + 1
+    }
+    i = 0
+    for i < ast.funcs.len {
+        let fn = ast.funcs.data[i]
+        remap_block_ids(fn.body, base)
+        let j = 0
+        for j < fn.requires_exprs.len {
+            remap_expr_ids(fn.requires_exprs.data[j], base)
+            j = j + 1
+        }
+        j = 0
+        for j < fn.ensures_exprs.len {
+            remap_expr_ids(fn.ensures_exprs.data[j], base)
+            j = j + 1
+        }
+        i = i + 1
+    }
+    i = 0
+    for i < ast.tests.len {
+        remap_block_ids(ast.tests.data[i].body, base)
+        i = i + 1
+    }
+    i = 0
+    for i < ast.closures.len {
+        remap_block_ids(ast.closures.data[i].body, base)
+        push(out.closures, ast.closures.data[i])
+        i = i + 1
+    }
+    ret 0
+}
 fun merge_one_diags(out: AstProgram, ast: AstProgram, is_main_file: i64, bag: DiagBag): i64 {
     let i = 0
     for i < ast.externs.len {
@@ -346,6 +496,7 @@ fun merge_one_diags(out: AstProgram, ast: AstProgram, is_main_file: i64, bag: Di
         push(out.tests, ast.tests.data[i])
         i = i + 1
     }
+    merge_closures(out, ast)
     ret 0
 }
 type DriverOptions {
@@ -797,6 +948,7 @@ fun build_test_program(ast: AstProgram, filter: str, status_path: str): TestBuil
     out.structs = ast.structs
     out.enums = ast.enums
     out.externs = ast.externs
+    out.closures = ast.closures
     let i = 0
     for i < ast.funcs.len {
         let fn = ast.funcs.data[i]

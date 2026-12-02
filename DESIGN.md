@@ -291,7 +291,9 @@ error[E0204] broken.qi:13:13: missing field 'label' in 'Item' literal
 | **M3：局部性 + 内置 `map` + 双端 GC** | 实现 Folder-as-Package 模块系统（`import` / `as` / `pub`，含循环依赖与可见性校验）；内置不可变键哈希表 `map[K, V]`（`{}`、`set`/`get`/`has`/`del`/`keys`/`len`，拒绝可变键 `E0316`）；落地双端可移植保守式 Mark-and-Sweep GC（8 档 8–256B Slab + 大对象 `HeapAlloc`/`mmap` + 无符号指针边界 + 全寄存器压栈） | `tests/m3/run.py` 全绿：180+ MiB 压力峰值工作集 12.5 MiB 且活环/切片/map 零误收；跨包编译、可见性 `E0504` 与循环导入 `E0501` 全部生效；`gen1 == gen2` 字节不动点成立（已完成） |
 | **M4：实用化与 AI 压测** | 突破 4 参数限制；不可变切片 `str`/`list[T]`；值捕获闭包；轻量 `requires`/`ensures`；按需评估档位 2 极简泛型；基于 `docs/AI_SPEC.md`（≤ 4k tokens）用真实 Agent 零样本端到端写程序压测 | 仅喂 `AI_SPEC.md`，Agent 借助 `qi check` + `qi test` 一次任务交付可运行 Win/Linux 双端原生程序 |
 
-M4.1（已完成）：普通函数与方法取消 4 参数上限；`slice[T]` 与 `x[start..end]`（可省略端点，视图保存缓冲区精确基址）；运行期 `requires` / `ensures`；`enum` 元组与结构变体的 `u8` 负载截断。闭包与极简泛型仍属后续 M4。
+M4.1（已完成）：普通函数与方法取消 4 参数上限；`slice[T]` 与 `x[start..end]`（可省略端点，视图保存缓冲区精确基址）；运行期 `requires` / `ensures`；`enum` 元组与结构变体的 `u8` 负载截断。
+
+M4.2（已完成）：一等函数类型 `fun(A, B): R` 与值捕获闭包。捕获是创建时的只读快照（禁止给捕获名重新赋值，`E0317`）；函数类型不可比较（`E0313`）、不可作 `map` 键（`E0316`）。命名函数与跨包 `pub fun` 自动包成 0 捕获闭包，运行期与闭包共用 `{ fn_ptr, captures... }` 布局和 `call r10` 间接调用（第 0 参为 env 指针）。编译器源码与 `stage0/` 不使用闭包语法。极简泛型仍属后续 M4。
 
 ---
 

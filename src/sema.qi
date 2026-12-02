@@ -8,6 +8,11 @@ type SemaLocal {
     typ: str
     depth: i64
     binding_id: i64
+    is_capture: i64
+}
+type SemaCapFrame {
+    min_depth: i64
+    index: i64
 }
 type SemaCtx {
     program: AstProgram
@@ -23,6 +28,7 @@ type SemaCtx {
     active_def: str
     in_test: i64
     loop_depth: i64
+    cap_frames: SemaCapFrame[]
 }
 fun sema_is_err(t: str): i64 {
     if t == "<error>" {
@@ -48,7 +54,100 @@ fun sema_slice_elem(t: str): str {
     }
     ret ""
 }
+fun sema_fn_params_end(t: str): i64 {
+    if sema_starts_with(t, "fun(") == 0 {
+        ret 0 - 1
+    }
+    let i = 4
+    let pa = 1
+    for i < t.len {
+        let c = t.data[i]
+        if c == 40 {
+            pa = pa + 1
+        } else if c == 41 {
+            pa = pa - 1
+            if pa == 0 {
+                ret i
+            }
+        }
+        i = i + 1
+    }
+    ret 0 - 1
+}
+fun sema_is_fn(t: str): i64 {
+    let end = sema_fn_params_end(t)
+    if end < 0 || end + 1 >= t.len {
+        ret 0
+    }
+    if t.data[end + 1] != 58 {
+        ret 0
+    }
+    ret 1
+}
+fun sema_fn_params(t: str): str[] {
+    let out = new str[]
+    if sema_is_fn(t) == 0 {
+        ret out
+    }
+    let end = sema_fn_params_end(t)
+    if end <= 4 {
+        ret out
+    }
+    let i = 4
+    let start = 4
+    let pa = 0
+    let br = 0
+    for i < end {
+        let c = t.data[i]
+        if c == 40 {
+            pa = pa + 1
+        } else if c == 41 {
+            pa = pa - 1
+        } else if c == 91 {
+            br = br + 1
+        } else if c == 93 {
+            br = br - 1
+        } else if c == 44 && pa == 0 && br == 0 {
+            push(out, str_new(t.data + start, i - start))
+            start = i + 1
+        }
+        i = i + 1
+    }
+    push(out, str_new(t.data + start, end - start))
+    ret out
+}
+fun sema_fn_ret(t: str): str {
+    if sema_is_fn(t) == 0 {
+        ret ""
+    }
+    let end = sema_fn_params_end(t)
+    if end + 2 > t.len {
+        ret ""
+    }
+    ret str_new(t.data + end + 2, t.len - (end + 2))
+}
+fun sema_fn_join(parts: str[], ret_t: str): str {
+    let s = "fun("
+    let i = 0
+    for i < parts.len {
+        if i > 0 {
+            s = s + ","
+        }
+        s = s + parts.data[i]
+        i = i + 1
+    }
+    ret s + "):" + ret_t
+}
+fun sema_list_type(elem: str): str {
+    if sema_is_fn(elem) == 1 {
+        ret "(" + elem + ")[]"
+    }
+    ret elem + "[]"
+}
 fun sema_is_array(t: str): i64 {
+    if sema_is_fn(t) == 1 {
+        ret 0
+    }
     if sema_is_slice(t) == 1 {
         ret 0
     }
@@ -58,10 +157,17 @@ fun sema_is_array(t: str): i64 {
     ret 0
 }
 fun sema_array_elem(t: str): str {
-    if sema_is_array(t) == 1 {
-        ret str_new(t.data, t.len - 2)
+    if sema_is_array(t) == 0 {
+        ret ""
     }
-    ret ""
+    let inner = str_new(t.data, t.len - 2)
+    if inner.len >= 2 && inner.data[0] == 40 && inner.data[inner.len - 1] == 41 {
+        let mid = str_new(inner.data + 1, inner.len - 2)
+        if sema_is_fn(mid) == 1 {
+            ret mid
+        }
+    }
+    ret inner
 }
 fun sema_starts_with(s: str, prefix: str): i64 {
     if s.len < prefix.len {
@@ -138,21 +244,29 @@ fun sema_is_result(t: str): i64 {
     }
     ret 0
 }
-fun sema_result_comma_pos(t: str): i64 {
-    let i = 7
-    let depth = 0
+fun sema_sep_comma(t: str, start: i64): i64 {
+    let i = start
+    let br = 0
+    let pa = 0
     for i < t.len - 1 {
         let c = t.data[i]
         if c == 91 {
-            depth = depth + 1
+            br = br + 1
         } else if c == 93 {
-            depth = depth - 1
-        } else if c == 44 && depth == 0 {
+            br = br - 1
+        } else if c == 40 {
+            pa = pa + 1
+        } else if c == 41 {
+            pa = pa - 1
+        } else if c == 44 && br == 0 && pa == 0 {
             ret i
         }
         i = i + 1
     }
     ret 0 - 1
+}
+fun sema_result_comma_pos(t: str): i64 {
+    ret sema_sep_comma(t, 7)
 }
 fun sema_result_ok(t: str): str {
     if sema_is_result(t) == 1 {
@@ -179,20 +293,7 @@ fun sema_is_map(t: str): i64 {
     ret 0
 }
 fun sema_map_comma_pos(t: str): i64 {
-    let i = 4
-    let depth = 0
-    for i < t.len - 1 {
-        let c = t.data[i]
-        if c == 91 {
-            depth = depth + 1
-        } else if c == 93 {
-            depth = depth - 1
-        } else if c == 44 && depth == 0 {
-            ret i
-        }
-        i = i + 1
-    }
-    ret 0 - 1
+    ret sema_sep_comma(t, 4)
 }
 fun sema_map_key(t: str): str {
     if sema_is_map(t) == 1 {
@@ -227,6 +328,19 @@ fun sema_display_name(s: str): str {
     ret str_new(buf.data, buf.len)
 }
 fun sema_fmt_type(t: str): str {
+    if sema_is_fn(t) == 1 {
+        let parts = sema_fn_params(t)
+        let s = "fun("
+        let i = 0
+        for i < parts.len {
+            if i > 0 {
+                s = s + ", "
+            }
+            s = s + sema_fmt_type(parts.data[i])
+            i = i + 1
+        }
+        ret s + "): " + sema_fmt_type(sema_fn_ret(t))
+    }
     if sema_is_slice(t) == 1 {
         ret "slice[" + sema_fmt_type(sema_slice_elem(t)) + "]"
     }
@@ -288,11 +402,21 @@ fun sema_resolve_type(program: AstProgram, file: str, raw: str): str {
     if raw == "i64" || raw == "u8" || raw == "bool" || raw == "str" || raw == "void" {
         ret raw
     }
+    if sema_is_fn(raw) == 1 {
+        let parts = sema_fn_params(raw)
+        let resolved = new str[]
+        let fi = 0
+        for fi < parts.len {
+            push(resolved, sema_resolve_type(program, file, parts.data[fi]))
+            fi = fi + 1
+        }
+        ret sema_fn_join(resolved, sema_resolve_type(program, file, sema_fn_ret(raw)))
+    }
     if sema_is_slice(raw) == 1 {
         ret "slice[" + sema_resolve_type(program, file, sema_slice_elem(raw)) + "]"
     }
     if sema_is_array(raw) == 1 {
-        ret sema_resolve_type(program, file, sema_array_elem(raw)) + "[]"
+        ret sema_list_type(sema_resolve_type(program, file, sema_array_elem(raw)))
     }
     if sema_is_option(raw) == 1 {
         ret "option[" + sema_resolve_type(program, file, sema_option_inner(raw)) + "]"
@@ -322,6 +446,18 @@ fun sema_resolve_type(program: AstProgram, file: str, raw: str): str {
 fun sema_first_private_type(program: AstProgram, cur_pkg: str, typ: str): str {
     if sema_is_err(typ) == 1 {
         ret ""
+    }
+    if sema_is_fn(typ) == 1 {
+        let parts = sema_fn_params(typ)
+        let fi = 0
+        for fi < parts.len {
+            let p = sema_first_private_type(program, cur_pkg, parts.data[fi])
+            if p.len > 0 {
+                ret p
+            }
+            fi = fi + 1
+        }
+        ret sema_first_private_type(program, cur_pkg, sema_fn_ret(typ))
     }
     if sema_is_slice(typ) == 1 {
         ret sema_first_private_type(program, cur_pkg, sema_slice_elem(typ))
@@ -507,6 +643,17 @@ fun sema_type_exists(program: AstProgram, typ: str, allow_void: i64): i64 {
     if typ == "void" {
         ret allow_void
     }
+    if sema_is_fn(typ) == 1 {
+        let parts = sema_fn_params(typ)
+        let fi = 0
+        for fi < parts.len {
+            if sema_type_exists(program, parts.data[fi], 0) == 0 {
+                ret 0
+            }
+            fi = fi + 1
+        }
+        ret sema_type_exists(program, sema_fn_ret(typ), 1)
+    }
     if sema_is_slice(typ) == 1 {
         ret sema_type_exists(program, sema_slice_elem(typ), 0)
     }
@@ -553,6 +700,9 @@ fun sema_visited_has(visited: str[], name: str): i64 {
 fun sema_is_hashable_rec(program: AstProgram, typ: str, visited: str[]): i64 {
     if sema_is_err(typ) == 1 {
         ret 1
+    }
+    if sema_is_fn(typ) == 1 {
+        ret 0
     }
     if typ == "i64" || typ == "u8" || typ == "bool" || typ == "str" {
         ret 1
@@ -603,6 +753,18 @@ fun sema_is_hashable_rec(program: AstProgram, typ: str, visited: str[]): i64 {
     ret 0
 }
 fun sema_first_bad_map_key(program: AstProgram, typ: str): str {
+    if sema_is_fn(typ) == 1 {
+        let parts = sema_fn_params(typ)
+        let fi = 0
+        for fi < parts.len {
+            let b = sema_first_bad_map_key(program, parts.data[fi])
+            if b.len > 0 {
+                ret b
+            }
+            fi = fi + 1
+        }
+        ret sema_first_bad_map_key(program, sema_fn_ret(typ))
+    }
     if sema_is_slice(typ) == 1 {
         ret sema_first_bad_map_key(program, sema_slice_elem(typ))
     }
@@ -691,6 +853,7 @@ fun sema_add_local(ctx: SemaCtx, name: str, typ: str): i64 {
     loc.typ = typ
     loc.depth = ctx.depth
     loc.binding_id = ctx.next_binding_id
+    loc.is_capture = 0
     push(ctx.locals, loc)
     ret loc.binding_id
 }
@@ -1329,7 +1492,296 @@ fun sema_check_builtin_call(ctx: SemaCtx, expr: AstExpr, expected: str): str {
     }
     ret ""
 }
+fun sema_push_cap(ctx: SemaCtx, name: str, typ: str, depth: i64): i64 {
+    ctx.next_binding_id = ctx.next_binding_id + 1
+    let loc = new SemaLocal
+    loc.name = name
+    loc.typ = typ
+    loc.depth = depth
+    loc.binding_id = ctx.next_binding_id
+    loc.is_capture = 1
+    push(ctx.locals, loc)
+    ret loc.binding_id
+}
+fun sema_revive_cap(ctx: SemaCtx, cap: AstCapture, depth: i64): i64 {
+    if sema_binding_index(ctx, cap.local_binding_id) >= 0 {
+        ret cap.local_binding_id
+    }
+    let loc = new SemaLocal
+    loc.name = cap.name
+    loc.typ = cap.type_name
+    loc.depth = depth
+    loc.binding_id = cap.local_binding_id
+    loc.is_capture = 1
+    push(ctx.locals, loc)
+    ret cap.local_binding_id
+}
+fun sema_binding_index(ctx: SemaCtx, binding_id: i64): i64 {
+    let i = ctx.locals.len
+    for i > 0 {
+        i = i - 1
+        if ctx.locals.data[i].binding_id == binding_id {
+            ret i
+        }
+    }
+    ret 0 - 1
+}
+fun sema_closure_index(program: AstProgram, id: i64): i64 {
+    let i = 0
+    for i < program.closures.len {
+        if program.closures.data[i].id == id {
+            ret i
+        }
+        i = i + 1
+    }
+    ret 0 - 1
+}
+fun sema_is_builtin_value(name: str): i64 {
+    if name == "print" || name == "exit" || name == "itoa" || name == "assert" || name == "push" || name == "extend" {
+        ret 1
+    }
+    if name == "bytes" || name == "str_slice" || name == "str_new" || name == "file_exists" || name == "read_file" || name == "write_file" {
+        ret 1
+    }
+    if name == "host_os" || name == "embed" || name == "os_pid" || name == "os_run" || name == "os_remove" || name == "os_is_dir" || name == "os_list_dir" {
+        ret 1
+    }
+    if name == "some" || name == "ok" || name == "err" || name == "none" {
+        ret 1
+    }
+    ret 0
+}
+fun sema_is_main_fn(fn: AstFunDef): i64 {
+    if fn.symbol_name == "main" || fn.name == "main" {
+        ret 1
+    }
+    if fn.name.len >= 6 {
+        let i = fn.name.len - 6
+        if str_new(fn.name.data + i, 6) == "::main" {
+            ret 1
+        }
+    }
+    ret 0
+}
+fun sema_copy_params(params: AstParam[]): AstParam[] {
+    let out = new AstParam[]
+    let i = 0
+    for i < params.len {
+        let src = params.data[i]
+        let p = new AstParam
+        p.name = src.name
+        p.type_name = src.type_name
+        p.binding_id = 0
+        p.file = src.file
+        p.line = src.line
+        p.col = src.col
+        p.end_col = src.end_col
+        push(out, p)
+        i = i + 1
+    }
+    ret out
+}
+fun sema_fn_type_of_params(params: AstParam[], ret_t: str): str {
+    let parts = new str[]
+    let i = 0
+    for i < params.len {
+        push(parts, params.data[i].type_name)
+        i = i + 1
+    }
+    ret sema_fn_join(parts, ret_t)
+}
+fun sema_wrap_func(ctx: SemaCtx, expr: AstExpr, fn: AstFunDef): str {
+    let cl = new AstClosure
+    cl.id = ctx.program.closures.len
+    cl.symbol = "$fnwrap$" + itoa(cl.id)
+    cl.mode = "wrap"
+    cl.target = fn.symbol_name
+    if cl.target.len == 0 {
+        cl.target = fn.name
+    }
+    cl.params = sema_copy_params(fn.params)
+    cl.ret_type = fn.type_name
+    cl.captures = new AstCapture[]
+    cl.body = ast_block_empty()
+    cl.fn_type = sema_fn_type_of_params(cl.params, cl.ret_type)
+    cl.file = expr.file
+    cl.line = expr.line
+    cl.col = expr.col
+    cl.end_col = expr.end_col
+    push(ctx.program.closures, cl)
+    expr.kind = "Closure"
+    expr.binding_id = cl.id
+    expr.name = cl.symbol
+    ret cl.fn_type
+}
+fun sema_fn_value_error(ctx: SemaCtx, expr: AstExpr, pkg: str, name: str): str {
+    if sema_is_builtin_value(name) == 1 {
+        let d = sema_err_expr(ctx, "E0311", expr, "cannot use builtin '" + name + "' as a function value")
+        diag_detail(d, "user function", name, "wrap the call in an explicit closure")
+        ret "<error>"
+    }
+    let eidx = sema_find_extern(ctx.program, pkg, name)
+    if eidx >= 0 {
+        let d = sema_err_expr(ctx, "E0311", expr, "cannot use extern '" + name + "' as a function value")
+        diag_detail(d, "qi function", "extern " + name, "call the extern directly, or wrap it in a closure")
+        ret "<error>"
+    }
+    ret ""
+}
+fun sema_use_func_value(ctx: SemaCtx, expr: AstExpr, fn: AstFunDef, need_pub: i64): str {
+    if sema_is_main_fn(fn) == 1 {
+        let d = sema_err_expr(ctx, "E0311", expr, "cannot use entry function 'main' as a function value")
+        diag_detail(d, "ordinary function", "main", "extract shared logic into a helper function")
+        ret "<error>"
+    }
+    if fn.recv_type.len > 0 {
+        let d = sema_err_expr(ctx, "E0311", expr, "cannot use method '" + fn.name + "' as a function value")
+        diag_detail(d, "free function", "method", "call the method on a value, or wrap it in a closure")
+        ret "<error>"
+    }
+    if need_pub == 1 && fn.pkg != ctx.current_pkg && fn.is_pub == 0 {
+        let d = sema_err_expr(ctx, "E0504", expr, "function '" + sema_display_name(fn.name) + "' is private to package '" + fn.pkg + "'")
+        diag_detail(d, "pub fun", "private fun", "mark it 'pub' in package '" + fn.pkg + "' to export it")
+        diag_def(d, sema_fmt_func_def(fn))
+        ret "<error>"
+    }
+    ret sema_wrap_func(ctx, expr, fn)
+}
+fun sema_capture_by_name(cl: AstClosure, name: str): i64 {
+    let i = 0
+    for i < cl.captures.len {
+        if cl.captures.data[i].name == name {
+            ret i
+        }
+        i = i + 1
+    }
+    ret 0 - 1
+}
+fun sema_activate_capture(ctx: SemaCtx, frame: SemaCapFrame, cap: AstCapture): i64 {
+    sema_revive_cap(ctx, cap, frame.min_depth)
+    ret sema_binding_index(ctx, cap.local_binding_id)
+}
+fun sema_frame_capture(ctx: SemaCtx, frame_index: i64, src: SemaLocal): i64 {
+    let frame = ctx.cap_frames.data[frame_index]
+    let cl = ctx.program.closures.data[frame.index]
+    let existing = sema_capture_by_name(cl, src.name)
+    if existing >= 0 {
+        let cap = cl.captures.data[existing]
+        sema_activate_capture(ctx, frame, cap)
+        ret cap.local_binding_id
+    }
+    let outer_id = src.binding_id
+    if frame_index > 0 {
+        let parent = ctx.cap_frames.data[frame_index - 1]
+        if src.depth < parent.min_depth {
+            outer_id = sema_frame_capture(ctx, frame_index - 1, src)
+        }
+    }
+    let local_id = sema_push_cap(ctx, src.name, src.typ, frame.min_depth)
+    let cap = new AstCapture
+    cap.name = src.name
+    cap.type_name = src.typ
+    cap.outer_binding_id = outer_id
+    cap.local_binding_id = local_id
+    push(cl.captures, cap)
+    ret local_id
+}
+fun sema_resolve_var(ctx: SemaCtx, name: str): i64 {
+    if ctx.cap_frames.len == 0 {
+        ret sema_lookup_local_index(ctx, name)
+    }
+    let frame_i = ctx.cap_frames.len - 1
+    let frame = ctx.cap_frames.data[frame_i]
+    let i = ctx.locals.len
+    for i > 0 {
+        i = i - 1
+        if ctx.locals.data[i].name == name && ctx.locals.data[i].depth >= frame.min_depth {
+            ret i
+        }
+    }
+    let cl = ctx.program.closures.data[frame.index]
+    let cap_i = sema_capture_by_name(cl, name)
+    if cap_i >= 0 {
+        ret sema_activate_capture(ctx, frame, cl.captures.data[cap_i])
+    }
+    i = ctx.locals.len
+    for i > 0 {
+        i = i - 1
+        if ctx.locals.data[i].name == name {
+            let src = ctx.locals.data[i]
+            let bound = sema_frame_capture(ctx, frame_i, src)
+            ret sema_binding_index(ctx, bound)
+        }
+    }
+    ret 0 - 1
+}
+fun sema_check_indirect_call(ctx: SemaCtx, expr: AstExpr, callee: AstExpr): str {
+    let ft = callee.resolved_type
+    if ft.len == 0 {
+        ft = sema_check_expr(ctx, callee)
+    }
+    if sema_is_err(ft) == 1 {
+        let i = 0
+        for i < expr.args.len {
+            sema_check_expr(ctx, expr.args.data[i])
+            i = i + 1
+        }
+        expr.kind = "IndirectCall"
+        expr.object = callee
+        ret "<error>"
+    }
+    if sema_is_fn(ft) == 0 {
+        let i = 0
+        for i < expr.args.len {
+            sema_check_expr(ctx, expr.args.data[i])
+            i = i + 1
+        }
+        let d = sema_err_expr(ctx, "E0311", expr, "cannot call value of type '" + sema_fmt_type(ft) + "'")
+        diag_detail(d, "fun(...)", sema_fmt_type(ft), "")
+        expr.kind = "IndirectCall"
+        expr.object = callee
+        ret "<error>"
+    }
+    let params = sema_fn_params(ft)
+    if expr.args.len != params.len {
+        let d = sema_err_expr(ctx, "E0311", expr, "function expects " + itoa(params.len) + " argument(s), got " + itoa(expr.args.len))
+        diag_detail(d, itoa(params.len) + " args", itoa(expr.args.len) + " args", "")
+    }
+    let i = 0
+    for i < expr.args.len {
+        let param_t = ""
+        if i < params.len {
+            param_t = params.data[i]
+        }
+        let arg_t = sema_check_expr_expect(ctx, expr.args.data[i], param_t)
+        if param_t.len > 0 && sema_types_compat(param_t, arg_t) == 0 {
+            let d = sema_err_expr(ctx, "E0311", expr.args.data[i], "argument " + itoa(i + 1) + " has wrong type")
+            diag_detail(d, sema_fmt_type(param_t), sema_fmt_type(arg_t), "")
+        }
+        i = i + 1
+    }
+    expr.kind = "IndirectCall"
+    expr.object = callee
+    expr.name = ""
+    ret sema_fn_ret(ft)
+}
 fun sema_check_call(ctx: SemaCtx, expr: AstExpr, expected: str): str {
+    if expr.name.len == 0 {
+        ret sema_check_indirect_call(ctx, expr, expr.object)
+    }
+    let vidx = sema_resolve_var(ctx, expr.name)
+    if vidx >= 0 {
+        let loc = ctx.locals.data[vidx]
+        let v = ast_expr("Var")
+        v.name = expr.name
+        v.file = expr.file
+        v.line = expr.line
+        v.col = expr.col
+        v.end_col = expr.end_col
+        v.binding_id = loc.binding_id
+        v.resolved_type = loc.typ
+        ret sema_check_indirect_call(ctx, expr, v)
+    }
     let builtin_ret = sema_check_builtin_call(ctx, expr, expected)
     if builtin_ret.len > 0 {
         ret builtin_ret
@@ -1561,7 +2013,7 @@ fun sema_check_method_or_enum_tuple(ctx: SemaCtx, expr: AstExpr): str {
                 diag_detail(d, "()", itoa(expr.args.len) + " args", "")
                 diag_def(d, mdef)
             }
-            ret kt + "[]"
+            ret sema_list_type(kt)
         }
         let i = 0
         for i < expr.args.len {
@@ -1572,6 +2024,25 @@ fun sema_check_method_or_enum_tuple(ctx: SemaCtx, expr: AstExpr): str {
         diag_detail(d, "set | get | has | del | keys", expr.name, "")
         diag_def(d, mdef)
         ret "<error>"
+    }
+    let sidx_fn = sema_find_struct(ctx.program, obj_t)
+    if sidx_fn >= 0 {
+        let st_fn = ctx.program.structs.data[sidx_fn]
+        let ffi = 0
+        for ffi < st_fn.fields.len {
+            if st_fn.fields.data[ffi].name == expr.name && sema_is_fn(st_fn.fields.data[ffi].type_name) == 1 {
+                let fa = ast_expr("FieldAccess")
+                fa.object = expr.object
+                fa.name = expr.name
+                fa.file = expr.file
+                fa.line = expr.line
+                fa.col = expr.col
+                fa.end_col = expr.end_col
+                fa.resolved_type = st_fn.fields.data[ffi].type_name
+                ret sema_check_indirect_call(ctx, expr, fa)
+            }
+            ffi = ffi + 1
+        }
     }
     let midx = sema_find_method(ctx.program, obj_t, expr.name)
     if midx < 0 {
@@ -1935,6 +2406,9 @@ fun sema_is_comparable_rec(program: AstProgram, t: str, visited: str[]): i64 {
     if sema_is_err(t) == 1 {
         ret 1
     }
+    if sema_is_fn(t) == 1 {
+        ret 0
+    }
     if t == "i64" || t == "u8" || t == "bool" || t == "str" {
         ret 1
     }
@@ -2071,6 +2545,103 @@ fun sema_set_type(expr: AstExpr, typ: str): str {
     expr.resolved_type = typ
     ret typ
 }
+fun sema_check_closure(ctx: SemaCtx, expr: AstExpr): str {
+    let cidx = sema_closure_index(ctx.program, expr.binding_id)
+    if cidx < 0 {
+        ret "<error>"
+    }
+    let cl = ctx.program.closures.data[cidx]
+    if cl.mode == "wrap" {
+        ret cl.fn_type
+    }
+    cl.ret_type = sema_resolve_type(ctx.program, ctx.current_file, cl.ret_type)
+    if sema_is_err(cl.ret_type) == 0 && sema_type_exists(ctx.program, cl.ret_type, 1) == 0 {
+        let d = sema_err_expr(ctx, "E0203", expr, "unknown return type '" + cl.ret_type + "' on closure")
+        diag_detail(d, "known type or void", cl.ret_type, "")
+        cl.ret_type = "<error>"
+    } else if sema_is_err(cl.ret_type) == 0 {
+        let priv_t = sema_first_private_type(ctx.program, ctx.current_pkg, cl.ret_type)
+        if priv_t.len > 0 {
+            let d = sema_err_expr(ctx, "E0504", expr, "type '" + sema_display_name(priv_t) + "' is private")
+            diag_detail(d, "pub type", sema_display_name(priv_t), "mark the type with 'pub' to export it")
+        }
+        let bad_k = sema_first_bad_map_key(ctx.program, cl.ret_type)
+        if bad_k.len > 0 {
+            let d = sema_err_expr(ctx, "E0316", expr, "type '" + sema_fmt_type(bad_k) + "' cannot be used as map key")
+            sema_report_bad_map_key(d, bad_k)
+        }
+    }
+    let saved_len = ctx.locals.len
+    let saved_depth = ctx.depth
+    let saved_ret = ctx.current_ret_type
+    let saved_name = ctx.current_fn_name
+    let saved_def = ctx.current_fn_def
+    let saved_loop = ctx.loop_depth
+    ctx.depth = saved_depth + 1
+    ctx.loop_depth = 0
+    let frame = new SemaCapFrame
+    frame.min_depth = ctx.depth
+    frame.index = cidx
+    push(ctx.cap_frames, frame)
+    let pi = 0
+    for pi < cl.params.len {
+        let p = cl.params.data[pi]
+        p.type_name = sema_resolve_type(ctx.program, ctx.current_file, p.type_name)
+        if sema_has_local_in_depth(ctx, p.name, ctx.depth) == 1 {
+            let d = sema_err_at(ctx, "E0202", p.file, p.line)
+            d.col = p.col
+            diag_msg(d, p.end_col, "duplicate parameter '" + p.name + "' in closure")
+        } else if sema_type_exists(ctx.program, p.type_name, 0) == 0 {
+            let d = sema_err_at(ctx, "E0203", p.file, p.line)
+            d.col = p.col
+            diag_msg(d, p.end_col, "unknown parameter type '" + p.type_name + "' for '" + p.name + "'")
+            diag_detail(d, "known type", p.type_name, "")
+            p.binding_id = sema_add_local(ctx, p.name, "<error>")
+        } else {
+            let priv_t = sema_first_private_type(ctx.program, ctx.current_pkg, p.type_name)
+            let bad_k = sema_first_bad_map_key(ctx.program, p.type_name)
+            if priv_t.len > 0 {
+                let d = sema_err_at(ctx, "E0504", p.file, p.line)
+                d.col = p.col
+                diag_msg(d, p.end_col, "type '" + sema_display_name(priv_t) + "' is private")
+                diag_detail(d, "pub type", sema_display_name(priv_t), "mark the type with 'pub' to export it")
+                p.binding_id = sema_add_local(ctx, p.name, "<error>")
+            } else if bad_k.len > 0 {
+                let d = sema_err_at(ctx, "E0316", p.file, p.line)
+                d.col = p.col
+                diag_msg(d, p.end_col, "type '" + sema_fmt_type(bad_k) + "' cannot be used as map key")
+                sema_report_bad_map_key(d, bad_k)
+                p.binding_id = sema_add_local(ctx, p.name, "<error>")
+            } else {
+                p.binding_id = sema_add_local(ctx, p.name, p.type_name)
+            }
+        }
+        pi = pi + 1
+    }
+    if sema_is_err(cl.ret_type) == 1 {
+        cl.fn_type = "<error>"
+    } else {
+        cl.fn_type = sema_fn_type_of_params(cl.params, cl.ret_type)
+    }
+    ctx.current_ret_type = cl.ret_type
+    ctx.current_fn_name = "closure"
+    ctx.current_fn_def = sema_fmt_type(cl.fn_type)
+    let always = sema_check_block(ctx, cl.body)
+    if cl.ret_type != "void" && sema_is_err(cl.ret_type) == 0 && sema_type_exists(ctx.program, cl.ret_type, 0) == 1 && always == 0 {
+        let d = sema_err_at(ctx, "E0205", cl.file, cl.line)
+        d.col = cl.col
+        diag_msg(d, cl.end_col, "closure may exit without returning a value of type '" + sema_fmt_type(cl.ret_type) + "'")
+        diag_detail(d, "ret <" + sema_fmt_type(cl.ret_type) + ">", "fallthrough", "add an explicit 'ret' on all control paths")
+    }
+    ctx.locals.len = saved_len
+    ctx.depth = saved_depth
+    ctx.cap_frames.len = ctx.cap_frames.len - 1
+    ctx.current_ret_type = saved_ret
+    ctx.current_fn_name = saved_name
+    ctx.current_fn_def = saved_def
+    ctx.loop_depth = saved_loop
+    ret cl.fn_type
+}
 fun sema_check_expr(ctx: SemaCtx, expr: AstExpr): str {
     ret sema_check_expr_expect(ctx, expr, "")
 }
@@ -2119,7 +2690,7 @@ fun sema_check_expr_expect(ctx: SemaCtx, expr: AstExpr, expected: str): str {
             expr.binding_id = 0
             ret sema_set_type(expr, "str[]")
         }
-        let lidx = sema_lookup_local_index(ctx, expr.name)
+        let lidx = sema_resolve_var(ctx, expr.name)
         if lidx < 0 && expr.name == "none" {
             if sema_is_err(expected) == 1 {
                 ret sema_set_type(expr, "<error>")
@@ -2133,6 +2704,20 @@ fun sema_check_expr_expect(ctx: SemaCtx, expr: AstExpr, expected: str): str {
             ret sema_set_type(expr, expected)
         }
         if lidx < 0 {
+            if expr.name == "main" {
+                let d = sema_err_expr(ctx, "E0311", expr, "cannot use entry function 'main' as a function value")
+                diag_detail(d, "ordinary function", "main", "extract shared logic into a helper function")
+                ret sema_set_type(expr, "<error>")
+            }
+            let qname = sema_qualify_name(ctx.current_pkg, expr.name)
+            let fidx = sema_find_func(ctx.program, qname)
+            if fidx >= 0 {
+                ret sema_set_type(expr, sema_use_func_value(ctx, expr, ctx.program.funcs.data[fidx], 0))
+            }
+            let bad = sema_fn_value_error(ctx, expr, ctx.current_pkg, expr.name)
+            if bad.len > 0 {
+                ret sema_set_type(expr, bad)
+            }
             let d = sema_err_expr(ctx, "E0306", expr, "undefined variable '" + expr.name + "'")
             diag_detail(d, "declared variable", expr.name, "declare it with 'let " + expr.name + " = ...'")
             ret sema_set_type(expr, "<error>")
@@ -2269,6 +2854,9 @@ fun sema_check_expr_expect(ctx: SemaCtx, expr: AstExpr, expected: str): str {
     if expr.kind == "Binary" {
         ret sema_set_type(expr, sema_check_binary(ctx, expr))
     }
+    if expr.kind == "Closure" {
+        ret sema_set_type(expr, sema_check_closure(ctx, expr))
+    }
     if expr.kind == "Call" {
         ret sema_set_type(expr, sema_check_call(ctx, expr, expected))
     }
@@ -2316,7 +2904,7 @@ fun sema_check_expr_expect(ctx: SemaCtx, expr: AstExpr, expected: str): str {
                 diag_detail(d, "i64", sema_fmt_type(ct), "")
             }
         }
-        ret sema_set_type(expr, qelem + "[]")
+        ret sema_set_type(expr, sema_list_type(qelem))
     }
     if expr.kind == "FieldAccess" {
         if expr.object.kind == "FieldAccess" && expr.object.object.kind == "Var" && sema_lookup_local_index(ctx, expr.object.object.name) < 0 {
@@ -2355,6 +2943,20 @@ fun sema_check_expr_expect(ctx: SemaCtx, expr: AstExpr, expected: str): str {
             }
         }
         if expr.object.kind == "Var" && sema_lookup_local_index(ctx, expr.object.name) < 0 {
+            let alias_pkg = sema_find_import_pkg(ctx.program, ctx.current_file, expr.object.name)
+            if alias_pkg.len > 0 {
+                let fidx = sema_find_func(ctx.program, sema_qualify_name(alias_pkg, expr.name))
+                if fidx >= 0 {
+                    ret sema_set_type(expr, sema_use_func_value(ctx, expr, ctx.program.funcs.data[fidx], 1))
+                }
+                let bad = sema_fn_value_error(ctx, expr, alias_pkg, expr.name)
+                if bad.len > 0 {
+                    ret sema_set_type(expr, bad)
+                }
+                let d = sema_err_expr(ctx, "E0311", expr, "package '" + alias_pkg + "' has no function '" + expr.name + "'")
+                diag_detail(d, "function in package " + alias_pkg, expr.name, "")
+                ret sema_set_type(expr, "<error>")
+            }
             let eidx = sema_find_enum(ctx.program, sema_qualify_name(ctx.current_pkg, expr.object.name))
             if eidx >= 0 {
                 let en = ctx.program.enums.data[eidx]
@@ -2497,7 +3099,7 @@ fun sema_check_stmt(ctx: SemaCtx, stmt: AstStmt): i64 {
         ret 0
     }
     if stmt.kind == "Assign" {
-        let lidx = sema_lookup_local_index(ctx, stmt.name)
+        let lidx = sema_resolve_var(ctx, stmt.name)
         if lidx < 0 {
             sema_check_expr(ctx, stmt.value_expr)
             let d = sema_err_stmt(ctx, "E0308", stmt, "assignment to undefined variable '" + stmt.name + "'")
@@ -2506,6 +3108,10 @@ fun sema_check_stmt(ctx: SemaCtx, stmt: AstStmt): i64 {
         }
         let loc = ctx.locals.data[lidx]
         stmt.binding_id = loc.binding_id
+        if loc.is_capture == 1 {
+            let d = sema_err_stmt(ctx, "E0317", stmt, "cannot assign to captured variable '" + stmt.name + "'")
+            diag_detail(d, "read-only capture", "assignment", "capture is a snapshot; bind a new local with 'let'")
+        }
         let target_t = loc.typ
         let vt = sema_check_expr_expect(ctx, stmt.value_expr, target_t)
         if vt == "void" {
@@ -2966,6 +3572,7 @@ fun sema_check_program(program: AstProgram, bag: DiagBag, require_main: i64): i6
     ctx.active_def = ""
     ctx.in_test = 0
     ctx.loop_depth = 0
+    ctx.cap_frames = new SemaCapFrame[]
     if require_main == 1 && sema_find_func(program, "main") < 0 {
         let d = diag_new("E0204", "", 1, 1)
         diag_msg(d, 1, "program has no 'main' function")

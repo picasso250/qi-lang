@@ -60,6 +60,7 @@ type EmitterState {
     result_binding_id: i64
     current_fn_display: str
     ret_save_slot: i64
+    closures: AstClosure[]
 }
 fun die(msg: str): i64 {
     print("Codegen error: ")
@@ -234,6 +235,7 @@ fun make_emitter(out_path: str, target: str): EmitterState {
     e.result_binding_id = 0
     e.current_fn_display = ""
     e.ret_save_slot = 0
+    e.closures = new AstClosure[]
     ret e
 }
 fun type_info(kind: str, name: str): TypeInfo {
@@ -285,19 +287,11 @@ fun type_is_complex(t: TypeInfo): i64 {
     ret 0
 }
 fun is_array_type_name(name: str): i64 {
-    if sema_is_slice(name) == 1 {
-        ret 0
-    }
-    if name.len >= 2 {
-        if name.data[name.len - 2] == 91 && name.data[name.len - 1] == 93 {
-            ret 1
-        }
-    }
-    ret 0
+    ret sema_is_array(name)
 }
 fun array_elem_name(name: str): str {
     if is_array_type_name(name) == 1 {
-        ret str_new(name.data, name.len - 2)
+        ret sema_array_elem(name)
     }
     ret name
 }
@@ -316,6 +310,9 @@ fun user_type(name: str): TypeInfo {
     }
     if name == "str" {
         ret type_str()
+    }
+    if sema_is_fn(name) == 1 {
+        ret type_info("fn", name)
     }
     if sema_is_slice(name) == 1 {
         ret type_info("slice", sema_slice_elem(name))
@@ -351,10 +348,13 @@ fun type_str_repr(t: TypeInfo): str {
         ret "slice[" + t.name + "]"
     }
     if t.kind == "array" {
-        ret t.name + "[]"
+        ret sema_list_type(t.name)
     }
     if t.kind == "ptr" {
         ret "ptr:" + t.name
+    }
+    if t.kind == "fn" {
+        ret t.name
     }
     ret t.name
 }
@@ -372,7 +372,7 @@ fun needs_structural_eq(e: EmitterState, typ_str: str): i64 {
     if typ_str == "i64" || typ_str == "u8" || typ_str == "bool" || typ_str == "str" || typ_str == "void" || typ_str == "" {
         ret 0
     }
-    if sema_is_ptr(typ_str) == 1 || sema_is_array(typ_str) == 1 || sema_is_slice(typ_str) == 1 {
+    if sema_is_fn(typ_str) == 1 || sema_is_ptr(typ_str) == 1 || sema_is_array(typ_str) == 1 || sema_is_slice(typ_str) == 1 {
         ret 0
     }
     if sema_is_option(typ_str) == 1 || sema_is_result(typ_str) == 1 {
@@ -494,6 +494,21 @@ fun collect_expr_strings(e: EmitterState, node: AstExpr): i64 {
             }
             i = i + 1
         }
+    } else if node.kind == "Closure" {
+        let ci = 0
+        for ci < e.closures.len {
+            if e.closures.data[ci].id == node.binding_id && e.closures.data[ci].mode == "body" {
+                collect_block_strings(e, e.closures.data[ci].body)
+            }
+            ci = ci + 1
+        }
+    } else if node.kind == "IndirectCall" {
+        collect_expr_strings(e, node.object)
+        let i = 0
+        for i < node.args.len {
+            collect_expr_strings(e, node.args.data[i])
+            i = i + 1
+        }
     } else if node.kind == "Call" {
         if node.name == "assert" {
             get_string_id(e, assert_prefix(node))
@@ -595,6 +610,13 @@ fun collect_program_strings(e: EmitterState, program: AstProgram): i64 {
                 collect_expr_strings(e, fn.ensures_exprs.data[j])
                 j = j + 1
             }
+        }
+        i = i + 1
+    }
+    i = 0
+    for i < program.closures.len {
+        if program.closures.data[i].mode == "body" {
+            collect_block_strings(e, program.closures.data[i].body)
         }
         i = i + 1
     }
@@ -973,7 +995,22 @@ fun pre_scan_expr(e: EmitterState, expr: AstExpr): i64 {
         pre_scan_expr(e, expr.right)
         ret 0
     }
+    if expr.kind == "Closure" {
+        ret 0
+    }
+    if expr.kind == "IndirectCall" {
+        pre_scan_expr(e, expr.object)
+        let i = 0
+        for i < expr.args.len {
+            pre_scan_expr(e, expr.args.data[i])
+            i = i + 1
+        }
+        ret 0
+    }
     if expr.kind == "Call" {
+        if expr.name.len == 0 {
+            pre_scan_expr(e, expr.object)
+        }
         let i = 0
         for i < expr.args.len {
             pre_scan_expr(e, expr.args.data[i])
@@ -1166,6 +1203,170 @@ fun emit_call_with_slots(e: EmitterState, slots: i64[], target: str): i64 {
     emit_call_inst(e, target)
     out_s(e, "    add rsp, ")
     out_i(e, frame)
+    out_nl(e)
+    ret 0
+}
+fun emit_indirect_slots(e: EmitterState, slots: i64[]): i64 {
+    load_spilled_args(e, slots)
+    let stack_args = slots.len - 4
+    if stack_args < 0 {
+        stack_args = 0
+    }
+    let frame = 32 + align16(stack_args * 8)
+    out_s(e, "    sub rsp, ")
+    out_i(e, frame)
+    out_nl(e)
+    let i = 4
+    for i < slots.len {
+        emit_stack_load(e, "rax", slots.data[i])
+        out_s(e, "    mov [rsp+")
+        out_i(e, 32 + (i - 4) * 8)
+        out_line(e, "], rax")
+        i = i + 1
+    }
+    emit_inst(e, "mov r10, [rcx]")
+    emit_inst(e, "call r10")
+    out_s(e, "    add rsp, ")
+    out_i(e, frame)
+    out_nl(e)
+    ret 0
+}
+fun cg_closure_by_id(e: EmitterState, id: i64): AstClosure {
+    let i = 0
+    for i < e.closures.len {
+        if e.closures.data[i].id == id {
+            ret e.closures.data[i]
+        }
+        i = i + 1
+    }
+    codegen_error("missing closure")
+    ret new AstClosure
+}
+fun emit_closure_value(e: EmitterState, expr: AstExpr): i64 {
+    let cl = cg_closure_by_id(e, expr.binding_id)
+    let size = (1 + cl.captures.len) * 8
+    emit_mov_i(e, "rcx", size)
+    emit_call_inst(e, "_rt_alloc")
+    let obj = temp_save_rax(e)
+    out_s(e, "    lea rax, [")
+    out_s(e, cl.symbol)
+    out_line(e, "]")
+    emit_stack_load(e, "rcx", obj)
+    emit_inst(e, "mov [rcx], rax")
+    let i = 0
+    for i < cl.captures.len {
+        let cap = cl.captures.data[i]
+        let slot = find_local_slot_bound(e, cap.name, cap.outer_binding_id)
+        if cap.type_name == "u8" {
+            out_s(e, "    movzx rax, byte ")
+            emit_slot_ref(e, slot)
+            out_nl(e)
+        } else {
+            emit_stack_load(e, "rax", slot)
+        }
+        emit_stack_load(e, "rcx", obj)
+        out_s(e, "    mov [rcx+")
+        out_i(e, 8 + i * 8)
+        out_line(e, "], rax")
+        i = i + 1
+    }
+    emit_stack_load(e, "rax", obj)
+    ret 0
+}
+fun emit_indirect_call(e: EmitterState, expr: AstExpr): i64 {
+    let slots = new i64[]
+    emit_expr(e, expr.object)
+    push(slots, temp_save_rax(e))
+    let i = 0
+    for i < expr.args.len {
+        emit_expr(e, expr.args.data[i])
+        push(slots, temp_save_rax(e))
+        i = i + 1
+    }
+    ret emit_indirect_slots(e, slots)
+}
+fun emit_closure_fn(e: EmitterState, cl: AstClosure): i64 {
+    reset_locals(e)
+    e.current_fn = cl.symbol
+    e.current_fn_display = cl.symbol
+    e.current_ret_type = user_type(cl.ret_type)
+    e.current_ep_id = fresh_label(e)
+    e.requires_exprs = new AstExpr[]
+    e.ensures_exprs = new AstExpr[]
+    e.result_binding_id = 0
+    e.ret_save_slot = 0
+    add_local(e, "$env", type_i64())
+    let i = 0
+    for i < cl.params.len {
+        let p = cl.params.data[i]
+        add_local_bound(e, p.name, user_type(p.type_name), p.binding_id)
+        i = i + 1
+    }
+    i = 0
+    for i < cl.captures.len {
+        let cap = cl.captures.data[i]
+        add_local_bound(e, cap.name, user_type(cap.type_name), cap.local_binding_id)
+        i = i + 1
+    }
+    let fixed = e.locals.len
+    if cl.mode == "body" {
+        pre_scan_block(e, cl.body)
+    }
+    e.temp_base = e.local_bytes
+    emit_label(e, cl.symbol)
+    emit_prologue(e)
+    let env_slot = find_local_slot(e, "$env")
+    emit_store_param(e, 0, env_slot, 0)
+    i = 0
+    for i < cl.params.len {
+        let p = cl.params.data[i]
+        let pslot = find_local_slot_bound(e, p.name, p.binding_id)
+        let p_u8 = type_is_u8(find_local_type_bound(e, p.name, p.binding_id))
+        emit_store_param(e, i + 1, pslot, p_u8)
+        i = i + 1
+    }
+    if e.locals.len > fixed {
+        emit_inst(e, "xor eax, eax")
+        i = fixed
+        for i < e.locals.len {
+            emit_stack_store(e, e.locals.data[i].slot, "rax")
+            i = i + 1
+        }
+    }
+    if cl.mode == "body" {
+        i = 0
+        for i < cl.captures.len {
+            emit_stack_load(e, "rcx", env_slot)
+            out_s(e, "    mov rax, [rcx+")
+            out_i(e, 8 + i * 8)
+            out_line(e, "]")
+            let cap = cl.captures.data[i]
+            let slot = find_local_slot_bound(e, cap.name, cap.local_binding_id)
+            if type_is_u8(user_type(cap.type_name)) == 1 {
+                emit_stack_store(e, slot, "al")
+            } else {
+                emit_stack_store(e, slot, "rax")
+            }
+            i = i + 1
+        }
+        emit_block(e, cl.body)
+    } else {
+        let slots = new i64[]
+        i = 0
+        for i < cl.params.len {
+            let p = cl.params.data[i]
+            push(slots, find_local_slot_bound(e, p.name, p.binding_id))
+            i = i + 1
+        }
+        emit_call_with_slots(e, slots, cl.target)
+        if type_is_u8(e.current_ret_type) == 1 {
+            emit_inst(e, "movzx eax, al")
+        }
+    }
+    emit_label_id(e, "L", e.current_ep_id)
+    emit_epilogue(e)
+    e.alloc_size = align16(e.local_bytes + e.temp_peak * 8 + 32)
+    patch_hex_u32(e, e.alloc_size_patch, e.alloc_size)
     out_nl(e)
     ret 0
 }
@@ -2326,6 +2527,14 @@ fun emit_expr(e: EmitterState, expr: AstExpr): i64 {
         emit_call_expr(e, expr)
         ret 0
     }
+    if expr.kind == "Closure" {
+        emit_closure_value(e, expr)
+        ret 0
+    }
+    if expr.kind == "IndirectCall" {
+        emit_indirect_call(e, expr)
+        ret 0
+    }
     if expr.kind == "Bool" {
         if expr.value == "1" {
             emit_mov(e, "eax", "1")
@@ -2979,6 +3188,7 @@ fun emit_hash_helpers(e: EmitterState): i64 {
 fun emit_program(e: EmitterState, ast: AstProgram): i64 {
     e.externs = ast.externs
     e.enums = ast.enums
+    e.closures = ast.closures
     compute_struct_layouts(e, ast)
     add_func_infos(e, ast)
     collect_program_strings(e, ast)
@@ -3016,6 +3226,11 @@ fun emit_program(e: EmitterState, ast: AstProgram): i64 {
         if ast.funcs.data[i].is_ignored_main == 0 {
             emit_fn_def(e, ast.funcs.data[i])
         }
+        i = i + 1
+    }
+    i = 0
+    for i < ast.closures.len {
+        emit_closure_fn(e, ast.closures.data[i])
         i = i + 1
     }
     emit_eq_helpers(e)

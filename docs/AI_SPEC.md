@@ -1,6 +1,6 @@
-# Qi AI Spec (M4.1 Implemented Subset)
+# Qi AI Spec (M4.2 Implemented Subset)
 
-> Compact, authoritative specification of what `qi` **actually compiles and verifies today** (M4.1). Always use `qi check` and `qi test` as the ground-truth verifier loop.
+> Compact, authoritative specification of what `qi` **actually compiles and verifies today** (M4.2). Always use `qi check` and `qi test` as the ground-truth verifier loop.
 
 ## 1. CLI Workflow
 
@@ -17,7 +17,7 @@ qi build [--target windows|linux] [-o out] [--asm out.asm] <file.qi | pkg_dir>..
 ## 2. Syntax Rules
 
 - Statements end at newlines (`;` is a lex error `E0006`). Comments start with `#`.
-- 18 Keywords: `fun`, `type`, `enum`, `extern`, `test`, `import`, `pub`, `let`, `ret`, `if`, `else`, `for`, `match`, `break`, `continue`, `true`, `false`, `new` (`as` is contextual after `import "..."`; `requires` / `ensures` are contextual between a return type and `{`; `return` and `while` are rejected). `slice` is a builtin type name, not a keyword. `..` is the range token.
+- 18 Keywords: `fun`, `type`, `enum`, `extern`, `test`, `import`, `pub`, `let`, `ret`, `if`, `else`, `for`, `match`, `break`, `continue`, `true`, `false`, `new` (`as` is contextual after `import "..."`; `requires` / `ensures` are contextual between a return type and `{`; `return` and `while` are rejected). `slice` is a builtin type name, not a keyword. `..` is the range token. `fun` is also the function-type and closure-literal introducer; it is not a new keyword.
 - Explicit types on function parameters, return types, struct fields, and optional `let x: Type = expr`.
 - Every non-`void` function must explicitly `ret <expr>` on all control paths (`E0205`). Do not call `main()`.
 - Lexical block scoping: inner `let x = ...` shadows outer `x` without mutating it.
@@ -37,7 +37,11 @@ qi build [--target windows|linux] [-o out] [--asm out.asm] <file.qi | pkg_dir>..
   - `type Name { field: Type ... }` — construct via full-field struct literal `Name { field: expr, ... }` (missing field is `E0204`, unknown field is `E0309`, duplicate field is `E0404`).
   - `enum Name { Unit, Tuple(T), Struct { a: A, b: B } }` — heap-allocated tagged union supporting recursion (`Expr.Add { lhs: Expr, rhs: Expr }`).
 - Strict `bool`: `if`, `for`, `&&`, `||`, `!`, `assert` require `bool`.
-- Structural equality (`==` / `!=`): supported on scalars, `str`, structs, enums, `option[T]`, `result[T, E]` (pure recursive value equality; disallowed on `void`, `list[T]`, `slice[T]`, and `map[K, V]`).
+- Structural equality (`==` / `!=`): supported on scalars, `str`, structs, enums, `option[T]`, `result[T, E]` (pure recursive value equality; disallowed on `void`, `list[T]`, `slice[T]`, `map[K, V]`, and `fun(...)`).
+- **Function types** `fun(T1, T2, ...): R` (zero parameters allowed; `R` may be `void`). Readable form has spaces (`fun(i64, i64): i64`); nested commas inside `()` do not split `map` / `result` arguments. A function type is not comparable (`E0313`) and not a map key (`E0316`). `list[fun(...)]` is a list of functions; `fun(): i64[]` is a function that returns `list[i64]`.
+- **Closures** are expressions: `let add = fun(x: i64, y: i64): i64 { ret x + y }`. Parameters and the return type are explicit. The body is its own scope (locals, `match`, `?` when the closure returns `result[T, E]`, nested closures) and must `ret` on every path (`E0205`).
+- **Value capture** is a creation-time snapshot. Referencing an outer local, parameter, receiver, match binding, or outer capture records it (first use wins). Later assignments to that outer variable do not change the closure. The closure cannot assign to a captured name (`E0317`: `cannot assign to captured variable '<name>'`). Nested closures bubble a capture up through each enclosing closure. Captured `list` / `str` pointers stay exact GC roots inside the closure object.
+- **Named functions are values.** `let f = add` and `let f = lib.add` (a `pub fun`) become function values with the same call ABI as closures. `main`, builtins, `extern`, and package-private functions (`E0504`) cannot be used as values. Call any function expression: `make_adder(10)(32)`, `cbs[0](x)`, `h.cb(x)` when the field type is `fun(...)`. Direct calls of declared functions stay direct.
 
 ## 4. Packages (`import` / `pub`), Exhaustive `match`, `?` & Receiver Methods
 
@@ -72,7 +76,7 @@ fun clamp_add(a: i64, b: i64): i64
 Default `qi check` text format includes the verbatim source line, `at:` exact offending slice (BPE-friendly, no 2D `^^^` whitespace alignment), `expected`/`found`, `def:` (struct fields / enum variants / function signature with file:line), and `hint`. Optional `--error-format=json` emits objects with keys:
 `code`, `severity`, `file`, `line`, `col`, `end_col`, `message`, `expected`, `found`, `def`, `hint`.
 
-Key codes: `E000x` lex, `E01xx` parse, `E0201` duplicate decl/method-field clash, `E0203` unknown type, `E0204` missing struct field / missing main, `E0205` missing return, `E0301` non-bool cond, `E0304` type mismatch, `E0306` undefined var, `E0309` unknown field/variant, `E0311` call/method error, `E0312` builtin error, `E0313` binary op error, `E0316` non-hashable map key, `E0401` non-exhaustive match, `E0402` duplicate/unreachable arm, `E0403` cannot infer `none`/`ok`/`err`/`[]`/`{}`, `E0404` duplicate field init, `E0405`/`E0406` invalid `?`, `E0501` cyclic import, `E0502` missing package, `E0503` duplicate alias, `E0504` private symbol access.
+Key codes: `E000x` lex, `E01xx` parse, `E0201` duplicate decl/method-field clash, `E0203` unknown type, `E0204` missing struct field / missing main, `E0205` missing return (functions and closures), `E0301` non-bool cond, `E0304` type mismatch, `E0306` undefined var, `E0309` unknown field/variant, `E0311` call/method/function-value error, `E0312` builtin error, `E0313` binary op / non-comparable (including `fun`), `E0316` non-hashable map key (including `fun`), `E0317` read-only assignment (slice/map/`str` and captured variables), `E0401` non-exhaustive match, `E0402` duplicate/unreachable arm, `E0403` cannot infer `none`/`ok`/`err`/`[]`/`{}`, `E0404` duplicate field init, `E0405`/`E0406` invalid `?`, `E0501` cyclic import, `E0502` missing package, `E0503` duplicate alias, `E0504` private symbol access.
 
 ## 7. Canonical M3 Example
 
