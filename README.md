@@ -34,6 +34,21 @@ fun main(): void {
 
 Floats follow IEEE 754 (including NaN, signed zero and infinities). For AI code generation, see the precise conversion, precision and `extern` limitations in [`docs/AI_SPEC.md`](docs/AI_SPEC.md). M7 tests live in [`tests/floats/`](tests/floats/).
 
+## Optional real Linux VM verification
+
+Plain `python test.py` runs the fast suite and host-only VM protocol tests; it does **not** require QEMU.
+To run compiled Linux ELF programs on a real x86-64 kernel without installing a Linux distribution:
+
+```powershell
+python test.py --linux-vm
+# Or only run the VM integration suite after building Qi:
+python tests/linux_vm/run.py
+```
+
+Requires `qemu-system-x86_64` and a bootable Linux kernel. Set `QI_LINUX_KERNEL`, pass `--kernel`, or use auto-detection of the Windows WSL kernel. The tiny initramfs contains only the Qi-written PID 1 supervisor, the child test and `/dev/console`. The supervisor records the child exit status, then calls Linux `reboot(POWER_OFF)`, avoiding the old PID 1 kernel panic. The optional suite checks native float features, exact rounding, text roundtrips and a deliberately failing child. Guest serial logs are saved in `build/linux-vm-*.log`.
+
+See [`tests/linux_vm/README.md`](tests/linux_vm/README.md) for custom programs, options and troubleshooting.
+
 ## License
 
 [MIT](LICENSE)

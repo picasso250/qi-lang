@@ -350,6 +350,12 @@ M4.2.1 / M4.3（已完成）：禁止隐式有损 `i64 -> u8` 窄化并新增显
 - **数据布局/ABI**：为兼容现有自举调用模型，Qi **内部函数**用 GPR/栈槽传递浮点位模式，浮点计算短暂使用 XMM0/XMM1，结果返回相应 GPR；结构体字段、列表元素、闭包捕获等使用当前 8 字节槽位（`f32` **不是**紧密 4 字节数组）。Windows x64 与 Linux 静态 ELF64 都生成可执行机器码；但尚未实现**对外** Windows DLL/系统 C ABI 的浮点 XMM 参数/返回值，任何浮点 `extern` 声明显式拒绝（`E0107`/`E0106`）；Linux 原生 `syscall` 仍仅接受整数/裸指针参数。未提供向量类型、SIMD 自动向量化或 `f32` 数组紧凑布局。
 - **验证**：`tests/floats/` 覆盖两个格式的 156 个独立精确舍入向量、150 组随机及边界位模式的 format/parse 往返、NaN 无序条件跳转、结构体/枚举/容器/闭包/多参数、负零/次正规数、28 项诊断、五种非法浮点转整数的运行时陷阱、`qi fmt` 幂等与 `qi test`。执行 `python test.py` 验证 stage0 + 全部历史回归 + gen1/gen2 字节不动点；Windows 实际运行、两种目标文件格式验证。2026-12-02 的补充验收还在 QEMU x86-64 Linux 内核上实际运行了功能套件（`native floats OK`）、独立舍入验证程序（`oracle OK`）和 150 组位模式往返程序（`roundtrip OK`），均以成功状态结束；该虚拟机测试并非日常 `python test.py` 的一部分。
 
+## Linux 最小虚拟机执行测试（M7 验收工具）
+
+- `tests/linux_vm/init.qi` 是纯 Qi 编写的极简 `/init`，以 PID 1 身份运行，用 `os_run("/test")` 启动真正的被测 Linux ELF 并报告子进程退出码，然后调用 `SYS_reboot(LINUX_REBOOT_CMD_POWER_OFF)` 正常关机。此举替代了旧临时脚本 `build/fp_vm.py` 中“PID 1 退出导致 Kernel panic，再将 `exitcode=0` 误当成功”的做法。
+- `tests/linux_vm/run.py` 使用 Python 标准库生成 CPIO+gzip 内存根文件系统，QEMU 启动真实 Linux x86-64 内核（可复用 Windows WSL kernel）。同时检查**子程序退出码**、QEMU 退出码、正常关机消息和无 panic，并用随机握手令牌避免把测试程序的任意 stdout 错认成结果。额外启动退出码 7 的失败对照组；宿主端 `test_runner.py` 验证 8 种结果协议情况。
+- **按需运行** `python test.py --linux-vm`；普通 `python test.py` 仍无需 QEMU 或 Linux 内核。测试不依赖发行版、libc、Shell、磁盘镜像；完整串口日志保存在 `build/linux-vm-*.log`。实现与参数说明见 `tests/linux_vm/README.md`。
+
 ## 8. 已确认的工程决策（Resolved Decisions）
 
 1. **函数返回值风格**：全函数统一要求显式 `ret`（Go 风格，零歧义）；表达式型 `match` 分支产出值。

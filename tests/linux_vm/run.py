@@ -1,0 +1,217 @@
+#!/usr/bin/env python3
+"""Boot standalone Qi Linux ELF programs without a distro or PID-1 panic.
+
+Build a pure-Qi /init supervisor that runs /test, reports its exit status,
+then calls Linux reboot(POWER_OFF). QEMU exits normally after poweroff.
+The only optional host dependencies are QEMU and a bootable x86-64 kernel.
+"""
+
+from __future__ import annotations
+
+import argparse
+import gzip
+import importlib.util
+import os
+import re
+import secrets
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+BUILD = ROOT / "build"
+HERE = Path(__file__).resolve().parent
+
+
+class VMError(RuntimeError):
+    """A guest test or its virtual machine did not finish correctly."""
+
+
+def kernel_path(explicit: str | None) -> Path:
+    if explicit:
+        candidates = [Path(explicit).expanduser()]
+    elif os.environ.get("QI_LINUX_KERNEL"):
+        candidates = [Path(os.environ["QI_LINUX_KERNEL"]).expanduser()]
+    else:
+        candidates = [
+            Path("C:/Program Files/WSL/tools/kernel"),
+            Path(f"/boot/vmlinuz-{os.uname().release}") if hasattr(os, "uname") else Path("/nonexistent"),
+        ]
+    for candidate in candidates:
+        if candidate.is_file():
+            return candidate.resolve()
+    raise VMError("Linux kernel not found. Supply --kernel PATH or QI_LINUX_KERNEL.")
+
+
+def qemu_path(explicit: str | None) -> str:
+    qemu = explicit or shutil.which("qemu-system-x86_64")
+    if not qemu:
+        raise VMError("QEMU not found. Install qemu-system-x86_64 or supply --qemu PATH.")
+    if not Path(qemu).is_file() and not shutil.which(qemu):
+        raise VMError(f"QEMU executable not found: {qemu}")
+    return qemu
+
+
+def cpio_newc(entries: list[tuple[str, int, bytes, int, int]]) -> bytes:
+    """Write deterministic Linux newc CPIO (no cpio, tar or root required)."""
+    out = bytearray()
+    for ino, (name, mode, data, major, minor) in enumerate(entries, 1):
+        if name.startswith("/") or ".." in name.split("/"):
+            raise VMError(f"Unsafe initramfs entry: {name}")
+        path = name.encode("ascii") + b"\0"
+        fields = (ino, mode, 0, 0, 1, 0, len(data), 0, 0, major, minor, len(path), 0)
+        out.extend(b"070701" + b"".join(f"{value:08x}".encode("ascii") for value in fields))
+        out.extend(path)
+        out.extend(bytes((-len(out)) % 4))
+        out.extend(data)
+        out.extend(bytes((-len(out)) % 4))
+    return bytes(out)
+
+
+def make_initramfs(init: Path, program: Path, destination: Path) -> None:
+    entries = [
+        ("dev", 0o40755, b"", 0, 0),
+        ("dev/console", 0o20600, b"", 5, 1),
+        ("init", 0o100755, init.read_bytes(), 0, 0),
+        ("test", 0o100755, program.read_bytes(), 0, 0),
+        ("TRAILER!!!", 0, b"", 0, 0),
+    ]
+    destination.write_bytes(gzip.compress(cpio_newc(entries), mtime=0))
+
+
+def build_elf(compiler: Path, source: Path, target: Path) -> None:
+    result = subprocess.run(
+        [str(compiler), "build", "--target", "linux", "-o", str(target), str(source)],
+        cwd=ROOT, capture_output=True, text=True, timeout=90,
+    )
+    if result.returncode != 0 or not target.is_file():
+        raise VMError(f"Qi failed to build {source}:\n{result.stdout}{result.stderr}")
+
+
+def parse_guest_status(log: bytes, token: str, qemu_exit: int, log_file: Path) -> int:
+    text = log.decode("utf-8", errors="replace")
+    matches = re.findall(rf"(?m)^QI_VM_RESULT:{re.escape(token)}:([-]?[0-9]+)\r?$", text)
+    hint = f" (full serial log: {log_file})"
+    if qemu_exit != 0:
+        raise VMError(f"QEMU exited with status {qemu_exit}" + hint)
+    if "Kernel panic" in text:
+        raise VMError("Guest kernel panicked instead of shutting down" + hint)
+    if f"QI_VM_POWER_OFF_FAILED:{token}:" in text:
+        raise VMError("Guest poweroff syscall failed" + hint)
+    if len(matches) != 1:
+        raise VMError(f"Expected one tagged guest exit code, saw {len(matches)}" + hint)
+    if "reboot: Power down" not in text:
+        raise VMError("No clean Linux poweroff message" + hint)
+    return int(matches[0])
+
+
+def boot_case(
+    name: str, source: Path, compiler: Path, supervisor: Path, token: str,
+    qemu: str, kernel: Path, timeout: int, work: Path,
+) -> tuple[int, bytes]:
+    program = work / f"{name}.elf"
+    initrd = work / f"{name}.cpio.gz"
+    logfile = BUILD / f"linux-vm-{name}.log"
+    build_elf(compiler, source, program)
+    make_initramfs(supervisor, program, initrd)
+    command = [
+        qemu, "-accel", "tcg", "-m", "512M", "-nodefaults",
+        "-display", "none", "-no-reboot", "-serial", "stdio",
+        "-kernel", str(kernel), "-initrd", str(initrd),
+        "-append", "console=ttyS0 quiet rdinit=/init panic=1 nokaslr",
+    ]
+    try:
+        result = subprocess.run(command, capture_output=True, timeout=timeout, cwd=ROOT)
+    except subprocess.TimeoutExpired as error:
+        log = (error.stdout or b"") + (error.stderr or b"")
+        logfile.write_bytes(log)
+        raise VMError(f"QEMU timed out after {timeout}s (log: {logfile})") from error
+    log = result.stdout + result.stderr
+    logfile.write_bytes(log)
+    return parse_guest_status(log, token, result.returncode, logfile), log
+
+
+def float_sources(work: Path) -> list[tuple[str, Path, bytes]]:
+    # Reuse the independent exact-Fraction oracle from the standard float suite.
+    spec = importlib.util.spec_from_file_location("qi_float_vectors", ROOT / "tests/floats/run.py")
+    if spec is None or spec.loader is None:
+        raise VMError("Could not import the floating-point test generators")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    oracle = work / "oracle.qi"
+    roundtrip = work / "roundtrip.qi"
+    oracle.write_text(module.oracle_program(), encoding="ascii")
+    roundtrip.write_text(module.roundtrip_program(), encoding="ascii")
+    return [
+        ("features", ROOT / "tests/floats/features.qi", b"native floats OK"),
+        ("oracle", oracle, b"oracle OK"),
+        ("roundtrip", roundtrip, b"roundtrip OK"),
+    ]
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--compiler", type=Path, default=BUILD / ("qi.exe" if os.name == "nt" else "qi"))
+    parser.add_argument("--kernel", help="Linux x86-64 kernel image (or QI_LINUX_KERNEL)")
+    parser.add_argument("--qemu", help="Path to qemu-system-x86_64 executable")
+    parser.add_argument("--timeout", type=int, default=60, help="Maximum seconds per boot (default: 60)")
+    parser.add_argument("--program", type=Path, help="Run one Qi source instead of the standard float VM suite")
+    parser.add_argument("--expected-exit", type=int, default=0, help="Expected guest exit for --program")
+    args = parser.parse_args()
+    try:
+        compiler = args.compiler.resolve()
+        if not compiler.is_file():
+            raise VMError(f"Qi compiler missing: {compiler}; first run python build.py")
+        if args.timeout <= 0:
+            raise VMError("--timeout must be positive")
+        kernel = kernel_path(args.kernel)
+        qemu = qemu_path(args.qemu)
+        BUILD.mkdir(exist_ok=True)
+        token = secrets.token_hex(12)
+        with tempfile.TemporaryDirectory(prefix="qi-linux-vm-") as folder:
+            work = Path(folder)
+            init_source = work / "init.qi"
+            init_source.write_text(
+
+                (HERE / "init.qi").read_text(encoding="utf-8").replace("__RUN_TOKEN__", token),
+                encoding="utf-8",
+            )
+            supervisor = work / "init.elf"
+            build_elf(compiler, init_source, supervisor)
+            if args.program:
+                cases = [("custom", args.program.resolve(), None)]
+            else:
+                cases = float_sources(work)
+            for name, source, expected_output in cases:
+                status, log = boot_case(
+                    name, source, compiler, supervisor, token, qemu, kernel, args.timeout, work,
+                )
+                expected_exit = args.expected_exit if args.program else 0
+                if status != expected_exit:
+                    raise VMError(f"{name}: guest exit {status}, expected {expected_exit}"
+                                  f" (log: {BUILD / f'linux-vm-{name}.log'})")
+                if expected_output is not None and expected_output not in log:
+                    raise VMError(f"{name}: expected stdout marker absent (log: {BUILD / f'linux-vm-{name}.log'})")
+                print(f"PASS Linux VM {name}: guest exit {status}; clean poweroff", flush=True)
+            if not args.program:
+                # Negative control: a failing child must return 7 rather than
+                # look successful simply because QEMU powers off normally.
+                failing = work / "nonzero.qi"
+                failing.write_text('fun main(): void {\n    exit(7)\n}\n', encoding="ascii")
+                status, _ = boot_case(
+                    "nonzero", failing, compiler, supervisor, token, qemu, kernel, args.timeout, work,
+                )
+                if status != 7:
+                    raise VMError(f"negative control failed: expected exit 7, saw {status}")
+                print("PASS Linux VM negative control: guest exit 7 detected; clean poweroff", flush=True)
+        print("LINUX VM TESTS PASSED (no PID 1 panic, no distro)")
+        return 0
+    except (VMError, OSError, subprocess.SubprocessError) as error:
+        print(f"LINUX VM TESTS FAILED: {error}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

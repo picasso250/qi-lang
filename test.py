@@ -27,6 +27,8 @@ def main() -> int:
                         help="Skip bootstrap build and reuse existing build/qi.exe")
     parser.add_argument("--skip-stage0", action="store_true",
                         help="Skip Python stage-0 unit/e2e tests")
+    parser.add_argument("--linux-vm", action="store_true",
+                        help="Also boot Qi floats on a real Linux kernel via QEMU (optional)")
     args = parser.parse_args()
 
     failed: list[str] = []
@@ -53,11 +55,22 @@ def main() -> int:
         if not run_step(f"self-hosted: {suite}", [sys.executable, str(ROOT / "tests" / suite / "run.py")], env=env):
             failed.append(suite)
 
+    if not run_step("Linux VM protocol (host-only)",
+                    [sys.executable, str(ROOT / "tests/linux_vm/test_runner.py")]):
+        failed.append("linux_vm/protocol")
+
+    if args.linux_vm:
+        if not run_step("Linux VM integration (QEMU, clean poweroff)",
+                        [sys.executable, str(ROOT / "tests/linux_vm/run.py"),
+                         "--compiler", str(COMPILER)]):
+            failed.append("linux_vm/integration")
+
     if failed:
         print(f"\nFAILED: {', '.join(failed)}")
         return 1
 
-    print("\nALL TESTS PASSED (stage0 + byte-identical fixed point + self-hosted suites)")
+    extra = " + Linux QEMU execution" if args.linux_vm else ""
+    print("\nALL TESTS PASSED (stage0 + byte-identical fixed point + self-hosted suites + Linux VM protocol" + extra + ")")
     return 0
 
 
