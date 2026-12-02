@@ -1,0 +1,333 @@
+#!/usr/bin/env python3
+"""M2 end-to-end and diagnostics test suite for Qi."""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+
+TESTS = Path(__file__).resolve().parents[1]
+ROOT = TESTS.parent
+sys.path.insert(0, str(TESTS))
+import qi_runner
+
+
+M2_FULL_PROGRAM = """type Point {
+    x: i64
+    y: i64
+}
+
+type Node {
+    val: i64
+    next: option[Node]
+}
+
+enum Expr {
+    Zero
+    Int(i64)
+    Str(str)
+    Add { lhs: Expr, rhs: Expr }
+}
+
+enum CalcErr {
+    DivByZero
+    Negative(i64)
+}
+
+fun (p: Point) sum(): i64 {
+    ret p.x + p.y
+}
+
+fun (p: Point) shift(dx: i64, dy: i64): Point {
+    ret Point { x: p.x + dx, y: p.y + dy }
+}
+
+fun (e: Expr) describe(): str {
+    ret match e {
+        Expr.Zero => "0"
+        Expr.Int(n) => itoa(n)
+        Expr.Str(s) => s
+        Expr.Add { lhs, rhs } => "(" + lhs.describe() + "+" + rhs.describe() + ")"
+    }
+}
+
+fun (e: Expr) eval(): i64 {
+    ret match e {
+        Expr.Zero => 0
+        Expr.Int(n) => n
+        Expr.Str(_) => 0
+        Expr.Add { lhs, rhs } => lhs.eval() + rhs.eval()
+    }
+}
+
+fun sum_nodes(head: option[Node]): i64 {
+    ret match head {
+        some(n) => n.val + sum_nodes(n.next)
+        none => 0
+    }
+}
+
+fun safe_div(a: i64, b: i64): result[i64, CalcErr] {
+    if b == 0 {
+        ret err(CalcErr.DivByZero)
+    }
+    if a < 0 {
+        ret err(CalcErr.Negative(a))
+    }
+    ret ok(a / b)
+}
+
+fun pipeline(a: i64, b: i64): result[i64, CalcErr] {
+    let q = safe_div(a, b)?
+    let r = safe_div(q + 10, 2)?
+    ret ok(r)
+}
+
+fun check_positive(x: i64): result[void, str] {
+    if x <= 0 {
+        ret err("non-positive")
+    }
+    ret ok()
+}
+
+fun run_void_try(x: i64): result[i64, str] {
+    check_positive(x)?
+    ret ok(x * 2)
+}
+
+test "struct literals, empty list [], and receiver methods" {
+    let p = Point { x: 10, y: 20 }
+    assert(p.sum() == 30, "p.sum() == 30")
+    let p2 = p.shift(5, 7)
+    assert(p2.sum() == 42, "chained shift().sum() == 42")
+    assert(p.shift(5, 7).sum() == 42, "inline method chain")
+
+    let pts: list[Point] = []
+    push(pts, p)
+    push(pts, p2)
+    assert(pts.len == 2, "pts.len == 2")
+    assert(pts[1] == Point { x: 15, y: 27 }, "list element structural eq")
+}
+
+test "option[T] linked list without null" {
+    let n3 = Node { val: 30, next: none }
+    let n2 = Node { val: 10, next: some(n3) }
+    let n1 = Node { val: 2, next: some(n2) }
+    assert(sum_nodes(some(n1)) == 42, "linked list sum == 42")
+
+    let empty: option[Node] = none
+    assert(sum_nodes(empty) == 0, "empty option sum == 0")
+
+    let opts: list[option[i64]] = []
+    push(opts, some(7))
+    push(opts, none)
+    assert(opts[0] == some(7), "some(7) == some(7)")
+    assert(opts[1] == none, "none == none")
+    assert(opts[0] != opts[1], "some(7) != none")
+}
+
+test "recursive tagged union enum, exhaustive match, and structural eq" {
+    let e1 = Expr.Add {
+        lhs: Expr.Int(12),
+        rhs: Expr.Add {
+            lhs: Expr.Int(30),
+            rhs: Expr.Zero,
+        },
+    }
+    let e2 = Expr.Add {
+        lhs: Expr.Int(12),
+        rhs: Expr.Add {
+            lhs: Expr.Int(30),
+            rhs: Expr.Zero,
+        },
+    }
+    let e3 = Expr.Add {
+        lhs: Expr.Int(12),
+        rhs: Expr.Str("hello"),
+    }
+    assert(e1.eval() == 42, "e1.eval() == 42")
+    assert(e1.describe() == "(12+(30+0))", "e1.describe()")
+    assert(e3.describe() == "(12+hello)", "e3.describe()")
+    assert(e1 == e2, "deep recursive enum structural eq")
+    assert(e1 != e3, "different enum variants not equal")
+    if e1 == e2 {
+        assert(true, "if e1 == e2 branch")
+    } else {
+        assert(false, "if e1 == e2 should be true")
+    }
+}
+
+test "result[T, E] and ? propagation" {
+    let r_ok = pipeline(20, 5)
+    let r_div = pipeline(20, 0)
+    let r_neg = pipeline(-4, 2)
+
+    let exp_ok: result[i64, CalcErr] = ok(7)
+    let exp_div: result[i64, CalcErr] = err(CalcErr.DivByZero)
+    let exp_neg: result[i64, CalcErr] = err(CalcErr.Negative(-4))
+
+    assert(r_ok == exp_ok, "pipeline ok(7)")
+    assert(r_div == exp_div, "pipeline propagated DivByZero")
+    assert(r_neg == exp_neg, "pipeline propagated Negative(-4)")
+    assert(r_ok != r_div, "ok != err")
+
+    let msg = match r_neg {
+        ok(v) => "ok:" + itoa(v)
+        err(e) => match e {
+            CalcErr.DivByZero => "div0"
+            CalcErr.Negative(n) => "neg:" + itoa(n)
+        }
+    }
+    assert(msg == "neg:-4", "nested match on result + enum")
+
+    let v_ok: result[i64, str] = ok(10)
+    let v_err: result[i64, str] = err("non-positive")
+    assert(run_void_try(5) == v_ok, "void result ? ok path")
+    assert(run_void_try(0) == v_err, "void result ? err path")
+}
+
+test "bool match and block match arms" {
+    let label = match true {
+        true => "yes"
+        false => "no"
+    }
+    assert(label == "yes", "bool match")
+
+    let hit = 0
+    match Expr.Int(9) {
+        Expr.Int(v) => {
+            hit = v + 1
+        }
+        _ => {
+            hit = -1
+        }
+    }
+    assert(hit == 10, "statement block match arm")
+}
+
+fun main(): void {
+    let e = Expr.Add { lhs: Expr.Int(20), rhs: Expr.Int(22) }
+    print(itoa(e.eval()) + "\\n")
+}
+"""
+
+M2_ERRORS_SRC = """type Item {
+    label: str
+    value: i64
+}
+
+enum Color {
+    Red
+    Green
+    Blue
+}
+
+fun (it: Item) label(): str {
+    ret it.label
+}
+
+fun bad_struct_and_match(c: Color, o: option[i64]): i64 {
+    let a = Item { value: 10 }
+    let b = Item { label: "x", value: 1, extra: 2 }
+    let x = none
+    let n = match c {
+        Color.Red => 1
+    }
+    let m = match o {
+        some(v) => v
+        some(v2) => v2
+        none => 0
+    }
+    let r: result[i64, str] = ok(1)
+    let bad_try = r?
+    ret n + m + bad_try
+}
+
+fun bad_err_mismatch(): result[i64, i64] {
+    let r: result[i64, str] = err("boom")
+    let v = r?
+    ret ok(v)
+}
+"""
+
+
+def run_qi(compiler: Path, cwd: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [str(compiler), *args],
+        cwd=cwd,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="strict",
+        timeout=30,
+    )
+
+
+def main() -> int:
+    compiler = qi_runner.compiler_path()
+    is_linux = sys.platform.startswith("linux")
+    cross_target = "windows" if is_linux else "linux"
+    cross_magic = b"MZ" if is_linux else b"\x7fELF"
+
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        work = Path(tmp)
+
+        # 1. Full M2 program passes `qi check`, `qi test`, `qi build`, and cross-compile
+        (work / "m2_app.qi").write_text(M2_FULL_PROGRAM, encoding="utf-8", newline="\n")
+        res = run_qi(compiler, work, "check", "--error-format=json", "m2_app.qi")
+        if res.returncode != 0 or json.loads(res.stdout) != []:
+            print(f"  FAIL  m2_app.qi failed qi check:\n{res.stdout}\n{res.stderr}")
+            return 1
+        print("  PASS  m2_app.qi passed qi check --error-format=json cleanly")
+
+        res = run_qi(compiler, work, "test", "m2_app.qi")
+        if res.returncode != 0 or "5 passed, 0 failed" not in res.stdout:
+            print(f"  FAIL  m2_app.qi failed qi test (rc={res.returncode}):\n{res.stdout}\n{res.stderr}")
+            return 1
+        print("  PASS  qi test executed all 5 M2 feature tests natively")
+
+        exe_out = work / ("m2_app" if is_linux else "m2_app.exe")
+        res = run_qi(compiler, work, "build", "-o", str(exe_out), "m2_app.qi")
+        if res.returncode != 0 or not exe_out.is_file():
+            print(f"  FAIL  m2_app.qi failed qi build:\n{res.stdout}")
+            return 1
+        run_app = subprocess.run([str(exe_out)], cwd=work, capture_output=True, text=True, timeout=5)
+        if run_app.returncode != 0 or run_app.stdout.strip() != "42":
+            print(f"  FAIL  m2_app output mismatch: rc={run_app.returncode} out={run_app.stdout!r}")
+            return 1
+
+        cross_out = work / "m2_cross"
+        res = run_qi(compiler, work, "build", "--target", cross_target, "-o", str(cross_out), "m2_app.qi")
+        if res.returncode != 0 or not cross_out.read_bytes().startswith(cross_magic):
+            print(f"  FAIL  m2_app cross-compile ({cross_target}) failed:\n{res.stdout}")
+            return 1
+        print(f"  PASS  m2_app built native (42) and cross-compiled to {cross_target}")
+
+        # 2. M2 error diagnostics: missing field, unknown field, method/field clash,
+        #    untyped none, non-exhaustive match, duplicate arm, ? outside result, ? error mismatch
+        (work / "m2_err.qi").write_text(M2_ERRORS_SRC, encoding="utf-8", newline="\n")
+        res = run_qi(compiler, work, "check", "--error-format=json", "m2_err.qi")
+        if res.returncode == 0:
+            print("  FAIL  m2_err.qi unexpectedly passed qi check")
+            return 1
+        diags = json.loads(res.stdout)
+        codes = [d["code"] for d in diags]
+        expected = ["E0201", "E0204", "E0309", "E0403", "E0401", "E0402", "E0405", "E0406"]
+        if codes != expected:
+            print(f"  FAIL  m2_err expected codes {expected}, got {codes}\n{res.stdout}")
+            return 1
+        ex_diag = next(d for d in diags if d["code"] == "E0401")
+        if "Color.Green" not in ex_diag["message"] or "Color.Blue" not in ex_diag["message"]:
+            print(f"  FAIL  non-exhaustive match diagnostic did not list missing variants: {ex_diag}")
+            return 1
+        print("  PASS  M2 diagnostics caught all 8 exact errors in one pass with missing-variant details")
+
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -99,12 +99,12 @@ def main() -> int:
                 print(f"  FAIL  missing {bad_flag} path was accepted")
                 return 1
 
-        # Legacy os.* method calls must be rejected.
+        # Legacy os.* calls without a receiver declaration must still be rejected.
         (source_dir / "deprecated_os.qi").write_text(
             "fun main(): void {\n    os.Sleep(1)\n}\n", encoding="utf-8"
         )
         result = compile_program(compiler, isolated, "src/deprecated_os.qi")
-        if result.returncode == 0 or "method calls are not supported" not in result.stdout:
+        if result.returncode == 0 or "undefined variable 'os'" not in result.stdout:
             print(f"  FAIL  legacy os.* call was accepted or rejected incorrectly: {result.stdout}")
             return 1
 

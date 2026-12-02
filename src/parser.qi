@@ -1,6 +1,38 @@
 #
-# Qi self-hosted recursive-descent parser with spans and error recovery.
+# Qi self-hosted recursive-descent parser (M2) with spans and error recovery.
 #
+type AstFieldInit {
+    name: str
+    value: AstExpr
+    file: str
+    line: i64
+    col: i64
+    end_col: i64
+}
+type AstMatchBinding {
+    name: str
+    field_name: str
+    binding_id: i64
+    resolved_type: str
+    file: str
+    line: i64
+    col: i64
+    end_col: i64
+}
+type AstMatchArm {
+    pat_kind: str
+    enum_name: str
+    variant_name: str
+    bool_val: i64
+    bindings: AstMatchBinding[]
+    is_block: i64
+    expr: AstExpr
+    body: AstBlock
+    file: str
+    line: i64
+    col: i64
+    end_col: i64
+}
 type AstExpr {
     kind: str
     name: str
@@ -8,6 +40,8 @@ type AstExpr {
     op: str
     value: str
     args: AstExpr[]
+    field_inits: AstFieldInit[]
+    arms: AstMatchArm[]
     left: AstExpr
     right: AstExpr
     object: AstExpr
@@ -24,6 +58,7 @@ type AstExpr {
 type AstStmt {
     kind: str
     name: str
+    type_name: str
     expr: AstExpr
     value_expr: AstExpr
     object: AstExpr
@@ -68,9 +103,32 @@ type AstStructDef {
     col: i64
     end_col: i64
 }
+type AstEnumVariant {
+    name: str
+    kind: str
+    payload_type: str
+    fields: AstStructField[]
+    tag: i64
+    file: str
+    line: i64
+    col: i64
+    end_col: i64
+}
+type AstEnumDef {
+    name: str
+    variants: AstEnumVariant[]
+    file: str
+    line: i64
+    col: i64
+    end_col: i64
+}
 type AstFunDef {
     name: str
     type_name: str
+    recv_name: str
+    recv_type: str
+    recv_binding_id: i64
+    symbol_name: str
     params: AstParam[]
     body: AstBlock
     is_ignored_main: i64
@@ -100,6 +158,7 @@ type AstTestDef {
 type AstProgram {
     funcs: AstFunDef[]
     structs: AstStructDef[]
+    enums: AstEnumDef[]
     externs: AstExternDef[]
     tests: AstTestDef[]
 }
@@ -108,6 +167,7 @@ type Parser {
     pos: i64
     eof: Token
     loop_depth: i64
+    allow_struct_lit: i64
     source_path: str
     bag: DiagBag
     had_stmt_err: i64
@@ -136,6 +196,7 @@ fun set_expr_span(n: AstExpr, file: str, tok: Token): i64 {
 fun ast_stmt(kind: str): AstStmt {
     let n = new AstStmt
     n.kind = kind
+    n.type_name = ""
     n.file = ""
     ret n
 }
@@ -161,6 +222,7 @@ fun ast_program(): AstProgram {
     let program = new AstProgram
     program.funcs = new AstFunDef[]
     program.structs = new AstStructDef[]
+    program.enums = new AstEnumDef[]
     program.externs = new AstExternDef[]
     program.tests = new AstTestDef[]
     ret program
@@ -182,6 +244,7 @@ fun make_parser_diags(tokens: Token[], source_path: str, bag: DiagBag): Parser {
         p.eof.end_col = last.end_col
     }
     p.loop_depth = 0
+    p.allow_struct_lit = 1
     p.source_path = source_path
     p.bag = bag
     p.had_stmt_err = 0
@@ -246,17 +309,17 @@ fun skip_newlines(p: Parser): i64 {
     }
     ret 0
 }
+fun is_top_level_start(kind: str): i64 {
+    if kind == "FUN" || kind == "TYPE" || kind == "ENUM" || kind == "EXTERN" || kind == "TEST" || kind == "EOF" {
+        ret 1
+    }
+    ret 0
+}
 fun sync_stmt(p: Parser): i64 {
     for peek_kind(p, "EOF") == 0 && peek_kind(p, "NEWLINE") == 0 && peek_kind(p, "RBRACE") == 0 && is_top_level_start(peek(p).kind) == 0 {
         advance(p)
     }
     skip_newlines(p)
-    ret 0
-}
-fun is_top_level_start(kind: str): i64 {
-    if kind == "FUN" || kind == "TYPE" || kind == "EXTERN" || kind == "TEST" || kind == "EOF" {
-        ret 1
-    }
     ret 0
 }
 fun sync_top_level(p: Parser): i64 {
@@ -296,6 +359,16 @@ fun parse_type(p: Parser): str {
         let elem = parse_type(p)
         expect(p, "RBRACKET")
         typ = elem + "[]"
+    } else if typ == "option" && check(p, "LBRACKET") == 1 {
+        let inner = parse_type(p)
+        expect(p, "RBRACKET")
+        typ = "option[" + inner + "]"
+    } else if typ == "result" && check(p, "LBRACKET") == 1 {
+        let ok_t = parse_type(p)
+        expect(p, "COMMA")
+        let err_t = parse_type(p)
+        expect(p, "RBRACKET")
+        typ = "result[" + ok_t + "," + err_t + "]"
     }
     for check(p, "LBRACKET") == 1 {
         expect(p, "RBRACKET")
@@ -322,7 +395,7 @@ fun parse_params(p: Parser, max_params: i64): AstParam[] {
         param.end_col = pname.end_col
         push(params, param)
         if params.len > max_params {
-            parser_err_tok(p, "E0104", pname, "functions may have at most 4 parameters in M1")
+            parser_err_tok(p, "E0104", pname, "too many parameters (max 4 including receiver in M2)")
         }
         if check(p, "COMMA") == 0 {
             done = 1
@@ -359,20 +432,100 @@ fun parse_struct_def(p: Parser): AstStructDef {
     expect(p, "RBRACE")
     ret node
 }
+fun parse_enum_def(p: Parser): AstEnumDef {
+    expect(p, "ENUM")
+    let name = expect(p, "ID")
+    let node = new AstEnumDef
+    node.name = name.text
+    node.variants = new AstEnumVariant[]
+    node.file = p.source_path
+    node.line = name.line
+    node.col = name.col
+    node.end_col = name.end_col
+    expect(p, "LBRACE")
+    skip_newlines(p)
+    let tag_idx = 0
+    for peek_kind(p, "RBRACE") == 0 && peek_kind(p, "EOF") == 0 {
+        let vname = expect(p, "ID")
+        let v = new AstEnumVariant
+        v.name = vname.text
+        v.kind = "Unit"
+        v.payload_type = ""
+        v.fields = new AstStructField[]
+        v.tag = tag_idx
+        v.file = p.source_path
+        v.line = vname.line
+        v.col = vname.col
+        v.end_col = vname.end_col
+        if check(p, "LPAREN") == 1 {
+            v.kind = "Tuple"
+            v.payload_type = parse_type(p)
+            expect(p, "RPAREN")
+        } else if check(p, "LBRACE") == 1 {
+            v.kind = "Struct"
+            skip_newlines(p)
+            let done_f = 0
+            for done_f == 0 && peek_kind(p, "RBRACE") == 0 && peek_kind(p, "EOF") == 0 {
+                let fname = expect(p, "ID")
+                expect(p, "COLON")
+                let ftype = parse_type(p)
+                let field = new AstStructField
+                field.name = fname.text
+                field.type_name = ftype
+                field.file = p.source_path
+                field.line = fname.line
+                field.col = fname.col
+                field.end_col = fname.end_col
+                push(v.fields, field)
+                if check(p, "COMMA") == 1 {
+                    skip_newlines(p)
+                } else if check(p, "NEWLINE") == 1 {
+                    skip_newlines(p)
+                } else {
+                    done_f = 1
+                }
+            }
+            expect(p, "RBRACE")
+        }
+        expect_stmt_end(p)
+        push(node.variants, v)
+        tag_idx = tag_idx + 1
+    }
+    expect(p, "RBRACE")
+    ret node
+}
 fun parse_fn_def(p: Parser): AstFunDef {
     expect(p, "FUN")
+    let recv_name = ""
+    let recv_type = ""
+    let max_p = 4
+    if check(p, "LPAREN") == 1 {
+        let rn = expect(p, "ID")
+        expect(p, "COLON")
+        recv_name = rn.text
+        recv_type = parse_type(p)
+        expect(p, "RPAREN")
+        max_p = 3
+    }
     let name = expect(p, "ID")
     expect(p, "LPAREN")
-    let params = parse_params(p, 4)
+    let params = parse_params(p, max_p)
     expect(p, "RPAREN")
     expect(p, "COLON")
     let ret_type = parse_type(p)
     let body = parse_block(p)
     let node = new AstFunDef
     node.name = name.text
+    node.recv_name = recv_name
+    node.recv_type = recv_type
+    node.symbol_name = name.text
+    if recv_type.len > 0 {
+        node.symbol_name = "qi_m__" + recv_type + "__" + name.text
+    }
     node.params = params
     node.type_name = ret_type
     node.body = body
+    node.is_ignored_main = 0
     node.file = p.source_path
     node.line = name.line
     node.col = name.col
@@ -437,6 +590,8 @@ fun parse_program(p: Parser): AstProgram {
             push(node.externs, parse_extern_def(p))
         } else if peek_kind(p, "TYPE") == 1 {
             push(node.structs, parse_struct_def(p))
+        } else if peek_kind(p, "ENUM") == 1 {
+            push(node.enums, parse_enum_def(p))
         } else if peek_kind(p, "TEST") == 1 {
             push(node.tests, parse_test_def(p))
         } else {
@@ -531,13 +686,11 @@ fun parse_let_stmt(p: Parser): AstStmt {
     let node = ast_stmt("Let")
     set_stmt_span(node, p.source_path, name)
     node.name = name.text
+    node.type_name = ""
     node.value_expr = ast_expr_empty()
     node.has_init = 0
-    if peek_kind(p, "COLON") == 1 {
-        let t = peek(p)
-        parser_err_tok(p, "E0110", t, "let type annotations are not supported yet")
-        sync_stmt(p)
-        ret ast_stmt("")
+    if check(p, "COLON") == 1 {
+        node.type_name = parse_type(p)
     }
     if check(p, "ASSIGN") == 1 {
         node.has_init = 1
@@ -601,12 +754,19 @@ fun parse_assign_stmt(p: Parser): AstStmt {
     parser_err_tok(p, "E0111", name, "invalid assignment target")
     ret ast_stmt("")
 }
+fun parse_expr_no_struct_lit(p: Parser): AstExpr {
+    let saved = p.allow_struct_lit
+    p.allow_struct_lit = 0
+    let expr = parse_expr(p)
+    p.allow_struct_lit = saved
+    ret expr
+}
 fun parse_if_stmt(p: Parser): AstStmt {
     let kw = expect(p, "IF")
     let node = ast_stmt("If")
     set_stmt_span(node, p.source_path, kw)
     node.else_block = ast_block_empty()
-    node.expr = parse_expr(p)
+    node.expr = parse_expr_no_struct_lit(p)
     node.then_block = parse_block(p)
     skip_newlines(p)
     if check(p, "ELSE") == 1 {
@@ -625,7 +785,7 @@ fun parse_while_stmt(p: Parser): AstStmt {
     let kw = expect(p, "WHILE")
     let node = ast_stmt("While")
     set_stmt_span(node, p.source_path, kw)
-    node.expr = parse_expr(p)
+    node.expr = parse_expr_no_struct_lit(p)
     p.loop_depth = p.loop_depth + 1
     node.body = parse_block(p)
     p.loop_depth = p.loop_depth - 1
@@ -666,7 +826,7 @@ fun is_expr_first(kind: str): i64 {
     if kind == "TRUE" || kind == "FALSE" || kind == "BANG" || kind == "MINUS" {
         ret 1
     }
-    if kind == "ID" || kind == "NEW" || kind == "LPAREN" {
+    if kind == "ID" || kind == "NEW" || kind == "LPAREN" || kind == "LBRACKET" || kind == "MATCH" {
         ret 1
     }
     ret 0
@@ -766,13 +926,174 @@ fun op_text(kind: str): str {
 }
 fun parse_args(p: Parser): AstExpr[] {
     let args = new AstExpr[]
+    let saved = p.allow_struct_lit
+    p.allow_struct_lit = 1
     if peek_kind(p, "RPAREN") == 0 {
         push(args, parse_expr(p))
         for check(p, "COMMA") == 1 {
+            if peek_kind(p, "RPAREN") == 1 {
+                break
+            }
             push(args, parse_expr(p))
         }
     }
+    p.allow_struct_lit = saved
     ret args
+}
+fun parse_field_inits(p: Parser): AstFieldInit[] {
+    let inits = new AstFieldInit[]
+    let saved = p.allow_struct_lit
+    p.allow_struct_lit = 1
+    expect(p, "LBRACE")
+    skip_newlines(p)
+    let done = 0
+    for done == 0 && peek_kind(p, "RBRACE") == 0 && peek_kind(p, "EOF") == 0 {
+        let fname = expect(p, "ID")
+        expect(p, "COLON")
+        let val = parse_expr(p)
+        let init = new AstFieldInit
+        init.name = fname.text
+        init.value = val
+        init.file = p.source_path
+        init.line = fname.line
+        init.col = fname.col
+        init.end_col = fname.end_col
+        push(inits, init)
+        if check(p, "COMMA") == 1 {
+            skip_newlines(p)
+        } else if check(p, "NEWLINE") == 1 {
+            skip_newlines(p)
+        } else {
+            done = 1
+        }
+    }
+    expect(p, "RBRACE")
+    p.allow_struct_lit = saved
+    ret inits
+}
+fun parse_match_binding(p: Parser, field_name: str, tok: Token): AstMatchBinding {
+    let b = new AstMatchBinding
+    b.name = tok.text
+    b.field_name = field_name
+    b.binding_id = 0
+    b.resolved_type = ""
+    b.file = p.source_path
+    b.line = tok.line
+    b.col = tok.col
+    b.end_col = tok.end_col
+    ret b
+}
+fun parse_match_arm(p: Parser): AstMatchArm {
+    let t = peek(p)
+    let arm = new AstMatchArm
+    arm.pat_kind = ""
+    arm.enum_name = ""
+    arm.variant_name = ""
+    arm.bool_val = 0
+    arm.bindings = new AstMatchBinding[]
+    arm.is_block = 0
+    arm.expr = ast_expr_empty()
+    arm.body = ast_block_empty()
+    arm.file = p.source_path
+    arm.line = t.line
+    arm.col = t.col
+    arm.end_col = t.end_col
+    if check(p, "TRUE") == 1 {
+        arm.pat_kind = "Bool"
+        arm.bool_val = 1
+    } else if check(p, "FALSE") == 1 {
+        arm.pat_kind = "Bool"
+        arm.bool_val = 0
+    } else if peek_kind(p, "ID") == 1 {
+        let id = advance(p)
+        if id.text == "_" {
+            arm.pat_kind = "Wild"
+        } else if id.text == "none" {
+            arm.pat_kind = "Builtin"
+            arm.variant_name = "none"
+        } else if id.text == "some" || id.text == "ok" || id.text == "err" {
+            arm.pat_kind = "Builtin"
+            arm.variant_name = id.text
+            expect(p, "LPAREN")
+            let btok = expect(p, "ID")
+            push(arm.bindings, parse_match_binding(p, "", btok))
+            expect(p, "RPAREN")
+        } else {
+            arm.pat_kind = "Enum"
+            arm.enum_name = id.text
+            expect(p, "DOT")
+            let vtok = expect(p, "ID")
+            arm.variant_name = vtok.text
+            arm.end_col = vtok.end_col
+            if check(p, "LPAREN") == 1 {
+                let btok = expect(p, "ID")
+                push(arm.bindings, parse_match_binding(p, "", btok))
+                expect(p, "RPAREN")
+            } else if check(p, "LBRACE") == 1 {
+                skip_newlines(p)
+                let done_b = 0
+                for done_b == 0 && peek_kind(p, "RBRACE") == 0 && peek_kind(p, "EOF") == 0 {
+                    let ftok = expect(p, "ID")
+                    let btok = ftok
+                    if check(p, "COLON") == 1 {
+                        btok = expect(p, "ID")
+                    }
+                    push(arm.bindings, parse_match_binding(p, ftok.text, btok))
+                    if check(p, "COMMA") == 1 {
+                        skip_newlines(p)
+                    } else if check(p, "NEWLINE") == 1 {
+                        skip_newlines(p)
+                    } else {
+                        done_b = 1
+                    }
+                }
+                expect(p, "RBRACE")
+            }
+        }
+    } else {
+        parser_err_tok(p, "E0119", t, "expected match pattern")
+        sync_stmt(p)
+        ret arm
+    }
+    expect(p, "FAT_ARROW")
+    if peek_kind(p, "LBRACE") == 1 {
+        arm.is_block = 1
+        arm.body = parse_block(p)
+    } else {
+        arm.is_block = 0
+        let saved = p.allow_struct_lit
+        p.allow_struct_lit = 1
+        arm.expr = parse_expr(p)
+        p.allow_struct_lit = saved
+    }
+    if check(p, "COMMA") == 1 {
+        skip_newlines(p)
+    } else {
+        skip_newlines(p)
+    }
+    ret arm
+}
+fun parse_match_expr(p: Parser): AstExpr {
+    let kw = expect(p, "MATCH")
+    let n = ast_expr("Match")
+    set_expr_span(n, p.source_path, kw)
+    n.left = parse_expr_no_struct_lit(p)
+    n.arms = new AstMatchArm[]
+    expect(p, "LBRACE")
+    skip_newlines(p)
+    for peek_kind(p, "RBRACE") == 0 && peek_kind(p, "EOF") == 0 {
+        let start_pos = p.pos
+        let arm = parse_match_arm(p)
+        if arm.pat_kind.len > 0 {
+            push(n.arms, arm)
+        }
+        if p.pos == start_pos && peek_kind(p, "RBRACE") == 0 && peek_kind(p, "EOF") == 0 {
+            advance(p)
+        }
+        skip_newlines(p)
+    }
+    expect(p, "RBRACE")
+    ret n
 }
 fun parse_postfix(p: Parser, node: AstExpr): AstExpr {
     let current = node
@@ -781,9 +1102,20 @@ fun parse_postfix(p: Parser, node: AstExpr): AstExpr {
         if check(p, "DOT") == 1 {
             let field = expect(p, "ID")
             if check(p, "LPAREN") == 1 {
-                parser_err_tok(p, "E0116", field, "method calls are not supported in v1")
-                parse_args(p)
+                let n = ast_expr("MethodCall")
+                set_expr_span(n, p.source_path, field)
+                n.object = current
+                n.name = field.text
+                n.args = parse_args(p)
                 expect(p, "RPAREN")
+                current = n
+            } else if p.allow_struct_lit == 1 && current.kind == "Var" && peek_kind(p, "LBRACE") == 1 {
+                let n = ast_expr("EnumStructLit")
+                set_expr_span(n, p.source_path, field)
+                n.type_name = current.name
+                n.name = field.text
+                n.field_inits = parse_field_inits(p)
+                current = n
             } else {
                 let n = ast_expr("FieldAccess")
                 set_expr_span(n, p.source_path, field)
@@ -796,8 +1128,17 @@ fun parse_postfix(p: Parser, node: AstExpr): AstExpr {
             let n = ast_expr("Subscript")
             set_expr_span(n, p.source_path, lbr)
             n.base = current
+            let saved = p.allow_struct_lit
+            p.allow_struct_lit = 1
             n.index = parse_expr(p)
+            p.allow_struct_lit = saved
             expect(p, "RBRACKET")
+            current = n
+        } else if peek_kind(p, "QUESTION") == 1 {
+            let qt = advance(p)
+            let n = ast_expr("Try")
+            set_expr_span(n, p.source_path, qt)
+            n.right = current
             current = n
         } else {
             done = 1
@@ -843,6 +1184,16 @@ fun read_embed(p: Parser, path_tok: Token): str {
     ret str_new(data.data, data.len)
 }
 fun parse_primary(p: Parser): AstExpr {
+    if peek_kind(p, "MATCH") == 1 {
+        ret parse_match_expr(p)
+    }
+    if peek_kind(p, "LBRACKET") == 1 {
+        let lb = advance(p)
+        expect(p, "RBRACKET")
+        let n = ast_expr("EmptyList")
+        set_expr_span(n, p.source_path, lb)
+        ret parse_postfix(p, n)
+    }
     if peek_kind(p, "NEW") == 1 {
         let kw = expect(p, "NEW")
         let t = expect(p, "ID")
@@ -908,6 +1259,13 @@ fun parse_primary(p: Parser): AstExpr {
     }
     if peek_kind(p, "ID") == 1 {
         let t = advance(p)
+        if p.allow_struct_lit == 1 && peek_kind(p, "LBRACE") == 1 {
+            let node = ast_expr("StructLit")
+            set_expr_span(node, p.source_path, t)
+            node.name = t.text
+            node.field_inits = parse_field_inits(p)
+            ret parse_postfix(p, node)
+        }
         let node = ast_expr("Var")
         set_expr_span(node, p.source_path, t)
         node.name = t.text
@@ -928,7 +1286,10 @@ fun parse_primary(p: Parser): AstExpr {
         ret parse_postfix(p, node)
     }
     if check(p, "LPAREN") == 1 {
+        let saved = p.allow_struct_lit
+        p.allow_struct_lit = 1
         let expr = parse_expr(p)
+        p.allow_struct_lit = saved
         expect(p, "RPAREN")
         ret parse_postfix(p, expr)
     }

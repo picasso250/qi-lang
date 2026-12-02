@@ -237,7 +237,7 @@ def main() -> int:
     cross_target = "windows" if is_linux else "linux"
     cross_magic = b"MZ" if is_linux else b"\x7fELF"
 
-    with tempfile.TemporaryDirectory() as tmp:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         work = Path(tmp)
 
         # 1. Exact multi-error JSON diagnostics (no spurious extras)
