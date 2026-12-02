@@ -26,7 +26,8 @@ qi build [--target windows|linux] [-o out] [--asm out.asm] <file.qi | pkg_dir>..
 
 ## 3. Types (All 4 Builtin Parametric Types Lowercase & Orthogonal)
 
-- Primitives: `bool` (`true`/`false`), `i64`, `u8`, `str`, `void`.
+- Primitives: `bool` (`true`/`false`), `i64` (no floating-point type), `u8`, `str` (immutable: `s.len`, read-only byte access `s.data[i]: u8`, slicing `s[start..end]`, concat `s1 + s2`, char literals `'a'`/`'\n'`), `void`.
+- Control flow: `if cond { ... } else if cond { ... } else { ... }`, `for cond { ... }` (`break` / `continue`; no `for..in` range loop). Global CLI arguments: `argv: list[str]` (`argv.len`, `argv[i]`).
 - Builtin parametric types (prelude names, not keywords):
   - `list[T]`: dynamic list, `xs[i]` / `xs[i] = v` bounds-checked at runtime, `xs.len`, `push(xs, v)`, empty literal `let xs: list[T] = []`, safe pre-filled list `list_fill(n, init_val)` (e.g. `list_fill(16, 0)` or `let slots: list[option[Node]] = list_fill(n, none)`).
   - `slice[T]`: immutable zero-copy view of a `list[T]` or `slice[T]`. `xs[start..end]`, `xs[start..]`, `xs[..end]`, and `xs[..]` (omitted ends are `0` and `.len`). Layout is `{ backing, len, start }` where `backing` is the exact allocation base of the list buffer (not an interior pointer). `sl.len` is read-only (`E0317` if assigned). `sl[i]` is bounds-checked. `sl[a..b]` is another `slice[T]` (`0 <= a <= b <= sl.len`, offsets accumulate). `sl[i] = v` is `E0317`. `push(sl, v)` is a type error. Not comparable (`E0313`) and not a map key (`E0316`). A `str` range `s[start..end]` (same omitted forms) returns `str`; out of range exits nonzero.
@@ -69,7 +70,7 @@ fun clamp_add(a: i64, b: i64): i64
 
 ## 5. Builtins
 
-`u8(i64|u8): u8`, `i64(i64|u8): i64`, `list_fill(i64, T): list[T]`, `print(str)`, `itoa(i64): str`, `assert(bool[, str])`, `exit(i64)`, `push(list[T], T)`, `extend(list[u8], list[u8]|str)`, `bytes(str): list[u8]`, `str_slice(str, i64, i64): str`, `file_exists(str): i64`, `read_file(str): list[u8]`, `write_file(str, list[u8]): i64`, `host_os(): str`, `embed("rel/path"): list[u8]`.
+`u8(i64|u8): u8`, `i64(i64|u8): i64`, `list_fill(i64, T): list[T]`, `str_new(ptr_u8, i64): str` (e.g. `str_new(buf.data, buf.len)` for `buf: list[u8]`), `print(str)`, `itoa(i64): str`, `assert(bool[, str])`, `exit(i64)`, `push(list[T], T)`, `extend(list[u8], list[u8]|str)`, `bytes(str): list[u8]`, `str_slice(str, i64, i64): str`, `file_exists(str): i64`, `read_file(str): list[u8]`, `write_file(str, list[u8]): i64`, `host_os(): str`, `embed("rel/path"): list[u8]`.
 
 ## 6. Diagnostics Reference
 
