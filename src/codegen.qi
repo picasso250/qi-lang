@@ -949,7 +949,7 @@ fun expr_type(e: EmitterState, expr: AstExpr): TypeInfo {
         if expr.name == "write_file" {
             ret type_i64()
         }
-        if expr.name == "file_exists" || expr.name == "os_pid" || expr.name == "os_run" || expr.name == "os_remove" || expr.name == "os_is_dir" {
+        if expr.name == "file_exists" || expr.name == "os_pid" || expr.name == "os_run" || expr.name == "os_remove" || expr.name == "os_is_dir" || expr.name == "syscall" {
             ret type_i64()
         }
         if expr.name == "os_list_dir" {
@@ -1560,6 +1560,27 @@ fun emit_call_expr(e: EmitterState, expr: AstExpr): i64 {
         emit_expr(e, expr.args.data[0])
         emit_mov(e, "rcx", "rax")
         emit_call_inst(e, "_os_list_dir")
+        ret 0
+    }
+    if name == "syscall" {
+        if expr.args.len < 1 || expr.args.len > 7 {
+            codegen_error("syscall expects 1..7 arguments")
+        }
+        let saved_temps = e.temp_count
+        let slots: list[i64] = []
+        let i = 0
+        for i < expr.args.len {
+            emit_expr(e, expr.args.data[i])
+            push(slots, temp_save_rax(e))
+            i = i + 1
+        }
+        for i < 7 {
+            emit_inst(e, "xor eax, eax")
+            push(slots, temp_save_rax(e))
+            i = i + 1
+        }
+        emit_call_with_slots(e, slots, "_rt_syscall")
+        e.temp_count = saved_temps
         ret 0
     }
     if name == "assert" {

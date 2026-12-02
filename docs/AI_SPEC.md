@@ -1,4 +1,4 @@
-# Qi AI Spec (M6.1 Implemented Subset)
+# Qi AI Spec (M6.2 Implemented Subset)
 
 > Use `qi check` for diagnostics and `qi test` to run native tests.
 
@@ -11,10 +11,10 @@ qi build [--target windows|linux] [-o out] [--asm out.asm] <file.qi | pkg_dir>..
 qi fmt   [--check] [--stdout] <file.qi | pkg_dir>...
 ```
 
-- `qi check` takes a file or package without `main`. Success prints `OK`, exit 0. Failure exits 1 with up to 15 diagnostics: source line, span, types, declaration, hint. `--error-format=json` switches to JSON.
-- `qi test` compiles and runs matching `test "..." { ... }` blocks natively (including `*_test.qi` for a directory), proves full completion (catches early `exit(0)`), and cleans up. Zero matches exits `1`. Cross-target needs `--emit-only`.
-- `qi build` requires `fun main(): void`, skips `*_test.qi`, strips `test` blocks, and emits deterministic Windows PE32+ or static zero-libc Linux ELF64 with the dual-OS conservative Mark-and-Sweep GC. Windows reserves 8 MiB of stack.
-- `qi fmt` rewrites sources to one canonical style (4-space indent, single spaces around binary operators, none in `-x`/`!x`, `0..n`, `a: T`, `f(a, b)`, `x[i]`; verbatim comments; CRLF→LF; blank runs collapsed) and never alters token text. `--check` prints `needs formatting: <path>` and exits 1, else `OK`; `--stdout` prints one file without writing; unparsable input is reported and left untouched.
+- `qi check`: checks files/packages without `main`. Prints `OK` (exit 0) or up to 15 diagnostics (line, span, types, decl, hint; exit 1). `--error-format=json` emits JSON.
+- `qi test`: compiles and runs matching `test "..." { ... }` blocks natively (including `*_test.qi` in dirs), verifies full completion (catches early `exit(0)`), and cleans up. Zero matches exits 1. Cross-target needs `--emit-only`.
+- `qi build`: requires `fun main(): void`, skips `*_test.qi`, strips `test` blocks, and emits deterministic Windows PE32+ (8 MiB stack) or static zero-libc Linux ELF64 with conservative Mark-and-Sweep GC.
+- `qi fmt`: canonical 4-space indent, single spaces around binary ops, none in `-x`/`!x`, `0..n`, `a: T`, `f(a, b)`, `x[i]`; verbatim comments; CRLF→LF; blank runs collapsed; token text untouched. `--check` prints `needs formatting: <path>` (exit 1) or `OK`; `--stdout` prints one file; syntax errors leave files untouched.
 
 ## 2. Syntax Rules
 
@@ -28,25 +28,19 @@ qi fmt   [--check] [--stdout] <file.qi | pkg_dir>...
 
 ## 3. Types and expressions
 
-- Primitives: `bool` (`true`/`false`), `i64` (no floats), `u8`, `str` (immutable: `s.len`, bounds-checked read-only `s[i]: u8` and `s.data[i]: u8`, slice `s[start..end]`, concat `s1 + s2`, char literals `'a'`/`'\n'`), `void`. Writing `s[i] = ...` or `s[i] += ...` is `E0317` (build a new `str` with `list[u8]` + `str_new`).
-- Builtin `str` methods (fresh results; receivers may be literals): `contains`, `starts_with`, `ends_with` (empty argument matches), `find(sub): option[i64]` (`some(0)` for empty `sub`), `trim` (space/tab/CR/LF), `split(sep): list[str]` (empty `sep` splits bytes).
-- Loops (all allow `break`/`continue`): `for cond { ... }`; half-open `for i in 0..n { ... }` (`i: i64`, bounds once, fresh binding each iteration); `for x in coll { ... }` over `list[T]`, `slice[T]` (`x: T`) or `str` (`x: u8`). Length is read once and list data re-read per iteration, so `push` in the body is safe. `in` is contextual: only `for <name> in` opens a range/iterator loop, so `for in_word > 0 { ... }` still tests a condition. `for true` with no `break` of that loop (an inner loop's `break` does not count) satisfies `E0205`. `if cond { ... }` statements take optional `else`; an `if` expression requires `else`, supports `else if`, and takes one expression or one `ret`/`break`/`continue` per branch: `let n = if ready { 42 } else { ret 0 }`. Conditions must be `bool`. `argv: list[str]` has the executable path at index 0.
-- Integer operators: `+ - * / %`, `& |`, `<< >>`, comparisons `< <= > >= == !=`. Boolean: `! && ||`. `+=`/`-=` work on writable `i64` locals, struct fields and list elements with `i64`/`u8` operands; `str += str` concatenates; target object and index evaluate once, before the RHS. For byte arithmetic write `b = u8(b + x)`. `0x` hex is allowed. `-9223372036854775808` and `-0x8000000000000000` are the minimum `i64`; the same digits without `-` are `E0005`.
+- Primitives: `bool` (`true`/`false`), `i64` (no floats), `u8`, `str` (immutable: `s.len`, bounds-checked read-only `s[i]: u8` and `s.data[i]: u8`, slice `s[a..b]`, `s1 + s2`, chars `'a'`/`'\n'`), `void`. Writing `s[i]` is `E0317` (use `list[u8]` + `str_new`).
+- `str` methods (fresh results; literals allowed): `contains`, `starts_with`, `ends_with` (empty matches), `find(sub): option[i64]` (`some(0)` for `""`), `trim` (space/tab/CR/LF), `split(sep): list[str]` (`""` splits bytes).
+- Loops (`break`/`continue` allowed): `for cond { ... }`; half-open `for i in 0..n { ... }` (`i: i64`, bounds once, fresh binding per iter); `for x in coll { ... }` on `list[T]`/`slice[T]` (`x: T`) or `str` (`x: u8`; length snapshotted, data reloaded so `push` is safe). `in` is contextual (`for in_word > 0` stays conditional). `for true` without a `break` targeting it satisfies `E0205`. `if` expr requires `else` (supports `else if`, value or `ret`/`break`/`continue` per branch). Conditions must be `bool`. `argv: list[str]` has exe path at `0`.
+- Ops: `+ - * / %`, `& |`, `<< >>`, `< <= > >= == !=`, `! && ||`. `+=`/`-=` on writable `i64` locals/fields/list elements (`i64`/`u8` RHS) and `str += str`; target/index evaluated once. Bytes: `b = u8(b + x)`. `0x` hex allowed; `-9223372036854775808` / `-0x8000000000000000` is min `i64` (bare magnitude is `E0005`).
 - Builtin parametric types (prelude names, not keywords):
-  - `list[T]`: dynamic list, bounds-checked `xs[i]` / `xs[i] = v`, `xs.len`, `push(xs, v)`, empty literal `let xs: list[T] = []`, pre-filled `list_fill(n, init_val)` (e.g. `list_fill(16, 0)`, `let slots: list[option[Node]] = list_fill(n, none)`).
-  - `slice[T]`: read-only zero-copy view. `xs[a..b]`, `xs[a..]`, `xs[..b]`, `xs[..]` are bounds-checked and end-exclusive; a range on `str` returns `str`.
-  - `map[K, V]`: GC-managed hash table, empty literal `let m: map[K, V] = {}`; `m.len`, `m.set(k, v)`, `m.get(k): option[V]`, `m.has(k): bool`, `m.del(k): bool`, `m.keys(): list[K]`. Key `K` must be immutable (`i64`, `u8`, `bool`, `str`, immutable `enum`/`option`/`result`); mutable structs/lists/slices/maps are `E0316`.
-  - List `[a, b]` and map `{k: v, ...}` literals accept newlines and trailing commas. Expected types flow into nested `[]`, `{}`, `none`, `ok`, `err` and byte literals. Without context, the first entry supplies the types. Empty literals need context (`E0403`). Later equal keys overwrite earlier values. `m.keys()` has unspecified order.
-  - `option[T]`: `some(v)` / `none` (inferred from expected `option[T]` context).
-  - `result[T, E]`: `ok(v)` (or `ok()` when `T` is `void`) / `err(e)` (inferred from expected `result[T, E]` context).
-- User types:
-  - `type Name { field: Type ... }` — construct via full-field struct literal `Name { field: expr, ... }` (missing field is `E0204`, unknown field is `E0309`, duplicate field is `E0404`).
-  - `enum Name { Unit, Tuple(T), Struct { a: A, b: B } }` — heap-allocated tagged union supporting recursion (`Expr.Add { lhs: Expr, rhs: Expr }`).
-- Strict `bool`: `if`, `for`, `&&`, `||`, `!`, `assert` require `bool`.
-- Structural equality (`==`/`!=`) works on scalars, `str`, structs, enums, `option[T]`, `result[T, E]` (pure recursive value equality) and is rejected on `void`, `list[T]`, `slice[T]`, `map[K, V]`, `fun(...)`.
-- Function types use `fun(A, B): R`: `list[fun(): i64]` stores functions, `fun(): list[i64]` returns a list. Function values cannot be compared or used as map keys.
-- Closures: `let add = fun(x: i64, y: i64): i64 { ret x + y }`, explicit parameter and return types; the body has its own scope and return checks. Captures are by value at creation, including through nested closures; assigning a captured name is `E0317`; captures keep objects alive.
-- `let f = add` or `let f = lib.add` binds a function; `main`, builtins, externs and package-private imports cannot be taken as values. Call function expressions directly, e.g. `cbs[0](x)` or `h.cb(x)`.
+  - `list[T]`: bounds-checked `xs[i]`/`xs[i] = v`, `xs.len`, `push(xs, v)`, empty `[]`, pre-filled `list_fill(n, val)` (e.g. `list_fill(n, none)`).
+  - `slice[T]`: read-only zero-copy view (`xs[a..b]`, `xs[a..]`, `xs[..b]`, `xs[..]`, bounds-checked, end-exclusive; range on `str` returns `str`).
+  - `map[K, V]`: GC hash table, empty `{}`, `m.len`, `m.set(k, v)`, `m.get(k): option[V]`, `m.has(k): bool`, `m.del(k): bool`, `m.keys(): list[K]` (unspecified order). `K` must be immutable (`E0316` for structs/lists/slices/maps/`fun`).
+  - `[a, b]` and `{k: v, ...}` accept newlines and trailing commas. Expected types flow into nested `[]`/`{}`/`none`/`ok`/`err`/`0..255`; without context, the first entry sets types; empty literals need context (`E0403`); duplicate map keys keep last value.
+  - `option[T]`: `some(v)` / `none`; `result[T, E]`: `ok(v)` (or `ok()` for `void`) / `err(e)`. Both infer from context.
+- User types: `type Name { f: T ... }` (full-field literal `Name { f: e }`: `E0204` missing, `E0309` unknown, `E0404` dup); `enum Name { Unit, Tuple(T), Struct { a: A } }` (recursive tagged union).
+- Strict `bool` on `if`/`for`/`&&`/`||`/`!`/`assert`. Value `==`/`!=` works on scalars, `str`, structs, enums, `option`, `result`; rejected on `void`, `list`, `slice`, `map`, `fun` (`E0313`).
+- Function types `fun(A, B): R` and value-capture closures `fun(x: i64): i64 { ret x + base }` (explicit types; writing captured names is `E0317`; `main`/builtins/externs/private imports cannot be taken as values; call expressions directly: `cbs[0](x)`).
 
 ## 4. Packages, Exhaustive `match`, `?` & Receiver Methods
 
@@ -74,13 +68,19 @@ fun clamp_add(a: i64, b: i64): i64
 }
 ```
 
-## 5. Builtins
+## 5. Builtins & System Escape Hatches
 
-`u8(i64|u8): u8`, `i64(i64|u8): i64`, `list_fill(i64, T): list[T]`, `str_new(ptr_u8, i64): str` (e.g. `str_new(buf.data, buf.len)` for `buf: list[u8]`), `print(str)` and `eprint(str)` (stderr) do not append `\n`; `println(str)` and `eprintln(str)` do, `itoa(i64): str`, `assert(bool[, str])`, `exit(i64)`, `push(list[T], T)`, `extend(list[u8], list[u8]|str)`, `bytes(str): list[u8]`, `str_slice(str, i64, i64): str`, `file_exists(str): i64`, `read_file(str): list[u8]`, `write_file(str, list[u8]): i64`, `host_os(): str`, `embed("rel/path"): list[u8]`.
+`u8(i64|u8): u8`, `i64(i64|u8): i64`, `list_fill(i64, T): list[T]`, `str_new(ptr_u8, i64): str` (e.g. `str_new(buf.data, buf.len)`), `print(str)` / `eprint(str)` (stderr) omit `\n`; `println(str)` / `eprintln(str)` append `\n`; `itoa(i64): str`, `assert(bool[, str])`, `exit(i64)`, `push(list[T], T)`, `extend(list[u8], list[u8]|str)`, `bytes(str): list[u8]`, `str_slice(str, i64, i64): str`, `embed("rel/path"): list[u8]`.
 
-`parse_i64(s: str): option[i64]` accepts an optional minus followed by one or more ASCII decimal digits. Invalid text or overflow outside the signed 64-bit range returns `none`.
+OS primitives: `host_os(): str` (`"windows"`/`"linux"`), `file_exists(str): i64` (`1`/`0`), `read_file(str): list[u8]`, `write_file(str, list[u8]): i64` (bytes written or `-1`), `os_pid(): i64`, `os_is_dir(str): i64` (`1`/`0`), `os_list_dir(str): list[str]`, `os_remove(str): i64` (`0`/`-1`), `os_run(path: str): i64` (run executable path, return exit code or `-1`).
 
-`panic(msg: str): never` prints `PANIC (<file>:<line>): <msg>` and exits `1`. Because its type is `never`, `none => panic("missing")`, `let x: i64 = if ok { v } else { panic("bad") }` and `fun f(): i64 { panic("todo") }` typecheck without `E0205`; a `panic` hidden behind `&&`/`||` or an `assert` message still does not satisfy the return check.
+Native OS escape hatches (pass raw pointers via `.data`):
+- **Windows**: `extern "user32.dll" fun MessageBoxA(hwnd: i64, text: i64, cap: i64, flags: i64): i64` (PE IAT, `i64`/raw ptr/`void` only; rejected on Linux).
+- **Linux**: `syscall(nr [, a1..a6]): i64` (1–7 `i64`/raw ptr args, omitted regs zeroed; direct x86-64 `syscall` on Linux, runtime trap on Windows so `if host_os() == "linux" { syscall(...) }` builds everywhere).
+
+`parse_i64(s: str): option[i64]` parses optional `-` + ASCII decimal digits; invalid text or 64-bit signed overflow returns `none`.
+
+`panic(msg: str): never` prints `PANIC (<file>:<line>): <msg>` and exits `1`. Its `never` type fits any branch (`none => panic("x")`, `if ok { v } else { panic("x") }`, `fun f(): i64 { panic("todo") }`); a `panic` behind `&&`/`||` or in an `assert` message does not satisfy `E0205`.
 
 Build a string in a loop by appending bytes or chunks to one list, then copying the finished buffer once:
 

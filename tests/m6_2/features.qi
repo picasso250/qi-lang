@@ -1,0 +1,33 @@
+fun main(): void {
+    let pid = os_pid()
+    assert(pid > 0, "os_pid positive")
+    let dir = argv[1]
+    assert(os_is_dir(dir) == 1, "os_is_dir true for directory")
+    let fpath = dir + "/probe.txt"
+    let payload: list[u8] = bytes("ok")
+    assert(write_file(fpath, payload) == payload.len, "write_file ok")
+    assert(file_exists(fpath) == 1, "file_exists true")
+    assert(os_is_dir(fpath) == 0, "os_is_dir false for file")
+    let entries = os_list_dir(dir)
+    let found = false
+    for name in entries {
+        if name == "probe.txt" {
+            found = true
+        }
+    }
+    assert(found, "os_list_dir finds probe.txt")
+    assert(os_remove(fpath) == 0, "os_remove ok")
+    assert(file_exists(fpath) == 0, "file_exists false after remove")
+
+    if host_os() == "linux" {
+        let sys_pid = syscall(39)
+        assert(sys_pid == pid, "SYS_getpid matches os_pid")
+        let msg = "SYS_WRITE\n"
+        let wrote = syscall(1, 1, msg.data, msg.len)
+        assert(wrote == msg.len, "SYS_write wrote full length")
+        # Exercise 7-argument form (SYS_getpid ignores extra regs; verifies stack slots compile).
+        let again = syscall(39, 0, 0, 0, 0, 0, 0)
+        assert(again == pid, "7-arg syscall ok")
+    }
+    println("M6.2 OK")
+}

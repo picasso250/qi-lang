@@ -31,6 +31,11 @@ _host_os_bytes:
 _host_os_obj:
     dq _host_os_bytes
     dq 7
+_syscall_win_err_bytes:
+    db 82, 85, 78, 84, 73, 77, 69, 32, 69, 82, 82, 79, 82, 58, 32, 115, 121, 115, 99, 97, 108, 108, 32, 105, 115, 32, 111, 110, 108, 121, 32, 115, 117, 112, 112, 111, 114, 116, 101, 100, 32, 111, 110, 32, 108, 105, 110, 117, 120, 10, 0
+_syscall_win_err_obj:
+    dq _syscall_win_err_bytes
+    dq 50
 
 section .text
 
@@ -164,6 +169,16 @@ _rt_eprint:
 _host_os:
     lea rax, [_host_os_obj]
     ret
+
+; ── _rt_syscall: trap clearly on Windows (Linux-only escape hatch) ──
+_rt_syscall:
+    push rbp
+    mov rbp, rsp
+    sub rsp, 32
+    lea rcx, [_syscall_win_err_obj]
+    call _rt_eprint
+    mov ecx, 1
+    call _rt_exit
 
 ; ── _file_exists: return 1 if path can be opened for reading, 0 otherwise ──
 ; rcx = &path str

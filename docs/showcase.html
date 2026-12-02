@@ -790,7 +790,7 @@
     <a class="brand" href="#">
       <div class="seal-mark">契</div>
       <span class="brand-name">qi-lang</span>
-      <span class="brand-tag">M6.1 · self-hosted + ? / ??</span>
+      <span class="brand-tag">M6.2 · self-hosted + syscall</span>
     </a>
     <nav class="nav-links">
       <a class="hide-sm" href="#why">设计哲学</a>
@@ -832,10 +832,10 @@
         <div class="term-body"><span class="t-prompt">$</span> <span class="t-cmd">python build.py</span>
 <span class="t-dim">=== [1/3] Stage-0 (pure Python) -> qi-seed.exe ===</span>
 <span class="t-dim">=== [2/3] Seed -> Generation 1 (self-hosted) ===</span>
-<span class="t-dim">gen1: 679936 bytes  (0.989 s)</span>
+<span class="t-dim">gen1: 684544 bytes  (0.815 s)</span>
 <span class="t-dim">=== [3/3] Gen 1 -> Gen 2 (fixed-point check) ===</span>
-<span class="t-dim">gen2: 679936 bytes  (0.933 s)</span>
-<span class="t-hash">sha256: 22b54b93e77787c1...cb4741632c5fc</span>
+<span class="t-dim">gen2: 684544 bytes  (0.775 s)</span>
+<span class="t-hash">sha256: 3cb577ba976490d6...88cf392381c13</span>
 <span class="t-ok">OK: byte-identical fixed point -> build\qi.exe</span>
 
 <span class="t-prompt">$</span> <span class="t-cmd">.\build\qi.exe check app</span>
@@ -857,7 +857,7 @@
   <!-- ── REAL METRICS ── -->
   <div class="metrics">
     <div class="metric">
-      <div class="metric-val">664 <span class="unit">KB</span></div>
+      <div class="metric-val">669 <span class="unit">KB</span></div>
       <div class="metric-label">单个 <code>qi.exe</code> 包含完整前端、包系统、闭包、契约、格式化器、x64 汇编器、双端 GC 与 PE/ELF 写入器</div>
     </div>
     <div class="metric">
@@ -915,7 +915,7 @@
           <div class="card-num">PRINCIPLE 03</div>
           <h3>小到能一口气读完的原生工具链</h3>
           <p>
-            不是套壳转译 C，也不是 2 GB 的 LLVM 前端。一个 664 KB 单文件二进制搞定 <code>qi check</code>、<code>qi test</code>（自带防 <code>exit(0)</code> 假绿校验）、<code>qi build</code> 与 <code>qi fmt</code>（无损幂等格式化），内置双端保守式 GC 并零依赖直出 Windows PE32+ 与 Linux 静态 ELF64。
+            不是套壳转译 C，也不是 2 GB 的 LLVM 前端。一个 669 KB 单文件二进制搞定 <code>qi check</code>、<code>qi test</code>（自带防 <code>exit(0)</code> 假绿校验）、<code>qi build</code> 与 <code>qi fmt</code>（无损幂等格式化），内置双端保守式 GC 并零依赖直出 Windows PE32+ 与 Linux 静态 ELF64。
           </p>
           <div class="vs">vs Go / Rust：比 Go 更严的空值/和类型护栏，比 Rust 快一个量级的反馈环</div>
         </div>
@@ -996,6 +996,44 @@
 
       <div class="kw-panel">
         <div class="kw-panel-head">
+          <h3>全部内建数据类型也只有 11 种——全小写、零 <code>null</code>、零隐式窄化</h3>
+          <span class="kw-panel-meta">非关键字 · 统一 name[Args...] · 用户自定义用 type / enum</span>
+        </div>
+        <div class="kw-groups">
+          <div>
+            <div class="kw-group-title">基础原语类型（5）</div>
+            <div class="kw-chips">
+              <span class="kw-chip">bool</span>
+              <span class="kw-chip">i64</span>
+              <span class="kw-chip">u8</span>
+              <span class="kw-chip">str</span>
+              <span class="kw-chip">void</span>
+            </div>
+          </div>
+          <div>
+            <div class="kw-group-title">内建泛型容器与组合子（5）</div>
+            <div class="kw-chips">
+              <span class="kw-chip builtin">list[T]</span>
+              <span class="kw-chip builtin">slice[T]</span>
+              <span class="kw-chip builtin">map[K, V]</span>
+              <span class="kw-chip builtin">option[T]</span>
+              <span class="kw-chip builtin">result[T, E]</span>
+            </div>
+          </div>
+          <div>
+            <div class="kw-group-title">一等函数与闭包类型（1）</div>
+            <div class="kw-chips">
+              <span class="kw-chip lead">fun(A, B): R</span>
+            </div>
+          </div>
+        </div>
+        <p class="kw-foot">
+          <strong>全是 prelude 类型名而非关键字：</strong> 所有普通类型 100% 非空，只有显式 <code>option[T]</code> 表达缺失；<code>?</code> 与短路回退 <code>??</code> 同时适用于 <code>option[T]</code> 与 <code>result[T, E]</code>；无浮点黑箱与隐式类型转换（<code>u8</code> 可无损宽化为 <code>i64</code>，反之必须显式 <code>u8(x)</code>）。
+        </p>
+      </div>
+
+      <div class="kw-panel">
+        <div class="kw-panel-head">
           <h3>全语言仅 17 个纯净关键字——几乎全部是 LL(1) 前导引导词</h3>
           <span class="kw-panel-meta">Qi 17 · Go 25 · Python 35 · Rust 38+ · C++ 90+</span>
         </div>
@@ -1040,7 +1078,7 @@
 
       <div class="kw-panel">
         <div class="kw-panel-head">
-          <h3>全部内建原语也只有 22 个函数——零隐藏标准库黑箱</h3>
+          <h3>全部内建原语也只有 28 个函数——零隐藏标准库黑箱 + 双端系统逃生舱</h3>
           <span class="kw-panel-meta">非关键字 · 静态类型检查 · 完整签名见 AI_SPEC.md §5</span>
         </div>
         <div class="kw-groups kw-groups-4">
@@ -1073,7 +1111,7 @@
             </div>
           </div>
           <div>
-            <div class="kw-group-title">I/O 与打包（9）</div>
+            <div class="kw-group-title">I/O、OS 与系统调用（15）</div>
             <div class="kw-chips">
               <span class="kw-chip builtin">print</span>
               <span class="kw-chip builtin">println</span>
@@ -1084,11 +1122,17 @@
               <span class="kw-chip builtin">write_file</span>
               <span class="kw-chip builtin">host_os</span>
               <span class="kw-chip builtin">embed</span>
+              <span class="kw-chip builtin">os_pid</span>
+              <span class="kw-chip builtin">os_is_dir</span>
+              <span class="kw-chip builtin">os_list_dir</span>
+              <span class="kw-chip builtin">os_remove</span>
+              <span class="kw-chip builtin">os_run</span>
+              <span class="kw-chip lead">syscall</span>
             </div>
           </div>
         </div>
         <p class="kw-foot">
-          <strong>全是普通内置函数而非关键字：</strong> <code>assert</code> / <code>panic</code> / <code>print</code> / <code>println</code> / <code>eprint</code> / <code>eprintln</code> 等不占用词法保留字；<code>print</code> 与 <code>eprint</code> 不追加换行。另附 6 个内建 <code>str</code> 方法（<code>contains</code> / <code>starts_with</code> / <code>ends_with</code> / <code>find</code> / <code>trim</code> / <code>split</code>）、5 个 <code>map</code> 方法（<code>get</code> / <code>set</code> / <code>has</code> / <code>del</code> / <code>keys</code>）以及全局命令行参数 <code>argv: list[str]</code>——整套运行时原语一屏看完。
+          <strong>极简运行时 + 原生系统逃生舱：</strong> 不堆砌庞大跨平台标准库，需要摸底层时两端各有直通门——Windows 用 <code>extern "user32.dll" fun MessageBoxA(...): i64</code> 零头文件直写 PE IAT，Linux 静态 ELF64 用 <code>syscall(nr, a1..a6)</code> 直出 x86-64 <code>syscall</code> 指令（<code>.data</code> 传裸指针，<code>host_os()</code> 区分平台）。另附 6 个内建 <code>str</code> 方法、5 个 <code>map</code> 方法与 <code>argv: list[str]</code>。
         </p>
       </div>
 
@@ -1208,7 +1252,7 @@
               <td>解释器 + 虚拟环境依赖</td>
               <td>数百 MB 工具链</td>
               <td>GB 级 LLVM + Cargo</td>
-              <td class="col-qi">664 KB 单文件，内置双端 GC，Win/Linux 零依赖直出</td>
+              <td class="col-qi">669 KB 单文件，内置双端 GC，Win/Linux 零依赖直出</td>
             </tr>
           </tbody>
         </table>
@@ -1342,6 +1386,10 @@
           <div class="mile-head"><span>M6.1 · 统一 ?、短路 ??、输出与 i64 下界</span><span class="badge badge-done">DONE</span></div>
           <p><code>?</code> 同时解开 <code>option</code> 与 <code>result</code>；<code>??</code> 右结合短路兜底（值或 <code>ret</code>/<code>break</code>/<code>continue</code>）；<code>println</code>/<code>eprint</code>/<code>eprintln</code>；<code>-9223372036854775808</code> 与无 <code>break</code> 的 <code>for true</code> 满足返回检查。</p>
         </div>
+        <div class="mile done">
+          <div class="mile-head"><span>M6.2 · Linux syscall 逃生舱与内建体系全景</span><span class="badge badge-done">DONE</span></div>
+          <p>新增 <code>syscall(nr [, a1..a6]): i64</code>（Linux 静态 ELF64 直出 <code>syscall</code> 指令，Windows 运行期 trap 保留单码双端构建），与 Windows <code>extern "*.dll"</code> 形成对称系统逃生舱；公开 <code>os_pid</code>/<code>os_run</code>/<code>os_remove</code>/<code>os_is_dir</code>/<code>os_list_dir</code> 并补齐全部 11 种内建类型展示。</p>
+        </div>
         <div class="mile next">
           <div class="mile-head"><span>M6 · 档位 2 极简泛型与真实项目落地</span><span class="badge badge-next">NEXT</span></div>
           <p>零样本压测已在 M5 完成；下一步按实战刚需评估极简单态化泛型（<code>type Queue[T]</code> / <code>fun swap[T]</code>），并落地首个真实 CLI / 服务项目。</p>
@@ -1361,7 +1409,7 @@
       <div class="qs-box">
         <pre class="qs-pre" id="qsCmds">cd C:\Users\MECHREV\projects\qi-lang
 python build.py                                           # 0.9s 孵化 + gen1 == gen2 不动点
-python test.py                                            # 跑全套 stage0 / e2e / M1..M6.1 测试
+python test.py                                            # 跑全套 stage0 / e2e / M1..M6.2 测试
 .\build\qi.exe check examples\00_hello_world.qi           # 通过直接返回 OK
 .\build\qi.exe fmt --check src\fmt.qi                    # 格式已规范则返回 OK
 .\build\qi.exe build --target linux -o hello-linux examples\00_hello_world.qi</pre>

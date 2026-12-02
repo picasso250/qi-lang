@@ -333,6 +333,13 @@ M4.2.1 / M4.3（已完成）：禁止隐式有损 `i64 -> u8` 窄化并新增显
 - **`i64` 下界**：`-9223372036854775808` 与 `-0x8000000000000000` 折叠为最小值；裸的同一数量级在语义阶段报 `E0005`。无 `break` 的 `for true`（内层循环的 `break` 不算）视为必定离开，满足 `E0205`。
 - `tests/m6_1/` 覆盖双端运行、短路、诊断与 `qi fmt`。全局关键字仍是 17 个。`stage0/` 无改动。
 
+## M6.2 · Linux `syscall` 逃生舱与系统原语明面化
+
+- **双端系统逃生舱（不做臃肿跨平台大标准库）**：
+  - **Windows**：沿用零头文件、零链接器的 `extern "xxx.dll" fun ...` 直写 PE IAT；
+  - **Linux**：新增 `syscall(nr [, a1..a6]): i64` 内建（1~7 个参数，支持整数与 `.data` 裸指针，缺省参数补 0），Linux 静态 ELF64 下直出 `rax/rdi/rsi/rdx/r10/r8/r9; syscall`，Windows 下保留运行期 trap，使 `if host_os() == "linux" { syscall(...) }` 单份源码可双端构建。
+- **公开已有双端 OS 原语**：将编译器自举早已依赖的 `os_pid`、`os_run`、`os_remove`、`os_is_dir`、`os_list_dir` 正式纳入 `AI_SPEC.md`、`showcase.html` 与 `tests/m6_2/` 回归套件。`stage0/` 零改动，全局关键字仍是 17 个。
+
 ## 8. 已确认的工程决策（Resolved Decisions）
 
 1. **函数返回值风格**：全函数统一要求显式 `ret`（Go 风格，零歧义）；表达式型 `match` 分支产出值。

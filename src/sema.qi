@@ -1513,6 +1513,33 @@ fun sema_check_builtin_call(ctx: SemaCtx, expr: AstExpr, expected: str): str {
         }
         ret "str[]"
     }
+    if name == "syscall" {
+        if argc < 1 || argc > 7 {
+            let d = sema_err_expr(ctx, "E0312", expr, "syscall expects 1 to 7 arguments (nr [, a1..a6]), got " + itoa(argc))
+            diag_detail(d, "1..7 args", itoa(argc) + " args", "")
+            let i = 0
+            for i < argc {
+                sema_check_expr(ctx, expr.args.data[i])
+                i = i + 1
+            }
+            ret "i64"
+        }
+        let i = 0
+        for i < argc {
+            let arg_t = sema_check_expr(ctx, expr.args.data[i])
+            if sema_is_err(arg_t) == 0 {
+                if i == 0 && sema_is_int(arg_t) == 0 {
+                    let d = sema_err_expr(ctx, "E0312", expr.args.data[0], "syscall number must be an integer")
+                    diag_detail(d, "i64", sema_fmt_type(arg_t), "")
+                } else if i > 0 && sema_is_int(arg_t) == 0 && sema_is_any_ptr(arg_t) == 0 {
+                    let d = sema_err_expr(ctx, "E0312", expr.args.data[i], "syscall argument " + itoa(i) + " must be i64 or raw pointer")
+                    diag_detail(d, "i64 | ptr", sema_fmt_type(arg_t), "pass raw pointers explicitly via .data")
+                }
+            }
+            i = i + 1
+        }
+        ret "i64"
+    }
     if name == "push" {
         if argc != 2 {
             let d = sema_err_expr(ctx, "E0312", expr, "push expects (list[T], T)")
@@ -1625,7 +1652,7 @@ fun sema_is_builtin_value(name: str): i64 {
     if name == "bytes" || name == "parse_i64" || name == "str_slice" || name == "str_new" || name == "file_exists" || name == "read_file" || name == "write_file" {
         ret 1
     }
-    if name == "host_os" || name == "embed" || name == "os_pid" || name == "os_run" || name == "os_remove" || name == "os_is_dir" || name == "os_list_dir" {
+    if name == "host_os" || name == "embed" || name == "os_pid" || name == "os_run" || name == "os_remove" || name == "os_is_dir" || name == "os_list_dir" || name == "syscall" {
         ret 1
     }
     if name == "some" || name == "ok" || name == "err" || name == "none" {

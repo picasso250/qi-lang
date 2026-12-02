@@ -192,6 +192,27 @@ _host_os:
     lea rax, [_host_os_obj]
     ret
 
+; ── _rt_syscall: invoke Linux x86-64 syscall(nr, a1..a6) -> rax ──
+; Qi calling convention: rcx=nr, rdx=a1, r8=a2, r9=a3, [rbp+48]=a4, [rbp+56]=a5, [rbp+64]=a6
+; Linux syscall ABI:     rax=nr, rdi=a1, rsi=a2, rdx=a3, r10=a4, r8=a5, r9=a6
+_rt_syscall:
+    push rbp
+    mov rbp, rsp
+    push rdi
+    push rsi
+    mov rax, rcx
+    mov rdi, rdx
+    mov rsi, r8
+    mov rdx, r9
+    mov r10, [rbp+48]
+    mov r8, [rbp+56]
+    mov r9, [rbp+64]
+    syscall
+    pop rsi
+    pop rdi
+    pop rbp
+    ret
+
 ; ── _file_exists: return 1 if path can be opened for reading, 0 otherwise ──
 ; rcx = &path str
 _file_exists:
