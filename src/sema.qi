@@ -1547,6 +1547,24 @@ fun sema_check_builtin_call(ctx: SemaCtx, expr: AstExpr, expected: str): str {
         }
         ret "void"
     }
+    if name == "panic" {
+        if argc != 1 {
+            let d = sema_err_expr(ctx, "E0312", expr, "panic expects 1 argument, got " + itoa(argc))
+            diag_detail(d, "(str)", itoa(argc) + " args", "")
+            let i = 0
+            for i < argc {
+                sema_check_expr(ctx, expr.args.data[i])
+                i = i + 1
+            }
+            ret "<never>"
+        }
+        let t0 = sema_check_expr_expect(ctx, expr.args.data[0], "str")
+        if sema_is_err(t0) == 0 && t0 != "str" {
+            let d = sema_err_expr(ctx, "E0312", expr.args.data[0], "panic message must be str")
+            diag_detail(d, "str", sema_fmt_type(t0), "convert integers with itoa(x)")
+        }
+        ret "<never>"
+    }
     ret ""
 }
 fun sema_push_cap(ctx: SemaCtx, name: str, typ: str, depth: i64): i64 {
@@ -1606,6 +1624,9 @@ fun sema_is_builtin_value(name: str): i64 {
         ret 1
     }
     if name == "some" || name == "ok" || name == "err" || name == "none" {
+        ret 1
+    }
+    if name == "panic" {
         ret 1
     }
     ret 0
@@ -2091,6 +2112,9 @@ fun sema_check_method_or_enum_tuple(ctx: SemaCtx, expr: AstExpr): str {
         diag_def(d, mdef)
         ret "<error>"
     }
+    if obj_t == "str" {
+        ret sema_check_str_method(ctx, expr)
+    }
     let sidx_fn = sema_find_struct(ctx.program, obj_t)
     if sidx_fn >= 0 {
         let st_fn = ctx.program.structs.data[sidx_fn]
@@ -2150,6 +2174,81 @@ fun sema_check_method_or_enum_tuple(ctx: SemaCtx, expr: AstExpr): str {
         i = i + 1
     }
     ret fn.type_name
+}
+fun sema_str_methods_def(): str {
+    ret "methods on str: contains(str): bool, starts_with(str): bool, ends_with(str): bool, find(str): option[i64], trim(): str, split(str): list[str]"
+}
+fun sema_check_str_arg(ctx: SemaCtx, expr: AstExpr, name: str, mdef: str): i64 {
+    let at = sema_check_expr_expect(ctx, expr.args.data[0], "str")
+    if sema_is_err(at) == 0 && at != "str" {
+        let d = sema_err_expr(ctx, "E0304", expr.args.data[0], "str." + name + " argument must be str")
+        diag_detail(d, "str", sema_fmt_type(at), "")
+        diag_def(d, mdef)
+        ret 0
+    }
+    ret 1
+}
+fun sema_check_str_method(ctx: SemaCtx, expr: AstExpr): str {
+    let mdef = sema_str_methods_def()
+    expr.kind = "StrMethod"
+    expr.type_name = "str"
+    let argc = expr.args.len
+    if expr.name == "contains" || expr.name == "starts_with" || expr.name == "ends_with" || expr.name == "find" {
+        let rt = "bool"
+        if expr.name == "find" {
+            rt = "option[i64]"
+        }
+        if argc != 1 {
+            let d = sema_err_expr(ctx, "E0311", expr, "str." + expr.name + " expects 1 argument, got " + itoa(argc))
+            diag_detail(d, "(str)", itoa(argc) + " args", "")
+            diag_def(d, mdef)
+            let i = 0
+            for i < argc {
+                sema_check_expr(ctx, expr.args.data[i])
+                i = i + 1
+            }
+            ret rt
+        }
+        sema_check_str_arg(ctx, expr, expr.name, mdef)
+        ret rt
+    }
+    if expr.name == "trim" {
+        if argc != 0 {
+            let d = sema_err_expr(ctx, "E0311", expr, "str.trim expects 0 arguments, got " + itoa(argc))
+            diag_detail(d, "()", itoa(argc) + " args", "")
+            diag_def(d, mdef)
+            let i = 0
+            for i < argc {
+                sema_check_expr(ctx, expr.args.data[i])
+                i = i + 1
+            }
+        }
+        ret "str"
+    }
+    if expr.name == "split" {
+        if argc != 1 {
+            let d = sema_err_expr(ctx, "E0311", expr, "str.split expects 1 argument, got " + itoa(argc))
+            diag_detail(d, "(str)", itoa(argc) + " args", "")
+            diag_def(d, mdef)
+            let i = 0
+            for i < argc {
+                sema_check_expr(ctx, expr.args.data[i])
+                i = i + 1
+            }
+            ret sema_list_type("str")
+        }
+        sema_check_str_arg(ctx, expr, "split", mdef)
+        ret sema_list_type("str")
+    }
+    let i = 0
+    for i < argc {
+        sema_check_expr(ctx, expr.args.data[i])
+        i = i + 1
+    }
+    let d = sema_err_expr(ctx, "E0311", expr, "type 'str' has no method '" + expr.name + "'")
+    diag_detail(d, "contains | starts_with | ends_with | find | trim | split", expr.name, "")
+    diag_def(d, mdef)
+    ret "<error>"
 }
 fun sema_check_match(ctx: SemaCtx, expr: AstExpr, expected: str, discard: i64): str {
     let cond_t = ""
@@ -2630,7 +2729,7 @@ fun sema_check_binary(ctx: SemaCtx, expr: AstExpr): str {
 }
 fun sema_set_type(expr: AstExpr, typ: str): str {
     # Eager evaluation carries a child's control transfer into its parent.
-    if expr.kind == "Call" && expr.name == "exit" {
+    if expr.kind == "Call" && (expr.name == "exit" || expr.name == "panic") {
         expr.diverges = 1
     }
     let i = 0
@@ -2813,7 +2912,16 @@ fun sema_container_literal(ctx: SemaCtx, expr: AstExpr, expected: str): str {
     expr.type_name = val
     ret sema_list_type(val)
 }
+# `<never>` is the bottom type: a diverging expression fits any context while
+# still marking the statement as exiting (E0205 never fires for it).
 fun sema_check_expr_expect(ctx: SemaCtx, expr: AstExpr, expected: str): str {
+    let actual = sema_check_expr_expect_inner(ctx, expr, expected)
+    if actual == "<never>" && expected.len > 0 && sema_is_err(expected) == 0 {
+        ret sema_set_type(expr, expected)
+    }
+    ret actual
+}
+fun sema_check_expr_expect_inner(ctx: SemaCtx, expr: AstExpr, expected: str): str {
     if expr.kind == "" {
         ret sema_set_type(expr, "<error>")
     }
@@ -3160,6 +3268,9 @@ fun sema_check_expr_expect(ctx: SemaCtx, expr: AstExpr, expected: str): str {
         if sema_is_err(bt) == 1 {
             ret sema_set_type(expr, "<error>")
         }
+        if bt == "str" {
+            ret sema_set_type(expr, "u8")
+        }
         if sema_is_array(bt) == 1 {
             ret sema_set_type(expr, sema_array_elem(bt))
         }
@@ -3314,7 +3425,12 @@ fun sema_check_stmt(ctx: SemaCtx, stmt: AstStmt): i64 {
             diag_detail(d, "i64", sema_fmt_type(it), "")
         }
         let elem = "<error>"
-        if sema_is_cptr(bt) == 1 {
+        if bt == "str" {
+            let d = sema_err_stmt(ctx, "E0317", stmt, "cannot assign into immutable str")
+            diag_detail(d, "immutable str", stmt.op, "strings are immutable; build a new string with list[u8] and str_new")
+            sema_check_expr(ctx, stmt.value_expr)
+            ret 0
+        } else if sema_is_cptr(bt) == 1 {
             let d = sema_err_stmt(ctx, "E0317", stmt, "cannot write through read-only pointer")
             diag_detail(d, "writable list or ptr", sema_fmt_type(bt), "str.data is read-only")
             sema_check_expr(ctx, stmt.value_expr)
@@ -3364,6 +3480,54 @@ fun sema_check_stmt(ctx: SemaCtx, stmt: AstStmt): i64 {
         ctx.loop_depth = ctx.loop_depth + 1
         sema_check_block(ctx, stmt.body)
         ctx.loop_depth = ctx.loop_depth - 1
+        ret 0
+    }
+    if stmt.kind == "ForRange" {
+        let st = sema_check_expr_expect(ctx, stmt.expr, "i64")
+        if sema_is_err(st) == 0 && sema_is_int(st) == 0 {
+            let d = sema_err_expr(ctx, "E0310", stmt.expr, "for range start must be an integer")
+            diag_detail(d, "i64 | u8", sema_fmt_type(st), "write the bound as an integer expression")
+        }
+        let et = sema_check_expr_expect(ctx, stmt.value_expr, "i64")
+        if sema_is_err(et) == 0 && sema_is_int(et) == 0 {
+            let d = sema_err_expr(ctx, "E0304", stmt.value_expr, "for range end must be an integer")
+            diag_detail(d, "i64 | u8", sema_fmt_type(et), "write the bound as an integer expression")
+        }
+        let mark = ctx.locals.len
+        ctx.depth = ctx.depth + 1
+        stmt.binding_id = sema_add_local(ctx, stmt.name, "i64")
+        stmt.type_name = "i64"
+        ctx.loop_depth = ctx.loop_depth + 1
+        sema_check_block(ctx, stmt.body)
+        ctx.loop_depth = ctx.loop_depth - 1
+        ctx.depth = ctx.depth - 1
+        ctx.locals.len = mark
+        ret 0
+    }
+    if stmt.kind == "ForIn" {
+        let ct = sema_check_expr(ctx, stmt.expr)
+        let elem_t = "<error>"
+        if sema_is_err(ct) == 0 {
+            if sema_is_array(ct) == 1 {
+                elem_t = sema_array_elem(ct)
+            } else if sema_is_slice(ct) == 1 {
+                elem_t = sema_slice_elem(ct)
+            } else if ct == "str" {
+                elem_t = "u8"
+            } else {
+                let d = sema_err_expr(ctx, "E0310", stmt.expr, "cannot iterate over type '" + sema_fmt_type(ct) + "'")
+                diag_detail(d, "list[T] | slice[T] | str", sema_fmt_type(ct), "iterate a list, a slice or a str")
+            }
+        }
+        let mark = ctx.locals.len
+        ctx.depth = ctx.depth + 1
+        stmt.binding_id = sema_add_local(ctx, stmt.name, elem_t)
+        stmt.type_name = elem_t
+        ctx.loop_depth = ctx.loop_depth + 1
+        sema_check_block(ctx, stmt.body)
+        ctx.loop_depth = ctx.loop_depth - 1
+        ctx.depth = ctx.depth - 1
+        ctx.locals.len = mark
         ret 0
     }
     if stmt.kind == "Return" {

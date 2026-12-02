@@ -1094,8 +1094,53 @@ fun parse_if_stmt(p: Parser): AstStmt {
     }
     ret node
 }
+fun peek_at(p: Parser, offset: i64): Token {
+    let idx = p.pos + offset
+    if idx < p.tokens.len {
+        ret p.tokens.data[idx]
+    }
+    ret p.eof
+}
+# `in` stays a contextual word: only `for <id> in ...` opens an iteration header.
+fun for_in_ahead(p: Parser): i64 {
+    if peek_at(p, 0).kind != "ID" {
+        ret 0
+    }
+    let second = peek_at(p, 1)
+    if second.kind != "ID" || second.text != "in" {
+        ret 0
+    }
+    ret 1
+}
+fun parse_for_in(p: Parser, kw: Token): AstStmt {
+    let name_tok = advance(p)
+    advance(p)
+    let first = parse_expr_no_struct_lit(p)
+    if check(p, "DOTDOT") == 1 {
+        let node = ast_stmt("ForRange")
+        set_stmt_span(node, p.source_path, kw)
+        node.name = name_tok.text
+        node.expr = first
+        node.value_expr = parse_expr_no_struct_lit(p)
+        p.loop_depth = p.loop_depth + 1
+        node.body = parse_block(p)
+        p.loop_depth = p.loop_depth - 1
+        ret node
+    }
+    let node = ast_stmt("ForIn")
+    set_stmt_span(node, p.source_path, kw)
+    node.name = name_tok.text
+    node.expr = first
+    p.loop_depth = p.loop_depth + 1
+    node.body = parse_block(p)
+    p.loop_depth = p.loop_depth - 1
+    ret node
+}
 fun parse_while_stmt(p: Parser): AstStmt {
     let kw = expect(p, "WHILE")
+    if for_in_ahead(p) == 1 {
+        ret parse_for_in(p, kw)
+    }
     let node = ast_stmt("While")
     set_stmt_span(node, p.source_path, kw)
     node.expr = parse_expr_no_struct_lit(p)
@@ -1842,7 +1887,7 @@ fun parse_primary(p: Parser): AstExpr {
         let n = ast_expr("String")
         set_expr_span(n, p.source_path, t)
         n.value = t.text
-        ret n
+        ret parse_postfix(p, n)
     }
     if peek_kind(p, "ID") == 1 {
         let t = advance(p)

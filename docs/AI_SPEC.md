@@ -1,4 +1,4 @@
-# Qi AI Spec (M5.1 Implemented Subset)
+# Qi AI Spec (M5.2 Implemented Subset)
 
 > Use `qi check` for diagnostics and `qi test` to run native tests.
 
@@ -26,8 +26,9 @@ qi build [--target windows|linux] [-o out] [--asm out.asm] <file.qi | pkg_dir>..
 
 ## 3. Types and expressions
 
-- Primitives: `bool` (`true`/`false`), `i64` (no floating-point type), `u8`, `str` (immutable: `s.len`, read-only byte access `s.data[i]: u8`, slicing `s[start..end]`, concat `s1 + s2`, char literals `'a'`/`'\n'`), `void`.
-- Use `for cond { ... }` with `break` or `continue`. `if cond { ... }` statements have optional `else`. An `if` expression requires `else`, supports `else if`, and takes one expression or one `ret`/`break`/`continue` per branch. Example: `let n = if ready { 42 } else { ret 0 }`. Conditions must be `bool`. `argv: list[str]` includes the executable path at index 0.
+- Primitives: `bool` (`true`/`false`), `i64` (no floating-point type), `u8`, `str` (immutable: `s.len`, read-only byte access `s[i]: u8` (bounds-checked) and `s.data[i]: u8`, slicing `s[start..end]`, concat `s1 + s2`, char literals `'a'`/`'\n'`), `void`. Writing `s[i] = ...` or `s[i] += ...` is `E0317` (build a new string with `list[u8]` + `str_new`).
+- Builtin `str` methods (fresh results; the receiver may be a literal, e.g. `"a.b".split(".")`): `contains(sub): bool`, `starts_with(pre): bool`, `ends_with(suf): bool` (an empty argument is always found), `find(sub): option[i64]` (first byte index; `some(0)` for an empty `sub`), `trim(): str` (space/tab/CR/LF), `split(sep): list[str]` (non-overlapping, left to right; `sep == ""` yields 1-byte strings, so `"".split("")` is empty).
+- Three loop forms, all supporting `break` / `continue`: `for cond { ... }`; half-open `for i in 0..n { ... }` (`i: i64`, bounds evaluate once, end exclusive, fresh binding per iteration so closures snapshot it); `for x in collection { ... }` over `list[T]`, `slice[T]` (`x: T`) or `str` (`x: u8`). Length is read once and list data is re-read per iteration, so `push` inside the body is safe. `in` is contextual: only `for <name> in` opens a range/iterator loop, so `for in_word > 0 { ... }` still loops on a condition. `if cond { ... }` statements have optional `else`. An `if` expression requires `else`, supports `else if`, and takes one expression or one `ret`/`break`/`continue` per branch. Example: `let n = if ready { 42 } else { ret 0 }`. Conditions must be `bool`. `argv: list[str]` includes the executable path at index 0.
 - Integer operators are `+ - * / %`, `& |`, `<< >>` and comparisons `< <= > >= == !=`. Boolean operators are `! && ||`. Use `+=` and `-=` on writable `i64` locals, struct fields, or list elements with `i64`/`u8` operands. `str += str` concatenates. The target object and index evaluate once, before the RHS. For byte arithmetic write `b = u8(b + x)` explicitly.
 - Builtin parametric types (prelude names, not keywords):
   - `list[T]`: dynamic list, `xs[i]` / `xs[i] = v` bounds-checked at runtime, `xs.len`, `push(xs, v)`, empty literal `let xs: list[T] = []`, safe pre-filled list `list_fill(n, init_val)` (e.g. `list_fill(16, 0)` or `let slots: list[option[Node]] = list_fill(n, none)`).
@@ -77,6 +78,8 @@ fun clamp_add(a: i64, b: i64): i64
 
 `parse_i64(s: str): option[i64]` accepts an optional minus followed by one or more ASCII decimal digits. Invalid text or overflow outside the signed 64-bit range returns `none`.
 
+`panic(msg: str): never` prints `PANIC (<file>:<line>): <msg>` and exits `1`. Because its type is `never`, `none => panic("missing")`, `let x: i64 = if ok { v } else { panic("bad") }` and `fun f(): i64 { panic("todo") }` typecheck without `E0205`; a `panic` hidden behind `&&`/`||` or an `assert` message still does not satisfy the return check.
+
 Build a string in a loop by appending bytes or chunks to one list, then copying the finished buffer once:
 
 ```qi
@@ -91,7 +94,7 @@ let text = str_new(buf.data, buf.len)
 
 JSON diagnostics include `code`, `severity`, `file`, `line`, `col`, `end_col`, `message`, `expected`, `found`, `def`, `hint`.
 
-Key codes: `E000x` lex, `E01xx` parse, `E0201` duplicate decl/method-field clash, `E0203` unknown type, `E0204` missing struct field / missing main, `E0205` missing return (functions and closures), `E0301` non-bool cond, `E0304` type mismatch, `E0306` undefined var, `E0309` unknown field/variant, `E0311` call/method/function-value error, `E0312` builtin error, `E0313` binary op / non-comparable (including `fun`), `E0316` non-hashable map key (including `fun`), `E0317` read-only assignment (slice/map/`str` and captured variables), `E0401` non-exhaustive match, `E0402` duplicate/unreachable arm, `E0403` cannot infer `none`/`ok`/`err`/`[]`/`{}`, `E0404` duplicate field init, `E0405`/`E0406` invalid `?`, `E0501` cyclic import, `E0502` missing package, `E0503` duplicate alias, `E0504` private symbol access.
+Key codes: `E000x` lex, `E01xx` parse, `E0201` duplicate decl/method-field clash, `E0203` unknown type, `E0204` missing struct field / missing main, `E0205` missing return (functions and closures), `E0301` non-bool cond, `E0304` type mismatch, `E0306` undefined var, `E0309` unknown field/variant, `E0310` invalid index/iterate/range operand, `E0311` call/method/function-value error, `E0312` builtin error, `E0313` binary op / non-comparable (including `fun`), `E0316` non-hashable map key (including `fun`), `E0317` read-only assignment (slice/map/`str`, captured variables), `E0401` non-exhaustive match, `E0402` duplicate/unreachable arm, `E0403` cannot infer `none`/`ok`/`err`/`[]`/`{}`, `E0404` duplicate field init, `E0405`/`E0406` invalid `?`, `E0501` cyclic import, `E0502` missing package, `E0503` duplicate alias, `E0504` private symbol access.
 
 ## 7. Canonical Example
 

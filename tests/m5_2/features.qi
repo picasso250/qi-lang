@@ -1,0 +1,435 @@
+# M5.2: contextual `for..in`, read-only `str` indexing, builtin `str` methods and `panic`.
+
+fun sum_range(n: i64): i64 {
+    let total = 0
+    for i in 0..n {
+        total += i
+    }
+    ret total
+}
+
+fun nested_range(): i64 {
+    let total = 0
+    for i in 0..3 {
+        for j in 0..4 {
+            total += i * 10 + j
+        }
+    }
+    ret total
+}
+
+fun continue_steps(n: i64): i64 {
+    let seen = 0
+    for i in 0..n {
+        if i % 2 == 0 {
+            continue
+        }
+        seen += i
+    }
+    ret seen
+}
+
+fun break_early(n: i64): i64 {
+    let found = 0 - 1
+    for i in 0..n {
+        if i * i > 50 {
+            found = i
+            break
+        }
+    }
+    ret found
+}
+
+fun mutate_var(n: i64): i64 {
+    let total = 0
+    for i in 0..n {
+        total += i
+        i += 100
+    }
+    ret total
+}
+
+fun range_u8(start: u8, end: u8): i64 {
+    let total = 0
+    for i in start..end {
+        total += i
+    }
+    ret total
+}
+
+fun capture_range(n: i64): i64 {
+    let fns: list[fun(): i64] = []
+    for i in 0..n {
+        push(fns, fun(): i64 { ret i })
+    }
+    let total = 0
+    let k = 0
+    for k < fns.len {
+        total = total + fns[k]() * (k + 1)
+        k += 1
+    }
+    ret total
+}
+
+fun in_word_cond(): i64 {
+    let in_word = 3
+    let n = 0
+    for in_word > 0 {
+        n += 1
+        in_word -= 1
+    }
+    ret n
+}
+
+fun in_named(): i64 {
+    let in = 2
+    let n = 0
+    for in > 0 {
+        n += 1
+        in -= 1
+    }
+    ret n
+}
+
+fun for_list_i64(): i64 {
+    let xs = [1, 2, 3, 4]
+    let total = 0
+    for x in xs {
+        total += x
+    }
+    ret total
+}
+
+fun for_list_u8(): i64 {
+    let bs: list[u8] = [1, 2, 255]
+    let total = 0
+    for b in bs {
+        total += b
+    }
+    ret total
+}
+
+fun for_list_str(): str {
+    let parts = ["a", "b", "c"]
+    let out = ""
+    for p in parts {
+        out += p
+    }
+    ret out
+}
+
+fun for_slice_i64(): i64 {
+    let xs = [10, 20, 30, 40]
+    let sl = xs[1..3]
+    let total = 0
+    for v in sl {
+        total += v
+    }
+    ret total
+}
+
+fun for_slice_u8(): i64 {
+    let bs = bytes("AB")
+    let sl = bs[0..2]
+    let total = 0
+    for b in sl {
+        total += b
+    }
+    ret total
+}
+
+fun for_str_bytes(s: str): i64 {
+    let total = 0
+    for b in s {
+        total += b
+    }
+    ret total
+}
+
+fun for_in_control(xs: list[i64]): i64 {
+    let total = 0
+    for x in xs {
+        if x < 0 {
+            continue
+        }
+        if x > 100 {
+            break
+        }
+        total += x
+    }
+    ret total
+}
+
+fun for_push(xs: list[i64]): i64 {
+    let seen = 0
+    for x in xs {
+        seen += 1
+        if seen <= 3 {
+            push(xs, x + 100)
+        }
+    }
+    ret seen
+}
+
+fun capture_list(xs: list[i64]): i64 {
+    let fns: list[fun(): i64] = []
+    for x in xs {
+        push(fns, fun(): i64 { ret x })
+    }
+    let total = 0
+    let i = 0
+    for i < fns.len {
+        total = total * 10 + fns[i]()
+        i += 1
+    }
+    ret total
+}
+
+fun empty_collection(): i64 {
+    let xs: list[i64] = []
+    let seen = 0
+    for x in xs {
+        seen += x
+    }
+    let s = ""
+    for b in s {
+        seen += b
+    }
+    ret seen
+}
+
+fun index_ok(): i64 {
+    let s = "abc"
+    assert(s[0] == 97 && s[1] == 98 && s[2] == 99)
+    let z = "a\0b"
+    assert(z.len == 3 && z[1] == 0 && z[2] == 98)
+    let u = "中"
+    assert(u.len == 3 && u[0] == 228 && u[1] == 184 && u[2] == 173)
+    assert(s[s.len - 1] == 99)
+    let bs = bytes("Az")
+    assert(bs[0] == 65 && bs[1] == 122)
+    ret 1
+}
+
+fun method_bool(): i64 {
+    let s = "hello world"
+    assert(s.contains("lo w"))
+    assert(s.contains(""))
+    assert(!s.contains("xyz"))
+    assert(!s.contains("hello world!"))
+    assert(s.starts_with("hell"))
+    assert(s.starts_with(""))
+    assert(s.starts_with("hello world"))
+    assert(!s.starts_with("world"))
+    assert(s.ends_with("orld"))
+    assert(s.ends_with(""))
+    assert(!s.ends_with("hello"))
+    assert("".contains(""))
+    assert("".starts_with(""))
+    assert("".ends_with(""))
+    assert(!"".contains("a"))
+    assert(!"".ends_with("a"))
+    ret 1
+}
+
+fun method_find(): i64 {
+    assert("abc".find("b") == some(1))
+    assert("abc".find("") == some(0))
+    assert("abc".find("z") == none)
+    assert("abcabc".find("bc") == some(1))
+    assert("abc".find("abcd") == none)
+    assert("".find("") == some(0))
+    assert("".find("a") == none)
+    assert("a\0b".find("\0") == some(1))
+    let at = match "abc".find("c") {
+        some(v) => v
+        none => 0 - 1
+    }
+    assert(at == 2)
+    ret 1
+}
+
+fun method_trim(): i64 {
+    assert("  hi \t\n".trim() == "hi")
+    assert("".trim() == "")
+    assert("   ".trim() == "")
+    assert("hi".trim() == "hi")
+    assert("\t\r\n x y \n".trim() == "x y")
+    assert(" \t\r\n".trim() == "")
+    assert("中 ".trim() == "中")
+    ret 1
+}
+
+fun method_split(): i64 {
+    let parts = "a.b.c".split(".")
+    assert(parts.len == 3 && parts[0] == "a" && parts[1] == "b" && parts[2] == "c")
+    let empty = "".split(".")
+    assert(empty.len == 1 && empty[0] == "")
+    let dots = "a..b".split(".")
+    assert(dots.len == 3 && dots[0] == "a" && dots[1] == "" && dots[2] == "b")
+    let lead = ".a.".split(".")
+    assert(lead.len == 3 && lead[0] == "" && lead[1] == "a" && lead[2] == "")
+    let single = "abc".split(".")
+    assert(single.len == 1 && single[0] == "abc")
+    let overlap = "aaa".split("aa")
+    assert(overlap.len == 2 && overlap[0] == "" && overlap[1] == "a")
+    let chars = "ab".split("")
+    assert(chars.len == 2 && chars[0] == "a" && chars[1] == "b")
+    let nothing = "".split("")
+    assert(nothing.len == 0)
+    let nul = "a\0b".split("")
+    assert(nul.len == 3 && nul[1].len == 1 && nul[1][0] == 0)
+    let utf8 = "中a".split("a")
+    assert(utf8.len == 2 && utf8[0].len == 3 && utf8[0] == "中")
+    assert(utf8[1] == "")
+    let sep_longer = "ab".split("abc")
+    assert(sep_longer.len == 1 && sep_longer[0] == "ab")
+    let tail = "a.b.".split(".")
+    assert(tail.len == 3 && tail[2] == "")
+    ret 1
+}
+
+fun dot_body(pieces: i64): str {
+    let out = "p"
+    let i = 1
+    for i < pieces {
+        out += "."
+        i += 1
+    }
+    ret out
+}
+
+fun split_stress(rounds: i64, body: str): i64 {
+    let total = 0
+    let i = 0
+    for i < rounds {
+        let parts = body.split(".")
+        total += parts.len
+        let junk = list_fill(8192, i)
+        total += junk.len
+        total += parts[0].len
+        i += 1
+    }
+    ret total
+}
+
+fun for_split(s: str): i64 {
+    let total = 0
+    for piece in s.split(",") {
+        total += piece.len
+    }
+    ret total
+}
+
+fun for_slice_str(parts: list[str]): i64 {
+    let sl = parts[0..2]
+    let total = 0
+    for piece in sl {
+        total += piece.len
+    }
+    ret total
+}
+
+fun for_in_gc(xs: list[str]): i64 {
+    let total = 0
+    for s in xs {
+        total += s.len
+        let junk = list_fill(1024, 7)
+        total += junk[0] - 7
+    }
+    ret total
+}
+
+fun pick(ok_flag: bool): i64 {
+    let v = if ok_flag { 41 } else { panic("if branch") }
+    ret v + 1
+}
+
+fun unwrap_or_panic(r: option[i64]): i64 {
+    ret match r {
+        some(v) => v
+        none => panic("missing")
+    }
+}
+
+fun require_value(ok_flag: bool): i64 {
+    if !ok_flag {
+        panic("no value")
+    }
+    ret 7
+}
+
+fun never_returns(): i64 {
+    panic("todo")
+}
+
+fun panic_after_alloc(): i64 {
+    let junk = list_fill(64, 1)
+    panic("boom" + itoa(junk.len))
+}
+
+fun run_all(): void {
+    assert(sum_range(0) == 0)
+    assert(sum_range(5) == 10)
+    assert(sum_range(1) == 0)
+    assert(nested_range() == 138)
+    assert(continue_steps(10) == 25)
+    assert(break_early(100) == 8)
+    assert(break_early(3) == 0 - 1)
+    assert(mutate_var(5) == 10)
+    assert(range_u8(u8(2), u8(5)) == 9)
+    assert(capture_range(3) == 8)
+    assert(in_word_cond() == 3 && in_named() == 2)
+
+    let hi = 5
+    for i in hi..hi {
+        assert(false, "5..5 must not run")
+    }
+    for i in 5..2 {
+        assert(false, "5..2 must not run")
+    }
+    let neg = 0
+    for i in 0 - 3..2 {
+        neg += i
+    }
+    assert(neg == 0 - 5)
+    assert(sum_range(0 - 3) == 0)
+
+    assert(for_list_i64() == 10)
+    assert(for_list_u8() == 258)
+    assert(for_list_str() == "abc")
+    assert(for_slice_i64() == 50)
+    assert(for_slice_u8() == 131)
+    assert(for_str_bytes("ABC") == 198)
+    assert(for_in_control([1, 0 - 5, 2, 500, 3]) == 3)
+    assert(empty_collection() == 0)
+    assert(capture_list([1, 2, 3]) == 123)
+
+    let grow = [1, 2, 3, 4]
+    assert(for_push(grow) == 4)
+    assert(grow.len == 7 && grow[6] == 103 && grow[4] == 101)
+    let live = ["ab", "cde"]
+    assert(for_in_gc(live) == 5)
+    assert(for_split("aa,bbb,c") == 6)
+    assert(for_slice_str(["ab", "cde", "f"]) == 5)
+
+    assert(index_ok() == 1)
+    assert(method_bool() == 1)
+    assert(method_find() == 1)
+    assert(method_trim() == 1)
+    assert(method_split() == 1)
+    let body = dot_body(400)
+    assert(split_stress(120, body) == 120 * 400 + 120 * 8192 + 120)
+
+    assert(pick(true) == 42)
+    assert(unwrap_or_panic(some(5)) == 5)
+    assert(require_value(true) == 7)
+    # `never_returns` / `panic_after_alloc` typecheck without E0205 but stay uncalled here.
+    let later = fun(): i64 { ret require_value(true) }
+    assert(later() == 7)
+    print("M5.2 OK\n")
+}
+
+fun main(): void {
+    run_all()
+}
