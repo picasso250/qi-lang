@@ -20,8 +20,8 @@
    目录即包（Folder-as-Package），显式 `import` 与 `pub` 可见性，避免 AI 为改一个文件不得不把全仓库塞进上下文。
 4. **毫秒级自包含反馈闭环（Fast & Self-Contained Feedback）**
    单文件原生编译器，内置汇编器与 PE/ELF 输出，默认 `qi check` 通过即输出极简 `OK`（退出码 `0`），报错即以**高密度自包含文本**一次性输出全部独立错误（原样源码行 + `at:` 精确出错片段 + 关联类型/函数/枚举 `def:` 声明 + `hint`，摒弃对 BPE 分词器不友好的二维空格 `^^^` 对齐），让 AI 无需额外 `read_file`/`rg` 即可一轮修净；同时保留 `--error-format=json` 供外部脚本/工具按需接入。
-5. **低语料税（Minimal Orthogonal Core）**
-   同一件事尽量只有一种标准写法，保持整份语言规范可压缩在 **≤ 4,000 tokens** 的 `docs/AI_SPEC.md` 内，让无预训练语料的 AI 也能零样本稳定编写。
+5. **低语料税 + 自回归友好（Minimal Orthogonal Core & Progressive Commitment）**
+   同一件事尽量只有一种标准写法，保持整份语言规范可压缩在 **≤ 4,000 tokens** 的 `docs/AI_SPEC.md` 内。不发明高语料税的外星语法，而是从既有高语料语法中精挑细选最顺应 Transformer 从左到右逐步决策（Stop-and-Think）的组合——前导关键字（`fun`/`type`/`enum`/`let`/`ret`/`match`/`import`/`pub`）、先名后型（`a: i64`）、后置返回类型（`fun add(...): i64`）与分步显式返回（`ret err(...)`），在零语料税前提下最大程度减轻生成时的前瞻规划与注意力负担。
 
 ---
 

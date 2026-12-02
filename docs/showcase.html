@@ -555,8 +555,102 @@
     font-size: 13px;
     color: var(--ink-soft);
   }
+
+  /* ── Stop-and-Think & Package Locality Panels ── */
+  .insight-grid {
+    margin-top: 24px;
+    display: grid;
+    grid-template-columns: 1.12fr 0.88fr;
+    gap: 20px;
+  }
+  .insight-card {
+    background: #FDFBF7;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 24px 26px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .insight-kicker {
+    font-family: var(--mono);
+    font-size: 11.5px;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--seal);
+    font-weight: 600;
+  }
+  .insight-card h3 {
+    font-size: 18px;
+    font-weight: 700;
+    line-height: 1.3;
+  }
+  .insight-card p {
+    font-size: 13.8px;
+    color: var(--ink-soft);
+  }
+  .tok-flow {
+    background: var(--code-bg);
+    color: var(--code-fg);
+    border-radius: 8px;
+    padding: 14px 16px;
+    font-family: var(--mono);
+    font-size: 12.2px;
+    line-height: 1.75;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .tok-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+  .tok-tag {
+    font-size: 10.5px;
+    padding: 1px 6px;
+    border-radius: 4px;
+    margin-right: 4px;
+  }
+  .tok-tag-bad { background: rgba(255, 123, 107, 0.16); color: #FF8A7A; }
+  .tok-tag-good { background: rgba(167, 243, 208, 0.16); color: #6EE7B7; }
+  .tok-pill {
+    background: var(--code-surface);
+    border: 1px solid var(--code-border);
+    padding: 2px 8px;
+    border-radius: 5px;
+    color: #F3F4F6;
+  }
+  .tok-pill em {
+    font-style: normal;
+    color: #9CA3AF;
+    font-size: 11px;
+    margin-left: 4px;
+  }
+  .tok-arr { color: var(--seal); font-weight: 700; }
+  .pkg-tree {
+    background: var(--code-bg);
+    color: var(--code-fg);
+    border-radius: 8px;
+    padding: 14px 16px;
+    font-family: var(--mono);
+    font-size: 12.2px;
+    line-height: 1.7;
+    white-space: pre;
+    overflow-x: auto;
+  }
+  .pkg-rules {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    font-size: 13.5px;
+    color: var(--ink-soft);
+  }
+  .pkg-rules li strong { color: var(--ink); }
   @media (max-width: 900px) {
-    .kw-groups { grid-template-columns: 1fr; }
+    .kw-groups, .insight-grid { grid-template-columns: 1fr; }
   }
 
   /* ── Comparison Table ── */
@@ -819,9 +913,9 @@
     <div class="wrap">
       <div class="sec-head">
         <div class="sec-kicker">02 / Live Taste</div>
-        <h2>4 段已经真实跑通的 Qi 代码</h2>
+        <h2>5 段已经真实跑通的 Qi 代码</h2>
         <p class="sec-desc">
-          下面不是 PPT 伪代码——它们全部已由仓库里的自举编译器 <code>build/qi.exe</code> 实测通过（点击顶部标签切换，最后一页默认展示 AI 最舒服的自包含 <code>TEXT</code> 诊断，也可切换可选 <code>JSON</code>）。
+          下面不是 PPT 伪代码——它们全部已由仓库里的自举编译器 <code>build/qi.exe</code> 实测通过（点击顶部标签切换，第 05 页默认展示 AI 最舒服的自包含 <code>TEXT</code> 诊断，也可切换可选 <code>JSON</code>）。
         </p>
       </div>
 
@@ -830,7 +924,8 @@
           <button class="play-tab active" data-key="enum">01 · 递归 enum &amp; 结构相等</button>
           <button class="play-tab" data-key="option">02 · 无 null 链表 (option)</button>
           <button class="play-tab" data-key="result">03 · result &amp; ? 传播</button>
-          <button class="play-tab" data-key="verifier">04 · AI 裁判多错误实战</button>
+          <button class="play-tab" data-key="pkgmap">04 · import / pub 包与 map</button>
+          <button class="play-tab" data-key="verifier">05 · AI 裁判多错误实战</button>
         </div>
         <div class="play-body">
           <div class="play-code" id="playCode"></div>
@@ -924,8 +1019,67 @@
           </div>
         </div>
         <p class="kw-foot">
-          <strong>为什么强调前导关键字（朱红标注）？</strong> 读到句首第 1 个 token 就 100% 确定语法分支，零回溯、O(N) 线性解析；出错时跳过到下一个前导词即可精准恢复（不吞后续函数）；同时天然贴合 LLM 从左到右的自回归生成顺序。<code>return</code> 与 <code>while</code> 被刻意移除，保证同一语义只有唯一写法。
+          <strong>为什么强调前导关键字（朱红标注）？</strong> 读到句首第 1 个 token 就 100% 确定语法分支，零回溯、O(N) 线性解析；出错时跳过到下一个前导词即可精准恢复（不吞后续函数）；同时天然顺应 LLM 从左到右的自回归决策流。<code>return</code> 与 <code>while</code> 被刻意移除，保证同一语义只有唯一写法。
         </p>
+      </div>
+
+      <div class="insight-grid">
+        <div class="insight-card">
+          <div class="insight-kicker">LLM Generation Mechanics · Stop-and-Think</div>
+          <h3>前导语法不只是为了解析快——更是给 Transformer 的“逐步思考槽位”</h3>
+          <p>
+            大模型每吐出一个结构 token，就完整多跑一次前向 Transformer 计算。
+            <strong>把决策按因果顺序从左到右拆步揭示</strong>，能明显减轻生成时的提前规划与注意力负担：
+          </p>
+          <div class="tok-flow">
+            <div class="tok-row">
+              <span class="tok-tag tok-tag-bad">C 提前押注</span>
+              <span class="tok-pill">int<em>还没想函数名，先赌返回类型</em></span>
+              <span class="tok-arr">→</span>
+              <span class="tok-pill">add(int a, int b)</span>
+            </div>
+            <div class="tok-row">
+              <span class="tok-tag tok-tag-good">Qi 逐步揭示</span>
+              <span class="tok-pill">fun<em>先定声明</em></span>
+              <span class="tok-arr">→</span>
+              <span class="tok-pill">add<em>定用途</em></span>
+              <span class="tok-arr">→</span>
+              <span class="tok-pill">a : i64<em>先名后型</em></span>
+              <span class="tok-arr">→</span>
+              <span class="tok-pill">: i64<em>最后定返回</em></span>
+            </div>
+            <div class="tok-row">
+              <span class="tok-tag tok-tag-good">Qi 显式返回</span>
+              <span class="tok-pill">ret<em>决定返回</em></span>
+              <span class="tok-arr">→</span>
+              <span class="tok-pill">err(<em>进入错误分支</em></span>
+              <span class="tok-arr">→</span>
+              <span class="tok-pill">CalcErr.Negative(a))<em>再选具体变体</em></span>
+            </div>
+          </div>
+          <p>
+            <strong>同时克制不造“外星语法”：</strong> 理论上把 <code>a = b + c</code> 倒写成 <code>assign b + c =&gt; a</code> 也许更符合先算值再命名，但会和万亿级预训练语料迎头相撞。Qi 的原则是<strong>只在既有高语料语法中精挑细选、一锅烩出对 LLM 最顺手的组合</strong>。
+          </p>
+        </div>
+
+        <div class="insight-card">
+          <div class="insight-kicker">Locality · Folder-as-Package</div>
+          <h3><code>import</code> / <code>pub</code>：让 AI 不用把全仓库塞进上下文</h3>
+          <p>
+            目录即包：同一文件夹下的 <code>*.qi</code> 共享私有命名空间；外部只能看见显式标了 <code>pub</code> 的类型、枚举、函数与方法。
+          </p>
+          <div class="pkg-tree">app/
+├─ main.qi       <span class="cm"># import "geom" as g</span>
+├─ helper.qi     <span class="cm"># 同包私有，main.qi 直接可用</span>
+├─ app_test.qi   <span class="cm"># qi test 自动跑，qi build 自动跳过</span>
+└─ geom/
+   ├─ point.qi   <span class="cm"># pub type Point · 私有 scale_factor()</span>
+   └─ shape.qi   <span class="cm"># pub enum Shape · 共享同包 scale_factor()</span></div>
+          <ul class="pkg-rules">
+            <li><strong>显式边界：</strong>跨包引用强制带别名（<code>g.Point</code> / <code>g.Shape.Rect</code>），绝不出现“不知从哪冒出来的全局符号”。</li>
+            <li><strong>编译期强护栏：</strong>误调私有符号报 <code>E0504</code> 并附原声明 <code>def:</code>；循环导入报 <code>E0501</code> 并打印完整依赖环；不同包同名私有类型零冲突。</li>
+          </ul>
+        </div>
       </div>
     </div>
   </section>
@@ -1229,6 +1383,34 @@ const EXAMPLES = {
 1 passed, 0 failed
 <span class="t-dim">exit code: 0</span>`,
     note: `<strong>看点：</strong> 无 <code>try/catch</code> 隐式跳转，也不像 Go 那样可能忘了判 <code>err</code> 就误用返回值；上层脚本也可以直接用轻量的 <code>result[T, str]</code>。`
+  },
+  pkgmap: {
+    cmd: "$ qi test app",
+    hasFmt: false,
+    code: `<span class="cm"># app/geom/shape.qi — 仅 pub 对外暴露，同包可共享私有 helper</span>
+<span class="cm"># pub enum Shape { Unit, Circle(i64), Rect { w: i64, h: i64 } }</span>
+
+<span class="cm"># app/app_test.qi</span>
+<span class="kw">import</span> <span class="st">"geom"</span> as g
+
+<span class="kw">test</span> <span class="st">"cross-package pub types &amp; immutable-key map"</span> {
+    <span class="kw">let</span> p = g.<span class="ty">Point</span> { x: <span class="nu">10</span>, y: <span class="nu">32</span> }
+    <span class="fn">assert</span>(p.<span class="fn">sum</span>() == <span class="nu">42</span>, <span class="st">"跨包 pub 接收者方法"</span>)
+
+    <span class="kw">let</span> rect = g.<span class="ty">Shape</span>.Rect { w: <span class="nu">4</span>, h: <span class="nu">5</span> }
+    <span class="kw">let</span> cache: <span class="ty">map</span>[g.<span class="ty">Shape</span>, <span class="ty">str</span>] = {}
+    cache.<span class="fn">set</span>(rect, <span class="st">"r:4x5"</span>)
+
+    <span class="cm"># 查找返回 option[str]，零 null；不可变 enum 天然可做键</span>
+    <span class="fn">assert</span>(cache.<span class="fn">get</span>(g.<span class="ty">Shape</span>.Rect { w: <span class="nu">4</span>, h: <span class="nu">5</span> }) == <span class="fn">some</span>(<span class="st">"r:4x5"</span>))
+    <span class="cm"># 若误用私有符号 g.scale_factor() → 编译期 E0504 附 def: 拦截</span>
+}`,
+    out: `  RUN   cross-package pub types &amp; immutable-key map
+  PASS  cross-package pub types &amp; immutable-key map
+
+1 passed, 0 failed
+<span class="t-dim">exit code: 0  (Folder-as-Package + GC-managed map[K, V])</span>`,
+    note: `<strong>看点：</strong> <code>import "geom" as g</code> 按目录加载并按字典序确定性编译；跨包 <code>pub</code> 结构体、递归 <code>enum</code>、方法与 <code>map</code> 键无缝打通；循环导入（<code>E0501</code>）与私有访问（<code>E0504</code>）在 <code>qi check</code> 一眼拦截。`
   },
   verifier: {
     cmd: "$ qi check broken.qi",
