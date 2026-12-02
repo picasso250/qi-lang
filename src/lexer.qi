@@ -472,19 +472,22 @@ fun lex_with_diags(src: str, file: str, bag: DiagBag): Token[] {
             }
             consumed = 1
         }
-        if consumed == 0 && ch == 45 {
+        if consumed == 0 && (ch == 43 || ch == 45) {
             let col = pos - line_start + 1
-            let tok = push_token_span(tokens, "MINUS", "-", line)
-            emit_tok(tokens, tok, col, col)
+            let kind = "PLUS"
+            let op = "+"
+            if ch == 45 {
+                kind = "MINUS"
+                op = "-"
+            }
             pos = pos + 1
-            consumed = 1
-        }
-        # ── single-char operators ──
-        if consumed == 0 && ch == 43  {
-            let col = pos - line_start + 1
-            let tok = push_token_span(tokens, "PLUS", "+", line)
-            emit_tok(tokens, tok, col, col)
-            pos = pos + 1
+            if pos < n && p[pos] == 61 {
+                kind = kind + "_ASSIGN"
+                op = op + "="
+                pos = pos + 1
+            }
+            let tok = push_token_span(tokens, kind, op, line)
+            emit_tok(tokens, tok, col, col + op.len - 1)
             consumed = 1
         }
         if consumed == 0 && ch == 42  {

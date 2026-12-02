@@ -307,8 +307,8 @@ fun remap_expr_ids(expr: AstExpr, base: i64): i64 {
         remap_expr_ids(expr_right(expr), base)
         ret 0
     }
-    if expr.kind == "Call" {
-        if expr.name.len == 0 {
+    if expr.kind == "Call" || expr.kind == "ListLit" || expr.kind == "MapLit" {
+        if expr.kind == "Call" && expr.name.len == 0 {
             remap_expr_ids(expr_object(expr), base)
         }
         let i = 0
@@ -350,7 +350,7 @@ fun remap_expr_ids(expr: AstExpr, base: i64): i64 {
         remap_expr_ids(expr_right(expr), base)
         ret 0
     }
-    if expr.kind == "Match" {
+    if expr.kind == "Match" || expr.kind == "IfExpr" {
         remap_expr_ids(expr_left(expr), base)
         let i = 0
         for i < expr.arms.len {

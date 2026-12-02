@@ -1,0 +1,177 @@
+type Box {
+    n: i64
+    text: str
+}
+
+fun extract(r: result[i64, str]): result[i64, str] {
+    let v = match r {
+        ok(n) => n
+        err(e) => ret err(e)
+    }
+    ret ok(v + 1)
+}
+
+fun choose(flag: bool): i64 {
+    match flag {
+        true => { if flag { ret 41 } else { ret 0 } }
+        false => ret 1
+    }
+}
+
+fun all_exit(flag: bool): i64 {
+    let unreachable = match flag {
+        false => ret 2
+        true => ret 3
+    }
+}
+
+fun nested_return(flag: bool): i64 {
+    print(match flag { true => ret 10, false => ret 20 })
+}
+
+fun next(box: Box): i64 {
+    box.n += 1
+    ret 0
+}
+
+fun object_once(b: Box): Box {
+    b.n += 1
+    ret b
+}
+
+fun grow(xs: list[str]): str {
+    push(xs, "grow")
+    ret "!"
+}
+
+fun branch(flag: bool, n: i64): i64 {
+    let x = if flag { n } else if n > 0 {
+        7
+    } else { ret 11 }
+    ret x + 1
+}
+
+fun churn(s: str): str {
+    let i = 0
+    for i < 64 {
+        let garbage = list_fill(32768, i)
+        i += 1
+    }
+    ret s + "!"
+}
+
+fun nested(n: i64): i64 {
+    ret if n == 0 { 0 } else { 1 + nested(n - 1) }
+}
+
+fun run_features(): void {
+    let r: result[i64, str] = ok(42)
+    assert(extract(ok(41)) == r)
+    r = err("bad")
+    assert(extract(err("bad")) == r)
+    assert(choose(true) + choose(false) == 42)
+    assert(all_exit(true) + all_exit(false) == 5)
+    assert(nested_return(true) + nested_return(false) == 30)
+    assert(branch(true, 5) == 6 && branch(false, 1) == 8 && branch(false, 0) == 11)
+
+    let i = 0
+    let sum = 0
+    for true {
+        i += 1
+        let v = match i < 3 {
+            true => continue
+            false => i
+        }
+        let k = if v > 5 { break } else { v }
+        match k == 3 {
+            true => sum = k
+            false => sum += 1
+        }
+    }
+    assert(i == 6 && sum == 5)
+    for true {
+        match true { true => break, false => continue }
+    }
+
+    let b = Box { n: 0, text: "a" }
+    let xs = [12, 13]
+    xs[next(b)] -= u8(5)
+    b.n += xs[0]
+    b.n -= 1
+    let s = "a"
+    s += "b"
+    b.text += s
+    assert(xs[0] == 7 && b.n == 7 && b.text == "aab")
+    object_once(b).text += "!"
+    assert(b.n == 8 && b.text == "aab!")
+    let words = ["a", "b", "c", "d"]
+    words[next(b)] += grow(words)
+    assert(b.n == 9 && words[0] == "a!" && words[4] == "grow")
+    let bs: list[u8] = [
+        0, 255,
+        if true { 128 } else { 1 },
+    ]
+    assert(bs[0] == 0 && bs[1] == 255 && bs[2] == 128)
+    let opts: list[option[i64]] = [none, some(42)]
+    assert(opts[1] == some(42) && opts[0] == none)
+    let rs: list[result[i64, str]] = [ok(1), err("e")]
+    assert(rs[0] == ok(1) && rs[1] == err("e"))
+    let dict: map[str, list[i64]] = {
+        "a": [],
+        "b": [1, 2, 3],
+        "a": [4],
+    }
+    let a = match dict.get("a") { some(v) => v, none => { exit(1) } }
+    assert(dict.len == 2 && a[0] == 4)
+    let flags = match true {
+        true => {
+            true: "yes", false: "no",
+        }
+        false => { false: "other" }
+    }
+    assert(flags.get(true) == some("yes"))
+    let computed = match true {
+        true => { [5, 6][1]: 8, (1 + 2): 9 }
+        false => { 7: 0 }
+    }
+    assert(computed.get(6) == some(8) && computed.get(3) == some(9))
+    let m: map[u8, u8] = if false { {} } else { {255: 254} }
+    assert(m.get(255) == some(u8(254)))
+    let maybe: option[i64] = if true { none } else { some(42) }
+    let empty: list[str] = if true { [] } else { ["x"] }
+    assert(maybe == none && empty.len == 0)
+
+    let fs = [fun(): str { ret "list" }]
+    let fm = {1: fun(): str { ret "map" }}
+    let fn = if true { fun(): str { ret "if" } } else { fs[0] }
+    let from_map = match fm.get(1) { some(f) => f, none => { exit(1) } }
+    assert(fs[0]() + from_map() + fn() == "listmapif")
+    let iife_ran = 0
+    match true {
+        true => {
+            fun(a: i64): i64 { ret a }(1)
+            iife_ran = 1
+        }
+        false => {}
+    }
+    assert(iife_ran == 1)
+
+    let live = [itoa(42), churn("list")]
+    let u8s: list[u8] = [if false { ret } else { 255 }, 0]
+    assert(u8s[0] == 255 && u8s[1] == 0)
+    let roots = {itoa(41): live, itoa(42): [churn("map")]}
+    let saved = match roots.get("41") { some(v) => v, none => { exit(1) } }
+    assert(saved[0] == "42" && saved[1] == "list!")
+    assert(parse_i64("0") == some(0) && parse_i64("-0000") == some(0))
+    assert(parse_i64("42") == some(42) && parse_i64("-42") == some(-42))
+    assert(parse_i64("9223372036854775807") == some(9223372036854775807))
+    assert(parse_i64("-9223372036854775808") == some(-9223372036854775807 - 1))
+    let invalid = ["9223372036854775808", "-9223372036854775809", "99999999999999999999999", "", "-", " 1", "12a", "+1", "1 "]
+    i = 0
+    for i < invalid.len {
+        assert(parse_i64(invalid[i]) == none)
+        i += 1
+    }
+    assert(nested(5000) == 5000)
+    print("M5.1 OK\n")
+}

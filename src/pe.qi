@@ -424,7 +424,7 @@ fun pe_build_headers(image: ExeImage, rdata: u8[], dlls: PeDll[], data_rva: i64)
     pe_u32(out, 0)              # CheckSum
     pe_u16(out, 3)              # Subsystem: WINDOWS_CUI (console)
     pe_u16(out, 0x0100)         # DllCharacteristics: NX_COMPAT
-    pe_u64(out, 0x100000)       # SizeOfStackReserve (1 MiB)
+    pe_u64(out, 0x800000)       # SizeOfStackReserve (8 MiB)
     pe_u64(out, 0x1000)         # SizeOfStackCommit (4 KiB)
     pe_u64(out, 0x100000)       # SizeOfHeapReserve (1 MiB)
     pe_u64(out, 0x1000)         # SizeOfHeapCommit (4 KiB)
