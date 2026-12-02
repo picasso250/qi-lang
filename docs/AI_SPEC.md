@@ -1,6 +1,6 @@
 # Qi AI Spec (M4.1 Implemented Subset)
 
-> Compact, authoritative specification of what `qi` **actually compiles and verifies today** (M3). Always use `qi check` and `qi test` as the ground-truth verifier loop.
+> Compact, authoritative specification of what `qi` **actually compiles and verifies today** (M4.1). Always use `qi check` and `qi test` as the ground-truth verifier loop.
 
 ## 1. CLI Workflow
 
@@ -51,7 +51,7 @@ qi build [--target windows|linux] [-o out] [--asm out.asm] <file.qi | pkg_dir>..
 - **`?` operator**: postfix `expr?` inside a function returning `result[_, E]` unwraps `ok(v)` to `v` or immediately returns `err(e)`. Outside `result` functions is `E0405`; mismatched error type is `E0406`.
 - **Receiver methods** (Go-style static dispatch, no inheritance, no overloading):
   `pub fun (p: Point) sum(): i64 { ret p.x + p.y }` → call as `p.sum()`. Method names cannot collide with struct fields (`E0201`).
-- **Runtime contracts** (contextual `requires` / `ensures`, any number of clauses between the return type and `{`). Conditions are `bool`. `result` inside `ensures` is the return value. A failing check prints `RUNTIME ERROR: requires failed` or `RUNTIME ERROR: ensures failed` and exits `1`. Checks run at entry and on `ret` (also if a `void` function falls off the end). `?` propagates before `ensures`.
+- **Runtime contracts** (contextual `requires` / `ensures`, any number of clauses between the return type and `{`). Conditions are `bool`. `result` inside `ensures` binds the return value (unless shadowed by a parameter named `result`). A failing check prints `CONTRACT VIOLATION (requires|ensures) (<file>:<line>): in '<fn>'` and exits `1`. `requires` runs on entry; `ensures` runs on every return path (`ret`, `?` early return, and `void` fallthrough).
 
 ```qi
 fun clamp_add(a: i64, b: i64): i64

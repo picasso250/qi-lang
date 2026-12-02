@@ -545,7 +545,7 @@ fun parse_contracts(p: Parser, node: AstFunDef): i64 {
             if kw.text == "requires" || kw.text == "ensures" {
                 advance(p)
                 let saved = p.allow_struct_lit
-                p.allow_struct_lit = 1
+                p.allow_struct_lit = 0
                 let expr = parse_expr(p)
                 p.allow_struct_lit = saved
                 if kw.text == "requires" {

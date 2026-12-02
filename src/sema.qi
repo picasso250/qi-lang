@@ -2794,7 +2794,7 @@ fun sema_check_contracts(ctx: SemaCtx, fn: AstFunDef): i64 {
         i = i + 1
     }
     let added = 0
-    if fn.ensures_exprs.len > 0 && fn.type_name != "void" && sema_is_err(fn.type_name) == 0 && sema_type_exists(ctx.program, fn.type_name, 0) == 1 {
+    if fn.ensures_exprs.len > 0 && fn.type_name != "void" && sema_is_err(fn.type_name) == 0 && sema_type_exists(ctx.program, fn.type_name, 0) == 1 && sema_has_local_in_depth(ctx, "result", 0) == 0 {
         fn.result_binding_id = sema_add_local(ctx, "result", fn.type_name)
         added = 1
     }

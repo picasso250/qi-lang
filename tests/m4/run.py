@@ -160,6 +160,38 @@ test "str and list and slice ranges, including open ends" {
     bs[1] = 66
     assert(raw[1] == 66, "u8 zero copy")
 }
+
+fun inline_req(ok_flag: bool): i64 requires ok_flag {
+    ret 42
+}
+
+fun param_named_result(result: i64): i64
+    ensures result == 10
+{
+    ret result + 1
+}
+
+fun match_contract(x: option[i64]): option[i64]
+    requires match x {
+        some(v) => v > 0
+        none => false
+    }
+    ensures match result {
+        some(w) => w > 10
+        none => false
+    }
+{
+    ret match x {
+        some(v) => some(v + 10)
+        none => none
+    }
+}
+
+test "contracts: inline requires, match bindings, and result param shadowing" {
+    assert(inline_req(true) == 42, "inline requires")
+    assert(param_named_result(10) == 11, "param named result not shadowed")
+    assert(match_contract(some(5)) == some(15), "match bindings in requires/ensures")
+}
 """
 
 BAD_SRC = """fun bad(): void {
@@ -195,6 +227,26 @@ ENS_FAIL = """fun boom(a: i64): i64
 fun main(): void {
     let n = boom(1)
     print(itoa(n))
+}
+"""
+
+ENS_TRY_FAIL = """fun fail_inner(): result[i64, str] {
+    ret err("boom")
+}
+
+fun wrap(): result[i64, str]
+    ensures match result {
+        ok(_) => true
+        err(_) => false
+    }
+{
+    let v = fail_inner()?
+    ret ok(v)
+}
+
+fun main(): void {
+    let r = wrap()
+    print("UNREACHABLE")
 }
 """
 
@@ -331,11 +383,11 @@ def main() -> int:
         logic_path = work / "logic.qi"
         logic_path.write_text(logic, encoding="utf-8", newline="\n")
         res = run_qi(compiler, work, "test", "logic.qi")
-        if res.returncode != 0 or "3 passed, 0 failed" not in res.stdout:
+        if res.returncode != 0 or "4 passed, 0 failed" not in res.stdout:
             print(f"  FAIL  logic.qi:\n{res.stdout}\n{res.stderr}")
             failed = True
         else:
-            print("  PASS  logic.qi (3 tests)")
+            print("  PASS  logic.qi (4 tests)")
 
         cross_out = work / "logic_cross"
         res = run_qi(compiler, work, "build", "--target", cross, "-o", str(cross_out), "logic.qi")
@@ -347,9 +399,11 @@ def main() -> int:
 
         if not expect_codes(compiler, work, "bad.qi", BAD_SRC, ["E0317", "E0317", "E0312", "E0313", "E0316"]):
             failed = True
-        if not expect_run(compiler, work, "req.qi", REQ_FAIL, 1, "RUNTIME ERROR: requires failed"):
+        if not expect_run(compiler, work, "req.qi", REQ_FAIL, 1, "CONTRACT VIOLATION (requires) (req.qi:2): in 'boom'"):
             failed = True
-        if not expect_run(compiler, work, "ens.qi", ENS_FAIL, 1, "RUNTIME ERROR: ensures failed"):
+        if not expect_run(compiler, work, "ens.qi", ENS_FAIL, 1, "CONTRACT VIOLATION (ensures) (ens.qi:2): in 'boom'"):
+            failed = True
+        if not expect_run(compiler, work, "ens_try.qi", ENS_TRY_FAIL, 1, "CONTRACT VIOLATION (ensures) (ens_try.qi:6): in 'wrap'"):
             failed = True
         if not expect_run(compiler, work, "list_oob.qi", LIST_OOB, 1, "RUNTIME ERROR: list slice out of bounds"):
             failed = True

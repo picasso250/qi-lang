@@ -58,6 +58,8 @@ type EmitterState {
     requires_exprs: AstExpr[]
     ensures_exprs: AstExpr[]
     result_binding_id: i64
+    current_fn_display: str
+    ret_save_slot: i64
 }
 fun die(msg: str): i64 {
     print("Codegen error: ")
@@ -230,6 +232,8 @@ fun make_emitter(out_path: str, target: str): EmitterState {
     e.requires_exprs = new AstExpr[]
     e.ensures_exprs = new AstExpr[]
     e.result_binding_id = 0
+    e.current_fn_display = ""
+    e.ret_save_slot = 0
     ret e
 }
 fun type_info(kind: str, name: str): TypeInfo {
@@ -559,25 +563,35 @@ fun collect_block_strings(e: EmitterState, block: AstBlock): i64 {
     }
     ret 0
 }
+fun contract_fn_label(fn: AstFunDef): str {
+    if fn.recv_type.len > 0 {
+        ret sema_display_name(fn.recv_type) + "." + fn.name
+    }
+    ret sema_display_name(fn.name)
+}
+fun contract_fail_msg(kind: str, expr: AstExpr, fn_name: str): str {
+    let loc = ""
+    if expr.file.len > 0 {
+        loc = expr.file + ":"
+    }
+    ret "CONTRACT VIOLATION (" + kind + ") (" + loc + itoa(expr.line) + "): in '" + fn_name + "'\n"
+}
 fun collect_program_strings(e: EmitterState, program: AstProgram): i64 {
     let i = 0
     for i < program.funcs.len {
         if program.funcs.data[i].is_ignored_main == 0 {
             let fn = program.funcs.data[i]
             collect_block_strings(e, fn.body)
-            if fn.requires_exprs.len > 0 {
-                get_string_id(e, "RUNTIME ERROR: requires failed\n")
-            }
-            if fn.ensures_exprs.len > 0 {
-                get_string_id(e, "RUNTIME ERROR: ensures failed\n")
-            }
+            let fn_lbl = contract_fn_label(fn)
             let j = 0
             for j < fn.requires_exprs.len {
+                get_string_id(e, contract_fail_msg("requires", fn.requires_exprs.data[j], fn_lbl))
                 collect_expr_strings(e, fn.requires_exprs.data[j])
                 j = j + 1
             }
             j = 0
             for j < fn.ensures_exprs.len {
+                get_string_id(e, contract_fail_msg("ensures", fn.ensures_exprs.data[j], fn_lbl))
                 collect_expr_strings(e, fn.ensures_exprs.data[j])
                 j = j + 1
             }
@@ -2380,19 +2394,25 @@ fun emit_ensures(e: EmitterState): i64 {
     if e.ensures_exprs.len == 0 {
         ret 0
     }
-    let saved = temp_save_rax(e)
+    if e.ret_save_slot != 0 {
+        emit_stack_store(e, e.ret_save_slot, "rax")
+    }
+    emit_store_result(e)
     let i = 0
     for i < e.ensures_exprs.len {
-        emit_contract_expr(e, e.ensures_exprs.data[i], "RUNTIME ERROR: ensures failed\n")
+        temp_reset(e)
+        let c_expr = e.ensures_exprs.data[i]
+        emit_contract_expr(e, c_expr, contract_fail_msg("ensures", c_expr, e.current_fn_display))
         i = i + 1
     }
-    emit_stack_load(e, "rax", saved)
+    if e.ret_save_slot != 0 {
+        emit_stack_load(e, "rax", e.ret_save_slot)
+    }
     ret 0
 }
 fun emit_return(e: EmitterState, stmt: AstStmt): i64 {
     if e.current_fn == "main" {
         if stmt.expr.kind == "" {
-            emit_mov(e, "ecx", "0")
             emit_ensures(e)
             emit_mov(e, "ecx", "0")
         } else {
@@ -2400,7 +2420,6 @@ fun emit_return(e: EmitterState, stmt: AstStmt): i64 {
             if type_is_u8(e.current_ret_type) == 1 {
                 emit_inst(e, "movzx eax, al")
             }
-            emit_store_result(e)
             emit_ensures(e)
             emit_mov(e, "ecx", "eax")
         }
@@ -2411,9 +2430,7 @@ fun emit_return(e: EmitterState, stmt: AstStmt): i64 {
             if type_is_u8(e.current_ret_type) == 1 {
                 emit_inst(e, "movzx eax, al")
             }
-            emit_store_result(e)
         }
-        emit_ensures(e)
         emit_jmp_id(e, "jmp", "L", e.current_ep_id)
     }
     ret 0
@@ -2625,11 +2642,13 @@ fun emit_fn_def(e: EmitterState, fn: AstFunDef): i64 {
         sym = fn.name
     }
     e.current_fn = sym
+    e.current_fn_display = contract_fn_label(fn)
     e.current_ret_type = user_type(fn.type_name)
     e.current_ep_id = fresh_label(e)
     e.requires_exprs = fn.requires_exprs
     e.ensures_exprs = fn.ensures_exprs
     e.result_binding_id = fn.result_binding_id
+    e.ret_save_slot = 0
     let param_count = 0
     if fn.recv_type.len > 0 {
         add_local_bound(e, fn.recv_name, user_type(fn.recv_type), fn.recv_binding_id)
@@ -2643,8 +2662,21 @@ fun emit_fn_def(e: EmitterState, fn: AstFunDef): i64 {
         i = i + 1
     }
     pre_scan_block(e, fn.body)
+    i = 0
+    for i < fn.requires_exprs.len {
+        pre_scan_expr(e, fn.requires_exprs.data[i])
+        i = i + 1
+    }
+    i = 0
+    for i < fn.ensures_exprs.len {
+        pre_scan_expr(e, fn.ensures_exprs.data[i])
+        i = i + 1
+    }
     if fn.result_binding_id > 0 {
         add_local_bound(e, "result", e.current_ret_type, fn.result_binding_id)
+    }
+    if fn.ensures_exprs.len > 0 && fn.type_name != "void" {
+        e.ret_save_slot = add_local_bound(e, "$ret_save", e.current_ret_type, 0)
     }
     e.temp_base = e.local_bytes
     if sym == "main" {
@@ -2684,7 +2716,8 @@ fun emit_fn_def(e: EmitterState, fn: AstFunDef): i64 {
     i = 0
     for i < e.requires_exprs.len {
         temp_reset(e)
-        emit_contract_expr(e, e.requires_exprs.data[i], "RUNTIME ERROR: requires failed\n")
+        let r_expr = e.requires_exprs.data[i]
+        emit_contract_expr(e, r_expr, contract_fail_msg("requires", r_expr, e.current_fn_display))
         i = i + 1
     }
     emit_block(e, fn.body)
@@ -2693,8 +2726,8 @@ fun emit_fn_def(e: EmitterState, fn: AstFunDef): i64 {
         emit_mov(e, "ecx", "0")
         emit_call_inst(e, "_rt_exit")
     } else {
-        emit_ensures(e)
         emit_label_id(e, "L", e.current_ep_id)
+        emit_ensures(e)
         emit_epilogue(e)
     }
     e.alloc_size = align16(e.local_bytes + e.temp_peak * 8 + 32)
