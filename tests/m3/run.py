@@ -309,8 +309,10 @@ fun f_err(): result[i64, i64] {
 }
 
 fun g_err(): result[i64, u8] {
-    let v = f_err()?
-    ret ok(v)
+    ret match f_err() {
+        ok(v) => ok(v)
+        err(e) => err(u8(e))
+    }
 }
 
 test "match binding passed to map.set does not clobber an outer local" {
@@ -335,12 +337,12 @@ test "new struct option fields compare equal to none" {
     assert(s.o == none, "zero option is none")
 }
 
-test "map[u8, i64] truncates keys and ? truncates i64 errors to u8" {
+test "explicitly narrow map keys and result errors" {
     let m: map[u8, i64] = {}
-    m.set(257, 9)
+    m.set(u8(257), 9)
     assert(m.has(m.keys()[0]), "stored key matches keys()[0]")
     assert(m.get(1) == some(9), "257 truncates to 1")
-    assert(g_err() == err(1), "propagated err(257) becomes err(1)")
+    assert(g_err() == err(1), "explicitly converted err(257) becomes err(1)")
 }
 
 test "exhaustive match of returns is a valid i64 function" {
@@ -687,7 +689,7 @@ def main() -> int:
         if res.returncode != 0 or "6 passed, 0 failed" not in res.stdout:
             print(f"  FAIL  regress_rt.qi failed:\n{res.stdout}\n{res.stderr}")
             return 1
-        print("  PASS  match-binding map args, new option==none, u8 map/?, exhaustive match, empty map arms, str.data reads")
+        print("  PASS  match-binding map args, new option==none, explicit u8 map/result conversions, exhaustive match, empty map arms, str.data reads")
 
         (work / "regress_cmp.qi").write_text(REGRESS_CMP_SRC, encoding="utf-8", newline="\n")
         if not expect_codes(compiler, work, "regress_cmp.qi", ["E0313"], "nested option[list] compare"):

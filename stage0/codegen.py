@@ -16,7 +16,7 @@ class Emitter:
         self.out_path = out_path
         self.lines = []
         self.builtins = {
-            "print", "itoa", "str_new", "bytes",
+            "print", "itoa", "str_new", "bytes", "u8", "i64",
             "read_file", "write_file", "str_slice", "push", "extend",
             "exit", "file_exists", "host_os", "os_pid", "os_run", "os_remove",
             "os_is_dir", "os_list_dir",
@@ -582,7 +582,13 @@ class Emitter:
             return
 
         if name in self.builtins:
-            if name == "print":
+            if name in ("u8", "i64"):
+                if len(args) != 1:
+                    raise RuntimeError("integer conversion expects one argument")
+                self.emit_expr(args[0])
+                if name == "u8":
+                    self.emit_inst("movzx eax, al")
+            elif name == "print":
                 self.emit_expr(args[0])
                 self.emit_mov("rcx", "rax")
                 self.emit_call_inst("_rt_print")
@@ -953,6 +959,8 @@ class Emitter:
         if isinstance(expr, CallNode):
             name = expr.name
             # Builtins with known return types
+            if name in ("u8", "i64"):
+                return name
             if name in ("itoa", "str_new", "str_slice", "host_os"):
                 return "&str"
             if name in ("bytes", "read_file"):

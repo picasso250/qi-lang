@@ -801,7 +801,8 @@ fun sema_types_compat(expected: str, found: str): i64 {
     if expected == found {
         ret 1
     }
-    if sema_is_int(expected) == 1 && sema_is_int(found) == 1 {
+    # Widening u8 to i64 is lossless; narrowing requires an explicit cast.
+    if expected == "i64" && found == "u8" {
         ret 1
     }
     ret 0
@@ -1124,6 +1125,23 @@ fun sema_check_field_inits(ctx: SemaCtx, owner: str, decl_fields: AstStructField
 fun sema_check_builtin_call(ctx: SemaCtx, expr: AstExpr, expected: str): str {
     let name = expr.name
     let argc = expr.args.len
+    if name == "u8" || name == "i64" {
+        if argc != 1 {
+            let d = sema_err_expr(ctx, "E0312", expr, "integer conversion expects one argument")
+            diag_detail(d, "one integer argument", itoa(argc) + " args", "")
+            ret "<error>"
+        }
+        let t = sema_check_expr(ctx, expr.args.data[0])
+        if sema_is_err(t) == 1 {
+            ret "<error>"
+        }
+        if sema_is_int(t) == 0 {
+            let d = sema_err_expr(ctx, "E0312", expr.args.data[0], "integer conversion requires an integer")
+            diag_detail(d, "i64 | u8", sema_fmt_type(t), "")
+            ret "<error>"
+        }
+        ret name
+    }
     if name == "some" {
         if argc != 1 {
             let d = sema_err_expr(ctx, "E0312", expr, "some expects 1 argument, got " + itoa(argc))
@@ -1537,7 +1555,7 @@ fun sema_closure_index(program: AstProgram, id: i64): i64 {
     ret 0 - 1
 }
 fun sema_is_builtin_value(name: str): i64 {
-    if name == "print" || name == "exit" || name == "itoa" || name == "assert" || name == "push" || name == "extend" {
+    if name == "u8" || name == "i64" || name == "print" || name == "exit" || name == "itoa" || name == "assert" || name == "push" || name == "extend" {
         ret 1
     }
     if name == "bytes" || name == "str_slice" || name == "str_new" || name == "file_exists" || name == "read_file" || name == "write_file" {
@@ -2495,7 +2513,7 @@ fun sema_check_binary(ctx: SemaCtx, expr: AstExpr): str {
             diag_detail(d, "comparable value", sema_fmt_type(lt) + " " + op + " " + sema_fmt_type(rt), "")
             ret "bool"
         }
-        if sema_is_err(lt) == 0 && sema_is_err(rt) == 0 && sema_types_compat(lt, rt) == 0 {
+        if sema_is_err(lt) == 0 && sema_is_err(rt) == 0 && sema_types_compat(lt, rt) == 0 && sema_types_compat(rt, lt) == 0 {
             let d = sema_err_expr(ctx, "E0313", expr, "cannot compare incompatible types with '" + op + "'")
             diag_detail(d, sema_fmt_type(lt), sema_fmt_type(rt), "")
         }
@@ -2650,6 +2668,13 @@ fun sema_check_expr_expect(ctx: SemaCtx, expr: AstExpr, expected: str): str {
         ret sema_set_type(expr, "<error>")
     }
     if expr.kind == "Literal" {
+        # Contextual literal typing is not a narrowing conversion.
+        if expected == "u8" {
+            let n = asm_number(expr.value)
+            if n >= 0 && n <= 255 {
+                ret sema_set_type(expr, "u8")
+            }
+        }
         ret sema_set_type(expr, "i64")
     }
     if expr.kind == "Bool" {

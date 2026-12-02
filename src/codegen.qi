@@ -1134,9 +1134,9 @@ fun patch_hex_u32(e: EmitterState, offset: i64, value: i64): i64 {
     for i >= 0 {
         let digit = value & 15
         if digit < 10 {
-            e.out_buf.data[offset + i] = 48 + digit
+            e.out_buf.data[offset + i] = u8(48 + digit)
         } else {
-            e.out_buf.data[offset + i] = 87 + digit
+            e.out_buf.data[offset + i] = u8(87 + digit)
         }
         value = value >> 4
         i = i - 1
@@ -1382,6 +1382,13 @@ fun find_extern_index(e: EmitterState, name: str): i64 {
 }
 fun emit_call_expr(e: EmitterState, expr: AstExpr): i64 {
     let name = expr.name
+    if name == "u8" || name == "i64" {
+        emit_expr(e, expr.args.data[0])
+        if name == "u8" {
+            emit_inst(e, "movzx eax, al")
+        }
+        ret 0
+    }
     let external = 0 - 1
     if expr.type_name == "" {
         external = find_extern_index(e, name)

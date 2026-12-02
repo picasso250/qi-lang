@@ -110,6 +110,13 @@ fun diag_detail(d: Diagnostic, expected: str, found: str, hint: str): Diagnostic
     d.expected = expected
     d.found = found
     d.hint = hint
+    if expected == "u8" && found == "i64" {
+        if hint.len > 0 {
+            d.hint = hint + "; check 0..255 if needed; use u8(x) for explicit truncation"
+        } else {
+            d.hint = "check 0..255 if needed; use u8(x) for explicit low-8-bit truncation"
+        }
+    }
     ret d
 }
 fun diag_def(d: Diagnostic, def_info: str): Diagnostic {
@@ -137,8 +144,8 @@ fun diag_hex_nibble(n: i64): i64 {
 }
 fun diag_json_u00xx(buf: u8[], b: i64): i64 {
     extend(buf, "\\u00")
-    push(buf, diag_hex_nibble((b >> 4) & 15))
-    push(buf, diag_hex_nibble(b & 15))
+    push(buf, u8(diag_hex_nibble((b >> 4) & 15)))
+    push(buf, u8(diag_hex_nibble(b & 15)))
     ret 0
 }
 fun diag_utf8_seq_len(s: str, i: i64): i64 {

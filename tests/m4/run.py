@@ -89,12 +89,12 @@ fun clamp_add(a: i64, b: i64): i64
 }
 
 test "enum u8 truncation matches as values and map keys" {
-    assert(E.B(257) == E.B(1), "tuple trunc")
-    assert(E.S { v: 257 } == E.S { v: 1 }, "struct trunc")
+    assert(E.B(u8(257)) == E.B(1), "tuple trunc")
+    assert(E.S { v: u8(257) } == E.S { v: 1 }, "struct trunc")
     let m: map[E, i64] = {}
-    m.set(E.B(257), 7)
+    m.set(E.B(u8(257)), 7)
     assert(m.get(E.B(1)) == some(7), "tuple key")
-    m.set(E.S { v: 257 }, 8)
+    m.set(E.S { v: u8(257) }, 8)
     assert(m.get(E.S { v: 1 }) == some(8), "struct key")
 }
 
@@ -104,11 +104,11 @@ test "calls with 5, 6 and 8 arguments, methods, and nested alloc" {
     assert(pick6(1, 2, 3, 4, 5, 6) == 56, "pick6")
     assert(pick6(id_n(1), id_n(2), id_n(3), id_n(4), id_n(5), id_n(6)) == 56, "nested pick6")
     assert(sum8(3, 1, 1, 1, 1, 1, 1, 1) == 10, "recursive sum8")
-    assert(fifth_u8(0, 0, 0, 0, 257) == 1, "stack u8 trunc")
+    assert(fifth_u8(0, 0, 0, 0, u8(257)) == 1, "stack u8 trunc")
     let box = Box { n: 1 }
-    assert(box.four(2, 3, 4, 257) == 11, "method 5 args")
+    assert(box.four(2, 3, 4, u8(257)) == 11, "method 5 args")
     let wide = Box { n: 10 }
-    assert(wide.mix(1, "ab", E.B(257), 3, 4) == 21, "method 6 args")
+    assert(wide.mix(1, "ab", E.B(u8(257)), 3, 4) == 21, "method 6 args")
     assert(clamp_add(2, 3) == 5, "contracts pass")
     assert(sum5(alloc_n(100000), alloc_n(100000), alloc_n(100000), alloc_n(100000), alloc_n(100000)) == 499995, "args survive alloc")
 }
@@ -381,7 +381,7 @@ test "six parameter closure abi" {
     let f = fun(a: u8, b: i64, c: i64, d: i64, e: i64, g: u8): i64 {
         ret a + b + c + d + e + g
     }
-    assert(f(300, 1, 1, 1, 1, 300) == 92, "u8 trunc and stack args")
+    assert(f(u8(300), 1, 1, 1, 1, u8(300)) == 92, "u8 trunc and stack args")
 }
 
 test "function values in containers" {
@@ -548,6 +548,82 @@ def run_qi(compiler: Path, cwd: Path, *args: str) -> subprocess.CompletedProcess
     )
 
 
+NARROW_BAD = r"""type Box { v: u8 }
+enum Byte {
+    B(u8)
+    S { v: u8 }
+}
+fun take(x: u8): void {}
+fun (b: Box) take(x: u8): void {}
+fun bad_ret(n: i64): u8 { ret n }
+fun bad(n: i64): void {
+    let b: u8 = n
+    b = n
+    take(n)
+    let f = take
+    f(n)
+    let box = Box { v: n }
+    box.v = n
+    box.take(n)
+    let xs: list[u8] = []
+    push(xs, n)
+    xs[0] = n
+    let m: map[u8, u8] = {}
+    m.set(n, n)
+    m.get(n)
+}
+"""
+
+NARROW_TAGGED_BAD = r"""enum Byte {
+    B(u8)
+    S { v: u8 }
+}
+fun source(): result[i64, i64] { ret err(257) }
+fun bad_try(): result[i64, u8] { ret ok(source()?) }
+fun bad(n: i64): void {
+    let a = Byte.B(n)
+    let b = Byte.S { v: n }
+    let c: option[u8] = some(n)
+    let d: result[u8, u8] = ok(n)
+    let e: result[u8, u8] = err(n)
+    let low: u8 = 0 - 1
+    let high: u8 = 256
+    let hex: u8 = 0x100
+    let mixed: u8 = match true {
+        true => 0
+        false => n
+    }
+    let wrong = u8(true)
+    let arity = u8(1, 2)
+}
+"""
+
+NARROW_OK = r"""fun take(x: u8): u8 { ret x }
+test "lossless literals and explicit conversions" {
+    let low: u8 = 0
+    let high: u8 = 255
+    let hex: u8 = 0xFF
+    let ch: u8 = 'A'
+    let n = 257
+    let b = u8(n)
+    let widened: i64 = b
+    assert(low == 0 && high == 255 && hex == 255 && ch == 65, "literal boundaries")
+    assert(b == 1 && widened == 1 && i64(b) == 1, "explicit narrowing and widening")
+    assert(u8(0 - 1) == 255 && u8(256) == 0, "explicit low eight bits")
+    assert(take(u8(n)) == 1 && take(255) == 255, "calls")
+    let xs: list[u8] = []
+    push(xs, u8(n))
+    xs[0] = u8(258)
+    assert(xs[0] == 2, "list")
+    let m: map[u8, u8] = {}
+    m.set(u8(n), u8(258))
+    assert(m.get(1) == some(2), "map")
+    let f = fun(x: u8): u8 { ret x }
+    assert(f(u8(n)) == 1, "indirect call")
+}
+"""
+
+
 def expect_codes(compiler: Path, cwd: Path, name: str, source: str, expected: list[str]) -> bool:
     path = cwd / name
     path.write_text(source, encoding="utf-8", newline="\n")
@@ -614,6 +690,17 @@ def main() -> int:
 
         if not expect_codes(compiler, work, "bad.qi", BAD_SRC, ["E0317", "E0317", "E0312", "E0313", "E0316"]):
             failed = True
+        if not expect_codes(compiler, work, "narrow_bad.qi", NARROW_BAD, ["E0305", "E0304", "E0304", "E0311", "E0311", "E0304", "E0304", "E0311", "E0312", "E0304", "E0311", "E0311", "E0311"]):
+            failed = True
+        if not expect_codes(compiler, work, "narrow_tagged_bad.qi", NARROW_TAGGED_BAD, ["E0406", "E0304", "E0304", "E0304", "E0304", "E0304", "E0304", "E0304", "E0304", "E0304", "E0312", "E0312"]):
+            failed = True
+        (work / "narrow_ok.qi").write_text(NARROW_OK, encoding="utf-8", newline="\n")
+        res = run_qi(compiler, work, "test", "narrow_ok.qi")
+        if res.returncode != 0 or "1 passed, 0 failed" not in res.stdout:
+            print(f"  FAIL  narrow_ok.qi:\n{res.stdout}\n{res.stderr}")
+            failed = True
+        else:
+            print("  PASS  explicit integer conversions and lossless literals")
         if not expect_run(compiler, work, "req.qi", REQ_FAIL, 1, "CONTRACT VIOLATION (requires) (req.qi:2): in 'boom'"):
             failed = True
         if not expect_run(compiler, work, "ens.qi", ENS_FAIL, 1, "CONTRACT VIOLATION (ensures) (ens.qi:2): in 'boom'"):

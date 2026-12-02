@@ -33,7 +33,7 @@ fun pe_align(value: i64, alignment: i64): i64 {
     ret ((value + alignment - 1) / alignment) * alignment
 }
 fun pe_byte(out: u8[], value: i64): i64 {
-    push(out, value)
+    push(out, u8(value))
     ret 0
 }
 fun pe_u16(out: u8[], value: i64): i64 {
@@ -52,10 +52,10 @@ fun pe_u64(out: u8[], value: i64): i64 {
     ret 0
 }
 fun pe_patch_u32(out: u8[], off: i64, value: i64): i64 {
-    out.data[off] = value
-    out.data[off + 1] = value >> 8
-    out.data[off + 2] = value >> 16
-    out.data[off + 3] = value >> 24
+    out.data[off] = u8(value)
+    out.data[off + 1] = u8(value >> 8)
+    out.data[off + 2] = u8(value >> 16)
+    out.data[off + 3] = u8(value >> 24)
     ret 0
 }
 fun pe_patch_u64(out: u8[], off: i64, value: i64): i64 {

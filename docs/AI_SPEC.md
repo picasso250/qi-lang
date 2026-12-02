@@ -21,7 +21,7 @@ qi build [--target windows|linux] [-o out] [--asm out.asm] <file.qi | pkg_dir>..
 - Explicit types on function parameters, return types, struct fields, and optional `let x: Type = expr`.
 - Every non-`void` function must explicitly `ret <expr>` on all control paths (`E0205`). Do not call `main()`.
 - Lexical block scoping: inner `let x = ...` shadows outer `x` without mutating it.
-- Functions and methods take any number of parameters (the receiver is argument 0). The first four arguments use `rcx`, `rdx`, `r8`, `r9`; the rest are passed on the stack (32-byte shadow space, 16-byte alignment). `u8` parameters are truncated to 8 bits in the callee.
+- Functions and methods take any number of parameters (the receiver is argument 0). The first four arguments use `rcx`, `rdx`, `r8`, `r9`; the rest are passed on the stack (32-byte shadow space, 16-byte alignment). Implicit lossy `i64` to `u8` conversions are compile errors (including arguments, assignments, returns, containers and `?`). Integer literals 0..255 can be contextually typed as `u8`; `u8(x)` explicitly keeps the low 8 bits, so check the range first when loss is unintended. Lossless `u8` to `i64` widening remains allowed; `i64(x)` is also available.
 - Automatic memory management: portable single-threaded conservative Mark-and-Sweep GC (no manual `free` or `gc()`).
 
 ## 3. Types (All 4 Builtin Parametric Types Lowercase & Orthogonal)
@@ -69,7 +69,7 @@ fun clamp_add(a: i64, b: i64): i64
 
 ## 5. Builtins
 
-`print(str)`, `itoa(i64): str`, `assert(bool[, str])`, `exit(i64)`, `push(list[T], T)`, `extend(list[u8], list[u8]|str)`, `bytes(str): list[u8]`, `str_slice(str, i64, i64): str`, `file_exists(str): i64`, `read_file(str): list[u8]`, `write_file(str, list[u8]): i64`, `host_os(): str`, `embed("rel/path"): list[u8]`.
+`u8(i64|u8): u8`, `i64(i64|u8): i64`, `print(str)`, `itoa(i64): str`, `assert(bool[, str])`, `exit(i64)`, `push(list[T], T)`, `extend(list[u8], list[u8]|str)`, `bytes(str): list[u8]`, `str_slice(str, i64, i64): str`, `file_exists(str): i64`, `read_file(str): list[u8]`, `write_file(str, list[u8]): i64`, `host_os(): str`, `embed("rel/path"): list[u8]`.
 
 ## 6. Diagnostics Reference
 

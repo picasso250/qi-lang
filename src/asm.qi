@@ -332,10 +332,10 @@ fun asm_offset(image: ExeImage): i64 {
 }
 fun asm_byte(image: ExeImage, value: i64): i64 {
     if image.section == 1 {
-        push(image.text, value)
+        push(image.text, u8(value))
     }
     else if image.section == 2 {
-        push(image.data, value)
+        push(image.data, u8(value))
     }
     else {
         asm_die("bytes outside a section")
