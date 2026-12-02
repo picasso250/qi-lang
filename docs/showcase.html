@@ -518,6 +518,9 @@
     grid-template-columns: repeat(3, 1fr);
     gap: 18px;
   }
+  .kw-groups-4 {
+    grid-template-columns: repeat(4, 1fr);
+  }
   .kw-group-title {
     font-family: var(--mono);
     font-size: 11.5px;
@@ -545,6 +548,11 @@
     border-color: rgba(198, 59, 41, 0.3);
     background: var(--seal-soft);
     color: var(--seal);
+  }
+  .kw-chip.builtin {
+    border-color: rgba(29, 106, 82, 0.28);
+    background: var(--jade-soft);
+    color: var(--jade);
   }
   .kw-chip.legacy {
     color: var(--ink-muted);
@@ -767,8 +775,8 @@
 
   @media (max-width: 900px) {
     .hero-grid, .play-body, .qs-box { grid-template-columns: 1fr; }
-    .metrics, .ortho-grid { grid-template-columns: repeat(2, 1fr); }
-    .cards-3, .road { grid-template-columns: 1fr; }
+    .metrics, .ortho-grid, .kw-groups-4 { grid-template-columns: repeat(2, 1fr); }
+    .cards-3, .road, .kw-groups:not(.kw-groups-4) { grid-template-columns: 1fr; }
     .metric { border-bottom: 1px solid var(--line); }
     .play-code { border-right: none; border-bottom: 1px solid var(--code-border); }
     .nav-links .hide-sm { display: none; }
@@ -907,7 +915,7 @@
           <div class="card-num">PRINCIPLE 03</div>
           <h3>小到能一口气读完的原生工具链</h3>
           <p>
-            不是套壳转译 C，也不是 2 GB 的 LLVM 前端。一个 649 KB 单文件二进制搞定 <code>qi check</code>、<code>qi test</code>（自带防 <code>exit(0)</code> 假绿校验）、<code>qi build</code> 与 <code>qi fmt</code>（无损幂等格式化），内置双端保守式 GC 并零依赖直出 Windows PE32+ 与 Linux 静态 ELF64。
+            不是套壳转译 C，也不是 2 GB 的 LLVM 前端。一个 650 KB 单文件二进制搞定 <code>qi check</code>、<code>qi test</code>（自带防 <code>exit(0)</code> 假绿校验）、<code>qi build</code> 与 <code>qi fmt</code>（无损幂等格式化），内置双端保守式 GC 并零依赖直出 Windows PE32+ 与 Linux 静态 ELF64。
           </p>
           <div class="vs">vs Go / Rust：比 Go 更严的空值/和类型护栏，比 Rust 快一个量级的反馈环</div>
         </div>
@@ -1026,7 +1034,58 @@
           </div>
         </div>
         <p class="kw-foot">
-          <strong>为什么强调前导关键字（朱红标注）？</strong> 读到句首第 1 个 token 就 100% 确定语法分支，零回溯、O(N) 线性解析；出错时跳过到下一个前导词即可精准恢复（不吞后续函数）；同时天然顺应 LLM 从左到右的自回归决策流。<code>return</code>、<code>while</code> 与旧版 <code>new</code> 均已彻底移除（<code>E0114</code>），连 <code>stage0</code> 冷启动也不留任何空壳 <code>null</code> 后门；<code>as</code> / <code>requires</code> / <code>ensures</code> 均为上下文词而非全局关键字。
+          <strong>为什么强调前导关键字（朱红标注）？</strong> 读到句首第 1 个 token 就 100% 确定语法分支，零回溯、O(N) 线性解析；出错时跳过到下一个前导词即可精准恢复（不吞后续函数）；同时天然顺应 LLM 从左到右的自回归决策流。<code>return</code>、<code>while</code> 与旧版 <code>new</code> 均已彻底移除（<code>E0114</code>），连 <code>stage0</code> 冷启动也不留任何空壳 <code>null</code> 后门；<code>as</code> / <code>in</code> / <code>requires</code> / <code>ensures</code> 均为上下文词而非全局关键字。
+        </p>
+      </div>
+
+      <div class="kw-panel">
+        <div class="kw-panel-head">
+          <h3>全部内建原语也只有 19 个函数——零隐藏标准库黑箱</h3>
+          <span class="kw-panel-meta">非关键字 · 静态类型检查 · 完整签名见 AI_SPEC.md §5</span>
+        </div>
+        <div class="kw-groups kw-groups-4">
+          <div>
+            <div class="kw-group-title">断言与控制（3）</div>
+            <div class="kw-chips">
+              <span class="kw-chip builtin">assert</span>
+              <span class="kw-chip builtin">panic</span>
+              <span class="kw-chip builtin">exit</span>
+            </div>
+          </div>
+          <div>
+            <div class="kw-group-title">容器与转换（5）</div>
+            <div class="kw-chips">
+              <span class="kw-chip builtin">push</span>
+              <span class="kw-chip builtin">extend</span>
+              <span class="kw-chip builtin">list_fill</span>
+              <span class="kw-chip builtin">u8</span>
+              <span class="kw-chip builtin">i64</span>
+            </div>
+          </div>
+          <div>
+            <div class="kw-group-title">字符串与解析（5）</div>
+            <div class="kw-chips">
+              <span class="kw-chip builtin">itoa</span>
+              <span class="kw-chip builtin">parse_i64</span>
+              <span class="kw-chip builtin">bytes</span>
+              <span class="kw-chip builtin">str_new</span>
+              <span class="kw-chip builtin">str_slice</span>
+            </div>
+          </div>
+          <div>
+            <div class="kw-group-title">I/O 与打包（6）</div>
+            <div class="kw-chips">
+              <span class="kw-chip builtin">print</span>
+              <span class="kw-chip builtin">file_exists</span>
+              <span class="kw-chip builtin">read_file</span>
+              <span class="kw-chip builtin">write_file</span>
+              <span class="kw-chip builtin">host_os</span>
+              <span class="kw-chip builtin">embed</span>
+            </div>
+          </div>
+        </div>
+        <p class="kw-foot">
+          <strong>全是普通内置函数而非关键字：</strong> <code>assert</code> / <code>panic</code> / <code>print</code> 等不占用词法保留字；另附 6 个内建 <code>str</code> 方法（<code>contains</code> / <code>starts_with</code> / <code>ends_with</code> / <code>find</code> / <code>trim</code> / <code>split</code>）、5 个 <code>map</code> 方法（<code>get</code> / <code>set</code> / <code>has</code> / <code>del</code> / <code>keys</code>）以及全局命令行参数 <code>argv: list[str]</code>——整套运行时原语一屏看完。
         </p>
       </div>
 
@@ -1146,7 +1205,7 @@
               <td>解释器 + 虚拟环境依赖</td>
               <td>数百 MB 工具链</td>
               <td>GB 级 LLVM + Cargo</td>
-              <td class="col-qi">649 KB 单文件，内置双端 GC，Win/Linux 零依赖直出</td>
+              <td class="col-qi">650 KB 单文件，内置双端 GC，Win/Linux 零依赖直出</td>
             </tr>
           </tbody>
         </table>
