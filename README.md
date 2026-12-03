@@ -70,6 +70,25 @@ model is implemented in M9.2 below.
 See [`std/README.md`](std/README.md) and run `python tests/m9/run.py` for
 cross-target, import-shadowing and error diagnostics coverage.
 
+## Function contracts: `pre` / `post`
+
+Qi uses two short **contextual** contract words, with both declarations in the
+function header so `}` always ends the function. `pre` checks at entry;
+`post` checks **every exit**, including early `ret` and `?` propagation.
+
+```qi
+fun double(n: i64): i64
+    pre n >= 0
+    post result == n * 2
+{
+    ret n * 2
+}
+```
+
+The previous clause spellings `requires` and `ensures` are deliberately
+rejected with a migration hint, rather than silently accepted as aliases.
+Use `qi fmt` to normalize `pre` / `post` indentation.
+
 ## M9.2: native inferred errors (`!T`)
 
 Qi **now compiles `!T` natively**. Each function's error set is a closed,

@@ -1073,7 +1073,7 @@
           </div>
         </div>
         <p class="kw-foot">
-          <strong>为什么强调前导关键字（朱红标注）？</strong> 读到句首第 1 个 token 就 100% 确定语法分支，零回溯、O(N) 线性解析；出错时跳过到下一个前导词即可精准恢复（不吞后续函数）；同时天然顺应 LLM 从左到右的自回归决策流。<code>return</code>、<code>while</code> 与旧版 <code>new</code> 均已彻底移除（<code>E0114</code>），连 <code>stage0</code> 冷启动也不留任何空壳 <code>null</code> 后门；<code>as</code> / <code>in</code> / <code>requires</code> / <code>ensures</code> 均为上下文词而非全局关键字。
+          <strong>为什么强调前导关键字（朱红标注）？</strong> 读到句首第 1 个 token 就 100% 确定语法分支，零回溯、O(N) 线性解析；出错时跳过到下一个前导词即可精准恢复（不吞后续函数）；同时天然顺应 LLM 从左到右的自回归决策流。<code>return</code>、<code>while</code> 与旧版 <code>new</code> 均已彻底移除（<code>E0114</code>），连 <code>stage0</code> 冷启动也不留任何空壳 <code>null</code> 后门；<code>as</code> / <code>in</code> / <code>pre</code> / <code>post</code> 均为上下文词而非全局关键字。
         </p>
       </div>
 
@@ -1368,7 +1368,7 @@
         </div>
         <div class="mile done">
           <div class="mile-head"><span>M4.1–M4.3 · 切片、契约、闭包与彻底去 new</span><span class="badge badge-done">DONE</span></div>
-          <p>取消 4 参数上限、精确基址 <code>slice[T]</code>、运行期 <code>requires/ensures</code>、一等函数与值捕获闭包、禁止隐式 <code>i64→u8</code> 窄化、<code>list_fill</code> 并全仓（含 <code>stage0</code>）彻底删除 <code>new</code>。</p>
+          <p>取消 4 参数上限、精确基址 <code>slice[T]</code>、运行期 <code>pre/post</code>、一等函数与值捕获闭包、禁止隐式 <code>i64→u8</code> 窄化、<code>list_fill</code> 并全仓（含 <code>stage0</code>）彻底删除 <code>new</code>。</p>
         </div>
         <div class="mile done">
           <div class="mile-head"><span>M5.1 · 单语句/发散 match、容器字面量与 if 表达式</span><span class="badge badge-done">DONE</span></div>
@@ -1557,8 +1557,8 @@ const EXAMPLES = {
     hasFmt: false,
     code: `<span class="cm"># M5 现代写法：for..in、容器字面量、if 表达式、str 方法与运行期契约</span>
 <span class="kw">fun</span> <span class="fn">score</span>(words: <span class="ty">list</span>[<span class="ty">str</span>], bonus: <span class="ty">i64</span>): <span class="ty">i64</span>
-    requires bonus &gt;= <span class="nu">0</span>
-    ensures result &gt;= bonus
+    pre bonus &gt;= <span class="nu">0</span>
+    post result &gt;= bonus
 {
     <span class="kw">let</span> total = bonus
     <span class="kw">for</span> w <span class="cm">in</span> words {              <span class="cm"># in 是上下文词，不是关键字</span>
@@ -1616,7 +1616,7 @@ const EXAMPLES = {
 
 1 passed, 0 failed
 <span class="t-dim">exit code: 0  (for..in + [a, b] / {k: v} + if expr + str methods + contracts)</span>`,
-    note: `<strong>看点：</strong> <code>for x in coll</code> 覆盖 <code>list</code> / <code>slice</code> / <code>str</code> 且逐轮快照（闭包捕获拿到当次值）；<code>in</code> 是上下文词而非全局关键字，<code>for in_word &gt; 0</code> 仍走条件循环；<code>if</code> 是表达式，<code>[a, b]</code> / <code>{k: v}</code> 按上下文推导元素类型；<code>requires</code>/<code>ensures</code> 在运行期自动插桩，<code>qi fmt</code> 会把这一切排成唯一标准风格。`
+    note: `<strong>看点：</strong> <code>for x in coll</code> 覆盖 <code>list</code> / <code>slice</code> / <code>str</code> 且逐轮快照（闭包捕获拿到当次值）；<code>in</code> 是上下文词而非全局关键字，<code>for in_word &gt; 0</code> 仍走条件循环；<code>if</code> 是表达式，<code>[a, b]</code> / <code>{k: v}</code> 按上下文推导元素类型；<code>pre</code>/<code>post</code> 在运行期自动插桩，<code>qi fmt</code> 会把这一切排成唯一标准风格。`
   },
   verifier: {
     cmd: "$ qi check broken.qi",

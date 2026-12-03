@@ -25,13 +25,13 @@ type Box {
     n: i64
 }
 
-fun keyword_names(slice: i64, requires: i64, ensures: i64): i64 {
-    ret slice + requires + ensures
+fun keyword_names(slice: i64, pre: i64, post: i64): i64 {
+    ret slice + pre + post
 }
 
 fun sum5(a: i64, b: i64, c: i64, d: i64, e: i64): i64
-    requires e >= 0
-    ensures result == a + b + c + d + e
+    pre e >= 0
+    post result == a + b + c + d + e
 {
     ret a + b + c + d + e
 }
@@ -70,8 +70,8 @@ fun (b: Box) four(a: i64, c: i64, d: i64, e: u8): i64 {
 }
 
 fun (b: Box) mix(a: i64, s: str, flag: E, k: u8, extra: i64): i64
-    requires a >= 0
-    ensures result >= b.n
+    pre a >= 0
+    post result >= b.n
 {
     let bit = match flag {
         E.B(v) => v
@@ -81,9 +81,9 @@ fun (b: Box) mix(a: i64, s: str, flag: E, k: u8, extra: i64): i64
 }
 
 fun clamp_add(a: i64, b: i64): i64
-    requires a >= 0
-    requires b >= 0
-    ensures result >= a && result >= b
+    pre a >= 0
+    pre b >= 0
+    post result >= a && result >= b
 {
     ret a + b
 }
@@ -161,22 +161,22 @@ test "str and list and slice ranges, including open ends" {
     assert(raw[1] == 66, "u8 zero copy")
 }
 
-fun inline_req(ok_flag: bool): i64 requires ok_flag {
+fun inline_req(ok_flag: bool): i64 pre ok_flag {
     ret 42
 }
 
 fun param_named_result(result: i64): i64
-    ensures result == 10
+    post result == 10
 {
     ret result + 1
 }
 
 fun match_contract(x: option[i64]): option[i64]
-    requires match x {
+    pre match x {
         some(v) => v > 0
         none => false
     }
-    ensures match result {
+    post match result {
         some(w) => w > 10
         none => false
     }
@@ -187,10 +187,10 @@ fun match_contract(x: option[i64]): option[i64]
     }
 }
 
-test "contracts: inline requires, match bindings, and result param shadowing" {
-    assert(inline_req(true) == 42, "inline requires")
+test "contracts: inline pre, match bindings, and result param shadowing" {
+    assert(inline_req(true) == 42, "inline pre")
     assert(param_named_result(10) == 11, "param named result not shadowed")
-    assert(match_contract(some(5)) == some(15), "match bindings in requires/ensures")
+    assert(match_contract(some(5)) == some(15), "match bindings in pre/post")
 }
 """
 
@@ -207,7 +207,7 @@ BAD_SRC = """fun bad(): void {
 """
 
 REQ_FAIL = """fun boom(a: i64): i64
-    requires a >= 0
+    pre a >= 0
 {
     ret a
 }
@@ -219,7 +219,7 @@ fun main(): void {
 """
 
 ENS_FAIL = """fun boom(a: i64): i64
-    ensures result > 10
+    post result > 10
 {
     ret a
 }
@@ -235,7 +235,7 @@ ENS_TRY_FAIL = """fun fail_inner(): result[i64, str] {
 }
 
 fun wrap(): result[i64, str]
-    ensures match result {
+    post match result {
         ok(_) => true
         err(_) => false
     }
@@ -742,11 +742,11 @@ def main() -> int:
             failed = True
         else:
             print("  PASS  explicit integer conversions and lossless literals")
-        if not expect_run(compiler, work, "req.qi", REQ_FAIL, 1, "CONTRACT VIOLATION (requires) (req.qi:2): in 'boom'"):
+        if not expect_run(compiler, work, "req.qi", REQ_FAIL, 1, "CONTRACT VIOLATION (pre) (req.qi:2): in 'boom'"):
             failed = True
-        if not expect_run(compiler, work, "ens.qi", ENS_FAIL, 1, "CONTRACT VIOLATION (ensures) (ens.qi:2): in 'boom'"):
+        if not expect_run(compiler, work, "ens.qi", ENS_FAIL, 1, "CONTRACT VIOLATION (post) (ens.qi:2): in 'boom'"):
             failed = True
-        if not expect_run(compiler, work, "ens_try.qi", ENS_TRY_FAIL, 1, "CONTRACT VIOLATION (ensures) (ens_try.qi:6): in 'wrap'"):
+        if not expect_run(compiler, work, "ens_try.qi", ENS_TRY_FAIL, 1, "CONTRACT VIOLATION (post) (ens_try.qi:6): in 'wrap'"):
             failed = True
         if not expect_run(compiler, work, "list_oob.qi", LIST_OOB, 1, "RUNTIME ERROR: list slice out of bounds"):
             failed = True

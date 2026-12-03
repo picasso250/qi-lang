@@ -183,10 +183,10 @@ fun describe(e: Expr): str {
       assert(add(2, 3) == 5, "2 + 3 should be 5")
   }
   ```
-- **轻量契约（M4）**：支持在函数头声明 `requires` / `ensures`（先做运行期自动插桩，后续保留静态/SMT 检查扩展口）：
+- **轻量契约（M4，M9.2+ D 语法更新）**：当前在函数体前的函数头声明 `pre` / `post`（原 M4 写法为 `requires` / `ensures`；迁移时编译器给出 E0114），使用运行期自动插桩，并保留静态/SMT 检查扩展口：
   ```qi
   fun slice(s: str, start: i64, end: i64): str
-      requires start >= 0 && start <= end && end <= len(s)
+      pre start >= 0 && start <= end && end <= len(s)
   {
       ...
   }
@@ -290,9 +290,9 @@ error[E0204] broken.qi:13:13: missing field 'label' in 'Item' literal
 | **M1.5：信任链加固** | `sema` 唯一 `binding_id` 与 `resolved_type` 打通后端；`list[T]` 直接下标 + 越界检查；通用列表头布局；独立 `<error>` 哨兵；`write_file` 失败检测；`qi test` 防 `exit(0)` 假绿/独占临时文件/跨目标拦截；无损 UTF-8 JSON 转义；O(N) 词法缓冲；落盘 `docs/AI_SPEC.md` | Codex 评审指出的全部 P0/P1 与闭环断点均由回归测试锁死，不动点持续成立（已完成） |
 | **M2：去 `null` + Tagged Union + 自包含诊断** | 全字段结构体字面量构造、`let x: T = expr`、`[]` 空列表；带负载递归 `enum`（堆引用布局）+ 穷尽 `match`（表达式与语句）；`option[T]` 与 `result[T, E]` + `?` 传播；按需递归结构 `==`/`!=` 与接收者方法；自包含文本诊断（源码行 + `at:` 精确片段 + `def:` 声明 + 15 条截断） | `tests/m2/run.py` 全绿，漏字段、漏分支与错误传播均在 `qi check` 输出自包含诊断并拦截，自举不动点持续成立（已完成） |
 | **M3：局部性 + 内置 `map` + 双端 GC** | 实现 Folder-as-Package 模块系统（`import` / `as` / `pub`，含循环依赖与可见性校验）；内置不可变键哈希表 `map[K, V]`（`{}`、`set`/`get`/`has`/`del`/`keys`/`len`，拒绝可变键 `E0316`）；落地双端可移植保守式 Mark-and-Sweep GC（8 档 8–256B Slab + 大对象 `HeapAlloc`/`mmap` + 无符号指针边界 + 全寄存器压栈） | `tests/m3/run.py` 全绿：180+ MiB 压力峰值工作集 12.5 MiB 且活环/切片/map 零误收；跨包编译、可见性 `E0504` 与循环导入 `E0501` 全部生效；`gen1 == gen2` 字节不动点成立（已完成） |
-| **M4：实用化与 AI 压测** | 突破 4 参数限制；不可变切片 `str`/`list[T]`；值捕获闭包；轻量 `requires`/`ensures`；按需评估档位 2 极简泛型；基于 `docs/AI_SPEC.md`（≤ 4k tokens）用真实 Agent 零样本端到端写程序压测 | 仅喂 `AI_SPEC.md`，Agent 借助 `qi check` + `qi test` 一次任务交付可运行 Win/Linux 双端原生程序 |
+| **M4：实用化与 AI 压测** | 突破 4 参数限制；不可变切片 `str`/`list[T]`；值捕获闭包；轻量 `pre`/`post`；按需评估档位 2 极简泛型；基于 `docs/AI_SPEC.md`（≤ 4k tokens）用真实 Agent 零样本端到端写程序压测 | 仅喂 `AI_SPEC.md`，Agent 借助 `qi check` + `qi test` 一次任务交付可运行 Win/Linux 双端原生程序 |
 
-M4.1（已完成）：普通函数与方法取消 4 参数上限；`slice[T]` 与 `x[start..end]`（可省略端点，视图保存缓冲区精确基址）；运行期 `requires` / `ensures`；`enum` 元组与结构变体的 `u8` 负载截断。
+M4.1（已完成）：普通函数与方法取消 4 参数上限；`slice[T]` 与 `x[start..end]`（可省略端点，视图保存缓冲区精确基址）；运行期 `pre` / `post`；`enum` 元组与结构变体的 `u8` 负载截断。
 
 M4.2（已完成）：一等函数类型 `fun(A, B): R` 与值捕获闭包。捕获是创建时的只读快照（禁止给捕获名重新赋值，`E0317`）；函数类型不可比较（`E0313`）、不可作 `map` 键（`E0316`）。命名函数与跨包 `pub fun` 自动包成 0 捕获闭包，运行期与闭包共用 `{ fn_ptr, captures... }` 布局和 `call r10` 间接调用（第 0 参为 env 指针）。编译器源码与 `stage0/` 不使用闭包语法。
 
@@ -320,7 +320,7 @@ M4.2.1 / M4.3（已完成）：禁止隐式有损 `i64 -> u8` 窄化并新增显
 
 ## M5.3 · `qi fmt` 确定性无损格式化
 
-- **单一标准格式**：`qi fmt [--check] [--stdout] <file.qi | dir>...` 把源码重排为唯一标准写法——4 空格缩进；二元/赋值运算符（含 `=>`）两侧各一个空格；一元 `-x` / `!flag` 后不加空格；区间 `0..n`、`xs[1..4]`、`xs[..]` 内无空格；逗号前无空格、后一个空格；`a: i64` 冒号后一个空格；`.` 与后缀 `?` 紧贴操作数；单行 `{ ... }` 内部各一个空格而 `{}` 保持空；行尾注释 `#` 前两个空格，独立注释行取当前块缩进。`requires` / `ensures` 相对 `fun` 行多缩进 1 级，收尾 `{` 回到 `fun` 行缩进。
+- **单一标准格式**：`qi fmt [--check] [--stdout] <file.qi | dir>...` 把源码重排为唯一标准写法——4 空格缩进；二元/赋值运算符（含 `=>`）两侧各一个空格；一元 `-x` / `!flag` 后不加空格；区间 `0..n`、`xs[1..4]`、`xs[..]` 内无空格；逗号前无空格、后一个空格；`a: i64` 冒号后一个空格；`.` 与后缀 `?` 紧贴操作数；单行 `{ ... }` 内部各一个空格而 `{}` 保持空；行尾注释 `#` 前两个空格，独立注释行取当前块缩进。`pre` / `post` 相对 `fun` 行多缩进 1 级，收尾 `{` 回到 `fun` 行缩进。
 - **无损且幂等**：`src/fmt.qi` 自带独立轻量扫描器（`lexer.qi` 零改动），字符串、字符字面量、`0x...` 数字与 `#` 注释一律保留原始字节切片，因此只重排空白、绝不改写任何 token 文本，`fmt(fmt(src)) == fmt(src)` 恒成立；把整份 `src/` 格式化后重新编译，产物与未格式化时字节完全相同。
 - **换行与空行**：`\r\n` / `\r` 统一为 `\n`；行尾空白剥除；连续空行压缩为 1 行；首尾空行丢弃；输出结尾恰好一个 `\n`（空文件输出空串）。
 - **安全闸门优先**：每个目标先过 `lex_with_diags` + `parse_program`，任一文件有词法/语法错误即打印诊断并退出 1，绝不改坏任何文件。`--check` 仅打印 `needs formatting: <path>` 并以 1 退出（全部合规时输出 `OK`）；`--stdout` 只打印单文件结果不落盘；默认就地写回（`write_file` 失败即报错退出 1）。目录递归只收 `.qi` 并按 `sort_strs` 排序，跳过 `.git`、`build`、以 `.` 开头的目录与名字以 `.qi` 结尾的目录。
@@ -328,7 +328,7 @@ M4.2.1 / M4.3（已完成）：禁止隐式有损 `i64 -> u8` 窄化并新增显
 
 ## M6.1 · 统一 `?`、短路 `??`、输出内建、`i64` 下界与 `for true`
 
-- **`?`**：返回 `option[U]` 或 `result[U, E]` 的函数/闭包里，后缀 `?` 解开 `some`/`ok`，`none`/`err` 则跳进含 `ensures` 的函数收尾。两边种类不一致、操作数不是这两种包装，或 `result` 错误类型不兼容，均为 `E0406`；其它返回类型为 `E0405`。`option` 的 tag `0` 是 `none`、`1` 是 `some`，与 `result`（`0` = `ok`，`1` = `err`）相反。
+- **`?`**：返回 `option[U]` 或 `result[U, E]` 的函数/闭包里，后缀 `?` 解开 `some`/`ok`，`none`/`err` 则跳进含 `post` 的函数收尾。两边种类不一致、操作数不是这两种包装，或 `result` 错误类型不兼容，均为 `E0406`；其它返回类型为 `E0405`。`option` 的 tag `0` 是 `none`、`1` 是 `some`，与 `result`（`0` = `ok`，`1` = `err`）相反。
 - **`??`**：优先级低于 `||`、右结合。左操作数必须是 `option[T]` 或 `result[T, E]`（否则 `E0313`）。`some`/`ok` 直接产出 `T` 且不求值右侧；`none`/`err` 才求值右侧。右侧是值（上下文为 `T`，因此 `[]` / `{}` / `none` / `ok` / `err` / `0..255` 能定型）或单条 `ret` / `break` / `continue`。`a ?? b ?? c` 解析为 `a ?? (b ?? c)`，花括号映射字面量仍是表达式。类型不合为 `E0304`。表达式是否发散只看左侧。
 - **输出**：`println` / `eprint` / `eprintln` 与 `print` 一样只接受一个 `str`。`print` 与 `eprint` 不追加换行；`println` / `eprintln` 再写一个 `\n`。`eprint` / `eprintln` 走 stderr（Windows `STD_ERROR_HANDLE`，Linux fd 2）。
 - **`i64` 下界**：`-9223372036854775808` 与 `-0x8000000000000000` 折叠为最小值；裸的同一数量级在语义阶段报 `E0005`。无 `break` 的 `for true`（内层循环的 `break` 不算）视为必定离开，满足 `E0205`。

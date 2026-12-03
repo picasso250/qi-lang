@@ -221,7 +221,7 @@ fun ft_space_keyword(x: str): i64 {
     if x == "test" || x == "let" || x == "if" || x == "else" || x == "for" {
         ret 1
     }
-    if x == "match" || x == "requires" || x == "ensures" || x == "as" || x == "in" {
+    if x == "match" || x == "pre" || x == "post" || x == "as" || x == "in" {
         ret 1
     }
     if x == "ret" || x == "fun" {
@@ -288,7 +288,7 @@ fun ft_unary_pos(toks: FTok[], un: i64[], ci: i64, pi: i64): i64 {
         if pt == "ret" || pt == "if" || pt == "else" || pt == "for" {
             ret 1
         }
-        if pt == "match" || pt == "requires" || pt == "ensures" || pt == "in" {
+        if pt == "match" || pt == "pre" || pt == "post" || pt == "in" {
             ret 1
         }
     }
@@ -471,7 +471,7 @@ fun ft_format(src: str): str {
                 }
             }
             let pad = indent
-            if pend == 1 && first.kind == 1 && (first.text == "requires" || first.text == "ensures") {
+            if pend == 1 && first.kind == 1 && (first.text == "pre" || first.text == "post") {
                 pad = pend_level + 1
             }
             if pend == 1 && first.kind == 4 && first.text == "{" {
@@ -529,7 +529,7 @@ fun ft_format(src: str): str {
             }
             push(out, 10)
             # A function header that has not opened its body yet owns the
-            # following `requires` / `ensures` block until `{` appears.
+            # following `pre` / `post` block until `{` appears.
             let is_fun_hdr = 0
             if first.kind == 1 && first.text == "fun" {
                 is_fun_hdr = 1

@@ -135,8 +135,8 @@ type AstFunDef {
     symbol_name: str
     params: AstParam[]
     body: AstBlock
-    requires_exprs: AstExpr[]
-    ensures_exprs: AstExpr[]
+    pre_exprs: AstExpr[]
+    post_exprs: AstExpr[]
     result_binding_id: i64
     is_ignored_main: i64
     file: str
@@ -706,22 +706,33 @@ fun parse_enum_def(p: Parser): AstEnumDef {
     expect(p, "RBRACE")
     ret node
 }
+# M9.2+ D: both pre and post are contextual identifiers in the header.
+# The body-closing brace remains the end of the entire function declaration.
 fun parse_contracts(p: Parser, node: AstFunDef): i64 {
     skip_newlines(p)
     let done = 0
     for done == 0 {
         if peek_kind(p, "ID") == 1 {
             let kw = peek(p)
-            if kw.text == "requires" || kw.text == "ensures" {
+            let label = kw.text
+            if label == "pre" || label == "post" || label == "requires" || label == "ensures" {
                 advance(p)
+                if label == "requires" || label == "ensures" {
+                    let replace_with = "pre"
+                    if label == "ensures" {
+                        replace_with = "post"
+                    }
+                    let d = parser_err_tok(p, "E0114", kw, "renamed contract clause '" + label + "'")
+                    diag_detail(d, replace_with, label, "use '" + replace_with + "' before the function body '{'")
+                }
                 let saved = p.allow_struct_lit
                 p.allow_struct_lit = 0
                 let expr = parse_expr(p)
                 p.allow_struct_lit = saved
-                if kw.text == "requires" {
-                    push(node.requires_exprs, expr)
+                if label == "pre" || label == "requires" {
+                    push(node.pre_exprs, expr)
                 } else {
-                    push(node.ensures_exprs, expr)
+                    push(node.post_exprs, expr)
                 }
                 if peek_kind(p, "LBRACE") == 0 {
                     expect_stmt_end(p)
@@ -768,8 +779,8 @@ fun parse_fn_def(p: Parser): AstFunDef {
         symbol_name: sym_name,
         params: params,
         body: ast_block_empty(),
-        requires_exprs: [],
-        ensures_exprs: [],
+        pre_exprs: [],
+        post_exprs: [],
         result_binding_id: 0,
         is_ignored_main: 0,
         file: p.source_path,
@@ -912,6 +923,9 @@ fun parse_program(p: Parser): AstProgram {
                 let t = peek(p)
                 if is_pub == 1 {
                     parser_err_tok(p, "E0118", pub_tok, "'pub' must precede fun, type, enum, or extern")
+                } else if t.kind == "ID" && (t.text == "pre" || t.text == "post" || t.text == "requires" || t.text == "ensures") {
+                    let d = parser_err_tok(p, "E0114", t, "contract clause must appear before the function body '{'")
+                    diag_detail(d, "pre / post before '{'", t.text, "keep both contract clauses together with the function header")
                 } else {
                     parser_err_tok(p, "E0108", t, "unexpected token at top level")
                 }

@@ -19,7 +19,7 @@ qi fmt   [--check] [--stdout] <file.qi | pkg_dir>...
 ## 2. Syntax Rules
 
 - Statements end at newlines (`;` is a lex error `E0006`). Comments start with `#`.
-- Keywords are `fun type enum extern test import pub let ret if else for match break continue true false`. `as` follows an import path. `requires` and `ensures` introduce contracts. `return`, `while`, `new` are rejected.
+- Keywords are `fun type enum extern test import pub let ret if else for match break continue true false`. `as` follows an import path. `pre` and `post` introduce contracts in the function header; they are contextual identifiers, not reserved keywords. `return`, `while`, `new` are rejected.
 - Explicit types on function parameters, return types, struct fields, and optional `let x: Type = expr`.
 - Every non-`void` function must explicitly `ret <expr>` on all control paths (`E0205`). Do not call `main()`.
 - Lexical block scoping: inner `let x = ...` shadows outer `x` without mutating it.
@@ -66,7 +66,7 @@ qi fmt   [--check] [--stdout] <file.qi | pkg_dir>...
   - Patterns: `Enum.Unit`, `Enum.Tuple(x)`, `Enum.Struct { a, b }` (and `alias.Enum.Variant`), `some(x)`, `none`, `ok(v)`, `err(e)`, `true`, `false`, `_`.
   - After `=>`, write a value, a statement block, or a single `ret`/`break`/`continue`/assignment (`=`, `+=`, `-=`); a map literal is a value. A branch that exits on every path fits any peer type in `match` or `if`. An exhaustive match whose arms all return satisfies the function’s return check.
   - Missing variants are `E0401` (lists full variant payload shapes); duplicate/unreachable arms are `E0402`.
-- **`?`**: in a function or closure returning `option[U]` or `result[U, E]`, `expr?` unwraps `some`/`ok` and on `none`/`err` returns that wrapper (`ensures` still runs). The other wrapper, a plain value, or a mismatched `result` error is `E0406`. Any other return type is `E0405`.
+- **`?`**: in a function or closure returning `option[U]` or `result[U, E]`, `expr?` unwraps `some`/`ok` and on `none`/`err` returns that wrapper (`post` still runs). The other wrapper, a plain value, or a mismatched `result` error is `E0406`. Any other return type is `E0405`.
 - **Native M9.2 inferred error sets (`!T`):**
   - `fun read(path: str): !str { ... }` means a function that produces `str` on
     success and automatically infers a **closed** set of nominal error types.
@@ -99,13 +99,13 @@ qi fmt   [--check] [--stdout] <file.qi | pkg_dir>...
 - **`??`**: below `||`, right-associative. Left must be `option[T]` or `result[T, E]` (`E0313`). `some`/`ok` yields `T` and skips the RHS; `none`/`err` evaluates a value in context `T` (`[]`, `{}`, `none`, `ok`, `err`, `0..255`), or one `ret`/`break`/`continue`, or `panic`. A bad value is `E0304`. `a ?? b + c` means `a ?? (b + c)`.
 - **Receiver methods** (Go-style static dispatch, no inheritance, no overloading):
   `pub fun (p: Point) sum(): i64 { ret p.x + p.y }` → call as `p.sum()`. Method names cannot collide with struct fields (`E0201`).
-- Write `requires`/`ensures` clauses between the return type and `{`; each condition must be `bool`. Entry checks `requires`; every return path checks `ensures`, where `result` is the return value unless shadowed by a parameter. A violation prints the clause, function and location, then exits 1.
+- **Function contracts (D):** Write `pre` / `post` clauses **together before the opening `{`**, following the return type. `pre` checks entry conditions and `post` checks every return path (including early `ret` and `?` propagation). Expressions must have type `bool`; `result` in `post` refers to the return value unless a parameter shadows it. Violations print `CONTRACT VIOLATION (pre)` or `(post)` and exit 1. Both are contextual identifiers, so parameter names like `pre` and `post` are valid. Old clause spellings `requires` / `ensures`, or moving `post` after `}`, are rejected with `E0114` migration diagnostics.
 
 ```qi
 fun clamp_add(a: i64, b: i64): i64
-    requires a >= 0
-    requires b >= 0
-    ensures result >= a && result >= b
+    pre a >= 0
+    pre b >= 0
+    post result >= a && result >= b
 {
     ret a + b
 }

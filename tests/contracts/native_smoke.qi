@@ -1,0 +1,26 @@
+# Native D grammar executes correctly on both Windows and Linux.
+fun magnitude(n: i64): i64
+    pre n > -1000
+    post result >= 0
+{
+    if n < 0 {
+        ret 0 - n
+    }
+    ret n
+}
+
+fun multiply(a: i64, b: i64): i64
+    pre a >= 0
+    pre b >= 0
+    post result >= a && result >= b
+{
+    ret a * b
+}
+
+fun main(): void {
+    assert(magnitude(-7) == 7)
+    assert(magnitude(0) == 0)
+    assert(magnitude(9) == 9)
+    assert(multiply(3, 5) == 15)
+    println("QI_PRE_POST_NATIVE_OK")
+}

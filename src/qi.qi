@@ -525,13 +525,13 @@ fun merge_closures(out: AstProgram, ast: AstProgram): i64 {
         let fn = ast.funcs.data[i]
         remap_block_ids(fn.body, base)
         let j = 0
-        for j < fn.requires_exprs.len {
-            remap_expr_ids(fn.requires_exprs.data[j], base)
+        for j < fn.pre_exprs.len {
+            remap_expr_ids(fn.pre_exprs.data[j], base)
             j = j + 1
         }
         j = 0
-        for j < fn.ensures_exprs.len {
-            remap_expr_ids(fn.ensures_exprs.data[j], base)
+        for j < fn.post_exprs.len {
+            remap_expr_ids(fn.post_exprs.data[j], base)
             j = j + 1
         }
         i = i + 1
@@ -1125,8 +1125,8 @@ fun build_test_program(ast: AstProgram, filter: str, status_path: str): TestBuil
                 symbol_name: fn_name,
                 params: [],
                 body: t.body,
-                requires_exprs: [],
-                ensures_exprs: [],
+                pre_exprs: [],
+                post_exprs: [],
                 result_binding_id: 0,
                 is_ignored_main: 0,
                 file: t.file,
@@ -1157,8 +1157,8 @@ fun build_test_program(ast: AstProgram, filter: str, status_path: str): TestBuil
         symbol_name: "main",
         params: [],
         body: main_body,
-        requires_exprs: [],
-        ensures_exprs: [],
+        pre_exprs: [],
+        post_exprs: [],
         result_binding_id: 0,
         is_ignored_main: 0,
         file: "",

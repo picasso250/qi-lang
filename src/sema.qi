@@ -4235,25 +4235,25 @@ fun sema_check_enum_decls(ctx: SemaCtx): i64 {
 }
 fun sema_check_contracts(ctx: SemaCtx, fn: AstFunDef): i64 {
     let i = 0
-    for i < fn.requires_exprs.len {
-        let t = sema_check_expr_expect(ctx, fn.requires_exprs.data[i], "bool")
+    for i < fn.pre_exprs.len {
+        let t = sema_check_expr_expect(ctx, fn.pre_exprs.data[i], "bool")
         if sema_is_err(t) == 0 && t != "bool" {
-            let d = sema_err_expr(ctx, "E0301", fn.requires_exprs.data[i], "requires condition must be bool")
+            let d = sema_err_expr(ctx, "E0301", fn.pre_exprs.data[i], "pre condition must be bool")
             diag_detail(d, "bool", sema_fmt_type(t), "")
             diag_def(d, ctx.current_fn_def)
         }
         i = i + 1
     }
     let added = 0
-    if fn.ensures_exprs.len > 0 && fn.type_name != "void" && sema_is_err(fn.type_name) == 0 && sema_type_exists(ctx.program, fn.type_name, 0) == 1 && sema_has_local_in_depth(ctx, "result", 0) == 0 {
+    if fn.post_exprs.len > 0 && fn.type_name != "void" && sema_is_err(fn.type_name) == 0 && sema_type_exists(ctx.program, fn.type_name, 0) == 1 && sema_has_local_in_depth(ctx, "result", 0) == 0 {
         fn.result_binding_id = sema_add_local(ctx, "result", fn.type_name)
         added = 1
     }
     i = 0
-    for i < fn.ensures_exprs.len {
-        let t = sema_check_expr_expect(ctx, fn.ensures_exprs.data[i], "bool")
+    for i < fn.post_exprs.len {
+        let t = sema_check_expr_expect(ctx, fn.post_exprs.data[i], "bool")
         if sema_is_err(t) == 0 && t != "bool" {
-            let d = sema_err_expr(ctx, "E0301", fn.ensures_exprs.data[i], "ensures condition must be bool")
+            let d = sema_err_expr(ctx, "E0301", fn.post_exprs.data[i], "post condition must be bool")
             diag_detail(d, "bool", sema_fmt_type(t), "")
             diag_def(d, ctx.current_fn_def)
         }
