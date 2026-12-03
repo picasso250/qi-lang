@@ -35,6 +35,9 @@ type EmitterState {
     target: str
     net_used: i64
     out_buf: u8[]
+    structured: i64
+    asm_program: AsmProgram
+    asm_line: u8[]
     label_counter: i64
     string_counter: i64
     current_fn: str
@@ -72,7 +75,20 @@ fun die(msg: str): i64 {
     ret 0
 }
 fun out_s(e: EmitterState, s: str): i64 {
-    extend(e.out_buf, s)
+    if e.structured == 0 {
+        extend(e.out_buf, s)
+        ret 0
+    }
+    let i = 0
+    for i < s.len {
+        if s.data[i] == 10 {
+            asm_program_line(e.asm_program, str_new(e.asm_line.data, e.asm_line.len))
+            e.asm_line.len = 0
+        } else {
+            push(e.asm_line, s.data[i])
+        }
+        i = i + 1
+    }
     ret 0
 }
 fun out_i(e: EmitterState, n: i64): i64 {
@@ -87,16 +103,25 @@ fun out_line(e: EmitterState, s: str): i64 {
     ret 0
 }
 fun emit_inst(e: EmitterState, op: str): i64 {
+    if e.structured == 1 && e.asm_line.len == 0 {
+        ret asm_program_line(e.asm_program, op)
+    }
     out_s(e, "    ")
     out_line(e, op)
     ret 0
 }
 fun emit_label(e: EmitterState, name: str): i64 {
+    if e.structured == 1 && e.asm_line.len == 0 {
+        ret asm_program_line(e.asm_program, name + ":")
+    }
     out_s(e, name)
     out_line(e, ":")
     ret 0
 }
 fun emit_label_id(e: EmitterState, prefix: str, id: i64): i64 {
+    if e.structured == 1 && e.asm_line.len == 0 {
+        ret asm_program_line(e.asm_program, prefix + itoa(id) + ":")
+    }
     out_s(e, prefix)
     out_i(e, id)
     out_line(e, ":")
@@ -110,6 +135,11 @@ fun emit_ref_id(e: EmitterState, prefix: str, id: i64): i64 {
     ret 0
 }
 fun emit_mov(e: EmitterState, dst: str, src: str): i64 {
+    if e.structured == 1 && e.asm_line.len == 0 {
+        let a = asm_program_operand(e.asm_program, dst)
+        let b = asm_program_operand(e.asm_program, src)
+        ret asm_program_instruction(e.asm_program, "mov", a, b)
+    }
     out_s(e, "    mov ")
     out_s(e, dst)
     out_s(e, ", ")
@@ -117,6 +147,10 @@ fun emit_mov(e: EmitterState, dst: str, src: str): i64 {
     ret 0
 }
 fun emit_mov_i(e: EmitterState, dst: str, n: i64): i64 {
+    if e.structured == 1 && e.asm_line.len == 0 {
+        let a = asm_program_operand(e.asm_program, dst)
+        ret asm_program_instruction(e.asm_program, "mov", a, asm_program_immediate(n))
+    }
     out_s(e, "    mov ")
     out_s(e, dst)
     out_s(e, ", ")
@@ -125,6 +159,13 @@ fun emit_mov_i(e: EmitterState, dst: str, n: i64): i64 {
     ret 0
 }
 fun emit_lea_ref_id(e: EmitterState, dst: str, prefix: str, id: i64): i64 {
+    if e.structured == 1 && e.asm_line.len == 0 {
+        let source = asm_operand_empty()
+        source.kind = 3
+        source.symbol = asm_qualify(e.asm_program.parse_state, prefix + itoa(id))
+        let dest = asm_program_operand(e.asm_program, dst)
+        ret asm_program_instruction(e.asm_program, "lea", dest, source)
+    }
     out_s(e, "    lea ")
     out_s(e, dst)
     out_s(e, ", ")
@@ -133,16 +174,31 @@ fun emit_lea_ref_id(e: EmitterState, dst: str, prefix: str, id: i64): i64 {
     ret 0
 }
 fun emit_call_inst(e: EmitterState, target: str): i64 {
+    if e.structured == 1 && e.asm_line.len == 0 {
+        # A one-operand instruction must NOT interpret the token "xmm0"
+        # as an SSE register: that spelling can be a user-defined symbol.
+        # The legacy parser only permits XMM operands for two-arg forms.
+        let dest = asm_parse_operand(e.asm_program.parse_state, target, 0)
+        ret asm_program_instruction(e.asm_program, "call", dest, asm_operand_empty())
+    }
     out_s(e, "    call ")
     out_line(e, target)
     ret 0
 }
 fun emit_jmp(e: EmitterState, label: str): i64 {
+    if e.structured == 1 && e.asm_line.len == 0 {
+        let dest = asm_program_symbol(e.asm_program, label)
+        ret asm_program_instruction(e.asm_program, "jmp", dest, asm_operand_empty())
+    }
     out_s(e, "    jmp ")
     out_line(e, label)
     ret 0
 }
 fun emit_jmp_id(e: EmitterState, op: str, prefix: str, id: i64): i64 {
+    if e.structured == 1 && e.asm_line.len == 0 {
+        let dest = asm_program_symbol(e.asm_program, prefix + itoa(id))
+        ret asm_program_instruction(e.asm_program, op, dest, asm_operand_empty())
+    }
     out_s(e, "    ")
     out_s(e, op)
     out_s(e, " ")
@@ -161,6 +217,11 @@ fun emit_slot_ref(e: EmitterState, slot: i64): i64 {
     ret 0
 }
 fun emit_stack_store(e: EmitterState, slot: i64, src: str): i64 {
+    if e.structured == 1 && e.asm_line.len == 0 {
+        let dest = asm_program_rbp_slot(slot)
+        let source = asm_program_operand(e.asm_program, src)
+        ret asm_program_instruction(e.asm_program, "mov", dest, source)
+    }
     out_s(e, "    mov ")
     emit_slot_ref(e, slot)
     out_s(e, ", ")
@@ -168,6 +229,11 @@ fun emit_stack_store(e: EmitterState, slot: i64, src: str): i64 {
     ret 0
 }
 fun emit_stack_load(e: EmitterState, dst: str, slot: i64): i64 {
+    if e.structured == 1 && e.asm_line.len == 0 {
+        let dest = asm_program_operand(e.asm_program, dst)
+        let source = asm_program_rbp_slot(slot)
+        ret asm_program_instruction(e.asm_program, "mov", dest, source)
+    }
     out_s(e, "    mov ")
     out_s(e, dst)
     out_s(e, ", ")
@@ -183,7 +249,11 @@ fun align16(n: i64): i64 {
     ret ((n + 15) / 16) * 16
 }
 fun emit_runtime(e: EmitterState, source: u8[]): i64 {
-    extend(e.out_buf, source)
+    if e.structured == 1 {
+        out_s(e, str_new(source.data, source.len))
+    } else {
+        extend(e.out_buf, source)
+    }
     out_nl(e)
     ret 0
 }
@@ -216,12 +286,15 @@ fun emit_runtime_helpers(e: EmitterState): i64 {
     }
     ret 0
 }
-fun make_emitter(out_path: str, target: str): EmitterState {
+fun make_emitter(out_path: str, target: str, structured: i64): EmitterState {
     ret EmitterState {
         out_path: out_path,
         target: target,
         net_used: 0,
         out_buf: [],
+        structured: structured,
+        asm_program: asm_program_new(),
+        asm_line: [],
         label_counter: 0,
         string_counter: 0,
         current_fn: "",
@@ -1284,6 +1357,10 @@ fun temp_save_rax(e: EmitterState): i64 {
     ret slot
 }
 fun patch_hex_u32(e: EmitterState, offset: i64, value: i64): i64 {
+    if e.structured == 1 {
+        e.asm_program.items.data[offset].b.imm = value
+        ret 0
+    }
     let i = 7
     for i >= 0 {
         let digit = value & 15
@@ -1303,6 +1380,9 @@ fun emit_prologue(e: EmitterState): i64 {
     out_s(e, "    sub rsp, 0x")
     e.alloc_size_patch = e.out_buf.len
     out_line(e, "00000000")
+    if e.structured == 1 {
+        e.alloc_size_patch = e.asm_program.items.len - 1
+    }
     ret 0
 }
 fun emit_epilogue(e: EmitterState): i64 {
@@ -4193,7 +4273,7 @@ fun emit_hash_helpers(e: EmitterState): i64 {
 fun emit_program(e: EmitterState, ast: AstProgram): i64 {
     # Avoid repeated capacity doubling for multi-MB compiler assemblies.
     # This is only a capacity estimate: normal push/extend still grow safely.
-    if e.out_buf.len == 0 && ast.funcs.len > 0 {
+    if e.structured == 0 && e.out_buf.len == 0 && ast.funcs.len > 0 {
         let reserve = list_fill(ast.funcs.len * 4096, u8(0))
         reserve.len = 0
         e.out_buf = reserve
@@ -4248,6 +4328,10 @@ fun emit_program(e: EmitterState, ast: AstProgram): i64 {
     emit_eq_helpers(e, ast)
     emit_hash_helpers(e)
     emit_runtime_helpers(e)
+    if e.structured == 1 && e.asm_line.len > 0 {
+        asm_program_line(e.asm_program, str_new(e.asm_line.data, e.asm_line.len))
+        e.asm_line.len = 0
+    }
     if e.out_path.len > 0 {
         let written = write_file(e.out_path, e.out_buf)
         if written != e.out_buf.len {

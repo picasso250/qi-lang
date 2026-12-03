@@ -1267,6 +1267,139 @@ fun asm_process_line(image: ExeImage, raw: str): i64 {
     asm_parse_inst_line(image, line)
     ret 0
 }
+# Structured assembler stream. Codegen submits typed instructions instead
+# of manufacturing a complete multi-megabyte text file. Handwritten runtime
+# assembly passes through the same parser once. Legacy assemble_text stays
+# available as a byte-exact reference implementation.
+type AsmItem {
+    kind: i64     # 1=instruction; 0=directive, label or other raw syntax
+    name: str
+    a: AsmOperand
+    b: AsmOperand
+    raw: str
+}
+type AsmProgram {
+    items: AsmItem[]
+    parse_state: ExeImage
+}
+fun asm_program_new(): AsmProgram {
+    ret AsmProgram { items: [], parse_state: asm_image_new(0) }
+}
+fun asm_program_line(program: AsmProgram, raw: str): i64 {
+    let semi = asm_find(raw, 59)
+    let line = raw
+    if semi >= 0 {
+        line = asm_slice(raw, 0, semi)
+    }
+    line = asm_trim(line)
+    if line.len == 0 {
+        ret 0
+    }
+    let item = AsmItem {
+        kind: 0,
+        name: "",
+        a: asm_operand_empty(),
+        b: asm_operand_empty(),
+        raw: line,
+    }
+    if asm_starts(line, "global ") == 1 || line == "default rel" || asm_starts(line, "extern ") == 1 {
+        push(program.items, item)
+        ret 0
+    }
+    if line == "section .text" || line == "section .data" {
+        if line == "section .text" {
+            program.parse_state.section = 1
+        } else {
+            program.parse_state.section = 2
+        }
+        program.parse_state.scope = ""
+        push(program.items, item)
+        ret 0
+    }
+    if line.data[line.len - 1] == 58 {
+        let label = asm_trim(asm_slice(line, 0, line.len - 1))
+        if label.len > 0 && label.data[0] != 46 {
+            program.parse_state.scope = label
+        }
+        push(program.items, item)
+        ret 0
+    }
+    let ch = line.data[0]
+    if program.parse_state.section == 2 || ch == 100 || ch == 116 {
+        # Preserve data directives for the common encoder; this also allows
+        # raw runtime .asm to remain source-compatible.
+        if program.parse_state.section == 2 || asm_starts(line, "db ") == 1 || asm_starts(line, "dd ") == 1 || asm_starts(line, "dq ") == 1 || asm_starts(line, "times ") == 1 {
+            push(program.items, item)
+            ret 0
+        }
+    }
+    # Parse operands once into compact typed fields, not during encoding.
+    let space = asm_find(line, 32)
+    let name = line
+    let args = ""
+    if space >= 0 {
+        name = asm_slice(line, 0, space)
+        args = asm_trim(asm_slice(line, space + 1, line.len))
+    }
+    item.kind = 1
+    item.name = name
+    item.raw = ""
+    if args.len > 0 {
+        let comma = asm_find(args, 44)
+        if comma < 0 {
+            item.a = asm_parse_operand(program.parse_state, args, 0)
+        } else {
+            item.a = asm_parse_operand(program.parse_state, asm_slice(args, 0, comma), 1)
+            item.b = asm_parse_operand(program.parse_state, asm_slice(args, comma + 1, args.len), 1)
+        }
+    }
+    push(program.items, item)
+    ret 0
+}
+# Direct typed constructors called by the high-frequency Codegen helpers.
+# No delimiters, whitespace or instruction-line parsing involved.
+fun asm_program_instruction(program: AsmProgram, name: str, a: AsmOperand, b: AsmOperand): i64 {
+    let item = AsmItem { kind: 1, name: name, a: a, b: b, raw: "" }
+    push(program.items, item)
+    ret 0
+}
+fun asm_program_operand(program: AsmProgram, text: str): AsmOperand {
+    ret asm_parse_operand(program.parse_state, text, 1)
+}
+fun asm_program_immediate(value: i64): AsmOperand {
+    let operand = asm_operand_empty()
+    operand.kind = 2
+    operand.imm = value
+    ret operand
+}
+fun asm_program_rbp_slot(slot: i64): AsmOperand {
+    let operand = asm_operand_empty()
+    operand.kind = 3
+    operand.base = 5
+    operand.disp = slot
+    ret operand
+}
+fun asm_program_symbol(program: AsmProgram, name: str): AsmOperand {
+    let operand = asm_operand_empty()
+    operand.kind = 4
+    operand.symbol = asm_qualify(program.parse_state, name)
+    ret operand
+}
+fun asm_program_encode(program: AsmProgram): ExeImage {
+    let image = asm_image_new(program.items.len * 25)
+    let i = 0
+    for i < program.items.len {
+        let item = program.items.data[i]
+        if item.kind == 1 {
+            asm_emit_instruction(image, item.name, item.a, item.b)
+        } else {
+            asm_process_line(image, item.raw)
+        }
+        i = i + 1
+    }
+    asm_resolve_internal(image)
+    ret image
+}
 fun asm_resolve_internal(image: ExeImage): i64 {
     let i = 0
     for i < image.relocs.len {
