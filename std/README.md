@@ -1,8 +1,8 @@
 # Qi standard-library source root (M9.1)
 
-`import "std/fs"`, `import "std/os"` and `import "std/flag"` load ordinary Qi
-packages from `std/` next to the compiler installation root
-(`build/qi.exe` -> `../std/`).
+`import "std/fs"`, `import "std/os"`, `import "std/flag"` and
+`import "std/encoding/csv"` load ordinary Qi packages from `std/` next to the
+compiler installation root (`build/qi.exe` -> `../std/`).
 These APIs remain experimental. M9.3 introduces checked `fs.read` and
 `fs.list_dir` on both targets without changing frozen Stage 1.
 
@@ -73,3 +73,43 @@ Not supported on purpose: subcommands, environment variables, config files,
 
 Tests: `python tests/stdlib/flag_run.py` (unit blocks, PE/ELF builds, real CLI
 and usage errors).
+
+## M9.5: `std/encoding/csv`
+
+`csv` reads and writes RFC 4180-style text with two functions: `parse(text)`
+returns `!list[list[str]]`, `stringify(rows)` returns `str`. Nothing is
+streamed, no file is opened and no field is converted; `fs` remains the way to
+get text in and out of a program.
+
+```qi
+import "std/encoding/csv"
+
+fun main(): void {
+    let rows = csv.parse("name,note\nada,\"likes, commas\"\n") ?? panic("bad csv")
+    print(csv.stringify(rows))
+}
+```
+
+Rules worth remembering:
+
+- `,` separates fields, `"` quotes them and `""` is one literal quote. LF and
+  CRLF both end a record; a bare CR is data.
+- Empty text is zero records. A blank line is skipped (as in Go), so a trailing
+  newline never turns into an empty record. `""` is how you spell a record with
+  one empty field, and `stringify` writes it that way so round trips stay exact.
+  A trailing delimiter does add an empty field.
+- Field bytes are preserved: no trimming, no newline rewriting, no Unicode
+  normalization. A CRLF inside a quoted field survives the round trip.
+- `csv.Error` has three variants (`BareQuote`, `ExtraneousQuote`,
+  `UnterminatedQuote`) carrying 1-based `line()` / `column()`, where the column
+  counts UTF-8 characters. `e.message()` is the readable text; the open error's
+  own `message()` is only `Type.Variant`.
+- A record with zero fields has no CSV spelling, so `stringify` panics with the
+  row index instead of emitting something ambiguous.
+
+Not supported on purpose: custom delimiters, lazy quotes, comment lines,
+equal-width checks, streaming, CRLF output and BOM handling.
+
+Tests: `python tests/stdlib/csv_run.py` (25 in-process tests, PE/ELF builds, a
+native CLI over 30 parse cases and 7 error positions, 25 samples diffed against
+Python's `csv` module, 7 pinned divergences, 120 randomised round trips).

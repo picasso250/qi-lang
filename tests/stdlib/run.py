@@ -37,7 +37,12 @@ def main() -> None:
                           cwd=ROOT, capture_output=True, text=True, timeout=120)
     assert flag.returncode == 0, (flag.stdout, flag.stderr)
     print(flag.stdout.strip())
-    print("PASS stdlib prototype: ordinary packages; Windows/Linux images; native fs/os/flag semantics")
+    csv = subprocess.run([sys.executable, str(Path(__file__).with_name('csv_run.py'))],
+                         cwd=ROOT, capture_output=True, text=True, timeout=180)
+    assert csv.returncode == 0, (csv.stdout, csv.stderr)
+    print(csv.stdout.strip())
+    print("PASS stdlib prototype: ordinary packages; Windows/Linux images; "
+          "native fs/os/flag/csv semantics")
 
 
 if __name__ == "__main__":

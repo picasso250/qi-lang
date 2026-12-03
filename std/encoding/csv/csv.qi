@@ -1,0 +1,286 @@
+# std/encoding/csv: RFC 4180-style CSV reading and writing in plain Qi.
+#
+# Scope: text in, rows out; rows in, text out. No files, no streaming, no
+# automatic type conversion, no external dependency.
+#
+# Format decisions (see docs/stdlib.html for the full contract):
+#   * ',' separates fields, '"' quotes them, and '""' inside a quoted field is
+#     one literal quote.
+#   * A record ends at LF or CRLF. A bare CR is ordinary data, not a
+#     terminator. Inside a quoted field every byte is preserved verbatim, so a
+#     CRLF that is part of the data survives the round trip (Go's
+#     encoding/csv rewrites it to LF; this package does not, because that would
+#     silently change field content).
+#   * A blank line is not a record. This matches Go: it keeps files that end
+#     with stray newlines usable. A record whose only field is empty is written
+#     as `""` so it is not confused with a blank line.
+#   * Empty text is zero records. A terminator at the end of the text does not
+#     add an empty record; a delimiter at the end of a record does add an empty
+#     field.
+#   * Fields are never trimmed and never interpreted; surrounding spaces are
+#     data.
+
+pub enum Error {
+    BareQuote { line: i64, column: i64 }
+    ExtraneousQuote { line: i64, column: i64 }
+    UnterminatedQuote { line: i64, column: i64 }
+}
+
+pub fun (e: Error) message(): str {
+    ret match e {
+        Error.BareQuote { line, column } => f"bare quote in unquoted field at line {line}, column {column}"
+        Error.ExtraneousQuote { line, column } => f"extraneous quote after quoted field at line {line}, column {column}"
+        Error.UnterminatedQuote { line, column } => f"unterminated quoted field at line {line}, column {column}"
+    }
+}
+
+pub fun (e: Error) line(): i64 {
+    ret match e {
+        Error.BareQuote { line } => line
+        Error.ExtraneousQuote { line } => line
+        Error.UnterminatedQuote { line } => line
+    }
+}
+
+pub fun (e: Error) column(): i64 {
+    ret match e {
+        Error.BareQuote { column } => column
+        Error.ExtraneousQuote { column } => column
+        Error.UnterminatedQuote { column } => column
+    }
+}
+
+type Cursor {
+    text: str
+    pos: i64
+    line: i64
+    line_start: i64
+}
+
+# 1-based column of byte offset `at`, counted in UTF-8 code points so a
+# diagnostic points at a character rather than at a continuation byte.
+fun (c: Cursor) column_at(at: i64): i64 {
+    let col = 1
+    let i = c.line_start
+    for i < at {
+        let b = i64(c.text[i])
+        if b < 128 || b > 191 {
+            col += 1
+        }
+        i += 1
+    }
+    ret col
+}
+
+fun is_quote(b: u8): bool {
+    ret b == 34
+}
+
+fun is_comma(b: u8): bool {
+    ret b == 44
+}
+
+fun is_lf(b: u8): bool {
+    ret b == 10
+}
+
+fun is_cr(b: u8): bool {
+    ret b == 13
+}
+
+# True when an unquoted field ends at `pos`: a comma, a line terminator or EOF.
+fun (c: Cursor) ends_field(): bool {
+    if c.pos >= c.text.len {
+        ret true
+    }
+    let b = c.text[c.pos]
+    if is_comma(b) || is_lf(b) {
+        ret true
+    }
+    ret is_cr(b) && c.pos + 1 < c.text.len && is_lf(c.text[c.pos + 1])
+}
+
+# Reads one field. Leaves `pos` on the comma or terminator that follows it.
+fun (c: Cursor) field(): !str {
+    if c.pos >= c.text.len {
+        ret ""
+    }
+    if is_quote(c.text[c.pos]) {
+        ret c.quoted()
+    }
+    let start = c.pos
+    for c.pos < c.text.len {
+        if c.ends_field() {
+            break
+        }
+        if is_quote(c.text[c.pos]) {
+            err Error.BareQuote { line: c.line, column: c.column_at(c.pos) }
+        }
+        c.pos += 1
+    }
+    ret c.text[start..c.pos]
+}
+
+fun (c: Cursor) quoted(): !str {
+    let open_line = c.line
+    let open_column = c.column_at(c.pos)
+    c.pos += 1
+    let buf: list[u8] = []
+    for true {
+        if c.pos >= c.text.len {
+            err Error.UnterminatedQuote { line: open_line, column: open_column }
+        }
+        let b = c.text[c.pos]
+        if is_quote(b) {
+            if c.pos + 1 < c.text.len && is_quote(c.text[c.pos + 1]) {
+                push(buf, u8(34))
+                c.pos += 2
+                continue
+            }
+            c.pos += 1
+            break
+        }
+        if is_lf(b) {
+            push(buf, u8(10))
+            c.pos += 1
+            c.line += 1
+            c.line_start = c.pos
+            continue
+        }
+        if is_cr(b) && c.pos + 1 < c.text.len && is_lf(c.text[c.pos + 1]) {
+            push(buf, u8(13))
+            push(buf, u8(10))
+            c.pos += 2
+            c.line += 1
+            c.line_start = c.pos
+            continue
+        }
+        push(buf, b)
+        c.pos += 1
+    }
+    # Only a delimiter, a terminator or EOF may follow the closing quote.
+    if !c.ends_field() {
+        err Error.ExtraneousQuote { line: c.line, column: c.column_at(c.pos) }
+    }
+    if buf.len == 0 {
+        ret ""
+    }
+    ret str_new(buf.data, buf.len)
+}
+
+fun (c: Cursor) record(): !list[str] {
+    let row: list[str] = []
+    for true {
+        push(row, c.field()?)
+        if c.pos >= c.text.len {
+            ret row
+        }
+        if is_comma(c.text[c.pos]) {
+            c.pos += 1
+            continue
+        }
+        if is_cr(c.text[c.pos]) {
+            c.pos += 1
+            if c.pos < c.text.len && is_lf(c.text[c.pos]) {
+                c.pos += 1
+            }
+        } else {
+            c.pos += 1
+        }
+        c.line += 1
+        c.line_start = c.pos
+        ret row
+    }
+    ret row
+}
+
+# A physical line with no bytes is skipped rather than reported as a record
+# with one empty field; write `""` to mean the latter.
+fun (c: Cursor) skip_blank_line(): bool {
+    if c.pos >= c.text.len {
+        ret false
+    }
+    if !is_lf(c.text[c.pos]) && !is_cr(c.text[c.pos]) {
+        ret false
+    }
+    if is_cr(c.text[c.pos]) && !(c.pos + 1 < c.text.len && is_lf(c.text[c.pos + 1])) {
+        ret false
+    }
+    if is_cr(c.text[c.pos]) {
+        c.pos += 1
+    }
+    c.pos += 1
+    c.line += 1
+    c.line_start = c.pos
+    ret true
+}
+
+pub fun parse(text: str): !list[list[str]] {
+    let rows: list[list[str]] = []
+    let c = Cursor { text: text, pos: 0, line: 1, line_start: 0 }
+    for c.pos < text.len {
+        if c.skip_blank_line() {
+            continue
+        }
+        push(rows, c.record()?)
+    }
+    ret rows
+}
+
+# A field needs quotes when it contains a delimiter, a quote or a line break,
+# when it starts with a space or tab (so trim-happy readers keep it), or when
+# it is the lone empty field of a record (so the record is not a blank line).
+fun needs_quotes(field: str, only_field: bool): bool {
+    if field.len == 0 {
+        ret only_field
+    }
+    if field[0] == 32 || field[0] == 9 {
+        ret true
+    }
+    for i in 0..field.len {
+        let b = field[i]
+        if is_comma(b) || is_quote(b) || is_lf(b) || is_cr(b) {
+            ret true
+        }
+    }
+    ret false
+}
+
+fun write_field(buf: list[u8], field: str, only_field: bool): void {
+    if !needs_quotes(field, only_field) {
+        extend(buf, field)
+        ret
+    }
+    push(buf, u8(34))
+    for i in 0..field.len {
+        if is_quote(field[i]) {
+            push(buf, u8(34))
+        }
+        push(buf, field[i])
+    }
+    push(buf, u8(34))
+}
+
+# Encodes rows with LF terminators. `parse(stringify(rows))` returns `rows`
+# for every record shape with at least one field. A zero-field record has no
+# CSV spelling, so it is a programming error and panics by row index.
+pub fun stringify(rows: list[list[str]]): str {
+    let buf: list[u8] = []
+    for r in 0..rows.len {
+        let row = rows[r]
+        if row.len == 0 {
+            panic("csv.stringify: row " + itoa(r) + " has no fields; an empty record has no CSV spelling")
+        }
+        for i in 0..row.len {
+            if i > 0 {
+                push(buf, u8(44))
+            }
+            write_field(buf, row[i], row.len == 1)
+        }
+        push(buf, u8(10))
+    }
+    if buf.len == 0 {
+        ret ""
+    }
+    ret str_new(buf.data, buf.len)
+}

@@ -205,8 +205,8 @@ python tests/linux_vm/run.py --program tests/m10/divzero.qi --expected-exit 1
 
 Browse the [**Qi standard library API documentation**](docs/stdlib.html) — a
 self-contained, Go-style Chinese reference for **`fs`**, **`os`**, **`net`**,
-and **`flag`**, with signatures, usage examples, error handling, source links,
-package search, and offline/mobile support. Open `docs/stdlib.html` directly in
+**`flag`** and **`csv`**, with signatures, usage examples, error handling,
+source links, package search, and offline/mobile support. Open `docs/stdlib.html` directly in
 a browser; no server or dependency is needed. The filesystem and OS packages import from
 `std/`; networking is still an experimental package at `lib/net` (not yet
 `std/net`). Documentation accuracy is checked against exported Qi definitions
@@ -311,10 +311,51 @@ the offending text and the expected type, so one message is usually enough to
 fix the command line. Getter misuse (wrong name or wrong type) is a programming
 error and panics with both types named.
 
-`python tests/stdlib/flag_run.py` runs 17 in-process unit tests, builds the same
+`python tests/stdlib/flag_run.py` runs 18 in-process unit tests, builds the same
 CLI for Windows PE and Linux ELF, executes the documented example, checks six
 usage errors exiting `2`, and checks the two panic messages. Stage 1 remains
 frozen: this milestone adds only Qi sources, tests and documentation.
+
+## M9.5: std/encoding/csv — CSV reading and writing
+
+`std/encoding/csv` turns text into rows and rows into text, in plain Qi, with
+no compiler, runtime or Stage 1 change. Two functions cover the whole surface:
+
+```qi
+import "std/encoding/csv"
+
+fun main(): void {
+    let text = "name,note\nada,\"likes commas, quotes \"\" and\nnewlines\"\n"
+    let rows = csv.parse(text) ?? panic("bad csv")
+    assert(rows[1][1] == "likes commas, quotes \" and\nnewlines")
+    print(csv.stringify(rows))
+}
+```
+
+RFC 4180 is the reference: `,` separates fields, `"` quotes them, `""` is one
+literal quote, and a field may contain commas and line breaks. LF and CRLF both
+end a record; a bare CR stays data. Field bytes are never rewritten — quoting,
+trimming and newline normalization are all absent — so a CRLF inside a quoted
+field survives, unlike Go's reader, which rewrites it to LF.
+
+The empty cases are pinned deliberately: empty text is zero records, a blank
+line is skipped rather than becoming an empty record, `""` is a record with one
+empty field (and `stringify` writes it that way, so `parse(stringify(rows))`
+returns `rows`), and a trailing delimiter does add an empty field while a
+trailing newline does not. A record with zero fields has no CSV spelling, so
+`stringify` panics with the row index instead of emitting an ambiguous line.
+
+Failures use the open `!T` model with `csv.Error` — `BareQuote`,
+`ExtraneousQuote`, `UnterminatedQuote` — each carrying 1-based `line()` and
+`column()`, where the column counts UTF-8 characters. A quoted field that hits
+EOF reports the opening quote, and line numbers advance inside multi-line
+fields, so the position points at a real physical line.
+
+`python tests/stdlib/csv_run.py` runs 25 in-process tests, builds the CLI for
+Windows PE and Linux ELF, and executes it natively over 30 parse cases, 7 error
+positions and 120 randomised round trips. The same run diffs 25 samples against
+Python's `csv` module and pins the 7 documented divergences, so neither side can
+drift silently.
 
 ## Direct map iteration: `for k, v in m`
 

@@ -1,0 +1,50 @@
+# std/encoding/csv on a real Linux kernel: same parsing, quoting and errors.
+import "std/encoding/csv"
+
+fun main(): void {
+    let rows = csv.parse("name,note\r\nada,\"likes, commas\"\r\n\r\nlin,\"line1\nline2\"") ?? panic("parse failed")
+    assert(rows.len == 3, "blank line skipped, three records")
+    assert(rows[0][0] == "name" && rows[0][1] == "note", "header")
+    assert(rows[1][1] == "likes, commas", "quoted comma")
+    assert(rows[2][1] == "line1\nline2", "quoted newline")
+    assert(rows[2][0] == "lin", "record after blank line")
+
+    let crlf = csv.parse("\"a\r\nb\",c\r\n") ?? panic("crlf parse failed")
+    assert(crlf[0][0] == "a\r\nb", "crlf inside quotes preserved")
+
+    let empty = csv.parse("") ?? panic("empty parse failed")
+    assert(empty.len == 0, "empty input")
+    let blank = csv.parse("\n\n") ?? panic("blank parse failed")
+    assert(blank.len == 0, "blank lines are not records")
+    let one = csv.parse("\"\"") ?? panic("quoted empty failed")
+    assert(one.len == 1 && one[0].len == 1 && one[0][0] == "", "one empty field")
+
+    let want: list[list[str]] = [["名称", "a,b"], [""], [" spaced", "quote\"x"]]
+    let text = csv.stringify(want)
+    assert(text == "名称,\"a,b\"\n\"\"\n\" spaced\",\"quote\"\"x\"\n", text)
+    let back = csv.parse(text) ?? panic("reparse failed")
+    assert(back.len == 3, "three records back")
+    assert(back[0][0] == "名称" && back[0][1] == "a,b", "unicode and comma")
+    assert(back[1].len == 1 && back[1][0] == "", "lone empty field survives")
+    assert(back[2][0] == " spaced" && back[2][1] == "quote\"x", "leading space and quote")
+
+    match csv.parse("a,b\nc,\"d\ne\n") {
+        ok(_) => panic("unterminated field accepted"),
+        err(e) => match e.as (csv.Error) {
+            some(x) => {
+                assert(x.line() == 2, "error line is the opening quote line: " + itoa(x.line()))
+                assert(x.column() == 3, "error column: " + itoa(x.column()))
+                assert(x.message() == "unterminated quoted field at line 2, column 3", x.message())
+            }
+            none => panic("csv.Error was erased")
+        }
+    }
+    match csv.parse("a\"b\n") {
+        ok(_) => panic("bare quote accepted"),
+        err(e) => match e.as (csv.Error) {
+            some(x) => assert(x.message() == "bare quote in unquoted field at line 1, column 2", x.message()),
+            none => panic("csv.Error was erased")
+        }
+    }
+    println("QI_CSV_VM_OK")
+}

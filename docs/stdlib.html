@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Qi（契）标准库文档：fs 文件系统、os 操作系统、net IPv4 TCP 网络 API、类型、错误和示例。">
+  <meta name="description" content="Qi（契）标准库文档：fs 文件系统、os 操作系统、net IPv4 TCP 网络 API、flag 命令行参数、csv 读写、类型、错误和示例。">
   <meta name="color-scheme" content="light dark">
   <title>标准库 · Qi Documentation</title>
   <style>
@@ -95,8 +95,9 @@
     <a class="pkg-link" data-pkg-link="os" href="#os"><span class="pkg-icon">os</span><span class="pkg-info"><span class="pkg-name">os</span><span class="pkg-desc">进程与平台</span></span></a>
     <a class="pkg-link" data-pkg-link="net" href="#net"><span class="pkg-icon">net</span><span class="pkg-info"><span class="pkg-name">net</span><span class="pkg-desc">IPv4 / TCP · 实验中</span></span></a>
     <a class="pkg-link" data-pkg-link="flag" href="#flag"><span class="pkg-icon">flag</span><span class="pkg-info"><span class="pkg-name">flag</span><span class="pkg-desc">命令行参数</span></span></a>
+    <a class="pkg-link" data-pkg-link="csv" href="#csv"><span class="pkg-icon">csv</span><span class="pkg-info"><span class="pkg-name">csv</span><span class="pkg-desc">CSV 读写</span></span></a>
   </nav>
-  <div class="side-bottom">适用于 <strong>Qi M9.3</strong> 的当前源码。接口尚未冻结。<div style="margin-top:9px"><a href="../std/README.md">标准库说明 ↗</a><br><a href="../README.md">项目首页 ↗</a></div></div>
+  <div class="side-bottom">适用于 <strong>Qi M9.5</strong> 的当前源码。接口尚未冻结。<div style="margin-top:9px"><a href="../std/README.md">标准库说明 ↗</a><br><a href="../README.md">项目首页 ↗</a></div></div>
 </aside>
 <main id="content">
 <article class="page" id="fs" data-package="fs">
@@ -420,6 +421,106 @@ fun main(): void {
   </section>
   <p class="footer">Qi · Standard Library / flag　 ·　 源码是最终依据。</p>
 </article>
+<article class="page" id="csv" data-package="csv">
+  <div class="breadcrumbs">qi <span>›</span> standard library <span>›</span> <span>csv</span></div>
+  <div class="page-hero"><div class="eyebrow">PACKAGE REFERENCE</div><h1 class="package-title">csv <small>CSV 读写</small></h1>
+    <p class="lead">读取和生成 CSV 文本：<code>parse</code> 把文本变成二维字符串列表，<code>stringify</code> 把二维字符串列表写回文本。遵循 RFC 4180 的核心规则，支持引号字段、字段内的逗号/换行/引号，兼容 LF 与 CRLF；纯 Qi 实现，格式错误会给出行号和列号。</p>
+    <div class="chips"><span class="chip stable">std/encoding/csv</span><span class="chip">2 functions</span><span class="chip">1 error enum · 3 kinds</span><span class="chip">RFC 4180</span><span class="chip exp">API 未冻结</span></div>
+    <div class="import-line"><span>IMPORT</span><div class="import-code">import "std/encoding/csv"</div></div>
+  </div>
+  <section class="doc-section" id="csv-overview"><h2>概览</h2>
+    <p>这只是一个文本 ↔ 表格的转换器：不读文件、不流式处理、不做类型推断。文件由 <a href="#fs">fs</a> 读写，本包只处理字符串。读取与生成保持对称，<code>parse(csv.stringify(rows))</code> 会原样返回 <code>rows</code>（空记录除外，见下）。</p>
+    <p>分隔符固定为逗号，引号固定为 <code>"</code>，字段内的引号写成 <code>""</code>。字段内容逐字节保留：不裁剪空格，不解释转义，不改变 Unicode 文本。</p>
+    <div class="note"><strong>列号是字符数，不是字节数：</strong>诊断中的行号从 1 开始，列号也按 1 起算，但按 UTF-8 字符计数，因此中文、日文、emoji 都不会把列号推偏。</div>
+  </section>
+  <section class="doc-section" id="csv-boundaries"><h2>边界语义</h2>
+    <p>空输入、空行、空字段、行末空字段和末尾换行是不同的东西，这里逐条固定它们的含义：</p>
+    <ul>
+      <li><code>（空文本）</code>：0 条记录，返回空列表。</li>
+      <li><code>\n</code>（空行）：<strong>不产生记录</strong>。空行被跳过，与 Go 一致，这样末尾多出的换行不会变成一条空记录。</li>
+      <li><code>""</code>（一个空字段）：1 条记录、1 个字段，值为空串。这是“空字段”的写法，与空行不冲突。</li>
+      <li><code>,</code> 和 <code>,\n</code>：1 条记录、2 个空字段 <code>["", ""]</code>。</li>
+      <li><code>a,</code> 和 <code>a,\n</code>：行末分隔符会产生一个空字段，结果为 <code>["a", ""]</code>。</li>
+      <li><code>a\n</code> 与 <code>a</code>：末尾换行只是终止符，两者都是 1 条记录 <code>["a"]</code>。</li>
+      <li><code>a\n\n</code>：末尾空行被跳过，仍是 1 条记录。</li>
+      <li>单独的 CR（不在 CRLF 中）：属于字段内容，不是换行。<code>a\rb\n</code> 得到 <code>["a\rb"]</code>。</li>
+    </ul>
+    <div class="note warning"><strong>往返边界：</strong><code>stringify</code> 把“只有一个空字段的记录”写成 <code>""</code> 加换行，因此它不会被误读为空行，<code>parse(stringify([[""]]))</code> 回到 <code>[[""]]</code>。零字段的记录（<code>[]</code>）在 CSV 里没有写法，属于编程错误，<code>stringify</code> 会 <code>panic</code> 并指出行下标。</div>
+  </section>
+  <section class="doc-section" id="csv-example"><h2>示例：解析与生成</h2>
+    <div class="code-wrap"><div class="code-top"><span>example/csv.qi</span><button class="copy" type="button">复制代码</button></div><pre><code>import "std/encoding/csv"
+
+fun main(): void {
+    let text = "name,note\nada,\"likes commas, quotes \"\" and\nnewlines\"\n"
+    let rows = csv.parse(text) ?? panic("bad csv")
+    assert(rows.len == 2, "two records")
+    assert(rows[1][0] == "ada", "second record")
+    assert(rows[1][1] == "likes commas, quotes \" and\nnewlines", "quoted field")
+    print(csv.stringify(rows))
+}</code></pre></div>
+    <p><code>stringify</code> 只在必要时加引号：字段含逗号、引号、CR、LF，或以空格/制表符开头时才加。<code>a b</code> 原样输出，<code>" a"</code> 会写成 <code>"\" a\""</code>，避免下游程序裁掉前导空格。</p>
+  </section>
+  <section class="doc-section" id="csv-example-errors"><h2>示例：报告格式错误</h2>
+    <div class="code-wrap"><div class="code-top"><span>example/csv_errors.qi</span><button class="copy" type="button">复制代码</button></div><pre><code>import "std/encoding/csv"
+
+fun main(): void {
+    match csv.parse("a,b\nc,\"unterminated\n") {
+        ok(rows) => println("rows: " + itoa(rows.len))
+        err(e) => {
+            match e.as(csv.Error) {
+                some(x) => eprintln("csv: " + x.message() + " (" + itoa(x.line()) + ":" + itoa(x.column()) + ")")
+                none => eprintln("csv: " + e.message())
+            }
+            exit(1)
+        }
+    }
+}</code></pre></div>
+    <div class="note"><strong>为什么用 <code>e.as</code>：</strong>开放错误 <code>!T</code> 的 <code>message()</code> 只给出 <code>Error.UnterminatedQuote</code>，不带位置。取回 <code>csv.Error</code> 后，<code>message()</code> 才是可读句子，<code>line()</code> / <code>column()</code> 还能单独用于定位。</div>
+  </section>
+  <section class="doc-section" id="csv-index"><h2>索引</h2><div class="index-label" style="margin-bottom:12px">TYPES</div><div class="index-grid">
+    <a class="index-card" href="#csv-error"><strong>Error</strong><span>三类格式错误，带行号与列号</span></a>
+    <a class="index-card" href="#csv-error-message"><strong>Error.message</strong><span>可读错误说明</span></a>
+    <a class="index-card" href="#csv-error-line"><strong>Error.line</strong><span>出错行号（1 起）</span></a>
+    <a class="index-card" href="#csv-error-column"><strong>Error.column</strong><span>出错列号（按字符）</span></a>
+  </div><div class="index-label" style="margin:22px 0 12px">FUNCTIONS</div><div class="index-grid">
+    <a class="index-card" href="#csv-parse"><strong>parse</strong><span>文本 → 二维字符串列表</span></a>
+    <a class="index-card" href="#csv-stringify"><strong>stringify</strong><span>二维字符串列表 → 文本</span></a>
+  </div></section>
+  <section class="doc-section" id="csv-reference"><h2>API 参考</h2>
+    <section class="api" id="csv-error"><h3><a href="#csv-error">enum Error</a></h3><div class="signature">pub enum Error {
+    BareQuote { line: i64, column: i64 }
+    ExtraneousQuote { line: i64, column: i64 }
+    UnterminatedQuote { line: i64, column: i64 }
+}</div>
+      <div class="api-description"><p>三类格式错误，每个变体都携带 1 起的行号与列号，足以直接定位到出错字符。</p>
+        <ul><li><code>BareQuote</code>：未加引号的字段里出现了引号，例如 <code>a"b</code>。位置指向那个引号。</li><li><code>ExtraneousQuote</code>：引号字段闭合后紧跟了别的内容，例如 <code>"a"b</code>。位置指向多余字符。</li><li><code>UnterminatedQuote</code>：文本结束时引号字段仍未闭合。位置指向<strong>开引号</strong>，便于回看。</li></ul>
+      </div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/encoding/csv/csv.qi#L23" target="_blank" rel="noopener">Source · std/encoding/csv/csv.qi:23</a></section>
+    <section class="api" id="csv-error-message"><h3><a href="#csv-error-message">method Error.message</a></h3><div class="signature">pub fun (e: Error) message(): str</div>
+      <div class="api-description"><p>生成单行英文说明，已包含行号与列号，例如 <code>bare quote in unquoted field at line 2, column 4</code>。文本稳定，可直接展示或写入日志。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/encoding/csv/csv.qi#L29" target="_blank" rel="noopener">Source · std/encoding/csv/csv.qi:29</a></section>
+    <section class="api" id="csv-error-line"><h3><a href="#csv-error-line">method Error.line</a></h3><div class="signature">pub fun (e: Error) line(): i64</div>
+      <div class="api-description"><p>返回 1 起的行号。多行引号字段内部的换行也会让行号递增，因此错误位置反映真实物理行，而不是记录序号。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/encoding/csv/csv.qi#L37" target="_blank" rel="noopener">Source · std/encoding/csv/csv.qi:37</a></section>
+    <section class="api" id="csv-error-column"><h3><a href="#csv-error-column">method Error.column</a></h3><div class="signature">pub fun (e: Error) column(): i64</div>
+      <div class="api-description"><p>返回 1 起的列号，按 UTF-8 字符计数：一个三字节的汉字仍然只占一列。列号相对当前物理行的开头。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/encoding/csv/csv.qi#L45" target="_blank" rel="noopener">Source · std/encoding/csv/csv.qi:45</a></section>
+    <section class="api" id="csv-parse"><h3><a href="#csv-parse">fun parse</a></h3><div class="signature">pub fun parse(text: str): !list[list[str]]</div>
+      <div class="api-description"><p>把整段 CSV 文本解析为记录列表，记录长度可以不同（不要求等宽）。成功时返回 <code>ok(rows)</code>；格式错误时返回 <code>csv.Error</code>，可用 <code>e.as(csv.Error)</code> 取回。</p><p>空文本成功返回空列表；空行被跳过；末尾换行不产生额外记录。字段值逐字节保留，不做裁剪或解码。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/encoding/csv/csv.qi#L218" target="_blank" rel="noopener">Source · std/encoding/csv/csv.qi:218</a></section>
+    <section class="api" id="csv-stringify"><h3><a href="#csv-stringify">fun stringify</a></h3><div class="signature">pub fun stringify(rows: list[list[str]]): str</div>
+      <div class="api-description"><p>把记录列表编码为 CSV 文本，每条记录以 <code>\n</code> 结尾（不提供 CRLF 选项）。需要时自动加引号并把 <code>"</code> 写成 <code>""</code>；只有一个空字段的记录写成 <code>""</code>，以便和空行区分。</p><p>记录里的字段数量可以不同；零字段的记录无法用 CSV 表示，会 <code>panic</code> 并给出该记录的下标。空列表返回空串。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/encoding/csv/csv.qi#L267" target="_blank" rel="noopener">Source · std/encoding/csv/csv.qi:267</a></section>
+  </section>
+  <section class="doc-section" id="csv-differences"><h2>与 Go、Python 的差异</h2>
+    <p>这里是刻意的选择，不是遗漏：</p>
+    <ul>
+      <li><strong>引号字段内的 CRLF 原样保留。</strong>Go 的 <code>encoding/csv</code> 会把引号字段中的 <code>\r\n</code> 改写成 <code>\n</code>，那会改变数据，破坏往返。Python 与本包都保留。</li>
+      <li><strong>只有一个空字段的记录写成 <code>""</code>。</strong>Go 的 Writer 写空行，于是读回来是 0 条记录，数据丢失。</li>
+      <li><strong>不把单独的 CR 当换行。</strong>Python 的 <code>csv</code> 把 <code>\r</code> 也当行结束，本包只认 LF 和 CRLF，单独的 CR 是数据。</li>
+      <li><strong>拒绝而不是容忍坏引号。</strong>Python 默认宽松：<code>a"b</code> 得到 <code>["a\"b"]</code>，<code>"a"b</code> 静默丢掉引号，未闭合的引号一路吃到文件末尾。本包与 Go 一样返回带位置的错误。</li>
+      <li><strong>空行被跳过。</strong>Python 把空行读成空记录 <code>[]</code>，本包与 Go 一样跳过。</li>
+    </ul>
+  </section>
+  <section class="doc-section" id="csv-limitations"><h2>当前尚不支持</h2>
+    <p>自定义分隔符（分号、制表符）、<code>LazyQuotes</code> 式宽松模式、注释行、<code>FieldsPerRecord</code> 等宽校验、流式 Reader/Writer、文件读写、CRLF 输出、自动类型转换、BOM 处理。需要这些时，请在本包之上自己处理文本，或先做一次预处理。</p>
+  </section>
+  <p class="footer">Qi · Standard Library / csv　 ·　 源码是最终依据。</p>
+</article>
 </main>
 <aside class="toc" aria-label="本页目录"><div class="toc-label">On this page</div><nav id="toc-links"></nav><div class="toc-help">快捷键 <span class="kbd">/</span> 搜索 API<br><span class="kbd">Esc</span> 关闭搜索</div></aside>
 </div>
@@ -431,7 +532,7 @@ fun main(): void {
   const toc = document.getElementById('toc-links');
   const search = document.getElementById('search');
   const results = document.getElementById('search-results');
-  const pkgIds = new Set(['fs', 'os', 'net', 'flag']);
+  const pkgIds = new Set(['fs', 'os', 'net', 'flag', 'csv']);
   const themeButton = document.getElementById('theme');
   const root = document.documentElement;
   let storedTheme = null;
