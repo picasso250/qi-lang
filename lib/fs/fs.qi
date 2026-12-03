@@ -1,0 +1,42 @@
+# Experimental standard package: ordinary Qi code, no compiler privileges.
+# Existing builtins are deliberately left intact for self-hosting compatibility.
+
+pub enum Error {
+    Io
+}
+
+pub fun exists(path: str): bool {
+    ret file_exists(path) == 1
+}
+
+pub fun is_dir(path: str): bool {
+    ret os_is_dir(path) == 1
+}
+
+# NOTE: The legacy read_file builtin returns an empty list both on errors and
+# for genuinely empty files. This wrapper intentionally preserves that contract;
+# do not mistake it for an error-checked read API.
+pub fun read_unchecked(path: str): list[u8] {
+    ret read_file(path)
+}
+
+# NOTE: The legacy os_list_dir primitive also cannot distinguish empty results
+# from errors; an accurate result[T, Error] wrapper needs a better primitive.
+pub fun list_dir_unchecked(path: str): list[str] {
+    ret os_list_dir(path)
+}
+
+pub fun write(path: str, data: list[u8]): result[i64, Error] {
+    let written = write_file(path, data)
+    if written != data.len {
+        ret err(Error.Io)
+    }
+    ret ok(written)
+}
+
+pub fun remove(path: str): result[void, Error] {
+    if os_remove(path) != 0 {
+        ret err(Error.Io)
+    }
+    ret ok()
+}

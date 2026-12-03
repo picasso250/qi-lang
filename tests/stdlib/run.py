@@ -1,0 +1,36 @@
+#!/usr/bin/env python3
+"""Experimental ordinary Qi fs/os packages, cross-target build and native smoke."""
+from __future__ import annotations
+
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from qi_runner import compiler_path
+
+ROOT = Path(__file__).resolve().parents[2]
+SRC = Path(__file__).with_name("smoke.qi")
+
+
+def main() -> None:
+    compiler = compiler_path()
+    host = "linux" if sys.platform.startswith("linux") else "windows"
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as directory:
+        for target in ("windows", "linux"):
+            binary = Path(directory) / (f"stdlib-{target}.exe" if target == "windows" else f"stdlib-{target}")
+            proc = subprocess.run([str(compiler), "build", "--target", target, "-o", str(binary), str(SRC)],
+                                  cwd=ROOT, capture_output=True, text=True, timeout=60)
+            assert proc.returncode == 0 and binary.is_file(), proc.stdout + proc.stderr
+            data = binary.read_bytes()
+            assert data[:2] == (b"MZ" if target == "windows" else b"\x7fE"), target
+            if target == host:
+                run = subprocess.run([str(binary)], cwd=ROOT, capture_output=True, timeout=30)
+                assert run.returncode == 0, (run.returncode, run.stdout, run.stderr)
+                assert run.stdout == b"QI_STDLIB_PROTOTYPE_OK\n", run.stdout
+    print("PASS stdlib prototype: ordinary packages; Windows/Linux images; native fs/os semantics")
+
+
+if __name__ == "__main__":
+    main()

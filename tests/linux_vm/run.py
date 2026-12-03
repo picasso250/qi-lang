@@ -150,6 +150,7 @@ def standard_sources(work: Path) -> list[tuple[str, Path, bytes]]:
         ("roundtrip", roundtrip, b"roundtrip OK"),
         # M8 Step 1: genuine two-process loopback TCP on this kernel.
         ("m8_loopback", ROOT / "tests/m8/loopback_vm.qi", b"QI_M8_LOOPBACK_OK"),
+        ("stdlib_smoke", ROOT / "tests/stdlib/smoke.qi", b"QI_STDLIB_PROTOTYPE_OK"),
     ]
 
 

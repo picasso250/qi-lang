@@ -1,0 +1,52 @@
+import "../../lib/fs"
+import "../../lib/os"
+
+fun main(): void {
+    assert(os.pid() > 0, "os.pid")
+    if host_os() == "windows" {
+        assert(fs.is_dir("lib/fs"), "fs.is_dir")
+        assert(fs.exists("lib/fs/fs.qi"), "fs.exists")
+    } else {
+        assert(fs.is_dir("/"), "fs.is_dir")
+        assert(fs.exists("/test"), "fs.exists")
+    }
+    assert(!fs.exists("missing-file-qi-test"), "fs.exists missing")
+    let file = "build/qi-stdlib-smoke.tmp"
+    if host_os() == "linux" {
+        file = "/qi-stdlib-smoke.tmp"
+    }
+    let data = bytes("Qi standard library prototype!")
+    let written = fs.write(file, data)
+    match written {
+        ok(n) => assert(n == data.len, "fs.write length"),
+        err(_) => panic("fs.write failure")
+    }
+    assert(fs.exists(file), "fs.exists created")
+    let got = fs.read_unchecked(file)
+    assert(got.len == data.len, "fs.read_unchecked length")
+    for i in 0..got.len {
+        assert(got[i] == data[i], "fs.read_unchecked bytes")
+    }
+    match fs.remove(file) {
+        ok(_) => {},
+        err(_) => panic("fs.remove failure")
+    }
+    assert(!fs.exists(file), "fs.remove removed")
+    match fs.remove("missing-file-qi-test") {
+        ok(_) => panic("fs.remove missing should fail"),
+        err(_) => {}
+    }
+    match fs.write("missing-dir-qi-test/file", data) {
+        ok(_) => panic("fs.write invalid directory should fail"),
+        err(_) => {}
+    }
+    # The old raw read primitive cannot distinguish an absent file from empty.
+    assert(fs.read_unchecked("missing-file-qi-test").len == 0, "unchecked read caveat")
+    let missing = os.run_unchecked("does-not-exist-qi-test.exe")
+    if host_os() == "windows" {
+        assert(missing == -1, "os.run_unchecked windows missing")
+    } else {
+        assert(missing == 127, "os.run_unchecked linux missing execve")
+    }
+    println("QI_STDLIB_PROTOTYPE_OK")
+}
