@@ -190,8 +190,11 @@ def lower(source: str) -> str:
     idx = next(i for i, line in enumerate(generated)
                if any(line.startswith(f"fun {name}(") for name in errors))
     generated[idx:idx] = declarations
-    return ("# Generated experiment. !T is NOT supported by the Qi compiler.\n"
-            + "\n".join(generated) + "\n")
+    from typed_match import process_typed_matches, format_issues
+    translated, issues = process_typed_matches(chr(10).join(generated) + chr(10), errors, lower=True)
+    if issues:
+        raise UnsupportedSyntax(format_issues(issues))
+    return "# Generated experiment. !T and typed err arms are NOT native Qi." + chr(10) + translated
 
 
 def main() -> None:
