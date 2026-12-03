@@ -5,6 +5,7 @@ No HTML dependency or external network access required.
 """
 from __future__ import annotations
 
+from collections import Counter
 from html.parser import HTMLParser
 from pathlib import Path
 import re
@@ -85,18 +86,26 @@ def main() -> None:
         assert package in doc.ids, package
     print('PASS docs HTML: offline, responsive, 3 packages and valid anchors')
 
-    # Every source-level public function and method must have a true signature
-    # in the HTML. An API rename/removal fails the test instead of going stale.
+    # Check in both directions: newly exported APIs must appear in the docs,
+    # and documentation must not retain signatures removed from source.
+    public_functions: set[str] = set()
+    public_types: list[str] = []
     for relative in SOURCES:
         text = (ROOT / relative).read_text(encoding='utf8')
         for line in text.splitlines():
             line = line.strip()
             if line.startswith('pub fun '):
-                sig = line.split(' {', 1)[0].strip()
-                assert sig in doc.signatures, f'undocumented public function: {relative}: {sig}'
+                public_functions.add(line.split(' {', 1)[0].strip())
             if line.startswith(('pub enum ', 'pub type ')):
-                name = line.split('{')[0].strip()
-                assert any(x.startswith(name) for x in doc.signatures), (relative, name)
+                public_types.append(line.split('{')[0].strip())
+    documented_functions = {x for x in doc.signatures if x.startswith('pub fun ')}
+    documented_types = [x.split('{')[0].strip() for x in doc.signatures
+                        if x.startswith(('pub enum ', 'pub type '))]
+    assert public_functions == documented_functions, (
+        'missing docs', public_functions - documented_functions,
+        'stale docs', documented_functions - public_functions)
+    assert Counter(public_types) == Counter(documented_types), (
+        'source types', public_types, 'documented types', documented_types)
     for relative, line in doc.source_links:
         path = ROOT / relative
         assert path.is_file(), relative
