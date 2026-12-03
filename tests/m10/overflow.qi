@@ -1,0 +1,5 @@
+fun main(): void {
+    let numerator = -9223372036854775808
+    let divisor = -1
+    println(itoa(numerator / divisor))
+}

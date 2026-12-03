@@ -169,7 +169,9 @@ def main() -> None:
                       "9223372036854775808.0", "-9223372036854777856.0"):
             probe.write_text(f"fun main(): void {{ println(itoa(i64({value}))) }}\n", encoding="ascii")
             run(qi, "build", "-o", exe, probe)
-            assert run(exe, code=1) == b"RUNTIME ERROR: float outside i64 range\n"
+            trap_out = run(exe, code=1)
+            assert trap_out.startswith(b"RUNTIME ERROR: float outside i64 range at "), trap_out
+            assert b"probe.qi:1:" in trap_out, trap_out
 
         probe.write_text('test "float" {\nlet x:f32=-01.2500E-03\n'
                          'for i in 0..2 {x+=2.0e+04}\n'

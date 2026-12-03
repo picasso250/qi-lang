@@ -19,6 +19,30 @@ python test.py                                            # stage0 + fixed point
 .\build\qi.exe test path\to\file_with_tests.qi
 ```
 
+## M10: failure-path reliability
+
+Qi now reports the *source location* for integer divide-by-zero, signed
+integer division overflow, list/slice/string bounds checks, and invalid
+float-to-integer conversion. Example of an intentional failure:
+
+```text
+RUNTIME ERROR: integer division by zero at sample.qi:4:17
+```
+
+These explicit runtime checks terminate with exit code `1` on both targets;
+they do not recover or install a general signal handler. `qi check` also
+recognizes excessive nesting and very long single-line expressions before
+recursive analysis (`E0120`), and reports unmatched opening delimiters at
+the opening token (`E0121`) without hiding later diagnostics. To reproduce:
+
+```text
+python build.py
+python tests/m10/run.py
+python test.py --linux-vm
+# Optional: verify a *failing* program inside real Linux QEMU:
+python tests/linux_vm/run.py --program tests/m10/divzero.qi --expected-exit 1
+```
+
 ## Standard library reference
 
 Browse the [**Qi standard library API documentation**](docs/stdlib.html) — a

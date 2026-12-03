@@ -1,0 +1,5 @@
+fun main(): void {
+    let numerator: u8 = 8
+    let divisor: u8 = 0
+    println(itoa(numerator / divisor))
+}

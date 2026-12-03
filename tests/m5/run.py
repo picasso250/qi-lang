@@ -101,7 +101,11 @@ def main():
                                   capture_output=True, text=True, timeout=10)
             assert proc.returncode == 1, (snippet, proc.returncode, proc.stdout)
             codes = [d["code"] for d in json.loads(proc.stdout)]
-            assert codes == [expected, "E0306"], (snippet, codes, proc.stdout)
+            # M10 adds an opener-position diagnostic for incomplete delimiters.
+            if "E0121" in codes:
+                assert codes[0] == "E0121" and codes[1:] == [expected, "E0306"], (snippet, codes, proc.stdout)
+            else:
+                assert codes == [expected, "E0306"], (snippet, codes, proc.stdout)
     print(f"PASS M5.1 native execution, PE32+, static ELF64 and {len(ERRORS)} diagnostic cases")
 
 

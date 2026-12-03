@@ -172,6 +172,7 @@ def standard_sources(work: Path) -> list[tuple[str, Path, bytes]]:
         ("m9_2_net", ROOT / "tests/m9_2/native_net.qi", b"QI_M9_2_NET_OK"),
         ("pre_post", ROOT / "tests/contracts/native_smoke.qi", b"QI_PRE_POST_NATIVE_OK"),
         ("map_pairs", ROOT / "tests/map_pairs/features.qi", b"QI_MAP_PAIRS_OK"),
+        ("m10", ROOT / "tests/m10/smoke.qi", b"QI_M10_OK"),
     ]
 
 

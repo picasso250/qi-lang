@@ -461,6 +461,17 @@ fun get_string_id(e: EmitterState, text: str): i64 {
     push(e.strings, s)
     ret s.id
 }
+# Compile-time source locations: no runtime line table.
+fun runtime_error_at(message: str, file: str, line: i64, col: i64): str {
+    let origin = ""
+    if file.len > 0 {
+        origin = file + ":"
+    }
+    ret message + " at " + origin + itoa(line) + ":" + itoa(col) + "\n"
+}
+fun runtime_error_expr(message: str, expr: AstExpr): str {
+    ret runtime_error_at(message, expr.file, expr.line, expr.col)
+}
 fun assert_prefix(expr: AstExpr): str {
     let loc = ""
     if expr.file.len > 0 {
@@ -480,7 +491,11 @@ fun collect_expr_strings(e: EmitterState, node: AstExpr): i64 {
         ret 0
     }
     if node.kind == "Call" && node.name == "i64" && node.args.len == 1 && is_float_type(node.args.data[0].resolved_type) == 1 {
-        get_string_id(e, "RUNTIME ERROR: float outside i64 range\n")
+        get_string_id(e, runtime_error_expr("RUNTIME ERROR: float outside i64 range", node))
+    }
+    if node.kind == "Binary" && (node.op == "/" || node.op == "%") && node.resolved_type == "i64" {
+        get_string_id(e, runtime_error_expr("RUNTIME ERROR: integer division by zero", node))
+        get_string_id(e, runtime_error_expr("RUNTIME ERROR: integer division overflow", node))
     }
     if node.kind == "String" || node.kind == "Embed" {
         get_string_id(e, node.value)
@@ -558,19 +573,19 @@ fun collect_expr_strings(e: EmitterState, node: AstExpr): i64 {
         collect_expr_strings(e, expr_object(node))
     } else if node.kind == "Subscript" {
         if expr_base(node).resolved_type == "str" {
-            get_string_id(e, "RUNTIME ERROR: str index out of bounds\n")
+            get_string_id(e, runtime_error_expr("RUNTIME ERROR: str index out of bounds", node))
         } else if sema_is_slice(expr_base(node).resolved_type) == 1 {
-            get_string_id(e, "RUNTIME ERROR: slice index out of bounds\n")
+            get_string_id(e, runtime_error_expr("RUNTIME ERROR: slice index out of bounds", node))
         } else {
-            get_string_id(e, "RUNTIME ERROR: list index out of bounds\n")
+            get_string_id(e, runtime_error_expr("RUNTIME ERROR: list index out of bounds", node))
         }
         collect_expr_strings(e, expr_base(node))
         collect_expr_strings(e, expr_index(node))
     } else if node.kind == "Slice" {
         if sema_is_array(expr_base(node).resolved_type) == 1 {
-            get_string_id(e, "RUNTIME ERROR: list slice out of bounds\n")
+            get_string_id(e, runtime_error_expr("RUNTIME ERROR: list slice out of bounds", node))
         } else if sema_is_slice(expr_base(node).resolved_type) == 1 {
-            get_string_id(e, "RUNTIME ERROR: slice range out of bounds\n")
+            get_string_id(e, runtime_error_expr("RUNTIME ERROR: slice range out of bounds", node))
         }
         collect_expr_strings(e, expr_base(node))
         collect_expr_strings(e, expr_index(node))
@@ -587,7 +602,7 @@ fun collect_stmt_strings(e: EmitterState, node: AstStmt): i64 {
         collect_expr_strings(e, node.object)
         collect_expr_strings(e, node.value_expr)
     } else if node.kind == "SubscriptAssign" {
-        get_string_id(e, "RUNTIME ERROR: list index out of bounds\n")
+        get_string_id(e, runtime_error_expr("RUNTIME ERROR: list index out of bounds", node.index))
         collect_expr_strings(e, node.base)
         collect_expr_strings(e, node.index)
         collect_expr_strings(e, node.value_expr)
@@ -1459,7 +1474,7 @@ fun emit_float_result(e: EmitterState, typ: str): i64 {
     }
     ret emit_inst(e, "movq rax, xmm0")
 }
-fun emit_numeric_cast(e: EmitterState, src: str, dst: str): i64 {
+fun emit_numeric_cast(e: EmitterState, src: str, dst: str, at: AstExpr): i64 {
     if dst == "u8" {
         ret emit_inst(e, "movzx eax, al")
     }
@@ -1484,7 +1499,7 @@ fun emit_numeric_cast(e: EmitterState, src: str, dst: str): i64 {
             }
             emit_inst(e, "cmp rcx, rdx")
             emit_jmp_id(e, "je", "L", valid)
-            emit_fail_exit(e, "RUNTIME ERROR: float outside i64 range\n")
+            emit_fail_at(e, "RUNTIME ERROR: float outside i64 range", at)
             emit_label_id(e, "L", valid)
             ret 0
         }
@@ -1507,7 +1522,7 @@ fun emit_call_expr(e: EmitterState, expr: AstExpr): i64 {
     }
     if name == "u8" || name == "i64" || is_float_type(name) == 1 {
         emit_expr(e, expr.args.data[0])
-        ret emit_numeric_cast(e, expr.args.data[0].resolved_type, name)
+        ret emit_numeric_cast(e, expr.args.data[0].resolved_type, name, expr)
     }
     let external = 0 - 1
     if expr.type_name == "" {
@@ -1974,15 +1989,29 @@ fun emit_binary(e: EmitterState, expr: AstExpr): i64 {
         }
         ret 0
     }
-    if expr.op == "/" {
+    if expr.op == "/" || expr.op == "%" {
+        # IDIV traps on divisor zero and signed MIN / -1; diagnose both.
+        let zero_id = fresh_label(e)
+        let overflow_id = fresh_label(e)
+        let safe_id = fresh_label(e)
+        emit_inst(e, "test rcx, rcx")
+        emit_jmp_id(e, "jz", "L", zero_id)
+        emit_inst(e, "cmp rcx, -1")
+        emit_jmp_id(e, "jne", "L", safe_id)
+        emit_mov(e, "rdx", "0x8000000000000000")
+        emit_inst(e, "cmp rax, rdx")
+        emit_jmp_id(e, "je", "L", overflow_id)
+        emit_jmp_id(e, "jmp", "L", safe_id)
+        emit_label_id(e, "L", zero_id)
+        emit_fail_at(e, "RUNTIME ERROR: integer division by zero", expr)
+        emit_label_id(e, "L", overflow_id)
+        emit_fail_at(e, "RUNTIME ERROR: integer division overflow", expr)
+        emit_label_id(e, "L", safe_id)
         emit_inst(e, "cqo")
         emit_inst(e, "idiv rcx")
-        ret 0
-    }
-    if expr.op == "%" {
-        emit_inst(e, "cqo")
-        emit_inst(e, "idiv rcx")
-        emit_mov(e, "rax", "rdx")
+        if expr.op == "%" {
+            emit_mov(e, "rax", "rdx")
+        }
         ret 0
     }
     if expr.op == "==" {
@@ -2156,7 +2185,7 @@ fun field_layout_name(t: TypeInfo): str {
     }
     ret ""
 }
-fun emit_list_bounds_and_data(e: EmitterState): i64 {
+fun emit_list_bounds_and_data(e: EmitterState, at: AstExpr): i64 {
     let oob_id = fresh_label(e)
     let ok_id = fresh_label(e)
     emit_inst(e, "test rax, rax")
@@ -2164,11 +2193,7 @@ fun emit_list_bounds_and_data(e: EmitterState): i64 {
     emit_inst(e, "cmp rax, [rcx+8]")
     emit_jmp_id(e, "jl", "L", ok_id)
     emit_label_id(e, "L", oob_id)
-    let msg_id = get_string_id(e, "RUNTIME ERROR: list index out of bounds\n")
-    emit_lea_ref_id(e, "rcx", "_str_obj_", msg_id)
-    emit_call_inst(e, "_rt_print")
-    emit_mov(e, "ecx", "1")
-    emit_call_inst(e, "_rt_exit")
+    emit_fail_at(e, "RUNTIME ERROR: list index out of bounds", at)
     emit_label_id(e, "L", ok_id)
     emit_mov(e, "rcx", "[rcx]")
     ret 0
@@ -2196,6 +2221,9 @@ fun emit_fail_exit(e: EmitterState, msg: str): i64 {
     emit_call_inst(e, "_rt_exit")
     ret 0
 }
+fun emit_fail_at(e: EmitterState, message: str, at: AstExpr): i64 {
+    ret emit_fail_exit(e, runtime_error_expr(message, at))
+}
 fun emit_subscript(e: EmitterState, expr: AstExpr): i64 {
     let base_type = expr_type(e, expr_base(expr))
     let elem_type = expr_type(e, expr)
@@ -2212,7 +2240,7 @@ fun emit_subscript(e: EmitterState, expr: AstExpr): i64 {
         emit_jmp_id(e, "jge", "L", oob_id)
         emit_jmp_id(e, "jmp", "L", ok_id)
         emit_label_id(e, "L", oob_id)
-        emit_fail_exit(e, "RUNTIME ERROR: slice index out of bounds\n")
+        emit_fail_at(e, "RUNTIME ERROR: slice index out of bounds", expr)
         emit_label_id(e, "L", ok_id)
         emit_inst(e, "mov rdx, [rcx+16]")
         emit_inst(e, "add rax, rdx")
@@ -2226,11 +2254,11 @@ fun emit_subscript(e: EmitterState, expr: AstExpr): i64 {
         emit_jmp_id(e, "jge", "L", oob_id)
         emit_jmp_id(e, "jmp", "L", ok_id)
         emit_label_id(e, "L", oob_id)
-        emit_fail_exit(e, "RUNTIME ERROR: str index out of bounds\n")
+        emit_fail_at(e, "RUNTIME ERROR: str index out of bounds", expr)
         emit_label_id(e, "L", ok_id)
         emit_inst(e, "mov rcx, [rcx]")
     } else if base_type.kind == "array" {
-        emit_list_bounds_and_data(e)
+        emit_list_bounds_and_data(e, expr)
     }
     if type_is_u8(elem_type) == 1 {
         emit_inst(e, "movzx rax, byte [rcx+rax]")
@@ -2279,9 +2307,9 @@ fun emit_slice(e: EmitterState, expr: AstExpr): i64 {
     emit_jmp_id(e, "jmp", "L", ok_id)
     emit_label_id(e, "L", fail_id)
     if bt.kind == "array" {
-        emit_fail_exit(e, "RUNTIME ERROR: list slice out of bounds\n")
+        emit_fail_at(e, "RUNTIME ERROR: list slice out of bounds", expr)
     } else {
-        emit_fail_exit(e, "RUNTIME ERROR: slice range out of bounds\n")
+        emit_fail_at(e, "RUNTIME ERROR: slice range out of bounds", expr)
     }
     emit_label_id(e, "L", ok_id)
     emit_mov(e, "rcx", "24")
@@ -3150,7 +3178,7 @@ fun emit_compound_assign(e: EmitterState, stmt: AstStmt): i64 {
         let index = temp_save_rax(e)
         emit_stack_load(e, "rcx", base)
         if bt.kind == "array" {
-            emit_list_bounds_and_data(e)
+            emit_list_bounds_and_data(e, stmt.index)
         }
         emit_mov(e, "rax", "[rcx+rax*8]")
         emit_compound_value(e, stmt, user_type(bt.name))
@@ -3183,7 +3211,7 @@ fun emit_subscript_assign(e: EmitterState, stmt: AstStmt): i64 {
     emit_expr(e, stmt.index)
     emit_stack_load(e, "rcx", base_slot)
     if base_type.kind == "array" {
-        emit_list_bounds_and_data(e)
+        emit_list_bounds_and_data(e, stmt.index)
     }
     if type_is_u8(elem_type) == 1 {
         emit_inst(e, "lea rcx, [rcx+rax]")

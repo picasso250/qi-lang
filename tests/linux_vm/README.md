@@ -27,6 +27,8 @@ To run your own Qi source:
 
 ```powershell
 python tests/linux_vm/run.py --program examples/00_hello_world.qi
+# M10: checked integer division by zero exits 1 with source location:
+python tests/linux_vm/run.py --program tests/m10/divzero.qi --expected-exit 1
 # Deliberately failing guest, with the expected return code:
 python tests/linux_vm/run.py --program path/to/exit_7.qi --expected-exit 7
 # On a nonstandard installation:
@@ -37,10 +39,10 @@ python tests/linux_vm/run.py --kernel C:\path\to\bzImage --qemu C:\path\to\qemu-
 
 The default **standard suite uses two Linux kernel boots**, not one per test:
 
-1. Build all fifteen tests as independent Qi Linux ELF binaries and place them
+1. Build all sixteen tests as independent Qi Linux ELF binaries and place them
    beside a generated Qi `/test` runner inside one initramfs. The runner
    executes `/features`, `/oracle`, `/roundtrip`, `/m8_loopback`,
-   `/m8_primitives`, `/m8_2process`, `/m8_api`, `/stdlib_smoke`, `/m9_std`, `/m9_2_native`, `/m9_2_vars`, `/m9_2_cross`, `/m9_2_net`, `/pre_post`, and `/map_pairs` in order.
+   `/m8_primitives`, `/m8_2process`, `/m8_api`, `/stdlib_smoke`, `/m9_std`, `/m9_2_native`, `/m9_2_vars`, `/m9_2_cross`, `/m9_2_net`, `/pre_post`, `/map_pairs`, and `/m10` in order.
    Each child is a distinct process, with an independently checked exit code
    and unique output marker. The orchestrator prints tagged start/end markers
    so stdout cannot accidentally be attributed to a different test.
@@ -58,7 +60,7 @@ To diagnose shared state, order dependencies, or cold-boot-specific bugs:
 python tests/linux_vm/run.py --isolated
 ```
 
-That restores **sixteen boots** (one for each of fifteen independent
+That restores **seventeen boots** (one for each of sixteen independent
 kernel lifetimes plus the negative control). Custom `--program` runs still
 boot a single isolated Linux guest. Standard batch and isolated cases both
 use the same 60-second *per-boot* timeout, without silently skipping tests.
