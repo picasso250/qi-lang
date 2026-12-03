@@ -20,6 +20,13 @@ jobs:
         with:
           name: qi-bootstrap-timing-binary-sizes
           path: build/metrics/bootstrap.json
+      - name: Measure native compiler phase baselines (fresh compilation, no cache)
+        run: python tests/metrics/build_perf.py --runs 3
+      - name: Publish compiler speed and binary-size measurements
+        uses: actions/upload-artifact@v4
+        with:
+          name: qi-real-compiler-perf
+          path: build/metrics/compile-perf.json
 
   stage2-tokens:
     runs-on: ubuntu-latest

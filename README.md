@@ -105,6 +105,29 @@ allows independently recorded input/output tokens, tool calls, fix iterations
 and elapsed time. No AI quota is consumed by the harness itself; no model
 results are claimed until fresh-agent trials have actually been performed.
 
+## Compile speed and source LOC
+
+Qi's bootstrap **does not call a C compiler**: Stage 0 is Python and emits
+x86-64 directly; Stage 1 and Stage 2 are native Qi compilers. We track
+compiler speed separately from development-loop time:
+
+```
+python build.py                   # real cold bootstrap + byte-identical fixed point
+python build.py --reuse-stage1    # hash-verified frozen bridge; still rebuilds Stage 2 twice
+python verify.py --reuse-stage1   # fast regression gate with the same verified reuse
+python verify.py --full           # no reuse: cold bootstrap and Linux QEMU
+python verify.py --perf           # repeated real compiler check/emit/build benchmarks
+python tests/metrics/stage2.py --history 20  # Git-history LOC + code/spec tokens
+```
+
+Source metrics include **code, physical, blank and comment lines** for Stage 0,
+Stage 2, frozen Stage 1, runtime, and the AI spec. `build/metrics/compile-perf.json`
+records native phase timing without caches; `build/metrics/bootstrap.json`
+separately records phase time, binary size and SHA-256 (plus an explicit cache
+flag, if applicable). Exact run modes and line-count definitions are in
+[`docs/STAGE2.md`](docs/STAGE2.md). Cached startup time is *not* claimed as
+an improvement in real compiler throughput.
+
 ## Design validation: measure, do not guess
 
 Run `python verify.py` for a fast cold-bootstrap + fixed-point + focused

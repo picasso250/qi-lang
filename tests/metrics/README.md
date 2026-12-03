@@ -80,3 +80,24 @@ restricted workspaces, checks programs against hidden inputs, and accepts
 recorded agent input/output tokens, tool calls, edit rounds and elapsed time.
 The judge's reference-program self-test is not a real AI trial. No model is
 invoked and no usage totals are invented.
+
+## Lines of code + native compilation speed
+
+`stage2.py` includes Git-history LOC: physical, nonblank, code, comment-only,
+and blank lines for Stage 0 Python, Stage 2 Qi, the runtime, the frozen Stage 1,
+and `AI_SPEC.md`. Run `python tests/metrics/test_line_counts.py` to check the
+text counting conventions. It never pretends to parse multiline code.
+
+`python tests/metrics/build_perf.py --runs 5` records repeated native `check`,
+`--asm-only` and full `build` wall time. The benchmark uses the same complete
+Stage 2 compiler sources, verifies byte-identical assembly and a self-hosting
+binary, and records sizes/hashes in `build/metrics/compile-perf.json`. This
+**does not reuse** compiler build results. The Windows CI uploads the report
+as `qi-real-compiler-perf` for each pushed commit. Machine/OS load makes
+wall time noisier than LOC, tokens or binary size.
+
+`python build.py --reuse-stage1` is a *different optimization*: it safely
+reuses an independently verified, frozen bootstrap compiler while continuing
+to recompile Stage 2 twice. Its timing is recorded separately from a genuine
+cold compile (`mode: reused_frozen_stage1` versus `mode: cold`). See
+[`docs/STAGE2.md`](../../docs/STAGE2.md) for the integrity contract.

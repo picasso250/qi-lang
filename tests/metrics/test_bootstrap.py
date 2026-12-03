@@ -6,6 +6,9 @@ Numbers are observations, not pass/fail limits: platform and machine differ.
 from __future__ import annotations
 import hashlib
 import json
+import shutil
+import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -16,6 +19,7 @@ def main() -> None:
     data = json.loads(record.read_text('utf8'))
     assert data['schema'] == 1 and data['fixed_point'] is True
     assert data['phase_count'] == 4 and data['total_seconds'] > 0
+    assert data.get('mode') in ('cold', 'reused_frozen_stage1')
     stages = data['stages']
     assert set(stages) == {'seed', 'stage1', 'stage2_gen1', 'stage2_gen2', 'stage2_final'}
     for key, value in stages.items():
@@ -23,11 +27,30 @@ def main() -> None:
         actual = path.read_bytes()
         assert value['bytes'] == len(actual) > 0, key
         assert hashlib.sha256(actual).hexdigest() == value['sha256'], key
-        if key != 'stage2_final':
+        if value.get('cached', False):
+            assert key in ('seed', 'stage1') and value['seconds'] is None, key
+        elif key != 'stage2_final':
             assert value['seconds'] > 0 and value['seconds'] <= data['total_seconds'], key
+    assert (stages['seed']['cached'] and stages['stage1']['cached']) == data['reused_stage1']
     assert stages['stage2_gen1']['sha256'] == stages['stage2_gen2']['sha256'] == stages['stage2_final']['sha256']
     assert stages['stage2_gen1']['bytes'] == stages['stage2_gen2']['bytes'] == stages['stage2_final']['bytes']
-    print('PASS bootstrap metrics: measured time + exact binary size/hash for all stages; verified fixed point')
+    # Cache is an explicit, verified optimization; tampered or mismatched
+    # binaries / input fingerprints must never count as cache hits.
+    sys.path.insert(0, str(ROOT))
+    from build import stage1_cache_key, frozen_stage1_cached
+    seed = ROOT / stages['seed']['binary']
+    stage1 = ROOT / stages['stage1']['binary']
+    key = stage1_cache_key()
+    assert frozen_stage1_cached(seed, stage1, key)
+    assert not frozen_stage1_cached(seed, stage1, key + '-changed')
+    with tempfile.TemporaryDirectory(dir=ROOT / 'build', prefix='qi-cache-test-',
+                                     ignore_cleanup_errors=True) as td:
+        modified = Path(td) / 'seed.exe'
+        shutil.copyfile(seed, modified)
+        with modified.open('ab') as stream:
+            stream.write(b'X')
+        assert not frozen_stage1_cached(modified, stage1, key)
+    print('PASS bootstrap metrics: real stage sizes/hashes, fixed point; stale or tampered cache refused')
 
 
 if __name__ == '__main__':

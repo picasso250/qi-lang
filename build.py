@@ -66,6 +66,42 @@ def sha256_file(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def stage1_cache_key() -> str:
+    """Hash the *full* Stage 0 implementation and the locked Stage 1 tree."""
+    digest = hashlib.sha256()
+    for path in sorted((ROOT / 'stage0').rglob('*.py')):
+        digest.update(path.relative_to(ROOT).as_posix().encode('utf8') + bytes([0]))
+        digest.update(path.read_bytes())
+    lock = ROOT / 'stage1' / 'SNAPSHOT.json'
+    digest.update(lock.read_bytes())
+    digest.update(sys.platform.encode('ascii'))
+    digest.update(sys.version.encode('utf8'))
+    digest.update(str(ROOT.resolve()).encode('utf8'))
+    return digest.hexdigest()
+
+
+def frozen_stage1_cached(seed: Path, stage1: Path, key: str) -> bool:
+    marker = BUILD / 'cache' / 'frozen-stage1.json'
+    try:
+        meta = json.loads(marker.read_text('utf8'))
+        return (meta.get('schema') == 1 and meta.get('key') == key
+                and seed.is_file() and stage1.is_file()
+                and meta['seed_sha256'] == sha256_file(seed)
+                and meta['stage1_sha256'] == sha256_file(stage1))
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+
+
+def save_stage1_cache(seed: Path, stage1: Path, key: str) -> None:
+    path = BUILD / 'cache' / 'frozen-stage1.json'
+    path.parent.mkdir(parents=True, exist_ok=True)
+    doc = {'schema': 1, 'key': key, 'seed_sha256': sha256_file(seed),
+           'stage1_sha256': sha256_file(stage1)}
+    tmp = path.with_suffix('.tmp')
+    tmp.write_text(json.dumps(doc, indent=2) + chr(10), encoding='utf8')
+    tmp.replace(path)
+
+
 def run(command: list[str]) -> None:
     subprocess.run(command, cwd=ROOT, check=True)
 
@@ -102,7 +138,7 @@ def compile_self(compiler: Path, output: Path, sources: tuple[str, ...]) -> floa
     return elapsed
 
 
-def bootstrap(clean: bool = False) -> Path:
+def bootstrap(clean: bool = False, reuse_stage1: bool = False) -> Path:
     start_total = time.perf_counter()
     # A failed new build must never leave an old success metrics artifact.
     old_report = BUILD / 'metrics' / 'bootstrap.json'
@@ -118,13 +154,21 @@ def bootstrap(clean: bool = False) -> Path:
     gen2 = BUILD / "gen2" / f"qi{EXE_EXT}"
     final = BUILD / f"qi{EXE_EXT}"
 
-    print("=== [1/4] Stage-0 (Python) -> frozen stage1 seed ===", flush=True)
-    t_seed = build_seed(seed)
-    print(f"seed: {seed.stat().st_size} bytes  sha256={sha256_file(seed)}  ({t_seed:.3f} s)\n", flush=True)
+    key = stage1_cache_key()
+    cached = reuse_stage1 and not clean and frozen_stage1_cached(seed, stage1, key)
+    if cached:
+        t_seed = None
+        t_stage1 = None
+        print('=== [1-2/4] Reusing verified frozen Stage 1 binaries (hash-checked) ===', flush=True)
+        print(f"seed sha256={sha256_file(seed)}; stage1 sha256={sha256_file(stage1)}", flush=True)
+    else:
+        print("=== [1/4] Stage-0 (Python) -> frozen stage1 seed ===", flush=True)
+        t_seed = build_seed(seed)
+        print(f"seed: {seed.stat().st_size} bytes sha256={sha256_file(seed)} ({t_seed:.3f}s)", flush=True)
 
-    print("=== [2/4] Seed -> frozen Stage 1 compiler ===", flush=True)
-    t_stage1 = compile_self(seed, stage1, STAGE1_SOURCES)
-    print(f"stage1: {stage1.stat().st_size} bytes sha256={sha256_file(stage1)} ({t_stage1:.3f} s)", flush=True)
+        print("=== [2/4] Seed -> frozen Stage 1 compiler ===", flush=True)
+        t_stage1 = compile_self(seed, stage1, STAGE1_SOURCES)
+        print(f"stage1: {stage1.stat().st_size} bytes sha256={sha256_file(stage1)} ({t_stage1:.3f} s)", flush=True)
 
     print("=== [3/4] Stage 1 -> evolving Stage 2 (generation 1) ===", flush=True)
     t_gen1 = compile_self(stage1, gen1, STAGE2_SOURCES)
@@ -140,6 +184,7 @@ def bootstrap(clean: bool = False) -> Path:
         raise RuntimeError(f"Fixed-point mismatch: gen1={h1} != gen2={h2}")
 
     shutil.copy2(gen2, final)
+    save_stage1_cache(seed, stage1, key)
     stages = (
         ('seed', seed, t_seed),
         ('stage1', stage1, t_stage1),
@@ -155,11 +200,14 @@ def bootstrap(clean: bool = False) -> Path:
         'unit_size': 'bytes',
         'fixed_point': True,
         'phase_count': 4,
+        'mode': 'reused_frozen_stage1' if cached else 'cold',
+        'reused_stage1': cached,
         'total_seconds': round(time.perf_counter() - start_total, 6),
         'stages': {
             name: {
                 'binary': str(path.relative_to(ROOT)).replace(chr(92), '/'),
-                'seconds': round(seconds, 6) if name != 'stage2_final' else None,
+                'seconds': round(seconds, 6) if seconds is not None else None,
+                'cached': name in ('seed', 'stage1') and cached,
                 'bytes': path.stat().st_size,
                 'sha256': sha256_file(path),
             } for name, path, seconds in stages
@@ -179,8 +227,10 @@ def bootstrap(clean: bool = False) -> Path:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--clean", action="store_true", help="Remove build/ before bootstrapping")
+    parser.add_argument("--reuse-stage1", action="store_true",
+                        help="Reuse frozen seed and Stage1 only if all sources, platform and binary SHA-256 hashes match (still compile Stage2 twice)")
     args = parser.parse_args()
-    bootstrap(clean=args.clean)
+    bootstrap(clean=args.clean, reuse_stage1=args.reuse_stage1)
     return 0
 
 

@@ -83,3 +83,65 @@ artifacts from equivalent CI runners, not extrapolating from source size.
 The `stage2.py` JSON report includes `latest_local_bootstrap` only if a
 validated build record exists; that observation is clearly separate from
 the Git-source history. The full `verify.py --metrics` gate prints both.
+
+## Source LOC and *real* compiler performance
+
+`tests/metrics/stage2.py` now measures, for each exact Git revision,
+**physical lines, nonblank lines, code lines, comment-only lines and blank
+lines** for Stage 0 Python, Stage 2 Qi, runtime, frozen Stage 1, and the
+AI spec. Code LOC excludes whitespace-only lines and full-line comments
+(`#` for Python/Qi; `;` for private assembly). It is a stable text metric,
+**not** a statement count or a lexical parser. Multiline literals count as
+physical lines. `AI_SPEC.md` headings are not code comments; its physical
+line count and tokens are shown separately.
+
+Benchmark real compilation using the *same* compiler and source inputs:
+
+```
+python tests/metrics/build_perf.py --runs 5
+python verify.py --perf                 # full check + repeated phase benchmark
+```
+
+`build/metrics/compile-perf.json` records repeated wall time for native
+`qi check` (parse + semantic check), `qi build --asm-only --asm ...`
+(parse + semantic check + assembly text generation), and complete native
+`qi build` (including assembling and writing the executable). It validates
+that the normal build and assembly-only mode generate **identical assembly
+bytes** and that the output self-hosts byte-identically. The differences
+between medians are rough phase estimates, not instrumented CPU-only timings;
+`--asm-only` also writes a multi-megabyte assembly file. CI uploads a separate
+`qi-real-compiler-perf` artifact using the same workflow runner for each
+individual commit. Compare timings only on similar hardware/OS.
+
+**Important:** Qi directly generates x86-64 PE or ELF machine code. There is
+*no C compiler* in the bootstrap pipeline. The Python Stage 0 includes its own
+assembler; later stages are native Qi binaries with their own assembler.
+
+## Safe development-mode reuse of the frozen bridge
+
+```
+python build.py                     # always cold, four actual compilations
+python build.py --reuse-stage1      # reuse frozen Stage1 only when verified
+python verify.py --reuse-stage1     # same, plus fast behavioral regressions
+python verify.py --full             # cold + full QEMU release-quality validation
+```
+
+`--reuse-stage1` checks SHA-256 of the frozen Seed and Stage 1 binaries,
+compares a fingerprint of all `stage0/*.py`, the frozen Stage1 snapshot,
+Python runtime/platform, and repository location. A missing/mismatching
+fingerprint falls back to the cold bootstrap. **Stage 2 is still compiled
+twice and both outputs must be byte-identical.** Stage 0 now reads its runtime
+from `stage1/runtime/` rather than mutable `runtime/` so the frozen bridge is
+actually independent of future Stage 2 runtime changes.
+
+Cached phases appear in `bootstrap.json` with `seconds: null` and
+`cached: true`, plus a top-level `mode` and `reused_stage1` flag. The faster
+warm-developer-loop number must never be presented as a faster compiler.
+Always compare `mode: cold` results separately from cached runs.
+
+10× cold-compilation is **not proven**. The remaining expensive phase is
+assembly + relocation/linking of a large intermediate *text* assembly stream;
+possible future projects include eliminating that round-trip via direct
+machine-code emission and indexing the front end's symbol lookups. Require
+controlled measurements and byte-identical behavior before accepting such
+changes, rather than adding a complex implementation on speculation.
