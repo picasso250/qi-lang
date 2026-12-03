@@ -3,8 +3,8 @@ enum FetchError {
     PermissionDenied
 }
 fun get(path: str): !str {
-    if path == "missing" { ret fail(FetchError.NotFound(path)) }
-    if path == "denied" { ret fail(FetchError.PermissionDenied) }
+    if path == "missing" { err FetchError.NotFound(path) }
+    if path == "denied" { err FetchError.PermissionDenied }
     ret "data:" + path
 }
 fun load(path: str): !str { ret get(path)? }

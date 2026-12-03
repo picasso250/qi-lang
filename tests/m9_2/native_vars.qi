@@ -3,11 +3,11 @@ enum Fault { Oops }
 type Box { value: i64 }
 
 fun conventional(): !i64 {
-    ret fail(Fault.Oops)
+    err Fault.Oops
 }
 
 fun (b: Box) maybe(): !i64 {
-    ret fail(Fault.Oops)
+    err Fault.Oops
 }
 
 fun via_let(): !i64 {
@@ -28,7 +28,7 @@ fun via_method(): !i64 {
 
 fun via_fail_var(): !i64 {
     let e = Fault.Oops
-    ret fail(e)
+    err e
 }
 
 fun test_void(): !void {

@@ -1,0 +1,51 @@
+enum Problem {
+    BadNumber
+    Missing(str)
+}
+fun parse_number(s: str): !i64 {
+    let n = parse_i64(s) ?? err Problem.BadNumber
+    ret n
+}
+fun choose(flag: bool): !i64 {
+    let n = if flag { err Problem.BadNumber } else { 9 }
+    ret n
+}
+fun decide(flag: bool): !i64 {
+    match flag {
+        true => err Problem.Missing("item")
+        false => ret 7
+    }
+}
+fun main(): void {
+    match parse_number("nope") {
+        ok(_) => panic("expected failure")
+        err(e) => assert(e.message() == "Problem.BadNumber")
+    }
+    match parse_number("19") {
+        ok(n) => assert(n == 19)
+        err(_) => panic("unexpected")
+    }
+    match choose(true) {
+        ok(_) => panic("expected failure")
+        err(e) => assert(e.is(Problem))
+    }
+    match choose(false) {
+        ok(n) => assert(n == 9)
+        err(_) => panic("unexpected")
+    }
+    match decide(true) {
+        ok(_) => panic("expected failure")
+        err(e) => match e.as(Problem) {
+            some(raw) => match raw {
+                Problem.Missing(path) => assert(path == "item")
+                Problem.BadNumber => panic("wrong variant")
+            }
+            none => panic("lost error")
+        }
+    }
+    match decide(false) {
+        ok(n) => assert(n == 7)
+        err(_) => panic("unexpected")
+    }
+    println("QI_ERR_STATEMENT_OK")
+}

@@ -150,9 +150,9 @@ fun main(): void {
     <section class="api" id="fs-list-dir-unchecked"><h3><a href="#fs-list-dir-unchecked">fun list_dir_unchecked</a></h3><div class="signature">pub fun list_dir_unchecked(path: str): list[str]</div>
       <div class="api-description"><p>从路径返回目录项名称列表。与 <code>read_unchecked</code> 一样，当前底层调用无法区分“空目录”和“读取目录失败”。不承诺返回顺序。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/fs/fs.qi#L25" target="_blank" rel="noopener">Source · std/fs/fs.qi:25</a></section>
     <section class="api" id="fs-write"><h3><a href="#fs-write">fun write</a></h3><div class="signature">pub fun write(path: str, data: list[u8]): !i64</div>
-      <div class="api-description"><p>将 <code>data</code> 写入路径。只有底层报告的写入字节数与 <code>data.len</code> 一致，才成功返回写入字节数；否则执行 <code>ret fail(Error.Io)</code>。</p><p>目前没有原子写入、追加模式或细化的错误码保证。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/fs/fs.qi#L29" target="_blank" rel="noopener">Source · std/fs/fs.qi:29</a></section>
+      <div class="api-description"><p>将 <code>data</code> 写入路径。只有底层报告的写入字节数与 <code>data.len</code> 一致，才成功返回写入字节数；否则执行 <code>err Error.Io</code>。</p><p>目前没有原子写入、追加模式或细化的错误码保证。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/fs/fs.qi#L29" target="_blank" rel="noopener">Source · std/fs/fs.qi:29</a></section>
     <section class="api" id="fs-remove"><h3><a href="#fs-remove">fun remove</a></h3><div class="signature">pub fun remove(path: str): !void</div>
-      <div class="api-description"><p>删除给定路径。底层 <code>os_remove</code> 返回零时成功完成，非零时执行 <code>ret fail(Error.Io)</code>。当前没有递归删除目录的接口。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/fs/fs.qi#L37" target="_blank" rel="noopener">Source · std/fs/fs.qi:37</a></section>
+      <div class="api-description"><p>删除给定路径。底层 <code>os_remove</code> 返回零时成功完成，非零时执行 <code>err Error.Io</code>。当前没有递归删除目录的接口。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/fs/fs.qi#L37" target="_blank" rel="noopener">Source · std/fs/fs.qi:37</a></section>
   </section>
   <p class="footer">Qi · Standard Library / fs　 ·　 源码是最终依据。</p>
 </article>

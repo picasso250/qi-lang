@@ -8,7 +8,7 @@ fun write_note(path: str): !i64 {
 }
 
 fun fail_local(): !i64 {
-    ret fail(LocalError.Missing)
+    err LocalError.Missing
 }
 
 fun combined(path: str, want_fail: bool): !i64 {

@@ -29,14 +29,14 @@ pub fun list_dir_unchecked(path: str): list[str] {
 pub fun write(path: str, data: list[u8]): !i64 {
     let written = write_file(path, data)
     if written != data.len {
-        ret fail(Error.Io)
+        err Error.Io
     }
     ret written
 }
 
 pub fun remove(path: str): !void {
     if os_remove(path) != 0 {
-        ret fail(Error.Io)
+        err Error.Io
     }
     ret
 }

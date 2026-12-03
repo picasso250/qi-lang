@@ -22,10 +22,11 @@ def qi(*args: object, success: bool = True) -> str:
 
 
 def main() -> None:
-    with tempfile.TemporaryDirectory(dir=ROOT / 'build', prefix='open-error-') as dirname:
+    with tempfile.TemporaryDirectory(dir=ROOT / 'build', prefix='open-error-', ignore_cleanup_errors=True) as dirname:
         d = Path(dirname)
         for source, expected in ((HERE / 'open.qi', 'QI_OPEN_ERROR_OK'),
-                                 (HERE / 'first_class.qi', 'QI_FIRST_CLASS_OK')):
+                                 (HERE / 'first_class.qi', 'QI_FIRST_CLASS_OK'),
+                                 (HERE / 'error_stmt.qi', 'QI_ERR_STATEMENT_OK')):
             for target in ('windows', 'linux'):
                 qi('check', '--target', target, source)
                 binary = d / (source.stem + '-' + target + ('.exe' if target == 'windows' else ''))
@@ -35,7 +36,7 @@ def main() -> None:
                     out = subprocess.run([str(binary)], cwd=ROOT, capture_output=True,
                                          text=True, timeout=15)
                     assert out.returncode == 0 and out.stdout.strip() == expected, (source, out.stdout, out.stderr)
-        print('PASS open !T: two host programs, first-class containers, recoverable enum payload, PE & ELF')
+        print('PASS open !T: three host programs, err statement, recoverable payload, PE & ELF')
 
         # A separately-named source simulates a legacy nominal result moving
         # through a modern open !T function without losing its original value.
@@ -67,7 +68,7 @@ fun main(): void {
         print('PASS open !T: legacy typed result to open error preserves type and payload through hops')
 
         text_file = d / 'string_failure.qi'
-        text_file.write_text('''fun low(): !i64 { ret fail("disk full") }
+        text_file.write_text('''fun low(): !i64 { err "disk full" }
 fun high(): !i64 { ret low()? }
 fun main(): void {
     match high() {
@@ -95,6 +96,16 @@ fun main(): void {
         errors = json.loads(qi('check', '--error-format=json', bad, success=False))
         assert any(x['code'] == 'E0304' for x in errors), errors
         print('PASS open !T: explicit assignment cannot silently wrap a bare value')
+        negative_cases = [
+            ('err "oops"', 'void', 'E0405'),
+            ('err', '!i64', 'E0118'),
+            ('ret fail("legacy")', '!i64', 'E0114'),
+        ]
+        for body, ret_type, code in negative_cases:
+            bad.write_text('fun invalid(): ' + ret_type + ' {' + chr(10) + '    ' + body + chr(10) + '}' + chr(10), encoding='utf8')
+            errors = json.loads(qi('check', '--error-format=json', bad, success=False))
+            assert code in [x['code'] for x in errors], (body, errors)
+        print('PASS err: invalid return type, missing payload, legacy syntax migration diagnostic')
     print('PASS open error language contract')
 
 

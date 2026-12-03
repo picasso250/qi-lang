@@ -3976,6 +3976,20 @@ fun sema_check_stmt(ctx: SemaCtx, stmt: AstStmt): i64 {
         ret 0
     }
     if stmt.kind == "Return" {
+        if stmt.op == "error_syntax" {
+            let err_t = sema_check_expr(ctx, stmt.expr)
+            if sema_is_result(ctx.current_ret_type) == 0 || sema_result_err(ctx.current_ret_type) != "error" {
+                let d = sema_err_stmt(ctx, "E0405", stmt, "'err value' requires a !T function")
+                diag_detail(d, "!T return type", sema_fmt_type(ctx.current_ret_type), "change the return type to !T or handle the failure locally")
+            }
+            if err_t == "void" {
+                let d = sema_err_stmt(ctx, "E0314", stmt, "cannot return void as an error")
+                diag_detail(d, "non-void error value", "void", "")
+            }
+            stmt.op = "effect_fail"
+            stmt.type_name = err_t
+            ret 1
+        }
         if sema_is_result(ctx.current_ret_type) == 1 && sema_result_err(ctx.current_ret_type) == "error" {
             let ok_type = sema_result_ok(ctx.current_ret_type)
             if stmt.expr.kind == "" {
@@ -3986,21 +4000,9 @@ fun sema_check_stmt(ctx: SemaCtx, stmt: AstStmt): i64 {
                 stmt.op = "effect_ok"
                 ret 1
             }
-            if stmt.expr.kind == "Call" && stmt.expr.name == "fail" {
-                if stmt.expr.args.len != 1 {
-                    let d = sema_err_stmt(ctx, "E0312", stmt, "fail expects exactly one error value")
-                    diag_detail(d, "fail(error)", itoa(stmt.expr.args.len) + " arguments", "")
-                    ret 1
-                }
-                let failure = stmt.expr.args.data[0]
-                let failure_t = sema_check_expr(ctx, failure)
-                if failure_t == "void" {
-                    let d = sema_err_stmt(ctx, "E0314", stmt, "cannot fail with void")
-                    diag_detail(d, "non-void error value", "void", "")
-                }
-                stmt.expr = failure
-                stmt.op = "effect_fail"
-                stmt.type_name = failure_t
+            if stmt.expr.kind == "Call" && stmt.expr.name == "fail" && sema_find_func(ctx.program, sema_qualify_name(ctx.current_pkg, "fail")) < 0 {
+                let d = sema_err_stmt(ctx, "E0114", stmt, "obsolete pseudo-call 'ret fail(...)'")
+                diag_detail(d, "err error_value", "ret fail(...) ", "use 'err value' to return a failure")
                 ret 1
             }
             let actual = sema_check_expr_expect(ctx, stmt.expr, ok_type)

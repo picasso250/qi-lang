@@ -74,8 +74,8 @@ def main() -> None:
         # A signature remains stable when the implementation gains a new source of failure.
         before = '''enum Original { A }
 enum Later { B }
-fun extra(): !i64 { ret fail(Later.B) }
-fun service(): !i64 { ret fail(Original.A) }
+fun extra(): !i64 { err Later.B }
+fun service(): !i64 { err Original.A }
 fun main(): void {
     match service() {
         ok(_) => panic("unexpected success")
@@ -84,7 +84,7 @@ fun main(): void {
 }
 '''
         execute(work, 'before', before, 'Original.A')
-        after = before.replace('fun service(): !i64 { ret fail(Original.A) }',
+        after = before.replace('fun service(): !i64 { err Original.A }',
                                'fun service(): !i64 {\n    let x = extra()?\n    ret x\n}')
         execute(work, 'after', after, 'Later.B')
         print('PASS open !T: changed internal error origin, unchanged signature and caller')
@@ -94,7 +94,7 @@ fun main(): void {
         pkg_dir = private_dir / 'lib'
         pkg_dir.mkdir()
         (pkg_dir / 'lib.qi').write_text('''enum Secret { Hidden(i64) }
-pub fun sample(): !i64 { ret fail(Secret.Hidden(42)) }
+pub fun sample(): !i64 { err Secret.Hidden(42) }
 ''', encoding='utf8')
         (private_dir / 'main.qi').write_text('''import "lib"
 fun main(): void {
@@ -121,7 +121,7 @@ fun main(): void {
 }
 ''', 'E0406')
         negative(work, '''enum MyError { Oops }
-fun f(): !i64 { ret fail(MyError.Oops) }
+fun f(): !i64 { err MyError.Oops }
 fun main(): void {
     match f() { ok(n) => println(itoa(n)) }
 }
@@ -132,7 +132,7 @@ fun main(): void {
 }
 ''', 'E0304')
         negative(work, '''enum E { A }
-fun f(): !i64 { ret fail(E.A) }
+fun f(): !i64 { err E.A }
 fun main(): void {
     match f() { ok(n) => {}, err(e) => e.as(Nonexistent) }
 }

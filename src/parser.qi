@@ -1041,6 +1041,32 @@ fun parse_return_stmt(p: Parser): AstStmt {
     }
     ret node
 }
+# Contextual 'err value' is a terminating failure statement.
+# Keep err(...) available as a legacy result constructor and match pattern.
+fun is_error_stmt(p: Parser): i64 {
+    if peek_kind(p, "ID") == 0 || peek(p).text != "err" {
+        ret 0
+    }
+    if p.pos + 1 < p.tokens.len {
+        let next = p.tokens.data[p.pos + 1].kind
+        if next == "LPAREN" || next == "ASSIGN" || next == "PLUS_ASSIGN" || next == "MINUS_ASSIGN" {
+            ret 0
+        }
+    }
+    ret 1
+}
+fun parse_error_stmt(p: Parser): AstStmt {
+    let kw = advance(p)
+    let node = ast_stmt("Return")
+    set_stmt_span(node, p.source_path, kw)
+    node.op = "error_syntax"
+    if peek_kind(p, "NEWLINE") == 1 || peek_kind(p, "RBRACE") == 1 || peek_kind(p, "EOF") == 1 {
+        parser_err_tok(p, "E0118", peek(p), "'err' requires an error value")
+        ret node
+    }
+    node.expr = parse_expr(p)
+    ret node
+}
 fun parse_let_stmt(p: Parser): AstStmt {
     let kw = expect(p, "LET")
     let name = expect(p, "ID")
@@ -1240,6 +1266,9 @@ fun is_transfer(kind: str): i64 {
     ret 0
 }
 fun parse_arm_stmt(p: Parser): AstStmt {
+    if is_error_stmt(p) == 1 {
+        ret parse_error_stmt(p)
+    }
     if peek_kind(p, "RETURN") == 1 {
         ret parse_return_stmt(p)
     }
@@ -1253,7 +1282,7 @@ fun parse_arm_stmt(p: Parser): AstStmt {
 }
 fun parse_stmt(p: Parser): AstStmt {
     let t = peek(p)
-    if is_transfer(t.kind) == 1 || is_assignment(p) == 1 {
+    if is_transfer(t.kind) == 1 || is_error_stmt(p) == 1 || is_assignment(p) == 1 {
         let node = parse_arm_stmt(p)
         expect_stmt_end(p)
         ret node
@@ -1520,7 +1549,7 @@ fun parse_match_arm(p: Parser): AstMatchArm {
     }
     let saved = p.allow_struct_lit
     p.allow_struct_lit = 1
-    if is_transfer(peek(p).kind) == 1 || is_assignment(p) == 1 {
+    if is_transfer(peek(p).kind) == 1 || is_error_stmt(p) == 1 || is_assignment(p) == 1 {
         arm.is_block = 1
         arm.body = ast_block()
         push(arm.body.stmts, parse_arm_stmt(p))
@@ -1725,7 +1754,7 @@ fun parse_if_branch(p: Parser, arm: AstMatchArm): i64 {
         ret 0
     }
     skip_newlines(p)
-    if is_transfer(peek(p).kind) == 1 {
+    if is_transfer(peek(p).kind) == 1 || is_error_stmt(p) == 1 {
         arm.is_block = 1
         arm.body = ast_block()
         push(arm.body.stmts, parse_arm_stmt(p))
@@ -2110,7 +2139,7 @@ fun parse_expr(p: Parser): AstExpr {
         let node = ast_expr("Coalesce")
         set_expr_span(node, p.source_path, op)
         expr_set_left(node, left)
-        if is_transfer(peek(p).kind) == 1 {
+        if is_transfer(peek(p).kind) == 1 || is_error_stmt(p) == 1 {
             let arm = ast_arm(p, op)
             arm.is_block = 1
             arm.body = ast_block()

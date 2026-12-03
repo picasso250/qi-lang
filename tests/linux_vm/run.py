@@ -175,6 +175,7 @@ def standard_sources(work: Path) -> list[tuple[str, Path, bytes]]:
         ("m10", ROOT / "tests/m10/smoke.qi", b"QI_M10_OK"),
         ("open_error", ROOT / "tests/open_error/open.qi", b"QI_OPEN_ERROR_OK"),
         ("first_class", ROOT / "tests/open_error/first_class.qi", b"QI_FIRST_CLASS_OK"),
+        ("err_stmt", ROOT / "tests/open_error/error_stmt.qi", b"QI_ERR_STATEMENT_OK"),
     ]
 
 

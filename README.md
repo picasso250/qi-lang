@@ -19,6 +19,28 @@ python test.py                                            # stage0 + fixed point
 .\build\qi.exe test path\to\file_with_tests.qi
 ```
 
+## Design validation: measure, do not guess
+
+Run `python verify.py` for a fast cold-bootstrap + fixed-point + focused
+behavior gate, or `python verify.py --full` for **all** tests including Linux
+QEMU. `python verify.py --metrics` additionally compiles and executes five
+behaviorally checked reference tasks in **Qi, Go, and Rust**, then measures
+source token counts with `cl100k_base` (optional Go/Rust/tiktoken install).
+
+`tests/metrics/cases.json` is the executable oracle: 3 input vectors per task,
+45 verified executions across the three languages. Baseline numbers and
+methodology are in [`tests/metrics/README.md`](tests/metrics/README.md).
+The machine-readable report is `build/metrics/latest.json`. To make token
+regression a conscious gate rather than a race to shorter incorrect code:
+
+```
+python tests/metrics/measure.py --max-qi-growth 0.15
+```
+
+Code size is only one component of AI cost; the report also measures
+`docs/AI_SPEC.md` and one structured diagnostic. A real claim of 10x agent
+productivity will require controlled end-to-end agent/task measurements.
+
 ## M10: failure-path reliability
 
 Qi now reports the *source location* for integer divide-by-zero, signed
@@ -136,7 +158,7 @@ Use `qi fmt` to normalize `pre` / `post` indentation.
 
 **Qi now has one preferred public error form: `!T`.** It is a first-class
 success/failure value, usable in returns, variables, parameters, structs,
-`list[!T]`, and `option[!T]`. `ret value` succeeds; `ret fail(error_value)`
+`list[!T]`, and `option[!T]`. `ret value` succeeds; `err error_value`
 returns a failure; `?` propagates it without rewriting its nominal identity.
 
 ```qi

@@ -5,7 +5,7 @@ enum ReadError {
 
 fun read(path: str): !str {
     if path == "bad" {
-        ret fail(ReadError.Missing(path))
+        err ReadError.Missing(path)
     }
     ret "ok"
 }

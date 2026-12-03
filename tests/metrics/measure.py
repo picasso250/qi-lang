@@ -76,7 +76,7 @@ def validate(manifest: dict, langs: tuple[str, ...], count_tokens) -> tuple[list
     used = set()
     records = []
     checked = 0
-    with tempfile.TemporaryDirectory(prefix='qi-metrics-') as td:
+    with tempfile.TemporaryDirectory(prefix='qi-metrics-', ignore_cleanup_errors=True) as td:
         for case in cases:
             cid = case['id']
             if cid in used or cid not in ('even_sum', 'frequency', 'parse_sum', 'rectangle', 'error_flow'):
