@@ -1,0 +1,7 @@
+fun main(): void {
+    let counts: map[str, i64] = {}
+    for word in argv[1].split(",") {
+        counts.set(word, (counts.get(word) ?? 0) + 1)
+    }
+    println(itoa(counts.get("red") ?? 0) + "," + itoa(counts.get("blue") ?? 0) + "," + itoa(counts.get("green") ?? 0))
+}

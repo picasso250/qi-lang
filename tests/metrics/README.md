@@ -1,0 +1,52 @@
+# Qi Language-Design Metrics (v1)
+
+The compiler is not the oracle. **Running programs with equivalent observable
+behavior is the oracle.** Only compare token counts after all programs compile
+and produce identical stdout, stderr, and exit code for all cases in `cases.json`.
+
+This suite contains five small, predeclared tasks, three independent test
+vectors for each, and corresponding Qi, Go, and Rust implementations. Every
+implementation uses only its language's standard library. Keep all three
+solutions idiomatic and maintain the *same task definition*. Resist optimizing
+one version only to win a metric. Inputs are bounded and intentionally avoid
+subtle platform/overflow differences.
+
+Run from the repository root:
+
+```
+python verify.py                     # cold bootstrap + fast Qi behavior gate
+python verify.py --full              # all regressions and real QEMU Linux
+python verify.py --metrics           # additionally verify 45 Go/Rust/Qi runs
+python tests/metrics/measure.py --max-qi-growth 0.15  # optional token growth gate
+python tests/metrics/measure.py --write-baseline       # deliberately reset baseline
+```
+
+Cross-language mode requires optional locally installed `go`, `rustc`, and
+`python -m pip install tiktoken`. It uses `cl100k_base` BPE **for all three
+languages** (not their languages' native lexical tokenizers). The encoding
+name, tokenizer version, per-case source hashes, nonblank LOC, exact token
+counts, and measured ratios are written to `build/metrics/latest.json`.
+The baseline is `tests/metrics/baseline.json`, and is not changed except by an
+explicit `--write-baseline` run that successfully verifies all 45 executions.
+The standard Qi-only test requires only the stdlib and the built Qi executable.
+
+**What these numbers mean:**
+
+- `source_tokens`: implementation source with normal formatting and imports;
+  no prompts, test harness, language docs, or compiler diagnostics included.
+- `per_task_geomean_qi_go` and `per_task_geomean_qi_rust`: avoid allowing a
+  single large task to dominate. Ratios below 1 favor Qi. Total tokens are
+  also reported, but not used to declare a language universally superior.
+- `context.ai_spec_tokens`: **read cost proxy**, entire `docs/AI_SPEC.md`.
+- `context.diagnostic`: **debug read cost proxy**, size of one structured
+  missing-field diagnostic (`E0204`), validated against a real compiler run.
+- Neither source tokens nor these proxies measure real AI agent productivity.
+  For real 10× claims, later record per-task tool calls, total input/output
+  tokens, elapsed time and successful iterations in a controlled AI study.
+
+These five examples are a **seed benchmark**, not a representative corpus.
+They are deliberately small, so small differences and tokenizer bias can
+change rankings. No arbitrary 25% advantage threshold is encoded as a gate.
+Correctness gates are mandatory; token regression alerts are advisory unless
+`--max-qi-growth` is explicitly requested. Never trade away correctness to
+improve the token count.

@@ -1,0 +1,22 @@
+enum FetchError {
+    NotFound(str)
+    PermissionDenied
+}
+fun get(path: str): !str {
+    if path == "missing" { ret fail(FetchError.NotFound(path)) }
+    if path == "denied" { ret fail(FetchError.PermissionDenied) }
+    ret "data:" + path
+}
+fun load(path: str): !str { ret get(path)? }
+fun main(): void {
+    match load(argv[1]) {
+        ok(value) => println("OK:" + value)
+        err(e) => match e.as (FetchError) {
+            some(original) => match original {
+                FetchError.NotFound(_) => println("ERR:missing")
+                FetchError.PermissionDenied => println("ERR:denied")
+            }
+            none => panic("unexpected error")
+        }
+    }
+}

@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "cases": [
+    {"id": "even_sum", "description": "Sum even integers in [0,n]", "vectors": [{"args": ["10"], "stdout": "30\n"}, {"args": ["100"], "stdout": "2550\n"}, {"args": ["1"], "stdout": "0\n"}]},
+    {"id": "frequency", "description": "Count words using an ordinary map", "vectors": [{"args": ["red,blue,red,green,blue,red"], "stdout": "3,2,1\n"}, {"args": ["green,red"], "stdout": "1,0,1\n"}, {"args": ["other,other"], "stdout": "0,0,0\n"}]},
+    {"id": "parse_sum", "description": "Parse comma-separated numbers and skip invalid input", "vectors": [{"args": ["12,-2,bad,30"], "stdout": "40\n"}, {"args": ["0,0"], "stdout": "0\n"}, {"args": ["999,x,-9"], "stdout": "990\n"}]},
+    {"id": "rectangle", "description": "Struct construction and two pure functions", "vectors": [{"args": ["7:9"], "stdout": "63:32\n"}, {"args": ["1:1"], "stdout": "1:4\n"}, {"args": ["0:25"], "stdout": "0:50\n"}]},
+    {"id": "error_flow", "description": "Propagate a typed failure across a function boundary", "vectors": [{"args": ["alpha"], "stdout": "OK:data:alpha\n"}, {"args": ["missing"], "stdout": "ERR:missing\n"}, {"args": ["denied"], "stdout": "ERR:denied\n"}]}
+  ]
+}

@@ -1,0 +1,10 @@
+fun main(): void {
+    let total = 0
+    for item in argv[1].split(",") {
+        match parse_i64(item) {
+            some(n) => total += n
+            none => {}
+        }
+    }
+    println(itoa(total))
+}
