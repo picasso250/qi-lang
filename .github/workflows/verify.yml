@@ -15,6 +15,11 @@ jobs:
           python-version: '3.12'
       - name: Bootstrap, verify fixed point and language oracle
         run: python verify.py
+      - name: Publish measured bootstrap durations and executable sizes
+        uses: actions/upload-artifact@v4
+        with:
+          name: qi-bootstrap-timing-binary-sizes
+          path: build/metrics/bootstrap.json
 
   stage2-tokens:
     runs-on: ubuntu-latest

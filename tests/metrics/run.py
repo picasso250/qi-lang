@@ -5,7 +5,7 @@ import subprocess
 import sys
 
 if __name__ == '__main__':
-    for program, args in [('measure.py', ['--qi-only']), ('test_verifier.py', []), ('test_fstrings.py', [])]:
-        ret = subprocess.call([sys.executable, str(Path(__file__).with_name(program)), *args])
+    for program, args in [('measure.py', ['--qi-only']), ('test_verifier.py', []), ('test_bootstrap.py', []), ('test_fstrings.py', []), ('../agent_bench/test_harness.py', [])]:
+        ret = subprocess.call([sys.executable, str(Path(__file__).parent / program), *args])
         if ret != 0:
             raise SystemExit(ret)

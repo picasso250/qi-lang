@@ -1,0 +1,14 @@
+fun main(): void {
+    let text = argv[1]
+    let output = ""
+    let i = 0
+    for i < text.len {
+        let j = i + 1
+        for j < text.len && text.data[j] == text.data[i] {
+            j += 1
+        }
+        output = output + str_new(text.data + i, 1) + itoa(j - i)
+        i = j
+    }
+    println(output)
+}

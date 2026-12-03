@@ -1,0 +1,24 @@
+fun main(): void {
+    let seen = false
+    let lowest = 0
+    let highest = 0
+    for item in argv[1].split(",") {
+        match parse_i64(item) {
+            some(n) => {
+                if !seen {
+                    lowest = n
+                    highest = n
+                    seen = true
+                }
+                if n < lowest { lowest = n }
+                if n > highest { highest = n }
+            }
+            none => {}
+        }
+    }
+    if seen {
+        println(f"{lowest}:{highest}:{highest-lowest}")
+    } else {
+        println("none")
+    }
+}

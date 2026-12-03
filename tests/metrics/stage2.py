@@ -123,6 +123,19 @@ def main() -> int:
         print(f'{label:<9} {qi:>9} {dq if dq is not None else "—":>7} {totals["stage2_runtime"]:>11} {spec:>10} {ds if ds is not None else "—":>7}    {point["subject"][:62]}')
         previous = point
     print(f'\nFrozen Stage1 (source + runtime, excluded from Stage2): {points[-1]["tokens"]["frozen_stage1"]:,} tokens')
+    compiled = ROOT / 'build' / 'metrics' / 'bootstrap.json'
+    if compiled.is_file():
+        try:
+            b = json.loads(compiled.read_text('utf8'))
+            if b.get('schema') == 1 and b.get('fixed_point') is True:
+                report['latest_local_bootstrap'] = b
+                OUTPUT.write_text(json.dumps(report, indent=2, ensure_ascii=False) + chr(10), 'utf8')
+                print(f"Latest measured bootstrap (platform={b['platform']}, not historical): {b['total_seconds']:.3f}s")
+                for key in ('seed', 'stage1', 'stage2_gen1', 'stage2_gen2'):
+                    rec = b['stages'][key]
+                    print(f"  {key:<13} {rec['seconds']:.3f}s, {rec['bytes']:,} bytes")
+        except (OSError, ValueError, KeyError):
+            print('Warning: cannot read latest bootstrap measurements; Git history is still valid')
     print(f'Output: {OUTPUT.relative_to(ROOT)}')
     return 0
 

@@ -12,6 +12,7 @@ Pipeline (zero external tools — Python 3 stdlib only):
 from __future__ import annotations
 
 import argparse
+from datetime import datetime, timezone
 import hashlib
 import json
 from pathlib import Path
@@ -102,6 +103,11 @@ def compile_self(compiler: Path, output: Path, sources: tuple[str, ...]) -> floa
 
 
 def bootstrap(clean: bool = False) -> Path:
+    start_total = time.perf_counter()
+    # A failed new build must never leave an old success metrics artifact.
+    old_report = BUILD / 'metrics' / 'bootstrap.json'
+    if old_report.is_file():
+        old_report.unlink()
     validate_stage1_snapshot()
     if clean and BUILD.exists():
         shutil.rmtree(BUILD)
@@ -134,7 +140,39 @@ def bootstrap(clean: bool = False) -> Path:
         raise RuntimeError(f"Fixed-point mismatch: gen1={h1} != gen2={h2}")
 
     shutil.copy2(gen2, final)
+    stages = (
+        ('seed', seed, t_seed),
+        ('stage1', stage1, t_stage1),
+        ('stage2_gen1', gen1, t_gen1),
+        ('stage2_gen2', gen2, t_gen2),
+        ('stage2_final', final, 0.0),
+    )
+    report = {
+        'schema': 1,
+        'measured_at_utc': datetime.now(timezone.utc).isoformat(),
+        'platform': sys.platform,
+        'unit_time': 'seconds_wall',
+        'unit_size': 'bytes',
+        'fixed_point': True,
+        'phase_count': 4,
+        'total_seconds': round(time.perf_counter() - start_total, 6),
+        'stages': {
+            name: {
+                'binary': str(path.relative_to(ROOT)).replace(chr(92), '/'),
+                'seconds': round(seconds, 6) if name != 'stage2_final' else None,
+                'bytes': path.stat().st_size,
+                'sha256': sha256_file(path),
+            } for name, path, seconds in stages
+        },
+    }
+    output = BUILD / 'metrics' / 'bootstrap.json'
+    output.parent.mkdir(parents=True, exist_ok=True)
+    # A failed compile or mismatching fixed point never publishes a success report.
+    staging = output.with_suffix('.tmp')
+    staging.write_text(json.dumps(report, ensure_ascii=False, indent=2) + chr(10), encoding='utf8')
+    staging.replace(output)
     print(f"OK: byte-identical fixed point reached -> {final.relative_to(ROOT)}", flush=True)
+    print(f"BOOTSTRAP METRICS: {report['total_seconds']:.3f}s; Stage2={final.stat().st_size} bytes; {output.relative_to(ROOT)}", flush=True)
     return final
 
 

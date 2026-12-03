@@ -88,6 +88,23 @@ runtime, and `AI_SPEC.md` separately; CI publishes the ledger on pushes.
 See [Stage 2 bootstrapping and metrics](docs/STAGE2.md) for the exact boundary
 and its limitations.
 
+## Compiler build speed, binary size, and cold-agent benchmark
+
+Successful `python build.py` runs now produce `build/metrics/bootstrap.json`:
+individual Stage 0 → seed, seed → Stage 1, Stage 1 → Stage 2, Stage 2 →
+Stage 2 **wall times**, each output's **byte size** and SHA-256, and the
+end-to-end build time. The JSON is validated by the quick test gate and is
+published as a GitHub Actions artifact on each push. Historic build times
+must come from actual builds on comparable hardware; they cannot be inferred
+from Git source history. Details: [`docs/STAGE2.md`](docs/STAGE2.md).
+
+To test **AI development effort** rather than only code size, use the separate
+[`cold-start agent benchmark`](tests/agent_bench/README.md), which prepares
+three isolated tasks with hidden IO oracles. It grades real submissions and
+allows independently recorded input/output tokens, tool calls, fix iterations
+and elapsed time. No AI quota is consumed by the harness itself; no model
+results are claimed until fresh-agent trials have actually been performed.
+
 ## Design validation: measure, do not guess
 
 Run `python verify.py` for a fast cold-bootstrap + fixed-point + focused

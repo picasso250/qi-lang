@@ -1,0 +1,38 @@
+enum ConfigError {
+    Missing(str)
+    PermissionDenied
+}
+enum NetworkError {
+    Offline
+}
+fun fetch(path: str): !str {
+    if path == "missing" { err ConfigError.Missing(path) }
+    if path == "denied" { err ConfigError.PermissionDenied }
+    if path == "offline" { err NetworkError.Offline }
+    ret "data:" + path
+}
+fun load(path: str): !str {
+    let text = fetch(path)? {
+        ConfigError.Missing(_) => "{}"
+    }
+    ret text
+}
+fun main(): void {
+    match load(argv[1]) {
+        ok(text) => println("OK:" + text)
+        err(e) => {
+            match e.as(ConfigError) {
+                some(raw) => match raw {
+                    ConfigError.Missing(_) => panic("missing should have recovered")
+                    ConfigError.PermissionDenied => println("ERR:denied")
+                }
+                none => match e.as(NetworkError) {
+                    some(raw) => match raw {
+                        NetworkError.Offline => println("ERR:offline")
+                    }
+                    none => panic("unexpected error")
+                }
+            }
+        }
+    }
+}

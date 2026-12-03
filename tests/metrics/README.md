@@ -66,3 +66,17 @@ The five-program corpus above measures *applications*. The new separate
 real Stage 2 `src/*.qi` source tokens across Git commits, plus runtime tokens
 and `docs/AI_SPEC.md` tokens. See [`docs/STAGE2.md`](../../docs/STAGE2.md)
 for the compiler bootstrap boundary and provenance of historical measurements.
+
+## Build measurements and cold-agent trials
+
+`build/metrics/bootstrap.json` records each compiler's wall-clock build phase,
+actual output size, and SHA-256. The fast gate checks the file against its
+binaries rather than trusting the numbers; CI uploads the record for each
+push, but raw times should only be compared on similar CI hardware.
+
+A separate *actual coding-process* benchmark lives in
+[`tests/agent_bench/README.md`](../agent_bench/README.md). It prepares fresh,
+restricted workspaces, checks programs against hidden inputs, and accepts
+recorded agent input/output tokens, tool calls, edit rounds and elapsed time.
+The judge's reference-program self-test is not a real AI trial. No model is
+invoked and no usage totals are invented.

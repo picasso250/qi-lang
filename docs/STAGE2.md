@@ -60,3 +60,26 @@ A change in tokens is **not proof of a performance improvement**. Compare
 like-for-like behavior, correctness, self-hosting, end-to-end agent tool calls,
 and total context when evaluating the design. Some features rightfully grow
 the implementation while making Qi applications dramatically shorter.
+
+## Bootstrap wall-time and binary-size measurements
+
+Every successful `python build.py` also publishes `build/metrics/bootstrap.json`
+with the **platform**, a wall-time observation for each compiler phase,
+exact **binary file sizes in bytes**, and SHA-256 digests for:
+`seed`, `stage1`, `stage2_gen1`, `stage2_gen2`, and `stage2_final`.
+`python tests/metrics/test_bootstrap.py` verifies the recorded sizes and
+hashes against actual binaries and checks the Stage 2 fixed point.
+A failed or interrupted build cannot leave a stale success measurement.
+
+These numbers are **not reproducible constants**: wall time varies by machine,
+OS, load, and antivirus. Compare timings on identical hardware, and keep the
+platform field. Git history permits exact old source-token counts, but
+**does not reconstruct a historical compiled binary size or build time**.
+The Windows GitHub Actions job runs the compiler at each pushed commit and
+uploads `qi-bootstrap-timing-binary-sizes` containing that commit's real
+`bootstrap.json`. Historical timing/size trends require collecting these
+artifacts from equivalent CI runners, not extrapolating from source size.
+
+The `stage2.py` JSON report includes `latest_local_bootstrap` only if a
+validated build record exists; that observation is clearly separate from
+the Git-source history. The full `verify.py --metrics` gate prints both.
