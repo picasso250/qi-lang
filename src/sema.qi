@@ -1493,7 +1493,7 @@ fun sema_check_builtin_call(ctx: SemaCtx, expr: AstExpr, expected: str): str {
         }
         ret "str"
     }
-    if name == "read_file" {
+    if name == "read_file" || name == "__fs_read_checked" {
         if argc != 1 {
             let d = sema_err_expr(ctx, "E0312", expr, "read_file expects (str)")
             diag_detail(d, "(str)", itoa(argc) + " args", "")
@@ -1586,7 +1586,7 @@ fun sema_check_builtin_call(ctx: SemaCtx, expr: AstExpr, expected: str): str {
         }
         ret "i64"
     }
-    if name == "os_list_dir" {
+    if name == "os_list_dir" || name == "__fs_list_dir_checked" {
         if argc != 1 {
             let d = sema_err_expr(ctx, "E0312", expr, "os_list_dir expects (str)")
             diag_detail(d, "(str)", itoa(argc) + " args", "")
@@ -1762,13 +1762,13 @@ fun sema_is_builtin_value(name: str): i64 {
     if is_float_builtin(name) == 1 || name == "u8" || name == "i64" || name == "list_fill" || name == "print" || name == "println" || name == "eprint" || name == "eprintln" || name == "exit" || name == "itoa" || name == "assert" || name == "push" || name == "extend" {
         ret 1
     }
-    if name == "bytes" || name == "parse_i64" || name == "str_slice" || name == "str_new" || name == "file_exists" || name == "read_file" || name == "write_file" {
+    if name == "bytes" || name == "parse_i64" || name == "str_slice" || name == "str_new" || name == "file_exists" || name == "read_file" || name == "__fs_read_checked" || name == "write_file" {
         ret 1
     }
     if name == "__net_tcp_listen" || name == "__net_tcp_connect" || name == "__net_tcp_accept" || name == "__net_tcp_local_port" || name == "__net_tcp_recv" || name == "__net_tcp_send" || name == "__net_tcp_close" {
         ret 1
     }
-    if name == "host_os" || name == "embed" || name == "os_pid" || name == "os_run" || name == "os_remove" || name == "os_is_dir" || name == "os_list_dir" || name == "syscall" {
+    if name == "host_os" || name == "embed" || name == "os_pid" || name == "os_run" || name == "os_remove" || name == "os_is_dir" || name == "os_list_dir" || name == "__fs_list_dir_checked" || name == "syscall" {
         ret 1
     }
     if name == "some" || name == "ok" || name == "err" || name == "none" {

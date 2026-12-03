@@ -1,8 +1,43 @@
-# Experimental standard package: ordinary Qi code, no compiler privileges.
-# Existing builtins are deliberately left intact for self-hosting compatibility.
+# Checked filesystem APIs for Stage 2. Underlying private intrinsics encode
+# OS failures as negative list lengths; these sentinel lists never escape here.
+# Legacy raw read_file/os_list_dir builtins remain for frozen Stage 1.
 
 pub enum Error {
+    NotFound
+    PermissionDenied
+    NotDirectory
+    IsDirectory
+    InvalidPath
     Io
+    Os(i64)
+}
+
+pub fun (e: Error) message(): str {
+    ret match e {
+        Error.NotFound => "file or directory not found"
+        Error.PermissionDenied => "permission denied"
+        Error.NotDirectory => "path is not a directory"
+        Error.IsDirectory => "path is a directory"
+        Error.InvalidPath => "invalid path"
+        Error.Io => "filesystem I/O failure"
+        Error.Os(code) => "filesystem OS error " + itoa(code)
+    }
+}
+
+fun from_os_error(code: i64): Error {
+    if host_os() == "windows" {
+        if code == -2 || code == -3 { ret Error.NotFound }
+        if code == -5 { ret Error.PermissionDenied }
+        if code == -267 { ret Error.NotDirectory }
+        if code == -87 { ret Error.InvalidPath }
+    } else {
+        if code == -2 { ret Error.NotFound }
+        if code == -13 || code == -1 { ret Error.PermissionDenied }
+        if code == -20 { ret Error.NotDirectory }
+        if code == -21 { ret Error.IsDirectory }
+        if code == -22 { ret Error.InvalidPath }
+    }
+    ret Error.Os(code)
 }
 
 pub fun exists(path: str): bool {
@@ -13,17 +48,19 @@ pub fun is_dir(path: str): bool {
     ret os_is_dir(path) == 1
 }
 
-# NOTE: The legacy read_file builtin returns an empty list both on errors and
-# for genuinely empty files. This wrapper intentionally preserves that contract;
-# do not mistake it for an error-checked read API.
-pub fun read_unchecked(path: str): list[u8] {
-    ret read_file(path)
+# Empty regular files are successful empty lists; OS failures are errors.
+# Seekless/zero-stat pseudo-files may return Os(-95) rather than partial data.
+pub fun read(path: str): !list[u8] {
+    let raw = __fs_read_checked(path)
+    if raw.len < 0 { err from_os_error(raw.len) }
+    ret raw
 }
 
-# NOTE: The legacy os_list_dir primitive also cannot distinguish empty results
-# from errors; an accurate result[T, Error] wrapper needs a better primitive.
-pub fun list_dir_unchecked(path: str): list[str] {
-    ret os_list_dir(path)
+# Empty directories are successful empty lists; OS failures are errors.
+pub fun list_dir(path: str): !list[str] {
+    let raw = __fs_list_dir_checked(path)
+    if raw.len < 0 { err from_os_error(raw.len) }
+    ret raw
 }
 
 pub fun write(path: str, data: list[u8]): !i64 {

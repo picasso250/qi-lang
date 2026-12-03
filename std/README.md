@@ -2,7 +2,8 @@
 
 `import "std/fs"` and `import "std/os"` load ordinary Qi packages from
 `std/` next to the compiler installation root (`build/qi.exe` -> `../std/`).
-These APIs are still experimental; M9.3 will finalize and expand them.
+These APIs remain experimental. M9.3 introduces checked `fs.read` and
+`fs.list_dir` on both targets without changing frozen Stage 1.
 
 The `std/` namespace is reserved: it never resolves to a project's own
 `./std` folder. Use `--std-root PATH` to select a custom standard-library root.

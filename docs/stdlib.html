@@ -95,19 +95,19 @@
     <a class="pkg-link" data-pkg-link="os" href="#os"><span class="pkg-icon">os</span><span class="pkg-info"><span class="pkg-name">os</span><span class="pkg-desc">进程与平台</span></span></a>
     <a class="pkg-link" data-pkg-link="net" href="#net"><span class="pkg-icon">net</span><span class="pkg-info"><span class="pkg-name">net</span><span class="pkg-desc">IPv4 / TCP · 实验中</span></span></a>
   </nav>
-  <div class="side-bottom">适用于 <strong>Qi M9.2</strong> 的当前源码。接口尚未冻结。<div style="margin-top:9px"><a href="../std/README.md">标准库说明 ↗</a><br><a href="../README.md">项目首页 ↗</a></div></div>
+  <div class="side-bottom">适用于 <strong>Qi M9.3</strong> 的当前源码。接口尚未冻结。<div style="margin-top:9px"><a href="../std/README.md">标准库说明 ↗</a><br><a href="../README.md">项目首页 ↗</a></div></div>
 </aside>
 <main id="content">
 <article class="page" id="fs" data-package="fs">
   <div class="breadcrumbs">qi <span>›</span> standard library <span>›</span> <span>fs</span></div>
   <div class="page-hero"><div class="eyebrow">PACKAGE REFERENCE</div><h1 class="package-title">fs <small>文件系统</small></h1>
-    <p class="lead">提供基本的文件存在性检查、目录查询、文件写入与删除。接口刻意小巧，使用普通 Qi 编写，Windows 和 Linux 均可使用。</p>
-    <div class="chips"><span class="chip stable">std/fs</span><span class="chip">6 functions</span><span class="chip">1 error type</span><span class="chip exp">API 未冻结</span></div>
+    <p class="lead">提供可报告错误的文件读取、目录查询、文件写入与删除。接口刻意小巧，使用普通 Qi 编写，Windows 和 Linux 均可使用。</p>
+    <div class="chips"><span class="chip stable">std/fs</span><span class="chip">6 functions</span><span class="chip">1 error type + message()</span><span class="chip exp">API 未冻结</span></div>
     <div class="import-line"><span>IMPORT</span><div class="import-code">import "std/fs"</div></div>
   </div>
   <section class="doc-section" id="fs-overview"><h2>概览</h2>
-    <p><code>fs</code> 是当前标准库的文件系统入口。查询操作返回布尔值，<code>write</code> 和 <code>remove</code> 返回开放错误类型 <code>!T</code>。</p>
-    <div class="note warning"><strong>注意：</strong><code>read_unchecked</code> 和 <code>list_dir_unchecked</code> 保留旧运行时的行为：出错与读取到空文件／空目录都可能得到空列表，<strong>无法可靠区分成功和失败</strong>。不要把它们当作安全的错误检查 API。</div>
+    <p><code>fs</code> 是当前标准库的文件系统入口。<code>exists</code> 和 <code>is_dir</code> 返回布尔值；<code>read</code>、<code>list_dir</code>、<code>write</code> 和 <code>remove</code> 返回开放错误类型 <code>!T</code>。</p>
+    <div class="note"><strong>读取保证：</strong>空文件和空目录会成功返回空列表；路径无效、未找到、无权限及其他系统错误均由 <code>!T</code> 返回，不会伪装成空列表。旧原语仅为历史自举兼容保留。</div>
   </section>
   <section class="doc-section" id="fs-example"><h2>示例：写入与读取</h2>
     <div class="code-wrap"><div class="code-top"><span>example/fs.qi</span><button class="copy" type="button">复制代码</button></div><pre><code>import "std/fs"
@@ -119,8 +119,10 @@ fun main(): void {
         ok(n) => println("wrote " + itoa(n) + " bytes")
         err(_) => panic("write failed")
     }
-    let contents = fs.read_unchecked(path)
-    assert(contents.len == data.len)
+    match fs.read(path) {
+        ok(contents) => assert(contents.len == data.len)
+        err(e) => panic(e.message())
+    }
     match fs.remove(path) {
         ok(_) => println("removed")
         err(_) => panic("remove failed")
@@ -129,30 +131,33 @@ fun main(): void {
     <div class="note"><strong>与 M9.2 结合：</strong>在返回 <code>!i64</code> 的函数里，可直接写 <code>let n = fs.write(path, data)?</code>；调用方使用 <code>match { ok(v) =&gt; ...; err(e) =&gt; ... }</code> 处理，必要时用 <code>e.as(fs.Error)</code> 取回具体枚举。旧 <code>result[T,E]</code> 仅作迁移兼容。</div>
   </section>
   <section class="doc-section" id="fs-index"><h2>索引</h2><div class="index-label" style="margin-bottom:12px">TYPES</div><div class="index-grid">
-    <a class="index-card" href="#fs-error"><strong>Error</strong><span>当前文件系统错误枚举</span></a>
+    <a class="index-card" href="#fs-error"><strong>Error</strong><span>文件系统错误枚举</span></a>
+    <a class="index-card" href="#fs-error-message"><strong>Error.message</strong><span>格式化错误说明</span></a>
   </div><div class="index-label" style="margin:22px 0 12px">FUNCTIONS</div><div class="index-grid">
     <a class="index-card" href="#fs-exists"><strong>exists</strong><span>文件或目录是否存在</span></a>
     <a class="index-card" href="#fs-is-dir"><strong>is_dir</strong><span>路径是否指向目录</span></a>
-    <a class="index-card" href="#fs-read-unchecked"><strong>read_unchecked</strong><span>读取原始字节；无法识别错误</span></a>
-    <a class="index-card" href="#fs-list-dir-unchecked"><strong>list_dir_unchecked</strong><span>获取目录条目；无法识别错误</span></a>
+    <a class="index-card" href="#fs-read"><strong>read</strong><span>完整读取或返回明确错误</span></a>
+    <a class="index-card" href="#fs-list-dir"><strong>list_dir</strong><span>获取目录条目或返回错误</span></a>
     <a class="index-card" href="#fs-write"><strong>write</strong><span>写入全部字节或返回错误</span></a>
     <a class="index-card" href="#fs-remove"><strong>remove</strong><span>删除文件或路径</span></a>
   </div></section>
   <section class="doc-section" id="fs-reference"><h2>API 参考</h2>
-    <section class="api" id="fs-error"><h3><a href="#fs-error">enum Error</a></h3><div class="signature">pub enum Error { Io }</div>
-      <div class="api-description"><p>文件系统错误类型。当前只有 <code>Error.Io</code> 一种情况，用于写入失败、写入字节数不完整或删除失败；尚未细分原因或附带操作系统错误码。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/fs/fs.qi#L4" target="_blank" rel="noopener">Source · std/fs/fs.qi:4</a></section>
+    <section class="api" id="fs-error"><h3><a href="#fs-error">enum Error</a></h3><div class="signature">pub enum Error { NotFound, PermissionDenied, NotDirectory, IsDirectory, InvalidPath, Io, Os(i64) }</div>
+      <div class="api-description"><p>读取操作区分不存在、无权限、不是目录、目标是目录、无效路径，并通过 <code>Os(code)</code> 保留其他原始系统错误码（负值；Windows/Linux 编码不同）。<code>Io</code> 仍用于旧式写入与删除的粗粒度错误。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/fs/fs.qi#L5" target="_blank" rel="noopener">Source · std/fs/fs.qi:5</a></section>
+    <section class="api" id="fs-error-message"><h3><a href="#fs-error-message">method Error.message</a></h3><div class="signature">pub fun (e: Error) message(): str</div>
+      <div class="api-description"><p>将文件系统错误转换成人类可读的英文描述。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/fs/fs.qi#L15" target="_blank" rel="noopener">Source · std/fs/fs.qi:15</a></section>
     <section class="api" id="fs-exists"><h3><a href="#fs-exists">fun exists</a></h3><div class="signature">pub fun exists(path: str): bool</div>
-      <div class="api-description"><p>检查路径是否存在，返回 <code>true</code> 或 <code>false</code>。它不返回独立的错误信息，不等同于可诊断的打开操作。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/fs/fs.qi#L8" target="_blank" rel="noopener">Source · std/fs/fs.qi:8</a></section>
+      <div class="api-description"><p>检查文件是否可读；该历史布尔 API 不返回错误原因。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/fs/fs.qi#L43" target="_blank" rel="noopener">Source · std/fs/fs.qi:43</a></section>
     <section class="api" id="fs-is-dir"><h3><a href="#fs-is-dir">fun is_dir</a></h3><div class="signature">pub fun is_dir(path: str): bool</div>
-      <div class="api-description"><p>如果路径是目录则返回 <code>true</code>，否则为 <code>false</code>。目录不存在时也会得到 <code>false</code>。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/fs/fs.qi#L12" target="_blank" rel="noopener">Source · std/fs/fs.qi:12</a></section>
-    <section class="api" id="fs-read-unchecked"><h3><a href="#fs-read-unchecked">fun read_unchecked</a></h3><div class="signature">pub fun read_unchecked(path: str): list[u8]</div>
-      <div class="api-description"><p>将文件内容读取为字节列表。底层 <code>read_file</code> 内建函数既在读取空文件时返回空列表，也可能在读取失败时返回空列表。</p><p><strong>不要用返回列表是否为空来判断读取成功。</strong></p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/fs/fs.qi#L19" target="_blank" rel="noopener">Source · std/fs/fs.qi:19</a></section>
-    <section class="api" id="fs-list-dir-unchecked"><h3><a href="#fs-list-dir-unchecked">fun list_dir_unchecked</a></h3><div class="signature">pub fun list_dir_unchecked(path: str): list[str]</div>
-      <div class="api-description"><p>从路径返回目录项名称列表。与 <code>read_unchecked</code> 一样，当前底层调用无法区分“空目录”和“读取目录失败”。不承诺返回顺序。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/fs/fs.qi#L25" target="_blank" rel="noopener">Source · std/fs/fs.qi:25</a></section>
+      <div class="api-description"><p>判断是否为目录；历史布尔 API 不返回错误原因。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/fs/fs.qi#L47" target="_blank" rel="noopener">Source · std/fs/fs.qi:47</a></section>
+    <section class="api" id="fs-read"><h3><a href="#fs-read">fun read</a></h3><div class="signature">pub fun read(path: str): !list[u8]</div>
+      <div class="api-description"><p>读取完整文件并返回 <code>!list[u8]</code>。空文件为成功结果；失败返回有类型的错误，不发生检查后再打开的竞态。主要支持普通、可 seek 的文件；特殊伪文件可能返回系统错误。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/fs/fs.qi#L53" target="_blank" rel="noopener">Source · std/fs/fs.qi:53</a></section>
+    <section class="api" id="fs-list-dir"><h3><a href="#fs-list-dir">fun list_dir</a></h3><div class="signature">pub fun list_dir(path: str): !list[str]</div>
+      <div class="api-description"><p>列出目录下的条目名称，返回 <code>!list[str]</code>。空目录成功返回空列表。Windows/Linux 的返回顺序未定义。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/fs/fs.qi#L60" target="_blank" rel="noopener">Source · std/fs/fs.qi:60</a></section>
     <section class="api" id="fs-write"><h3><a href="#fs-write">fun write</a></h3><div class="signature">pub fun write(path: str, data: list[u8]): !i64</div>
-      <div class="api-description"><p>将 <code>data</code> 写入路径。只有底层报告的写入字节数与 <code>data.len</code> 一致，才成功返回写入字节数；否则执行 <code>err Error.Io</code>。</p><p>目前没有原子写入、追加模式或细化的错误码保证。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/fs/fs.qi#L29" target="_blank" rel="noopener">Source · std/fs/fs.qi:29</a></section>
+      <div class="api-description"><p>完整写入字节或返回 <code>Error.Io</code>；目前不保证原子写入或错误码分类。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/fs/fs.qi#L66" target="_blank" rel="noopener">Source · std/fs/fs.qi:66</a></section>
     <section class="api" id="fs-remove"><h3><a href="#fs-remove">fun remove</a></h3><div class="signature">pub fun remove(path: str): !void</div>
-      <div class="api-description"><p>删除给定路径。底层 <code>os_remove</code> 返回零时成功完成，非零时执行 <code>err Error.Io</code>。当前没有递归删除目录的接口。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/fs/fs.qi#L37" target="_blank" rel="noopener">Source · std/fs/fs.qi:37</a></section>
+      <div class="api-description"><p>删除路径；失败返回 <code>Error.Io</code>，暂不支持递归删除。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/fs/fs.qi#L74" target="_blank" rel="noopener">Source · std/fs/fs.qi:74</a></section>
   </section>
   <p class="footer">Qi · Standard Library / fs　 ·　 源码是最终依据。</p>
 </article>

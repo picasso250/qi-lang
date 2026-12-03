@@ -1,0 +1,63 @@
+import "std/fs"
+
+fun main(): void {
+    match fs.read("/test") {
+        ok(data) => assert(data.len > 1024, "read actual ELF from initramfs")
+        err(_) => panic("read /test failed")
+    }
+    match fs.list_dir("/") {
+        ok(entries) => assert(entries.len >= 3, "list root")
+        err(_) => panic("list root failed")
+    }
+    match fs.read("/qi-fs-absent") {
+        ok(_) => panic("missing should fail")
+        err(e) => {
+            match e.as(fs.Error) {
+                some(x) => assert(x == fs.Error.NotFound, "missing file")
+                none => panic("lost file error")
+            }
+        }
+    }
+    match fs.list_dir("/qi-fs-absent") {
+        ok(_) => panic("missing dir should fail")
+        err(e) => {
+            match e.as(fs.Error) {
+                some(x) => assert(x == fs.Error.NotFound, "missing dir")
+                none => panic("lost directory error")
+            }
+        }
+    }
+    match fs.list_dir("/test") {
+        ok(_) => panic("file should not be directory")
+        err(e) => {
+            match e.as(fs.Error) {
+                some(x) => assert(x == fs.Error.NotDirectory, "not directory")
+                none => panic("lost not-directory error")
+            }
+        }
+    }
+    match fs.read("/") {
+        ok(_) => panic("directory became empty file")
+        err(e) => {
+            match e.as(fs.Error) {
+                some(x) => {
+                    assert(x == fs.Error.IsDirectory, "read directory is EISDIR")
+                }
+                none => panic("lost is-directory error")
+            }
+        }
+    }
+    match fs.write("/qi-fs-empty", []) {
+        ok(n) => assert(n == 0, "write empty")
+        err(_) => panic("create empty failed")
+    }
+    match fs.read("/qi-fs-empty") {
+        ok(data) => assert(data.len == 0, "empty is success")
+        err(_) => panic("empty reported error")
+    }
+    match fs.remove("/qi-fs-empty") {
+        ok(_) => {}
+        err(_) => panic("remove failed")
+    }
+    println("QI_FS_LINUX_CHECKED_OK")
+}

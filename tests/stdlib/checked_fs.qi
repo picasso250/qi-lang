@@ -1,0 +1,79 @@
+import "std/fs"
+
+fun main(): void {
+    let root = argv[1]
+    let empty = root + "/empty.bin"
+    let full = root + "/full.bin"
+    let missing = root + "/absent.bin"
+    let subdir = root + "/empty-dir"
+    match fs.write(empty, []) {
+        ok(n) => assert(n == 0, "write empty"),
+        err(_) => panic("write empty failed")
+    }
+    match fs.read(empty) {
+        ok(data) => assert(data.len == 0, "empty file returns success"),
+        err(_) => panic("empty file reported error")
+    }
+    match fs.write(full, bytes("Qi FS checked")) {
+        ok(n) => assert(n == 13, "write full length"),
+        err(_) => panic("write full failed")
+    }
+    match fs.read(full) {
+        ok(data) => assert(data.len == 13 && data[0] == u8(81) && data[12] == u8(100), "full read correct"),
+        err(_) => panic("full read failed")
+    }
+    match fs.read(missing) {
+        ok(_) => panic("missing file became success"),
+        err(e) => {
+            assert(e.is(fs.Error), "missing error nominal type")
+            match e.as(fs.Error) {
+                some(x) => assert(x == fs.Error.NotFound, "missing file error variant")
+                none => panic("missing file error erased")
+            }
+        }
+    }
+    match fs.list_dir(subdir) {
+        ok(entries) => assert(entries.len == 0, "empty dir success"),
+        err(_) => panic("empty dir reported error")
+    }
+    match fs.list_dir(root) {
+        ok(entries) => assert(entries.len >= 3, "directory items"),
+        err(_) => panic("directory list failed")
+    }
+    match fs.list_dir(missing) {
+        ok(_) => panic("missing dir became success"),
+        err(e) => {
+            match e.as(fs.Error) {
+                some(x) => assert(x == fs.Error.NotFound, "missing dir error variant")
+                none => panic("missing dir error erased")
+            }
+        }
+    }
+    match fs.read(subdir) {
+        ok(_) => panic("directory read should fail"),
+        err(e) => assert(e.is(fs.Error), "directory read nominal type")
+    }
+    let invalid_bytes = bytes("bad")
+    push(invalid_bytes, u8(0))
+    push(invalid_bytes, u8(120))
+    let invalid_path = str_new(invalid_bytes.data, invalid_bytes.len)
+    match fs.read(invalid_path) {
+        ok(_) => panic("NUL path became success"),
+        err(e) => {
+            match e.as(fs.Error) {
+                some(x) => assert(x == fs.Error.InvalidPath, "NUL path invalid")
+                none => panic("NUL path error erased")
+            }
+        }
+    }
+    match fs.list_dir("") {
+        ok(_) => panic("empty directory path became success")
+        err(e) => {
+            match e.as(fs.Error) {
+                some(x) => assert(x == fs.Error.InvalidPath, "empty path invalid")
+                none => panic("empty path error erased")
+            }
+        }
+    }
+    println("QI_FS_CHECKED_OK")
+}

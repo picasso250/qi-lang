@@ -34,6 +34,7 @@ type EmitterState {
     out_path: str
     target: str
     net_used: i64
+    fs_used: i64
     out_buf: u8[]
     structured: i64
     asm_program: AsmProgram
@@ -276,6 +277,14 @@ fun emit_runtime_helpers(e: EmitterState): i64 {
     } else {
         emit_runtime(e, embed("../runtime/windows_os.asm"))
     }
+    # Checked filesystem routines are opt-in to preserve the frozen Stage 1 bridge.
+    if e.fs_used == 1 {
+        if e.target == "linux" {
+            emit_runtime(e, embed("../runtime/linux_fs_checked.asm"))
+        } else {
+            emit_runtime(e, embed("../runtime/windows_fs_checked.asm"))
+        }
+    }
     # Include OS networking only if a network intrinsic call was emitted.
     if e.net_used == 1 {
         if e.target == "linux" {
@@ -291,6 +300,7 @@ fun make_emitter(out_path: str, target: str, structured: i64): EmitterState {
         out_path: out_path,
         target: target,
         net_used: 0,
+        fs_used: 0,
         out_buf: [],
         structured: structured,
         asm_program: asm_program_new(),
@@ -1105,7 +1115,7 @@ fun expr_type(e: EmitterState, expr: AstExpr): TypeInfo {
         if expr.name == "str_slice" {
             ret type_str()
         }
-        if expr.name == "read_file" {
+        if expr.name == "read_file" || expr.name == "__fs_read_checked" {
             ret type_array("u8")
         }
         if expr.name == "write_file" {
@@ -1114,7 +1124,7 @@ fun expr_type(e: EmitterState, expr: AstExpr): TypeInfo {
         if expr.name == "file_exists" || expr.name == "os_pid" || expr.name == "os_run" || expr.name == "os_remove" || expr.name == "os_is_dir" || expr.name == "syscall" || expr.name == "__net_tcp_listen" || expr.name == "__net_tcp_local_port" || expr.name == "__net_tcp_accept" || expr.name == "__net_tcp_connect" || expr.name == "__net_tcp_recv" || expr.name == "__net_tcp_send" || expr.name == "__net_tcp_close" {
             ret type_i64()
         }
-        if expr.name == "os_list_dir" {
+        if expr.name == "os_list_dir" || expr.name == "__fs_list_dir_checked" {
             ret type_array("str")
         }
         if expr.name == "host_os" {
@@ -1806,13 +1816,18 @@ fun emit_call_expr(e: EmitterState, expr: AstExpr): i64 {
         emit_call_inst(e, "_os_is_dir")
         ret 0
     }
-    if name == "os_list_dir" {
+    if name == "os_list_dir" || name == "__fs_list_dir_checked" {
+        if name == "__fs_list_dir_checked" { e.fs_used = 1 }
         if expr.args.len != 1 {
             codegen_error("os_list_dir expects (str)")
         }
         emit_expr(e, expr.args.data[0])
         emit_mov(e, "rcx", "rax")
-        emit_call_inst(e, "_os_list_dir")
+        if name == "__fs_list_dir_checked" {
+            emit_call_inst(e, "_fs_list_dir_checked")
+        } else {
+            emit_call_inst(e, "_os_list_dir")
+        }
         ret 0
     }
     if name == "__net_tcp_listen" || name == "__net_tcp_connect" || name == "__net_tcp_accept" || name == "__net_tcp_local_port" || name == "__net_tcp_recv" || name == "__net_tcp_send" || name == "__net_tcp_close" {
@@ -1931,7 +1946,8 @@ fun emit_call_expr(e: EmitterState, expr: AstExpr): i64 {
         emit_inst(e, "add rsp, 32")
         ret 0
     }
-    if name == "read_file" {
+    if name == "read_file" || name == "__fs_read_checked" {
+        if name == "__fs_read_checked" { e.fs_used = 1 }
         if expr.args.len != 1 {
             codegen_error("read_file expects (str)")
         }
@@ -1941,7 +1957,11 @@ fun emit_call_expr(e: EmitterState, expr: AstExpr): i64 {
         }
         emit_expr(e, expr.args.data[0])
         emit_mov(e, "rcx", "rax")
-        emit_call_inst(e, "_read_file")
+        if name == "__fs_read_checked" {
+            emit_call_inst(e, "_fs_read_checked")
+        } else {
+            emit_call_inst(e, "_read_file")
+        }
         ret 0
     }
     if name == "write_file" {

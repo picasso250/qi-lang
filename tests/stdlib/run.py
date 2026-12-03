@@ -29,6 +29,10 @@ def main() -> None:
                 run = subprocess.run([str(binary)], cwd=ROOT, capture_output=True, timeout=30)
                 assert run.returncode == 0, (run.returncode, run.stdout, run.stderr)
                 assert run.stdout == b"QI_STDLIB_PROTOTYPE_OK\n", run.stdout
+    checked = subprocess.run([sys.executable, str(Path(__file__).with_name('checked_run.py'))],
+                             cwd=ROOT, capture_output=True, text=True, timeout=90)
+    assert checked.returncode == 0, (checked.stdout, checked.stderr)
+    print(checked.stdout.strip())
     print("PASS stdlib prototype: ordinary packages; Windows/Linux images; native fs/os semantics")
 
 

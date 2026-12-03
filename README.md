@@ -251,6 +251,33 @@ library. `std/net` is not installed yet; the active `!T` model is described belo
 See [`std/README.md`](std/README.md) and run `python tests/m9/run.py` for
 cross-target, import-shadowing and error diagnostics coverage.
 
+## M9.3: checked filesystem reads (Stage 2)
+
+The installed `std/fs` uses `fs.read(path): !list[u8]` and
+`fs.list_dir(path): !list[str]`. Empty files/directories now return a
+**successful empty list**, while missing paths, access errors, invalid paths,
+and wrong path kinds return a nominal `fs.Error`; other OS failures retain
+an `Os(code)` payload. Use `?`, explicit `match`, or selective recovery.
+
+```qi
+import "std/fs"
+fun load(path: str): !i64 {
+    let contents = fs.read(path)?
+    ret contents.len
+}
+```
+
+Only Stage 2 links the new OS-specific checked primitives, and only when
+needed. Stage 1 stays frozen. The old raw `read_file` and `os_list_dir`
+builtins remain for bootstrap compatibility; the legacy `lib/fs` package is
+unchanged. Checked reads target ordinary seekable files: special pseudo-files
+may return an OS error rather than silently return incomplete content.
+
+`python tests/stdlib/checked_run.py` verifies Windows PE and Linux ELF
+output plus native behavior; `python test.py --linux-vm` additionally runs
+checked FS under a real Linux kernel. Documentation is in
+[`docs/stdlib.html`](docs/stdlib.html).
+
 ## Direct map iteration: `for k, v in m`
 
 Qi supports two loop bindings directly over any `map[K, V]`, eliminating
