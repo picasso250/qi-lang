@@ -1,0 +1,128 @@
+#!/usr/bin/env python3
+"""Ensure the self-contained Go-like stdlib HTML tracks real Qi APIs.
+
+No HTML dependency or external network access required.
+"""
+from __future__ import annotations
+
+from html.parser import HTMLParser
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[2]
+PAGE = ROOT / 'docs/stdlib.html'
+COMPILER = ROOT / 'build' / ('qi.exe' if sys.platform.startswith('win') else 'qi')
+SOURCES = ('std/fs/fs.qi', 'std/os/os.qi', 'std/os/os_windows.qi',
+           'std/os/os_linux.qi', 'lib/net/net.qi')
+
+
+class Document(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.ids: set[str] = set()
+        self.duplicate_ids: set[str] = set()
+        self.fragment_targets: list[str] = []
+        self.source_links: list[tuple[str, int]] = []
+        self.signatures: list[str] = []
+        self.examples: list[str] = []
+        self.in_signature = False
+        self.in_pre = False
+        self.in_code = False
+        self.buffer = ''
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        a = dict(attrs)
+        if a.get('id'):
+            if a['id'] in self.ids:
+                self.duplicate_ids.add(a['id'])
+            self.ids.add(a['id'])
+        if tag == 'a' and (a.get('href') or '').startswith('#'):
+            self.fragment_targets.append(a['href'][1:])
+        if tag == 'a':
+            link = a.get('href') or ''
+            prefix = 'https://github.com/picasso250/qi-lang/blob/master/'
+            if link.startswith(prefix):
+                match = re.fullmatch(r'([^#]+)#L(\d+)', link[len(prefix):])
+                if match:
+                    self.source_links.append((match.group(1), int(match.group(2))))
+        if tag == 'div' and 'signature' in (a.get('class') or '').split():
+            self.in_signature = True
+            self.buffer = ''
+        if tag == 'pre':
+            self.in_pre = True
+        if tag == 'code' and self.in_pre:
+            self.in_code = True
+            self.buffer = ''
+
+    def handle_data(self, data: str) -> None:
+        if self.in_signature or self.in_code:
+            self.buffer += data
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == 'div' and self.in_signature:
+            self.signatures.append(self.buffer.strip())
+            self.in_signature = False
+        if tag == 'code' and self.in_code:
+            self.examples.append(self.buffer)
+            self.in_code = False
+        if tag == 'pre':
+            self.in_pre = False
+
+
+def main() -> None:
+    source = PAGE.read_text(encoding='utf8')
+    assert '<script src=' not in source and '<link rel="stylesheet"' not in source
+    assert '<meta name="viewport"' in source and '<html lang="zh-CN">' in source
+    assert 'import "std/net"' not in source.replace('还不能写 <code>import "std/net"</code>', '')
+    doc = Document()
+    doc.feed(source)
+    assert not doc.duplicate_ids, doc.duplicate_ids
+    assert set(doc.fragment_targets).issubset(doc.ids), set(doc.fragment_targets) - doc.ids
+    for package in ('fs', 'os', 'net'):
+        assert package in doc.ids, package
+    print('PASS docs HTML: offline, responsive, 3 packages and valid anchors')
+
+    # Every source-level public function and method must have a true signature
+    # in the HTML. An API rename/removal fails the test instead of going stale.
+    for relative in SOURCES:
+        text = (ROOT / relative).read_text(encoding='utf8')
+        for line in text.splitlines():
+            line = line.strip()
+            if line.startswith('pub fun '):
+                sig = line.split(' {', 1)[0].strip()
+                assert sig in doc.signatures, f'undocumented public function: {relative}: {sig}'
+            if line.startswith(('pub enum ', 'pub type ')):
+                name = line.split('{')[0].strip()
+                assert any(x.startswith(name) for x in doc.signatures), (relative, name)
+    for relative, line in doc.source_links:
+        path = ROOT / relative
+        assert path.is_file(), relative
+        lines = path.read_text(encoding='utf8').splitlines()
+        assert 1 <= line <= len(lines), (relative, line)
+        assert lines[line - 1].strip().startswith(('pub fun ', 'pub enum ', 'pub type ')), (relative, line)
+    print('PASS docs API: every exported function, method, enum and type matches source; source links valid')
+
+    # All complete Qi examples must compile with the real self-hosted compiler.
+    # net example explicitly targets a file placed at repository root.
+    full_examples = [x for x in doc.examples if x.lstrip().startswith('import ')]
+    assert len(full_examples) == 3, len(full_examples)
+    with tempfile.TemporaryDirectory(dir=ROOT, prefix='qi-docs-',
+                                     ignore_cleanup_errors=True) as work_name:
+        for i, example in enumerate(full_examples):
+            file = Path(work_name) / f'example{i}.qi'
+            # In a temporary root subdirectory, net needs one additional ..
+            # path component; preserve the user-visible root-file example.
+            example = example.replace('import "lib/net"', 'import "../lib/net"')
+            file.write_text(example, encoding='utf8')
+            result = subprocess.run([str(COMPILER), 'check', str(file)], cwd=ROOT,
+                                    capture_output=True, text=True, timeout=25)
+            assert result.returncode == 0, (file, result.stdout, result.stderr)
+    print('PASS docs examples: fs, os, net checked by actual Qi compiler')
+    print('PASS Qi standard library HTML documentation')
+
+
+if __name__ == '__main__':
+    main()

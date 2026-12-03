@@ -1,0 +1,414 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Qi（契）标准库文档：fs 文件系统、os 操作系统、net IPv4 TCP 网络 API、类型、错误和示例。">
+  <meta name="color-scheme" content="light dark">
+  <title>标准库 · Qi Documentation</title>
+  <style>
+    :root{color-scheme:light;--bg:#fcfcfb;--panel:#fff;--subtle:#f4f6f5;--ink:#1c2625;--text:#344542;--muted:#6d7e7a;--border:#e0e7e3;--accent:#087566;--accent-soft:#e7f5ef;--accent-deep:#08584f;--warm:#975826;--warm-soft:#fff4e5;--code-bg:#f2f5f3;--shadow:0 12px 40px rgba(26,52,45,.05);--mono:ui-monospace,SFMono-Regular,"Cascadia Code",Consolas,"Liberation Mono",monospace;--sans:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+    html.dark{color-scheme:dark;--bg:#101716;--panel:#16201e;--subtle:#1e2a27;--ink:#eff8f3;--text:#ccdad3;--muted:#99ada4;--border:#304039;--accent:#64d5b5;--accent-soft:#203b32;--accent-deep:#9debcf;--warm:#f1be80;--warm-soft:#3c2d20;--code-bg:#202d29;--shadow:0 12px 40px rgba(0,0,0,.16)}
+    *{box-sizing:border-box}
+    html{scroll-behavior:smooth;scroll-padding-top:98px}
+    body{margin:0;background:var(--bg);color:var(--text);font:15px/1.72 var(--sans);-webkit-font-smoothing:antialiased}
+    a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}button,input{font:inherit}button{cursor:pointer}
+    .topbar{position:sticky;top:0;z-index:30;height:66px;border-bottom:1px solid var(--border);background:var(--panel)}
+    .top-inner{max-width:1560px;height:100%;padding:0 32px;margin:auto;display:flex;align-items:center;gap:22px}
+    .logo{display:flex;align-items:center;gap:11px;white-space:nowrap;color:var(--ink);font-weight:720;letter-spacing:-.4px;text-decoration:none!important}
+    .logo-mark{display:grid;place-items:center;width:32px;height:32px;border-radius:9px;background:var(--accent);color:var(--bg);font-weight:800;font-size:20px;font-family:Georgia,serif}
+    .logo-suffix{color:var(--muted);font-weight:450;padding-left:12px;border-left:1px solid var(--border);letter-spacing:0;font-size:13px}
+    .top-links{display:flex;align-items:center;gap:23px;margin-left:auto;color:var(--muted);font-size:13px}
+    .top-links a{color:var(--muted)}.top-links a.current{color:var(--accent);font-weight:700}
+    .theme-btn{background:var(--subtle);border:1px solid var(--border);border-radius:9px;color:var(--text);padding:5px 12px;font-size:13px}
+    .layout{display:grid;grid-template-columns:254px minmax(0,900px) 205px;gap:36px;max-width:1560px;padding:0 32px;margin:0 auto;align-items:start}
+    .sidebar{position:sticky;top:66px;height:calc(100vh - 66px);padding:37px 0 36px 0;border-right:1px solid var(--border);overflow-y:auto}
+    .side-label,.eyebrow,.index-label{font-size:11px;font-weight:760;letter-spacing:1.5px;text-transform:uppercase;color:var(--muted)}
+    .side-label{margin:24px 16px 12px}.side-label:first-child{margin-top:0}
+    .side-caption{font-size:12px;color:var(--muted);margin:10px 16px 19px;line-height:1.65}
+    .pkg-link{display:flex;align-items:flex-start;gap:12px;padding:13px 14px;margin:3px 10px 3px 0;border-radius:9px;color:var(--text);border:1px solid transparent}
+    .pkg-link:hover{background:var(--subtle);text-decoration:none}.pkg-link.active{background:var(--accent-soft);border-color:transparent;color:var(--accent-deep)}
+    .pkg-icon{display:grid;place-items:center;flex-shrink:0;width:34px;height:34px;border-radius:8px;background:var(--subtle);font:700 12px var(--mono);color:var(--muted)}
+    .pkg-link.active .pkg-icon{background:var(--panel);color:var(--accent-deep)}
+    .pkg-info{display:flex;flex-direction:column;gap:1px}.pkg-name{font:750 15px var(--mono);letter-spacing:-.5px}.pkg-desc{font-size:12px;color:var(--muted)}
+    .side-bottom{margin:29px 16px 0;padding-top:20px;border-top:1px solid var(--border);font-size:12px;line-height:1.9;color:var(--muted)}
+    main{min-width:0;padding:43px 0 120px}.page{min-width:0}.js-enabled .page{display:none}.js-enabled .page.active{display:block}
+    .breadcrumbs{display:flex;align-items:center;gap:8px;color:var(--muted);font:12px var(--mono);margin-bottom:26px}.breadcrumbs span{color:var(--ink)}
+    .page-hero{padding-bottom:26px;border-bottom:1px solid var(--border)}
+    .eyebrow{color:var(--accent)}.package-title{font-weight:760;font-size:clamp(42px,6vw,62px);letter-spacing:-2.8px;line-height:1.12;color:var(--ink);margin:8px 0 9px}
+    .package-title small{font-size:.33em;letter-spacing:0;font-weight:450;color:var(--muted);vertical-align:middle;margin-left:13px}
+    .lead{font-size:17px;line-height:1.8;max-width:760px;color:var(--text);margin:14px 0 20px}
+    .chips{display:flex;align-items:center;flex-wrap:wrap;gap:8px}.chip{font:12px var(--mono);background:var(--subtle);color:var(--muted);border:1px solid var(--border);padding:5px 9px;border-radius:6px}.chip.stable{background:var(--accent-soft);color:var(--accent-deep);border-color:transparent}.chip.exp{background:var(--warm-soft);color:var(--warm);border-color:transparent}
+    .import-line{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:22px}.import-line span{font-size:12px;color:var(--muted);font-weight:650}.import-code{font:13px var(--mono);border:1px solid var(--border);border-radius:7px;background:var(--code-bg);padding:9px 13px;color:var(--ink)}
+    .doc-section{margin-top:38px}.doc-section h2{font-size:24px;color:var(--ink);line-height:1.3;letter-spacing:-.7px;margin:0 0 17px}
+    .doc-section p{margin:10px 0 14px}.doc-section code,.api-description code,.note code{font:13px var(--mono);border-radius:4px;color:var(--accent-deep);background:var(--accent-soft);padding:2px 5px}
+    .note{padding:13px 17px;border-left:3px solid var(--accent);background:var(--accent-soft);border-radius:0 8px 8px 0;font-size:13px;line-height:1.8;margin:20px 0}.note.warning{border-color:var(--warm);background:var(--warm-soft)}
+    .code-wrap{position:relative;margin:17px 0 20px}.code-top{display:flex;align-items:center;justify-content:space-between;background:var(--code-bg);border:1px solid var(--border);border-bottom:0;border-radius:9px 9px 0 0;padding:8px 14px;font:11px var(--mono);color:var(--muted)}
+    .copy{border:0;background:transparent;color:var(--muted);font:12px var(--sans);border-radius:4px;padding:2px 6px}.copy:hover{color:var(--accent)}
+    pre{font:13px/1.8 var(--mono);white-space:pre;overflow-x:auto;margin:0;padding:18px 20px 20px;color:var(--ink);background:var(--code-bg);border:1px solid var(--border);border-radius:0 0 9px 9px;tab-size:4}
+    pre code{font:inherit!important;background:transparent!important;padding:0!important;color:inherit!important}
+    .index-grid{display:grid;grid-template-columns:1fr 1fr;gap:11px}.index-card{border:1px solid var(--border);background:var(--panel);border-radius:9px;padding:14px 16px;transition:border-color .15s,transform .15s}
+    .index-card:hover{text-decoration:none;border-color:var(--accent);transform:translateY(-1px)}.index-card strong{font:600 13px var(--mono);color:var(--accent-deep)}.index-card span{display:block;color:var(--muted);font-size:12px;margin-top:4px;line-height:1.55}
+    .api{border-top:1px solid var(--border);padding-top:26px;margin-top:27px;scroll-margin-top:100px}
+    .api h3{font:730 19px var(--mono);color:var(--ink);margin:0 0 8px;letter-spacing:-.5px;overflow-wrap:anywhere}
+    .api h3 a{color:inherit}.api h3 a::before{content:'#';color:var(--accent);font-weight:400;opacity:0;margin-right:6px}.api h3:hover a::before{opacity:1}
+    .signature{background:var(--code-bg);border:1px solid var(--border);padding:11px 15px;border-radius:7px;color:var(--ink);font:12.5px/1.9 var(--mono);overflow-x:auto;white-space:pre;margin:12px 0}
+    .api-description{font-size:14px}.api-description p{margin:11px 0}.api-description ul{padding-left:21px;margin:10px 0}.api-description li{margin:4px 0}
+    .source{font:12px var(--mono);color:var(--muted);margin-top:9px;display:inline-block}
+    .source:hover{color:var(--accent)}.source::before{content:'↗ ';font-size:13px}
+    .toc{position:sticky;top:66px;height:calc(100vh - 66px);overflow-y:auto;padding:39px 0 36px 2px}.toc-label{font-size:11px;text-transform:uppercase;letter-spacing:1.5px;font-weight:740;color:var(--muted);margin:0 0 14px}
+    .toc a{display:block;padding:5px 0 5px 13px;border-left:2px solid var(--border);font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.toc a:hover{color:var(--accent);text-decoration:none}.toc a.active{border-color:var(--accent);color:var(--accent);font-weight:650}.toc a.sub{padding-left:22px;font-family:var(--mono)}
+    .toc-help{font-size:11px;color:var(--muted);margin-top:28px;line-height:1.85}.kbd{padding:1px 6px;border:1px solid var(--border);border-bottom-width:2px;border-radius:5px;background:var(--subtle);font:11px var(--mono)}
+    .search-shell{position:relative;min-width:210px;width:min(330px,28vw);margin-left:22px}.search{width:100%;height:35px;background:var(--subtle);border:1px solid var(--border);border-radius:8px;color:var(--ink);padding:0 12px 0 32px;outline:0;font-size:13px}.search:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+    .search-ico{position:absolute;left:11px;top:7px;color:var(--muted);font-size:15px}.search-hint{position:absolute;right:9px;top:9px;font:11px var(--mono);color:var(--muted)}
+    .search-results{position:absolute;top:42px;left:0;width:min(460px,88vw);max-height:360px;overflow-y:auto;background:var(--panel);border:1px solid var(--border);border-radius:10px;box-shadow:var(--shadow);padding:7px;z-index:50}.search-results[hidden]{display:none}.search-result{display:block;border-radius:6px;padding:10px 11px;color:var(--ink)}.search-result:hover,.search-result:focus{background:var(--accent-soft);text-decoration:none;outline:0}.search-result strong{font:650 13px var(--mono)}.search-result span{font-size:12px;color:var(--muted);margin-left:11px}.search-empty{padding:15px;color:var(--muted);font-size:12px}
+    .footer{color:var(--muted);font-size:12px;padding-top:30px;border-top:1px solid var(--border);margin-top:42px}
+    @media(max-width:1180px){.layout{grid-template-columns:220px minmax(0,1fr);gap:34px}.toc{display:none}.sidebar{padding-right:9px}}
+    @media(max-width:760px){.topbar{height:60px}.top-inner{padding:0 17px;gap:12px}.logo-suffix{display:none}.top-links{gap:9px}.top-links a:not(.current){display:none}.search-shell{margin-left:auto;min-width:0;width:40vw}.search-hint{display:none}.layout{display:block;padding:0 20px}.sidebar{position:static;height:auto;padding:14px 0;border-right:0;border-bottom:1px solid var(--border);overflow:visible}.side-label,.side-caption,.side-bottom{display:none}.side-packages{display:flex;gap:6px}.pkg-link{flex:1;padding:8px;margin:0;gap:6px;justify-content:center;align-items:center}.pkg-icon{width:29px;height:29px}.pkg-desc{display:none}.pkg-name{font-size:12px}main{padding:26px 0 85px}.package-title{font-size:45px}.index-grid{grid-template-columns:1fr}.doc-section{margin-top:29px}.lead{font-size:15px}}
+    @media(max-width:760px){
+      html{scroll-padding-top:132px}
+      .top-inner{gap:9px;min-width:0;overflow:hidden}
+      .logo{flex:none}.logo>span:not(.logo-mark){display:none}
+      .search-shell{flex:1;width:auto;min-width:0;margin-left:0}
+      .top-links{flex:none;margin-left:0}.top-links a{display:none!important}
+      .theme-btn{padding:5px 9px}
+      .sidebar{position:sticky;top:60px;z-index:20;height:auto;margin:0 -20px;padding:9px 20px;border:0;border-bottom:1px solid var(--border);background:var(--bg)}
+      .pkg-link{min-width:0}
+      .page{min-width:0}.page-hero,.doc-section,.api{min-width:0}
+      p,li,.lead{overflow-wrap:anywhere}
+      .api{scroll-margin-top:134px}
+    }
+    @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.index-card{transition:none}}
+  </style>
+</head>
+<body>
+<header class="topbar"><div class="top-inner">
+  <a class="logo" href="../README.md" title="Qi repository"><span class="logo-mark">契</span><span>Qi <span style="font-weight:450;color:var(--muted)">Documentation</span></span><span class="logo-suffix">标准库</span></a>
+  <div class="search-shell"><span class="search-ico" aria-hidden="true">⌕</span><input id="search" class="search" type="search" placeholder="搜索包、函数、类型…" aria-label="搜索 API" autocomplete="off" aria-controls="search-results"><span class="search-hint">/</span><div id="search-results" class="search-results" role="listbox" hidden></div></div>
+  <nav class="top-links" aria-label="顶部导航"><a class="current" href="#fs">Packages</a><a href="AI_SPEC.md">Language</a><a href="https://github.com/picasso250/qi-lang" target="_blank" rel="noopener">GitHub ↗</a><button id="theme" class="theme-btn" type="button" aria-label="切换深浅色">◐</button></nav>
+</div></header>
+<div class="layout">
+<aside class="sidebar" aria-label="标准库包列表">
+  <div class="side-label">Standard library</div><div class="side-caption">Qi 标准库 API 参考。与 Go 文档类似：先找包，再查函数和类型。</div>
+  <nav class="side-packages" aria-label="选择包">
+    <a class="pkg-link active" data-pkg-link="fs" href="#fs"><span class="pkg-icon">fs</span><span class="pkg-info"><span class="pkg-name">fs</span><span class="pkg-desc">文件与目录</span></span></a>
+    <a class="pkg-link" data-pkg-link="os" href="#os"><span class="pkg-icon">os</span><span class="pkg-info"><span class="pkg-name">os</span><span class="pkg-desc">进程与平台</span></span></a>
+    <a class="pkg-link" data-pkg-link="net" href="#net"><span class="pkg-icon">net</span><span class="pkg-info"><span class="pkg-name">net</span><span class="pkg-desc">IPv4 / TCP · 实验中</span></span></a>
+  </nav>
+  <div class="side-bottom">适用于 <strong>Qi M9.2</strong> 的当前源码。接口尚未冻结。<div style="margin-top:9px"><a href="../std/README.md">标准库说明 ↗</a><br><a href="../README.md">项目首页 ↗</a></div></div>
+</aside>
+<main id="content">
+<article class="page" id="fs" data-package="fs">
+  <div class="breadcrumbs">qi <span>›</span> standard library <span>›</span> <span>fs</span></div>
+  <div class="page-hero"><div class="eyebrow">PACKAGE REFERENCE</div><h1 class="package-title">fs <small>文件系统</small></h1>
+    <p class="lead">提供基本的文件存在性检查、目录查询、文件写入与删除。接口刻意小巧，使用普通 Qi 编写，Windows 和 Linux 均可使用。</p>
+    <div class="chips"><span class="chip stable">std/fs</span><span class="chip">6 functions</span><span class="chip">1 error type</span><span class="chip exp">API 未冻结</span></div>
+    <div class="import-line"><span>IMPORT</span><div class="import-code">import "std/fs"</div></div>
+  </div>
+  <section class="doc-section" id="fs-overview"><h2>概览</h2>
+    <p><code>fs</code> 是当前标准库的文件系统入口。查询操作返回布尔值，<code>write</code> 和 <code>remove</code> 返回可处理的 <code>result[T, fs.Error]</code>。</p>
+    <div class="note warning"><strong>注意：</strong><code>read_unchecked</code> 和 <code>list_dir_unchecked</code> 保留旧运行时的行为：出错与读取到空文件／空目录都可能得到空列表，<strong>无法可靠区分成功和失败</strong>。不要把它们当作安全的错误检查 API。</div>
+  </section>
+  <section class="doc-section" id="fs-example"><h2>示例：写入与读取</h2>
+    <div class="code-wrap"><div class="code-top"><span>example/fs.qi</span><button class="copy" type="button">复制代码</button></div><pre><code>import "std/fs"
+
+fun main(): void {
+    let path = "hello.txt"
+    let data = bytes("Hello, Qi!")
+    match fs.write(path, data) {
+        ok(n) => println("wrote " + itoa(n) + " bytes")
+        err(_) => panic("write failed")
+    }
+    let contents = fs.read_unchecked(path)
+    assert(contents.len == data.len)
+    match fs.remove(path) {
+        ok(_) => println("removed")
+        err(_) => panic("remove failed")
+    }
+}</code></pre></div>
+    <div class="note"><strong>与 M9.2 结合：</strong>在返回 <code>!i64</code> 的函数里，可直接写 <code>let n = fs.write(path, data)?</code>；调用方使用 <code>err(e: fs.Error)</code> 做穷尽匹配。普通 <code>result[T,E]</code> 的 <code>err(e)</code> 用法仍然有效。</div>
+  </section>
+  <section class="doc-section" id="fs-index"><h2>索引</h2><div class="index-label" style="margin-bottom:12px">TYPES</div><div class="index-grid">
+    <a class="index-card" href="#fs-error"><strong>Error</strong><span>当前文件系统错误枚举</span></a>
+  </div><div class="index-label" style="margin:22px 0 12px">FUNCTIONS</div><div class="index-grid">
+    <a class="index-card" href="#fs-exists"><strong>exists</strong><span>文件或目录是否存在</span></a>
+    <a class="index-card" href="#fs-is-dir"><strong>is_dir</strong><span>路径是否指向目录</span></a>
+    <a class="index-card" href="#fs-read-unchecked"><strong>read_unchecked</strong><span>读取原始字节；无法识别错误</span></a>
+    <a class="index-card" href="#fs-list-dir-unchecked"><strong>list_dir_unchecked</strong><span>获取目录条目；无法识别错误</span></a>
+    <a class="index-card" href="#fs-write"><strong>write</strong><span>写入全部字节或返回错误</span></a>
+    <a class="index-card" href="#fs-remove"><strong>remove</strong><span>删除文件或路径</span></a>
+  </div></section>
+  <section class="doc-section" id="fs-reference"><h2>API 参考</h2>
+    <section class="api" id="fs-error"><h3><a href="#fs-error">enum Error</a></h3><div class="signature">pub enum Error { Io }</div>
+      <div class="api-description"><p>文件系统错误类型。当前只有 <code>Error.Io</code> 一种情况，用于写入失败、写入字节数不完整或删除失败；尚未细分原因或附带操作系统错误码。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/fs/fs.qi#L4" target="_blank" rel="noopener">Source · std/fs/fs.qi:4</a></section>
+    <section class="api" id="fs-exists"><h3><a href="#fs-exists">fun exists</a></h3><div class="signature">pub fun exists(path: str): bool</div>
+      <div class="api-description"><p>检查路径是否存在，返回 <code>true</code> 或 <code>false</code>。它不返回独立的错误信息，不等同于可诊断的打开操作。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/fs/fs.qi#L8" target="_blank" rel="noopener">Source · std/fs/fs.qi:8</a></section>
+    <section class="api" id="fs-is-dir"><h3><a href="#fs-is-dir">fun is_dir</a></h3><div class="signature">pub fun is_dir(path: str): bool</div>
+      <div class="api-description"><p>如果路径是目录则返回 <code>true</code>，否则为 <code>false</code>。目录不存在时也会得到 <code>false</code>。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/fs/fs.qi#L12" target="_blank" rel="noopener">Source · std/fs/fs.qi:12</a></section>
+    <section class="api" id="fs-read-unchecked"><h3><a href="#fs-read-unchecked">fun read_unchecked</a></h3><div class="signature">pub fun read_unchecked(path: str): list[u8]</div>
+      <div class="api-description"><p>将文件内容读取为字节列表。底层 <code>read_file</code> 内建函数既在读取空文件时返回空列表，也可能在读取失败时返回空列表。</p><p><strong>不要用返回列表是否为空来判断读取成功。</strong></p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/fs/fs.qi#L19" target="_blank" rel="noopener">Source · std/fs/fs.qi:19</a></section>
+    <section class="api" id="fs-list-dir-unchecked"><h3><a href="#fs-list-dir-unchecked">fun list_dir_unchecked</a></h3><div class="signature">pub fun list_dir_unchecked(path: str): list[str]</div>
+      <div class="api-description"><p>从路径返回目录项名称列表。与 <code>read_unchecked</code> 一样，当前底层调用无法区分“空目录”和“读取目录失败”。不承诺返回顺序。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/fs/fs.qi#L25" target="_blank" rel="noopener">Source · std/fs/fs.qi:25</a></section>
+    <section class="api" id="fs-write"><h3><a href="#fs-write">fun write</a></h3><div class="signature">pub fun write(path: str, data: list[u8]): result[i64, Error]</div>
+      <div class="api-description"><p>将 <code>data</code> 写入路径。只有底层报告的写入字节数与 <code>data.len</code> 一致，才返回 <code>ok(写入字节数)</code>；否则返回 <code>err(Error.Io)</code>。</p><p>目前没有原子写入、追加模式或细化的错误码保证。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/fs/fs.qi#L29" target="_blank" rel="noopener">Source · std/fs/fs.qi:29</a></section>
+    <section class="api" id="fs-remove"><h3><a href="#fs-remove">fun remove</a></h3><div class="signature">pub fun remove(path: str): result[void, Error]</div>
+      <div class="api-description"><p>删除给定路径。底层 <code>os_remove</code> 返回零时得到 <code>ok()</code>，非零时得到 <code>err(Error.Io)</code>。当前没有递归删除目录的接口。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/fs/fs.qi#L37" target="_blank" rel="noopener">Source · std/fs/fs.qi:37</a></section>
+  </section>
+  <p class="footer">Qi · Standard Library / fs　 ·　 源码是最终依据。</p>
+</article>
+<article class="page" id="os" data-package="os">
+  <div class="breadcrumbs">qi <span>›</span> standard library <span>›</span> <span>os</span></div>
+  <div class="page-hero"><div class="eyebrow">PACKAGE REFERENCE</div><h1 class="package-title">os <small>操作系统</small></h1>
+    <p class="lead">读取当前进程 ID、了解目标平台，以及启动外部程序。提供精简的跨平台接口；对于可能歧义的结果，名称明确保留 <code style="font-size:15px">_unchecked</code>。</p>
+    <div class="chips"><span class="chip stable">std/os</span><span class="chip">3 functions</span><span class="chip">Windows / Linux</span><span class="chip exp">API 未冻结</span></div>
+    <div class="import-line"><span>IMPORT</span><div class="import-code">import "std/os"</div></div>
+  </div>
+  <section class="doc-section" id="os-overview"><h2>概览</h2><p><code>os</code> 提供最常用的进程和运行平台信息。平台专用函数 <code>build_target()</code> 由编译目标对应的源码实现：<code>os_windows.qi</code> 或 <code>os_linux.qi</code>。</p>
+    <div class="note warning"><strong>进程执行注意：</strong><code>run_unchecked</code> 直接返回底层 <code>os_run</code> 状态码。Windows 创建失败可能返回 <code>-1</code>；Linux 当前实现里启动失败可能表现为 <code>127</code>，与真实子进程退出码 127 无法区分。</div></section>
+  <section class="doc-section" id="os-example"><h2>示例：平台与进程</h2>
+    <div class="code-wrap"><div class="code-top"><span>example/os.qi</span><button class="copy" type="button">复制代码</button></div><pre><code>import "std/os"
+
+fun main(): void {
+    println("target: " + os.build_target())
+    println("pid: " + itoa(os.pid()))
+    assert(os.pid() &gt; 0)
+}</code></pre></div>
+    <p>这里的 <code>build_target()</code> 是编译器 <code>--target</code> 所选的平台，而不是通过目录名称猜测的宿主环境。</p>
+  </section>
+  <section class="doc-section" id="os-index"><h2>索引</h2><div class="index-grid">
+    <a class="index-card" href="#os-pid"><strong>pid</strong><span>当前进程 ID</span></a>
+    <a class="index-card" href="#os-build-target"><strong>build_target</strong><span>当前目标系统标识</span></a>
+    <a class="index-card" href="#os-run-unchecked"><strong>run_unchecked</strong><span>运行程序，返回原始退出状态</span></a>
+  </div></section>
+  <section class="doc-section" id="os-reference"><h2>API 参考</h2>
+    <section class="api" id="os-pid"><h3><a href="#os-pid">fun pid</a></h3><div class="signature">pub fun pid(): i64</div>
+      <div class="api-description"><p>返回当前进程的 ID，包装内建函数 <code>os_pid()</code>。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/os/os.qi#L3" target="_blank" rel="noopener">Source · std/os/os.qi:3</a></section>
+    <section class="api" id="os-build-target"><h3><a href="#os-build-target">fun build_target</a></h3><div class="signature">pub fun build_target(): str</div>
+      <div class="api-description"><p>返回构建目标：<code>"windows"</code> 或 <code>"linux"</code>。</p><p>该函数分别在两个目标专用源码文件中定义；交叉编译时使用 <code>--target</code> 选择实现。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/os/os_linux.qi#L2" target="_blank" rel="noopener">Source · os_linux.qi:2</a> <a class="source" style="margin-left:16px" href="https://github.com/picasso250/qi-lang/blob/master/std/os/os_windows.qi#L2" target="_blank" rel="noopener">os_windows.qi:2</a></section>
+    <section class="api" id="os-run-unchecked"><h3><a href="#os-run-unchecked">fun run_unchecked</a></h3><div class="signature">pub fun run_unchecked(path: str): i64</div>
+      <div class="api-description"><p>执行指定的程序路径，返回底层 <code>os_run</code> 结果。当前未提供可可靠区分“子进程退出”和“启动失败”的 <code>result</code> 型包装。</p><ul><li>Windows：创建失败可能得到 <code>-1</code>。</li><li>Linux：当前 <code>execve</code> 失败可能产生退出码 <code>127</code>，不能据此确认一定是启动失败。</li></ul><p>调用会等待子进程完成；没有异步子进程管理接口。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/os/os.qi#L11" target="_blank" rel="noopener">Source · std/os/os.qi:11</a></section>
+  </section>
+  <p class="footer">Qi · Standard Library / os　 ·　 目标平台通过编译配置决定。</p>
+</article>
+<article class="page" id="net" data-package="net">
+  <div class="breadcrumbs">qi <span>›</span> experimental packages <span>›</span> <span>net</span></div>
+  <div class="page-hero"><div class="eyebrow">PACKAGE REFERENCE</div><h1 class="package-title">net <small>TCP 网络</small></h1>
+    <p class="lead">跨 Windows 和 Linux 的阻塞式 IPv4 TCP 网络接口。提供地址解析、监听、连接、收发数据和主动关闭连接；没有第三方运行时依赖。</p>
+    <div class="chips"><span class="chip exp">当前路径 lib/net</span><span class="chip">3 package functions</span><span class="chip">8 methods</span><span class="chip">3 types</span><span class="chip">IPv4 TCP only</span></div>
+    <div class="import-line"><span>IMPORT（以下示例位于仓库根目录时）</span><div class="import-code">import "lib/net"</div></div>
+  </div>
+  <section class="doc-section" id="net-overview"><h2>概览</h2>
+    <div class="note warning"><strong>安装状态：</strong><code>net</code> 目前是 <code>lib/net/</code> 下的实验性普通 Qi 包，还不能写 <code>import "std/net"</code>。上方示例适用于仓库根目录的源文件；其他位置请使用对应的相对路径，例如 <code>import "../../lib/net"</code>。</div>
+    <p><code>TcpListener</code> 接受入站连接；<code>TcpStream</code> 负责收发字节。API 不执行 DNS 查询，只接受严格的点分十进制 IPv4 地址。网络操作阻塞，直至系统调用完成或返回错误。</p>
+    <div class="note"><strong>连接生命周期：</strong>需要显式调用 <code>close()</code>。这不是所有权类型系统：复制 <code>TcpStream</code>／<code>TcpListener</code> 可能留下共享相同 OS 句柄的别名，因此不要在不同别名上重复关闭同一连接。</div>
+  </section>
+  <section class="doc-section" id="net-example"><h2>示例：TCP 客户端</h2>
+    <p>下面展示最基本的连接、发送和显式释放。需要先在 <code>127.0.0.1:8080</code> 有监听中的服务。</p>
+    <div class="code-wrap"><div class="code-top"><span>example/net_client.qi（仓库根目录）</span><button class="copy" type="button">复制代码</button></div><pre><code>import "lib/net"
+
+fun main(): void {
+    let stream = net.connect("127.0.0.1", 8080) ?? panic("connect failed")
+    let payload = bytes("hello")
+    match stream.write_all(payload[..]) {
+        ok(_) => println("sent")
+        err(e) => panic(e.message())
+    }
+    match stream.close() {
+        ok(_) => {}
+        err(e) => panic(e.message())
+    }
+}</code></pre></div>
+    <p>如果要接收数据，请为 <code>read</code> 准备可写的字节列表，检查返回字节数；一次调用不保证读取指定数量的字节。</p>
+    <div class="code-wrap"><div class="code-top"><span>读取片段</span><button class="copy" type="button">复制代码</button></div><pre><code>let buffer = list_fill(1024, u8(0))
+match stream.read(buffer) {
+    ok(n) => {
+        if n == 0 {
+            println("EOF")
+        } else {
+            println("received " + itoa(n) + " bytes")
+        }
+    }
+    err(e) => panic(e.message())
+}</code></pre></div>
+    <div class="note"><strong>EOF：</strong>使用 <code>ok(n)</code> 绑定返回值，再检查 <code>n == 0</code>。<code>buffer</code> 的前 <code>n</code> 个字节是本次收到的数据。</div>
+  </section>
+  <section class="doc-section" id="net-index"><h2>索引</h2>
+    <div class="index-label" style="margin-bottom:12px">TYPES</div><div class="index-grid">
+      <a class="index-card" href="#net-error"><strong>Error</strong><span>10 类可区分的 TCP 错误</span></a>
+      <a class="index-card" href="#net-listener"><strong>TcpListener</strong><span>用于监听与接受连接的句柄</span></a>
+      <a class="index-card" href="#net-stream"><strong>TcpStream</strong><span>用于读写数据的连接句柄</span></a>
+    </div>
+    <div class="index-label" style="margin:22px 0 12px">PACKAGE FUNCTIONS</div><div class="index-grid">
+      <a class="index-card" href="#net-parse-ipv4"><strong>parse_ipv4</strong><span>严格解析 IPv4 地址</span></a>
+      <a class="index-card" href="#net-listen"><strong>listen</strong><span>绑定本地地址并开始监听</span></a>
+      <a class="index-card" href="#net-connect"><strong>connect</strong><span>发起 TCP 连接</span></a>
+    </div>
+    <div class="index-label" style="margin:22px 0 12px">METHODS</div><div class="index-grid">
+      <a class="index-card" href="#net-error-message"><strong>Error.message</strong><span>格式化错误消息</span></a>
+      <a class="index-card" href="#net-local-port"><strong>TcpListener.local_port</strong><span>查询本地端口</span></a>
+      <a class="index-card" href="#net-accept"><strong>TcpListener.accept</strong><span>接受连接</span></a>
+      <a class="index-card" href="#net-listener-close"><strong>TcpListener.close</strong><span>关闭监听句柄</span></a>
+      <a class="index-card" href="#net-read"><strong>TcpStream.read</strong><span>最多接收给定缓冲区长度</span></a>
+      <a class="index-card" href="#net-write-some"><strong>TcpStream.write_some</strong><span>尝试发送，可能短写</span></a>
+      <a class="index-card" href="#net-write-all"><strong>TcpStream.write_all</strong><span>循环发送直至完成</span></a>
+      <a class="index-card" href="#net-stream-close"><strong>TcpStream.close</strong><span>关闭流连接</span></a>
+    </div>
+  </section>
+  <section class="doc-section" id="net-reference"><h2>API 参考</h2>
+    <section class="api" id="net-error"><h3><a href="#net-error">enum Error</a></h3><div class="signature">pub enum Error {
+    InvalidAddr, InvalidPort, InvalidBuffer, Closed, Refused,
+    Reset, AddrInUse, TimedOut, ZeroProgress, Os(i64)
+}</div>
+      <div class="api-description"><p>网络错误枚举，覆盖地址、端口、缓冲区、连接状态和部分操作系统错误分类。</p>
+        <ul><li><code>InvalidAddr</code>：不是合法的点分十进制 IPv4 地址。</li><li><code>InvalidPort</code>：端口不在允许范围内。</li><li><code>InvalidBuffer</code>：<code>read</code> 的接收缓冲区长度为零。</li><li><code>Closed</code>：同一接收对象的句柄已被关闭。</li><li><code>Refused</code>、<code>Reset</code>、<code>AddrInUse</code>、<code>TimedOut</code>：已识别的系统网络错误。</li><li><code>ZeroProgress</code>：<code>write_all</code> 发送过程没有进展。</li><li><code>Os(code)</code>：未归类的 OS 错误，数字可能依赖平台。</li></ul>
+      </div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/lib/net/net.qi#L4" target="_blank" rel="noopener">Source · lib/net/net.qi:4</a></section>
+    <section class="api" id="net-listener"><h3><a href="#net-listener">type TcpListener</a></h3><div class="signature">pub type TcpListener {
+    fd: i64
+}</div><div class="api-description"><p>监听中的 TCP socket。由 <code>net.listen</code> 返回；提供 <code>local_port</code>、<code>accept</code> 和 <code>close</code> 方法。</p><p><code>fd</code> 是底层资源标识，不表示独占所有权，复制值不意味着复制 socket。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/lib/net/net.qi#L59" target="_blank" rel="noopener">Source · lib/net/net.qi:59</a></section>
+    <section class="api" id="net-stream"><h3><a href="#net-stream">type TcpStream</a></h3><div class="signature">pub type TcpStream {
+    fd: i64
+}</div><div class="api-description"><p>已连接的 TCP socket。由 <code>net.connect</code> 或 <code>TcpListener.accept</code> 返回；通过 <code>read</code>、<code>write_some</code>、<code>write_all</code> 和 <code>close</code> 操作。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/lib/net/net.qi#L63" target="_blank" rel="noopener">Source · lib/net/net.qi:63</a></section>
+    <section class="api" id="net-parse-ipv4"><h3><a href="#net-parse-ipv4">fun parse_ipv4</a></h3><div class="signature">pub fun parse_ipv4(ip: str): result[i64, Error]</div><div class="api-description"><p>解析严格格式的点分十进制 IPv4 地址，返回数值 <code>(a &lt;&lt; 24) | (b &lt;&lt; 16) | (c &lt;&lt; 8) | d</code>。</p><p>要求恰好四个十进制字段，每段在 0–255 之间；不允许正负号、空格或无意义的前导零。无效输入返回 <code>InvalidAddr</code>。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/lib/net/net.qi#L41" target="_blank" rel="noopener">Source · lib/net/net.qi:41</a></section>
+    <section class="api" id="net-listen"><h3><a href="#net-listen">fun listen</a></h3><div class="signature">pub fun listen(ip: str, port: i64): result[TcpListener, Error]</div><div class="api-description"><p>在指定的数值 IPv4 地址和端口监听 TCP 连接。允许 <code>port == 0</code>，表示由操作系统选择一个临时端口；之后可以调用 <code>listener.local_port()</code> 获取该端口。</p><p>端口有效范围为 0–65535。错误可能为 <code>InvalidPort</code>、<code>InvalidAddr</code>、<code>AddrInUse</code> 或 OS 相关错误。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/lib/net/net.qi#L67" target="_blank" rel="noopener">Source · lib/net/net.qi:67</a></section>
+    <section class="api" id="net-connect"><h3><a href="#net-connect">fun connect</a></h3><div class="signature">pub fun connect(ip: str, port: i64): result[TcpStream, Error]</div><div class="api-description"><p>连接到指定 IPv4 地址与 TCP 端口，成功时返回 <code>TcpStream</code>。与 <code>listen</code> 不同，目标端口必须在 1–65535 范围内。</p><p>该函数不会解析域名；使用 <code>"localhost"</code> 会触发 <code>InvalidAddr</code>，应使用数值地址如 <code>"127.0.0.1"</code>。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/lib/net/net.qi#L75" target="_blank" rel="noopener">Source · lib/net/net.qi:75</a></section>
+    <section class="api" id="net-error-message"><h3><a href="#net-error-message">method Error.message</a></h3><div class="signature">pub fun (e: Error) message(): str</div><div class="api-description"><p>将已分类网络错误转换成人类可读的英语错误说明。<code>Error.Os(code)</code> 会带上原始 OS 数字错误码；错误描述适合日志，不承诺固定格式。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/lib/net/net.qi#L17" target="_blank" rel="noopener">Source · lib/net/net.qi:17</a></section>
+    <section class="api" id="net-local-port"><h3><a href="#net-local-port">method TcpListener.local_port</a></h3><div class="signature">pub fun (l: TcpListener) local_port(): result[i64, Error]</div><div class="api-description"><p>查询监听 socket 当前绑定的本地端口。使用 <code>listen(ip, 0)</code> 请求临时端口后尤其有用。</p><p>监听器已关闭时返回 <code>Error.Closed</code>。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/lib/net/net.qi#L83" target="_blank" rel="noopener">Source · lib/net/net.qi:83</a></section>
+    <section class="api" id="net-accept"><h3><a href="#net-accept">method TcpListener.accept</a></h3><div class="signature">pub fun (l: TcpListener) accept(): result[TcpStream, Error]</div><div class="api-description"><p>阻塞等待并接受一条新 TCP 连接，成功时返回用于通信的 <code>TcpStream</code>。</p><p>调用完成后，监听器仍然存在；接收得到的流需要单独关闭。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/lib/net/net.qi#L90" target="_blank" rel="noopener">Source · lib/net/net.qi:90</a></section>
+    <section class="api" id="net-listener-close"><h3><a href="#net-listener-close">method TcpListener.close</a></h3><div class="signature">pub fun (l: TcpListener) close(): result[void, Error]</div><div class="api-description"><p>关闭监听 socket，并在成功后将当前接收对象的 <code>fd</code> 置为 <code>-1</code>。在同一个对象上重复关闭会返回 <code>Error.Closed</code>。</p><p>不要对复制出来的别名分别调用 <code>close</code>。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/lib/net/net.qi#L97" target="_blank" rel="noopener">Source · lib/net/net.qi:97</a></section>
+    <section class="api" id="net-read"><h3><a href="#net-read">method TcpStream.read</a></h3><div class="signature">pub fun (s: TcpStream) read(buf: list[u8]): result[i64, Error]</div><div class="api-description"><p>向可写的字节列表 <code>buf</code> 中接收最多 <code>buf.len</code> 个字节，返回实际接收数量。<strong>返回 <code>ok(0)</code> 表示 EOF</strong>；一次读取可能少于缓冲区长度。</p><ul><li>缓冲区为空：<code>Error.InvalidBuffer</code>。</li><li>连接已关闭：<code>Error.Closed</code>。</li><li>要构造缓冲区，可用 <code>list_fill(4096, u8(0))</code>。</li></ul></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/lib/net/net.qi#L105" target="_blank" rel="noopener">Source · lib/net/net.qi:105</a></section>
+    <section class="api" id="net-write-some"><h3><a href="#net-write-some">method TcpStream.write_some</a></h3><div class="signature">pub fun (s: TcpStream) write_some(buf: slice[u8]): result[i64, Error]</div><div class="api-description"><p>尝试发送一个字节切片，返回本次实际发送数量。<strong>可能短写</strong>，调用方必须检查返回值。</p><p>传入字节列表时使用 <code>data[..]</code> 创建切片；例如 <code>stream.write_some(bytes("ping")[..])</code>。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/lib/net/net.qi#L113" target="_blank" rel="noopener">Source · lib/net/net.qi:113</a></section>
+    <section class="api" id="net-write-all"><h3><a href="#net-write-all">method TcpStream.write_all</a></h3><div class="signature">pub fun (s: TcpStream) write_all(buf: slice[u8]): result[void, Error]</div><div class="api-description"><p>循环调用 <code>write_some</code>，直到整个切片发送完成或者遇到错误。若某次发送数量为零，会返回 <code>Error.ZeroProgress</code>，避免死循环。</p><p>适用于需要“全部发送”的场景；成功返回 <code>ok()</code>，不返回字节数。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/lib/net/net.qi#L120" target="_blank" rel="noopener">Source · lib/net/net.qi:120</a></section>
+    <section class="api" id="net-stream-close"><h3><a href="#net-stream-close">method TcpStream.close</a></h3><div class="signature">pub fun (s: TcpStream) close(): result[void, Error]</div><div class="api-description"><p>关闭 TCP 连接，成功后将当前接收对象的句柄置为 <code>-1</code>；之后在同一个对象上进行读写或再次关闭，都会返回 <code>Error.Closed</code>。</p><p>不会自动关闭复制句柄的其他别名，也没有析构器。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/lib/net/net.qi#L130" target="_blank" rel="noopener">Source · lib/net/net.qi:130</a></section>
+  </section>
+  <section class="doc-section" id="net-limitations"><h2>当前尚不支持</h2><p>DNS、域名连接、IPv6、UDP、TLS、HTTP、异步 I/O、用户可配置的超时、完整的 socket 所有权检查以及自动资源释放。目前只提供同步、阻塞的 IPv4 TCP 操作。</p><p>Windows 通过 WinSock <code>ws2_32.dll</code>；Linux 使用不依赖 libc 的原生系统调用。这些实现细节不属于公共 API。</p></section>
+  <p class="footer">Qi · Experimental Library / net　 ·　 以 <a href="../lib/net/README.md">lib/net/README.md</a> 与源码为准。</p>
+</article>
+</main>
+<aside class="toc" aria-label="本页目录"><div class="toc-label">On this page</div><nav id="toc-links"></nav><div class="toc-help">快捷键 <span class="kbd">/</span> 搜索 API<br><span class="kbd">Esc</span> 关闭搜索</div></aside>
+</div>
+<script>
+(() => {
+  'use strict';
+  const pages = [...document.querySelectorAll('.page')];
+  const links = [...document.querySelectorAll('[data-pkg-link]')];
+  const toc = document.getElementById('toc-links');
+  const search = document.getElementById('search');
+  const results = document.getElementById('search-results');
+  const pkgIds = new Set(['fs', 'os', 'net']);
+  const themeButton = document.getElementById('theme');
+  const root = document.documentElement;
+  let storedTheme = null;
+  try { storedTheme = localStorage.getItem('qi-docs-theme'); } catch (_) {}
+  if (storedTheme === 'dark' || (!storedTheme && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches)) root.classList.add('dark');
+  themeButton.addEventListener('click', () => {
+    root.classList.toggle('dark');
+    try { localStorage.setItem('qi-docs-theme', root.classList.contains('dark') ? 'dark' : 'light'); } catch (_) {}
+  });
+  document.body.classList.add('js-enabled');
+
+  const normalize = text => text.toLocaleLowerCase().replace(/\s+/g, ' ').trim();
+  const entries = [];
+  for (const page of pages) {
+    const pkg = page.dataset.package;
+    entries.push({href: '#' + pkg, title: 'package ' + pkg, desc: page.querySelector('.lead').textContent, hay: normalize(pkg + ' ' + page.textContent.slice(0, 400))});
+    for (const api of page.querySelectorAll('.api')) {
+      const title = api.querySelector('h3').textContent.trim().replace(/^fun |^enum |^type |^method /, '');
+      const signature = api.querySelector('.signature').textContent.trim();
+      const desc = api.querySelector('.api-description p')?.textContent || '';
+      entries.push({href: '#' + api.id, title: pkg + '.' + title, desc, hay: normalize(pkg + ' ' + title + ' ' + signature + ' ' + desc)});
+    }
+  }
+  function closeSearch() { results.hidden = true; results.replaceChildren(); }
+  function renderSearch() {
+    const query = normalize(search.value);
+    if (!query) { closeSearch(); return; }
+    const terms = query.split(' ').filter(Boolean);
+    const hits = entries.filter(entry => terms.every(t => entry.hay.includes(t) || normalize(entry.title).includes(t))).slice(0, 10);
+    results.replaceChildren();
+    if (!hits.length) {
+      const empty = document.createElement('div'); empty.className = 'search-empty';
+      empty.textContent = '没有匹配的 API。试试 write、read、TcpStream 或 Error。';
+      results.append(empty);
+    } else {
+      for (const hit of hits) {
+        const a = document.createElement('a'); a.href = hit.href; a.className = 'search-result'; a.setAttribute('role', 'option');
+        const strong = document.createElement('strong'); strong.textContent = hit.title;
+        const subtitle = document.createElement('span'); subtitle.textContent = hit.desc.slice(0, 65);
+        a.append(strong, subtitle); a.addEventListener('click', () => { search.value = ''; closeSearch(); });
+        results.append(a);
+      }
+    }
+    results.hidden = false;
+  }
+  search.addEventListener('input', renderSearch);
+  search.addEventListener('keydown', event => {
+    if (event.key === 'Escape') { closeSearch(); search.blur(); }
+    if (event.key === 'Enter') {
+      const first = results.querySelector('a');
+      if (first) { event.preventDefault(); location.hash = first.getAttribute('href'); search.value = ''; closeSearch(); }
+    }
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key === '/' && !event.ctrlKey && !event.metaKey && !event.altKey && !['INPUT','TEXTAREA'].includes(document.activeElement.tagName)) {
+      event.preventDefault(); search.focus(); search.select();
+    }
+    if (event.key === 'Escape') closeSearch();
+  });
+  document.addEventListener('click', event => { if (!event.target.closest('.search-shell')) closeSearch(); });
+
+  function getPackage(hashId) {
+    const prefix = hashId.split('-')[0];
+    return pkgIds.has(prefix) ? prefix : 'fs';
+  }
+  function renderToc(page) {
+    toc.replaceChildren();
+    for (const heading of page.querySelectorAll('.doc-section > h2, .api > h3')) {
+      const section = heading.closest('[id]');
+      if (!section) continue;
+      const a = document.createElement('a');
+      a.href = '#' + section.id;
+      a.textContent = heading.textContent.trim();
+      if (heading.tagName === 'H3') a.classList.add('sub');
+      toc.append(a);
+    }
+  }
+  function markToc(hashId) {
+    for (const a of toc.querySelectorAll('a')) a.classList.toggle('active', a.hash.slice(1) === hashId);
+  }
+  function navigate(initial = false) {
+    const hashId = decodeURIComponent(location.hash.slice(1)) || 'fs';
+    const pkg = getPackage(hashId);
+    for (const page of pages) page.classList.toggle('active', page.dataset.package === pkg);
+    for (const a of links) {
+      const selected = a.dataset.pkgLink === pkg;
+      a.classList.toggle('active', selected);
+      if (selected) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+    }
+    renderToc(document.getElementById(pkg)); markToc(hashId);
+    const target = document.getElementById(hashId) || document.getElementById(pkg);
+    if (!initial || location.hash) requestAnimationFrame(() => target.scrollIntoView({block: 'start', behavior: 'instant'}));
+  }
+  window.addEventListener('hashchange', () => navigate());
+  navigate(true);
+  for (const button of document.querySelectorAll('.copy')) {
+    button.addEventListener('click', async () => {
+      const code = button.closest('.code-wrap').querySelector('pre code').textContent;
+      let copied = false;
+      try { if (navigator.clipboard) { await navigator.clipboard.writeText(code); copied = true; } } catch (_) {}
+      if (!copied) {
+        const temp = document.createElement('textarea'); temp.value = code;
+        temp.style.position = 'fixed'; temp.style.left = '-10000px';
+        document.body.append(temp); temp.focus(); temp.select();
+        try { copied = document.execCommand('copy'); } catch (_) {}
+        temp.remove();
+      }
+      const old = button.textContent;
+      button.textContent = copied ? '已复制 ✓' : '请手动复制';
+      button.disabled = true;
+      window.setTimeout(() => { button.textContent = old; button.disabled = false; }, 1400);
+    });
+  }
+})();
+</script>
+</body>
+</html>

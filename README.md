@@ -19,6 +19,17 @@ python test.py                                            # stage0 + fixed point
 .\build\qi.exe test path\to\file_with_tests.qi
 ```
 
+## Standard library reference
+
+Browse the [**Qi standard library API documentation**](docs/stdlib.html) — a
+self-contained, Go-style Chinese reference for **`fs`**, **`os`**, and **`net`**,
+with signatures, usage examples, error handling, source links, package search,
+and offline/mobile support. Open `docs/stdlib.html` directly in a browser; no
+server or dependency is needed. The filesystem and OS packages import from
+`std/`; networking is still an experimental package at `lib/net` (not yet
+`std/net`). Documentation accuracy is checked against exported Qi definitions
+and compiler-checked examples by `python tests/docs/run.py`.
+
 ## Native floating-point (M7)
 
 Qi supports `f32` and `f64` on both native targets, with correctly rounded decimal literals, SSE2 scalar arithmetic, explicit conversions and `parse_f32` / `parse_f64` / `format_f32` / `format_f64`.
