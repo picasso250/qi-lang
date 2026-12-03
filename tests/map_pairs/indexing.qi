@@ -1,0 +1,22 @@
+fun main(): void {
+    let counts: map[str, i64] = {}
+    assert(counts["red"] == none)
+    counts["red"] = 1
+    assert(counts["red"] == some(1))
+    counts["red"] = (counts["red"] ?? 0) + 2
+    assert(counts["red"] == some(3))
+    let key = "blue"
+    counts[key] = 7
+    assert((counts["blue"] ?? 0) == 7)
+    let bits: map[u8, u8] = {}
+    bits[u8(255)] = u8(200)
+    assert(bits[u8(255)] == some(u8(200)))
+    assert(bits[u8(1)] == none)
+    let nested: map[str, map[str, i64]] = {}
+    nested["outer"] = counts
+    match nested["outer"] {
+        some(inner) => assert(inner["red"] == some(3))
+        none => panic("nested map missing")
+    }
+    println("QI_MAP_INDEX_OK")
+}

@@ -598,6 +598,11 @@ fun collect_expr_strings(e: EmitterState, node: AstExpr): i64 {
     } else if node.kind == "FieldAccess" {
         collect_expr_strings(e, expr_object(node))
     } else if node.kind == "Subscript" {
+        if sema_is_map(expr_base(node).resolved_type) == 1 {
+            collect_expr_strings(e, expr_base(node))
+            collect_expr_strings(e, expr_index(node))
+            ret 0
+        }
         if expr_base(node).resolved_type == "str" {
             get_string_id(e, runtime_error_expr("RUNTIME ERROR: str index out of bounds", node))
         } else if sema_is_slice(expr_base(node).resolved_type) == 1 {
@@ -631,7 +636,9 @@ fun collect_stmt_strings(e: EmitterState, node: AstStmt): i64 {
         collect_expr_strings(e, node.object)
         collect_expr_strings(e, node.value_expr)
     } else if node.kind == "SubscriptAssign" {
-        get_string_id(e, runtime_error_expr("RUNTIME ERROR: list index out of bounds", node.index))
+        if sema_is_map(node.base.resolved_type) == 0 {
+            get_string_id(e, runtime_error_expr("RUNTIME ERROR: list index out of bounds", node.index))
+        }
         collect_expr_strings(e, node.base)
         collect_expr_strings(e, node.index)
         collect_expr_strings(e, node.value_expr)
@@ -2255,6 +2262,20 @@ fun emit_fail_at(e: EmitterState, message: str, at: AstExpr): i64 {
 }
 fun emit_subscript(e: EmitterState, expr: AstExpr): i64 {
     let base_type = expr_type(e, expr_base(expr))
+    if sema_is_map(type_str_repr(base_type)) == 1 {
+        let mark = e.temp_count
+        emit_expr(e, expr_base(expr))
+        let map_slot = temp_save_rax(e)
+        emit_expr(e, expr_index(expr))
+        emit_mov(e, "rdx", "rax")
+        if sema_map_key(type_str_repr(base_type)) == "u8" {
+            emit_inst(e, "movzx edx, dl")
+        }
+        emit_stack_load(e, "rcx", map_slot)
+        emit_call_inst(e, "_map_get")
+        e.temp_count = mark
+        ret 0
+    }
     let elem_type = expr_type(e, expr)
     emit_expr(e, expr_base(expr))
     let base_slot = temp_save_rax(e)
@@ -3269,6 +3290,19 @@ fun emit_assign(e: EmitterState, stmt: AstStmt): i64 {
 }
 fun emit_subscript_assign(e: EmitterState, stmt: AstStmt): i64 {
     let base_type = expr_type(e, stmt.base)
+    if sema_is_map(type_str_repr(base_type)) == 1 {
+        let mark = e.temp_count
+        let slots: list[i64] = []
+        emit_expr(e, stmt.base)
+        push(slots, temp_save_rax(e))
+        emit_expr(e, stmt.index)
+        push(slots, temp_save_rax(e))
+        emit_expr(e, stmt.value_expr)
+        push(slots, temp_save_rax(e))
+        emit_map_set(e, type_str_repr(base_type), slots)
+        e.temp_count = mark
+        ret 0
+    }
     let elem_type = user_type(base_type.name)
     emit_expr(e, stmt.value_expr)
     let val_slot = temp_save_rax(e)

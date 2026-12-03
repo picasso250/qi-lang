@@ -53,6 +53,32 @@ def main() -> None:
                                         text=True, timeout=15)
                 assert result.returncode == 0 and result.stdout.strip() == 'QI_MAP_PAIRS_OK', (result.stdout, result.stderr)
         print('PASS map pairs: native Windows PE / Linux ELF builds and host execution')
+        indexing = HERE / 'indexing.qi'
+        for target in ('windows', 'linux'):
+            call(compiler, 'check', '--target', target, indexing)
+            image = work / ('index.exe' if target == 'windows' else 'index-elf')
+            call(compiler, 'build', '--target', target, '-o', image, indexing)
+            assert image.read_bytes().startswith(b'MZ' if target == 'windows' else b'ELF')
+            if (sys.platform.startswith('win') and target == 'windows') or (sys.platform.startswith('linux') and target == 'linux'):
+                result = subprocess.run([str(image)], cwd=work, capture_output=True, text=True, timeout=15)
+                assert result.returncode == 0 and result.stdout.strip() == 'QI_MAP_INDEX_OK', (result.stdout, result.stderr)
+        print('PASS map indexing: get option, insert/overwrite, nested map, u8 keys/values on both targets')
+        error_case(compiler, work, 'index-wrong-key.qi', '''fun f(): void {
+    let m: map[str, i64] = {}
+    let x = m[3]
+}
+''', 'E0310', 'map subscript key type mismatch')
+        error_case(compiler, work, 'index-wrong-value.qi', '''fun f(): void {
+    let m: map[str, i64] = {}
+    m["x"] = "wrong"
+}
+''', 'E0304', 'map assignment value type mismatch')
+        error_case(compiler, work, 'index-no-compound.qi', '''fun f(): void {
+    let m: map[str, i64] = {}
+    m["x"] += 1
+}
+''', 'E0317', 'map indexing does not support compound assignment')
+
 
         error_case(compiler, work, 'pairs-on-list.qi', '''fun f(): void {
     let xs = [1, 2, 3]

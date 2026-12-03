@@ -19,6 +19,15 @@ python test.py                                            # stage0 + fixed point
 .\build\qi.exe test path\to\file_with_tests.qi
 ```
 
+## Map indexing
+
+`map[K,V]` supports `m[key]` as a read-only `option[V]` lookup; missing
+keys produce `none` rather than a default value or an error. Assignment
+`m[key] = value` inserts or overwrites. Map compound assignment (`+=`, `-=`)
+is deliberately unsupported: write `m[key] = (m[key] ?? 0) + 1` explicitly.
+The original `get` and `set` methods remain available for compatibility.
+Map keys/values are evaluated exactly once for each indexing operation.
+
 ## Design validation: measure, do not guess
 
 Run `python verify.py` for a fast cold-bootstrap + fixed-point + focused

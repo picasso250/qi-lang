@@ -3594,6 +3594,15 @@ fun sema_check_expr_expect_inner(ctx: SemaCtx, expr: AstExpr, expected: str): st
     }
     if expr.kind == "Subscript" {
         let bt = sema_check_expr(ctx, expr_base(expr))
+        if sema_is_map(bt) == 1 {
+            let kt = sema_map_key(bt)
+            let it = sema_check_expr_expect(ctx, expr_index(expr), kt)
+            if sema_is_err(it) == 0 && sema_types_compat(kt, it) == 0 {
+                let d = sema_err_expr(ctx, "E0310", expr_index(expr), "map subscript key type mismatch")
+                diag_detail(d, sema_fmt_type(kt), sema_fmt_type(it), "")
+            }
+            ret sema_set_type(expr, "option[" + sema_map_val(bt) + "]")
+        }
         let it = sema_check_expr(ctx, expr_index(expr))
         if sema_is_err(it) == 0 && sema_is_int(it) == 0 {
             let d = sema_err_expr(ctx, "E0310", expr_index(expr), "subscript index must be an integer")
@@ -3831,6 +3840,25 @@ fun sema_check_stmt(ctx: SemaCtx, stmt: AstStmt): i64 {
     }
     if stmt.kind == "SubscriptAssign" {
         let bt = sema_check_expr(ctx, stmt.base)
+        if sema_is_map(bt) == 1 {
+            let kt = sema_map_key(bt)
+            let vt = sema_map_val(bt)
+            let it = sema_check_expr_expect(ctx, stmt.index, kt)
+            if sema_is_err(it) == 0 && sema_types_compat(kt, it) == 0 {
+                let d = sema_err_stmt(ctx, "E0310", stmt, "map assignment key type mismatch")
+                diag_detail(d, sema_fmt_type(kt), sema_fmt_type(it), "")
+            }
+            if stmt.op != "=" {
+                let d = sema_err_stmt(ctx, "E0317", stmt, "map indexing does not support compound assignment")
+                diag_detail(d, "m[k] = value", stmt.op, "use m[k] = (m[k] ?? default) + value explicitly")
+            }
+            let actual = sema_check_expr_expect(ctx, stmt.value_expr, vt)
+            if sema_is_err(actual) == 0 && sema_types_compat(vt, actual) == 0 {
+                let d = sema_err_stmt(ctx, "E0304", stmt, "map assignment value type mismatch")
+                diag_detail(d, sema_fmt_type(vt), sema_fmt_type(actual), "")
+            }
+            ret 0
+        }
         let it = sema_check_expr(ctx, stmt.index)
         if sema_is_err(it) == 0 && sema_is_int(it) == 0 {
             let d = sema_err_expr(ctx, "E0310", stmt.index, "subscript index must be an integer")
