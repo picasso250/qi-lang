@@ -43,6 +43,9 @@ def main() -> int:
     if args.metrics:
         if not run('cross-language token density', [sys.executable, 'tests/metrics/measure.py']):
             return 1
+        if not run('Stage 2 compiler source + AI_SPEC Git token history',
+                   [sys.executable, 'tests/metrics/stage2.py', '--history', '10', '--working-tree']):
+            return 1
     print('\nVERIFIED: all requested gates passed', flush=True)
     return 0
 

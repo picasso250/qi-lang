@@ -11,7 +11,7 @@ See [`DESIGN.md`](DESIGN.md) for the full language charter, type system, AI veri
 Prerequisites (initial cold bootstrap only): **Python 3.10+** (standard library only, zero external tools).
 
 ```powershell
-python build.py                                           # stage0 -> seed -> gen1 == gen2
+python build.py                                           # Stage0 -> frozen Stage1 -> Stage2 gen1 == gen2
 python test.py                                            # stage0 + fixed point + all self-hosted suites (including f32/f64)
 .\build\qi.exe check --error-format=json examples\00_hello_world.qi
 .\build\qi.exe build -o hello.exe examples\00_hello_world.qi
@@ -45,6 +45,25 @@ Holes are ordinary Qi expressions, evaluated once from left to right. Values
 may be `str`, `i64`, `u8`, `bool`, `f32` or `f64`; other types must be converted
 explicitly. There is no implicit object formatting or format-specifier
 language. `qi fmt` keeps interpolations intact, including quoted expressions.
+
+## Stage 2: independent compiler source and Git token history
+
+The compiler now cold-boots **Stage 0 Python → frozen Stage 1 Qi → evolving
+Stage 2 Qi**, then verifies Stage 2's byte-identical self-compilation. All
+new compiler source work remains under `src/`; `stage1/` is a single frozen
+bootstrapping snapshot with its own pinned runtime and integrity lock.
+**No new language syntax needs to be ported to Python Stage 0** as long as
+Stage 2 itself uses syntax the frozen Stage 1 already supports.
+
+```
+python tests/metrics/stage2.py --history 20
+python tests/metrics/stage2.py --working-tree
+```
+
+This tracks **every Git commit's Stage 2 compiler-source tokens**, its native
+runtime, and `AI_SPEC.md` separately; CI publishes the ledger on pushes.
+See [Stage 2 bootstrapping and metrics](docs/STAGE2.md) for the exact boundary
+and its limitations.
 
 ## Design validation: measure, do not guess
 

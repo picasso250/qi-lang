@@ -1,0 +1,2272 @@
+#
+# Qi self-hosted recursive-descent parser (M2) with spans and error recovery.
+#
+type AstFieldInit {
+    name: str
+    value: AstExpr
+    file: str
+    line: i64
+    col: i64
+    end_col: i64
+}
+type AstMatchBinding {
+    name: str
+    field_name: str
+    binding_id: i64
+    resolved_type: str
+    file: str
+    line: i64
+    col: i64
+    end_col: i64
+}
+type AstMatchArm {
+    pat_kind: str
+    enum_name: str
+    variant_name: str
+    bool_val: i64
+    bindings: AstMatchBinding[]
+    is_block: i64
+    expr: AstExpr
+    body: AstBlock
+    file: str
+    line: i64
+    col: i64
+    end_col: i64
+}
+type AstExpr {
+    diverges: i64
+    kind: str
+    name: str
+    type_name: str
+    op: str
+    value: str
+    args: AstExpr[]
+    field_inits: AstFieldInit[]
+    arms: AstMatchArm[]
+    kids: AstExpr[]
+    binding_id: i64
+    resolved_type: str
+    file: str
+    line: i64
+    col: i64
+    end_col: i64
+}
+type AstStmt {
+    op: str
+    kind: str
+    name: str
+    name2: str
+    type_name: str
+    type_name2: str
+    expr: AstExpr
+    value_expr: AstExpr
+    object: AstExpr
+    base: AstExpr
+    index: AstExpr
+    then_block: AstBlock
+    else_block: AstBlock
+    body: AstBlock
+    binding_id: i64
+    binding_id2: i64
+    has_init: i64
+    file: str
+    line: i64
+    col: i64
+    end_col: i64
+}
+type AstBlock {
+    parse_errors: i64
+    present: i64
+    stmts: AstStmt[]
+}
+type AstParam {
+    name: str
+    type_name: str
+    binding_id: i64
+    file: str
+    line: i64
+    col: i64
+    end_col: i64
+}
+type AstStructField {
+    name: str
+    type_name: str
+    file: str
+    line: i64
+    col: i64
+    end_col: i64
+}
+type AstStructDef {
+    name: str
+    pkg: str
+    is_pub: i64
+    fields: AstStructField[]
+    file: str
+    line: i64
+    col: i64
+    end_col: i64
+}
+type AstEnumVariant {
+    name: str
+    kind: str
+    payload_type: str
+    fields: AstStructField[]
+    tag: i64
+    file: str
+    line: i64
+    col: i64
+    end_col: i64
+}
+type AstEnumDef {
+    name: str
+    pkg: str
+    is_pub: i64
+    variants: AstEnumVariant[]
+    file: str
+    line: i64
+    col: i64
+    end_col: i64
+}
+type AstFunDef {
+    name: str
+    pkg: str
+    is_pub: i64
+    type_name: str
+    recv_name: str
+    recv_type: str
+    recv_binding_id: i64
+    symbol_name: str
+    params: AstParam[]
+    body: AstBlock
+    pre_exprs: AstExpr[]
+    post_exprs: AstExpr[]
+    result_binding_id: i64
+    is_ignored_main: i64
+    file: str
+    line: i64
+    col: i64
+    end_col: i64
+}
+type AstCapture {
+    name: str
+    type_name: str
+    outer_binding_id: i64
+    local_binding_id: i64
+}
+type AstClosure {
+    id: i64
+    symbol: str
+    mode: str
+    target: str
+    params: AstParam[]
+    ret_type: str
+    captures: AstCapture[]
+    body: AstBlock
+    fn_type: str
+    file: str
+    line: i64
+    col: i64
+    end_col: i64
+}
+type AstExternDef {
+    library: str
+    name: str
+    pkg: str
+    is_pub: i64
+    type_name: str
+    params: AstParam[]
+    file: str
+    line: i64
+    col: i64
+    end_col: i64
+}
+type AstTestDef {
+    name: str
+    pkg: str
+    body: AstBlock
+    file: str
+    line: i64
+    col: i64
+    end_col: i64
+}
+type AstImport {
+    path: str
+    alias: str
+    target_pkg: str
+    file: str
+    line: i64
+    col: i64
+    end_col: i64
+}
+type AstFilePkg {
+    file: str
+    pkg: str
+}
+type AstProgram {
+    funcs: AstFunDef[]
+    structs: AstStructDef[]
+    enums: AstEnumDef[]
+    externs: AstExternDef[]
+    tests: AstTestDef[]
+    imports: AstImport[]
+    file_pkgs: AstFilePkg[]
+    closures: AstClosure[]
+    uses_float_text: i64
+}
+type Parser {
+    tokens: Token[]
+    pos: i64
+    eof: Token
+    loop_depth: i64
+    allow_struct_lit: i64
+    source_path: str
+    bag: DiagBag
+    had_stmt_err: i64
+    arm_depth: i64
+    closures: AstClosure[]
+}
+fun ast_expr_empty(): AstExpr {
+    ret AstExpr {
+        diverges: 0,
+        kind: "",
+        name: "",
+        type_name: "",
+        op: "",
+        value: "",
+        args: [],
+        field_inits: [],
+        arms: [],
+        kids: [],
+        binding_id: 0,
+        resolved_type: "",
+        file: "",
+        line: 0,
+        col: 0,
+        end_col: 0,
+    }
+}
+fun ast_expr(kind: str): AstExpr {
+    ret AstExpr {
+        diverges: 0,
+        kind: kind,
+        name: "",
+        type_name: "",
+        op: "",
+        value: "",
+        args: [],
+        field_inits: [],
+        arms: [],
+        kids: [],
+        binding_id: 0,
+        resolved_type: "",
+        file: "",
+        line: 0,
+        col: 0,
+        end_col: 0,
+    }
+}
+fun expr_kid(e: AstExpr, slot: i64): AstExpr {
+    if slot < e.kids.len {
+        ret e.kids.data[slot]
+    }
+    ret ast_expr_empty()
+}
+fun expr_set_kid(e: AstExpr, slot: i64, val: AstExpr): i64 {
+    for e.kids.len <= slot {
+        push(e.kids, ast_expr_empty())
+    }
+    e.kids.data[slot] = val
+    ret 0
+}
+fun expr_left(e: AstExpr): AstExpr {
+    ret expr_kid(e, 0)
+}
+fun expr_right(e: AstExpr): AstExpr {
+    ret expr_kid(e, 1)
+}
+fun expr_object(e: AstExpr): AstExpr {
+    ret expr_kid(e, 2)
+}
+fun expr_base(e: AstExpr): AstExpr {
+    ret expr_kid(e, 3)
+}
+fun expr_index(e: AstExpr): AstExpr {
+    ret expr_kid(e, 4)
+}
+fun expr_set_left(e: AstExpr, v: AstExpr): i64 {
+    ret expr_set_kid(e, 0, v)
+}
+fun expr_set_right(e: AstExpr, v: AstExpr): i64 {
+    ret expr_set_kid(e, 1, v)
+}
+fun expr_set_object(e: AstExpr, v: AstExpr): i64 {
+    ret expr_set_kid(e, 2, v)
+}
+fun expr_set_base(e: AstExpr, v: AstExpr): i64 {
+    ret expr_set_kid(e, 3, v)
+}
+fun expr_set_index(e: AstExpr, v: AstExpr): i64 {
+    ret expr_set_kid(e, 4, v)
+}
+fun set_expr_span(n: AstExpr, file: str, tok: Token): i64 {
+    n.file = file
+    n.line = tok.line
+    n.col = tok.col
+    n.end_col = tok.end_col
+    ret 0
+}
+fun ast_stmt(kind: str): AstStmt {
+    ret AstStmt {
+        op: "",
+        kind: kind,
+        name: "",
+        name2: "",
+        type_name: "",
+        type_name2: "",
+        expr: ast_expr_empty(),
+        value_expr: ast_expr_empty(),
+        object: ast_expr_empty(),
+        base: ast_expr_empty(),
+        index: ast_expr_empty(),
+        then_block: ast_block_empty(),
+        else_block: ast_block_empty(),
+        body: ast_block_empty(),
+        binding_id: 0,
+        binding_id2: 0,
+        has_init: 0,
+        file: "",
+        line: 0,
+        col: 0,
+        end_col: 0,
+    }
+}
+fun set_stmt_span(n: AstStmt, file: str, tok: Token): i64 {
+    n.file = file
+    n.line = tok.line
+    n.col = tok.col
+    n.end_col = tok.end_col
+    ret 0
+}
+fun ast_block_empty(): AstBlock {
+    ret AstBlock { parse_errors: 0, present: 0, stmts: [] }
+}
+fun ast_block(): AstBlock {
+    ret AstBlock { parse_errors: 0, present: 1, stmts: [] }
+}
+fun ast_program(): AstProgram {
+    ret AstProgram {
+        funcs: [],
+        structs: [],
+        enums: [],
+        externs: [],
+        tests: [],
+        imports: [],
+        file_pkgs: [],
+        closures: [],
+        uses_float_text: 0,
+    }
+}
+fun make_parser_diags(tokens: Token[], source_path: str, bag: DiagBag): Parser {
+    let eof = Token { kind: "EOF", text: "", line: 1, col: 1, end_col: 1 }
+    if tokens.len > 0 {
+        let last = tokens.data[tokens.len - 1]
+        eof.line = last.line
+        eof.col = last.end_col
+        eof.end_col = last.end_col
+    }
+    ret Parser {
+        tokens: tokens,
+        pos: 0,
+        eof: eof,
+        loop_depth: 0,
+        allow_struct_lit: 1,
+        source_path: source_path,
+        bag: bag,
+        had_stmt_err: 0,
+        arm_depth: 0,
+        closures: [],
+    }
+}
+fun make_parser_at(tokens: Token[], source_path: str): Parser {
+    ret make_parser_diags(tokens, source_path, diag_bag())
+}
+fun make_parser(tokens: Token[]): Parser {
+    ret make_parser_diags(tokens, "", diag_bag())
+}
+fun peek(p: Parser): Token {
+    if p.pos < p.tokens.len {
+        ret p.tokens.data[p.pos]
+    }
+    ret p.eof
+}
+fun peek_kind(p: Parser, kind: str): i64 {
+    let t = peek(p)
+    if t.kind == kind {
+        ret 1
+    }
+    ret 0
+}
+fun advance(p: Parser): Token {
+    let t = peek(p)
+    if p.pos < p.tokens.len {
+        p.pos = p.pos + 1
+    }
+    ret t
+}
+fun parser_err_tok(p: Parser, code: str, tok: Token, msg: str): Diagnostic {
+    let d = diag_new(code, p.source_path, tok.line, tok.col)
+    diag_msg(d, tok.end_col, msg)
+    if p.arm_depth == 0 || p.had_stmt_err == 0 {
+        diag_push(p.bag, d)
+    }
+    p.had_stmt_err = 1
+    ret d
+}
+fun expect(p: Parser, kind: str): Token {
+    let t = peek(p)
+    if t.kind == kind {
+        ret advance(p)
+    }
+    let msg = "expected " + kind + ", got " + t.kind
+    if t.text.len > 0 && t.kind != "NEWLINE" {
+        msg = msg + " ('" + t.text + "')"
+    }
+    let d = parser_err_tok(p, "E0101", t, msg)
+    diag_detail(d, kind, t.kind, "")
+    ret t
+}
+fun check(p: Parser, kind: str): i64 {
+    if peek_kind(p, kind) == 1 {
+        advance(p)
+        ret 1
+    }
+    ret 0
+}
+fun skip_newlines(p: Parser): i64 {
+    for peek_kind(p, "NEWLINE") == 1 {
+        advance(p)
+    }
+    ret 0
+}
+fun is_top_level_start(kind: str): i64 {
+    if kind == "FUN" || kind == "TYPE" || kind == "ENUM" || kind == "EXTERN" || kind == "TEST" || kind == "IMPORT" || kind == "PUB" || kind == "EOF" {
+        ret 1
+    }
+    ret 0
+}
+fun sync_stmt(p: Parser): i64 {
+    for peek_kind(p, "EOF") == 0 && peek_kind(p, "NEWLINE") == 0 && peek_kind(p, "RBRACE") == 0 && is_top_level_start(peek(p).kind) == 0 {
+        advance(p)
+    }
+    skip_newlines(p)
+    ret 0
+}
+fun sync_top_level(p: Parser): i64 {
+    if peek_kind(p, "EOF") == 0 {
+        advance(p)
+    }
+    for is_top_level_start(peek(p).kind) == 0 {
+        advance(p)
+    }
+    ret 0
+}
+fun expect_stmt_end(p: Parser): i64 {
+    if check(p, "NEWLINE") == 1 {
+        skip_newlines(p)
+        ret 0
+    }
+    if peek_kind(p, "RBRACE") == 1 || peek_kind(p, "EOF") == 1 {
+        ret 0
+    }
+    let t = peek(p)
+    parser_err_tok(p, "E0102", t, "expected end of line")
+    sync_stmt(p)
+    ret 1
+}
+fun parse_fn_type(p: Parser): str {
+    expect(p, "FUN")
+    expect(p, "LPAREN")
+    let parts: list[str] = []
+    if peek_kind(p, "RPAREN") == 0 {
+        push(parts, parse_type(p))
+        for check(p, "COMMA") == 1 {
+            push(parts, parse_type(p))
+        }
+    }
+    expect(p, "RPAREN")
+    expect(p, "COLON")
+    let ret_t = parse_type(p)
+    ret sema_fn_join(parts, ret_t)
+}
+fun parse_closure(p: Parser): AstExpr {
+    let kw = expect(p, "FUN")
+    expect(p, "LPAREN")
+    let params = parse_params(p, 0)
+    expect(p, "RPAREN")
+    expect(p, "COLON")
+    let ret_type = parse_type(p)
+    let saved_loop = p.loop_depth
+    p.loop_depth = 0
+    let body = parse_block(p)
+    p.loop_depth = saved_loop
+    let cl_id = p.closures.len
+    let cl = AstClosure {
+        id: cl_id,
+        symbol: "$cl$" + itoa(cl_id),
+        mode: "body",
+        target: "",
+        params: params,
+        ret_type: ret_type,
+        captures: [],
+        body: body,
+        fn_type: "",
+        file: p.source_path,
+        line: kw.line,
+        col: kw.col,
+        end_col: kw.end_col,
+    }
+    push(p.closures, cl)
+    let n = ast_expr("Closure")
+    set_expr_span(n, p.source_path, kw)
+    n.binding_id = cl.id
+    n.name = cl.symbol
+    ret n
+}
+fun parse_type(p: Parser): str {
+    if check(p, "BANG") == 1 {
+        # Lower at the parser boundary so list[!T], option[!T],
+        # and function arguments do not become ambiguous suffix types.
+        ret "result[" + parse_type(p) + ",error]"
+    }
+    let t = peek(p)
+    if t.kind == "FUN" {
+        ret parse_fn_type(p)
+    }
+    if t.kind != "ID" {
+        parser_err_tok(p, "E0103", t, "expected type name")
+        if t.kind != "EOF" && t.kind != "NEWLINE" && t.kind != "RPAREN" && t.kind != "LBRACE" {
+            advance(p)
+        }
+        ret "<error>"
+    }
+    advance(p)
+    let typ = t.text
+    if typ == "list" && check(p, "LBRACKET") == 1 {
+        let elem = parse_type(p)
+        expect(p, "RBRACKET")
+        typ = sema_list_type(elem)
+    } else if typ == "option" && check(p, "LBRACKET") == 1 {
+        let inner = parse_type(p)
+        expect(p, "RBRACKET")
+        typ = "option[" + inner + "]"
+    } else if typ == "result" && check(p, "LBRACKET") == 1 {
+        let ok_t = parse_type(p)
+        expect(p, "COMMA")
+        let err_t = parse_type(p)
+        expect(p, "RBRACKET")
+        typ = "result[" + ok_t + "," + err_t + "]"
+    } else if typ == "map" && check(p, "LBRACKET") == 1 {
+        let key_t = parse_type(p)
+        expect(p, "COMMA")
+        let val_t = parse_type(p)
+        expect(p, "RBRACKET")
+        typ = "map[" + key_t + "," + val_t + "]"
+    } else if typ == "slice" && check(p, "LBRACKET") == 1 {
+        let elem = parse_type(p)
+        expect(p, "RBRACKET")
+        typ = "slice[" + elem + "]"
+    } else if check(p, "DOT") == 1 {
+        let sub = expect(p, "ID")
+        typ = typ + "." + sub.text
+    }
+    for check(p, "LBRACKET") == 1 {
+        expect(p, "RBRACKET")
+        typ = sema_list_type(typ)
+    }
+    ret typ
+}
+fun parse_params(p: Parser, max_params: i64): AstParam[] {
+    let params: list[AstParam] = []
+    if peek_kind(p, "ID") == 0 {
+        ret params
+    }
+    let done = 0
+    for done == 0 {
+        let pname = expect(p, "ID")
+        expect(p, "COLON")
+        let ptype = parse_type(p)
+        let param = AstParam {
+            name: pname.text,
+            type_name: ptype,
+            binding_id: 0,
+            file: p.source_path,
+            line: pname.line,
+            col: pname.col,
+            end_col: pname.end_col,
+        }
+        push(params, param)
+        if max_params > 0 && params.len > max_params {
+            parser_err_tok(p, "E0104", pname, "too many parameters")
+        }
+        if check(p, "COMMA") == 0 {
+            done = 1
+        }
+    }
+    ret params
+}
+fun parse_struct_def(p: Parser): AstStructDef {
+    expect(p, "TYPE")
+    let name = expect(p, "ID")
+    let node = AstStructDef {
+        name: name.text,
+        pkg: "",
+        is_pub: 0,
+        fields: [],
+        file: p.source_path,
+        line: name.line,
+        col: name.col,
+        end_col: name.end_col,
+    }
+    expect(p, "LBRACE")
+    skip_newlines(p)
+    for peek_kind(p, "RBRACE") == 0 && peek_kind(p, "EOF") == 0 {
+        let fname = expect(p, "ID")
+        expect(p, "COLON")
+        let ftype = parse_type(p)
+        expect_stmt_end(p)
+        let field = AstStructField {
+            name: fname.text,
+            type_name: ftype,
+            file: p.source_path,
+            line: fname.line,
+            col: fname.col,
+            end_col: fname.end_col,
+        }
+        push(node.fields, field)
+    }
+    expect(p, "RBRACE")
+    ret node
+}
+fun parse_enum_def(p: Parser): AstEnumDef {
+    expect(p, "ENUM")
+    let name = expect(p, "ID")
+    let node = AstEnumDef {
+        name: name.text,
+        pkg: "",
+        is_pub: 0,
+        variants: [],
+        file: p.source_path,
+        line: name.line,
+        col: name.col,
+        end_col: name.end_col,
+    }
+    expect(p, "LBRACE")
+    skip_newlines(p)
+    let tag_idx = 0
+    for peek_kind(p, "RBRACE") == 0 && peek_kind(p, "EOF") == 0 {
+        let vname = expect(p, "ID")
+        let v = AstEnumVariant {
+            name: vname.text,
+            kind: "Unit",
+            payload_type: "",
+            fields: [],
+            tag: tag_idx,
+            file: p.source_path,
+            line: vname.line,
+            col: vname.col,
+            end_col: vname.end_col,
+        }
+        if check(p, "LPAREN") == 1 {
+            v.kind = "Tuple"
+            v.payload_type = parse_type(p)
+            expect(p, "RPAREN")
+        } else if check(p, "LBRACE") == 1 {
+            v.kind = "Struct"
+            skip_newlines(p)
+            let done_f = 0
+            for done_f == 0 && peek_kind(p, "RBRACE") == 0 && peek_kind(p, "EOF") == 0 {
+                let fname = expect(p, "ID")
+                expect(p, "COLON")
+                let ftype = parse_type(p)
+                let field = AstStructField {
+                    name: fname.text,
+                    type_name: ftype,
+                    file: p.source_path,
+                    line: fname.line,
+                    col: fname.col,
+                    end_col: fname.end_col,
+                }
+                push(v.fields, field)
+                if check(p, "COMMA") == 1 {
+                    skip_newlines(p)
+                } else if check(p, "NEWLINE") == 1 {
+                    skip_newlines(p)
+                } else {
+                    done_f = 1
+                }
+            }
+            expect(p, "RBRACE")
+        }
+        expect_stmt_end(p)
+        push(node.variants, v)
+        tag_idx = tag_idx + 1
+    }
+    expect(p, "RBRACE")
+    ret node
+}
+# M9.2+ D: both pre and post are contextual identifiers in the header.
+# The body-closing brace remains the end of the entire function declaration.
+fun parse_contracts(p: Parser, node: AstFunDef): i64 {
+    skip_newlines(p)
+    let done = 0
+    for done == 0 {
+        if peek_kind(p, "ID") == 1 {
+            let kw = peek(p)
+            let label = kw.text
+            if label == "pre" || label == "post" || label == "requires" || label == "ensures" {
+                advance(p)
+                if label == "requires" || label == "ensures" {
+                    let replace_with = "pre"
+                    if label == "ensures" {
+                        replace_with = "post"
+                    }
+                    let d = parser_err_tok(p, "E0114", kw, "renamed contract clause '" + label + "'")
+                    diag_detail(d, replace_with, label, "use '" + replace_with + "' before the function body '{'")
+                }
+                let saved = p.allow_struct_lit
+                p.allow_struct_lit = 0
+                let expr = parse_expr(p)
+                p.allow_struct_lit = saved
+                if label == "pre" || label == "requires" {
+                    push(node.pre_exprs, expr)
+                } else {
+                    push(node.post_exprs, expr)
+                }
+                if peek_kind(p, "LBRACE") == 0 {
+                    expect_stmt_end(p)
+                }
+                skip_newlines(p)
+            } else {
+                done = 1
+            }
+        } else {
+            done = 1
+        }
+    }
+    ret 0
+}
+fun parse_fn_def(p: Parser): AstFunDef {
+    expect(p, "FUN")
+    let recv_name = ""
+    let recv_type = ""
+    if check(p, "LPAREN") == 1 {
+        let rn = expect(p, "ID")
+        expect(p, "COLON")
+        recv_name = rn.text
+        recv_type = parse_type(p)
+        expect(p, "RPAREN")
+    }
+    let name = expect(p, "ID")
+    expect(p, "LPAREN")
+    let params = parse_params(p, 0)
+    expect(p, "RPAREN")
+    expect(p, "COLON")
+    let ret_type = parse_type(p)
+    let sym_name = name.text
+    if recv_type.len > 0 {
+        sym_name = "$m$" + recv_type + "__" + name.text
+    }
+    let node = AstFunDef {
+        name: name.text,
+        pkg: "",
+        is_pub: 0,
+        type_name: ret_type,
+        recv_name: recv_name,
+        recv_type: recv_type,
+        recv_binding_id: 0,
+        symbol_name: sym_name,
+        params: params,
+        body: ast_block_empty(),
+        pre_exprs: [],
+        post_exprs: [],
+        result_binding_id: 0,
+        is_ignored_main: 0,
+        file: p.source_path,
+        line: name.line,
+        col: name.col,
+        end_col: name.end_col,
+    }
+    parse_contracts(p, node)
+    node.body = parse_block(p)
+    ret node
+}
+fun parse_test_def(p: Parser): AstTestDef {
+    let kw = expect(p, "TEST")
+    let name = expect(p, "STRING")
+    let body = parse_block(p)
+    ret AstTestDef {
+        name: name.text,
+        pkg: "",
+        body: body,
+        file: p.source_path,
+        line: kw.line,
+        col: kw.col,
+        end_col: name.end_col,
+    }
+}
+fun parse_extern_def(p: Parser): AstExternDef {
+    let keyword = expect(p, "EXTERN")
+    let library = expect(p, "STRING")
+    expect(p, "FUN")
+    let name = expect(p, "ID")
+    expect(p, "LPAREN")
+    let params = parse_params(p, 64)
+    expect(p, "RPAREN")
+    expect(p, "COLON")
+    let ret_type = parse_type(p)
+    expect_stmt_end(p)
+    if library.text.len == 0 {
+        parser_err_tok(p, "E0105", keyword, "extern DLL name must not be empty")
+    }
+    if ret_type != "i64" && ret_type != "void" {
+        parser_err_tok(p, "E0106", keyword, "extern return type must be i64 or void")
+    }
+    let i = 0
+    for i < params.len {
+        if params.data[i].type_name != "i64" {
+            parser_err_tok(p, "E0107", keyword, "extern parameters must be i64")
+        }
+        i = i + 1
+    }
+    ret AstExternDef {
+        library: library.text,
+        name: name.text,
+        pkg: "",
+        is_pub: 0,
+        type_name: ret_type,
+        params: params,
+        file: p.source_path,
+        line: name.line,
+        col: name.col,
+        end_col: name.end_col,
+    }
+}
+fun default_import_alias(path: str): str {
+    let end = path.len
+    for end > 0 && (path.data[end - 1] == 47 || path.data[end - 1] == 92) {
+        end = end - 1
+    }
+    let start = end
+    for start > 0 && path.data[start - 1] != 47 && path.data[start - 1] != 92 {
+        start = start - 1
+    }
+    ret str_new(path.data + start, end - start)
+}
+fun parse_import_def(p: Parser): AstImport {
+    let kw = expect(p, "IMPORT")
+    let path_tok = expect(p, "STRING")
+    let alias = default_import_alias(path_tok.text)
+    let end_col = path_tok.end_col
+    if peek_kind(p, "ID") == 1 && peek(p).text == "as" {
+        advance(p)
+        let atok = expect(p, "ID")
+        alias = atok.text
+        end_col = atok.end_col
+    }
+    expect_stmt_end(p)
+    let node = AstImport {
+        path: path_tok.text,
+        alias: alias,
+        target_pkg: "",
+        file: p.source_path,
+        line: kw.line,
+        col: kw.col,
+        end_col: end_col,
+    }
+    if path_tok.text.len == 0 || alias.len == 0 {
+        parser_err_tok(p, "E0502", path_tok, "import path must not be empty")
+    }
+    ret node
+}
+fun parse_program(p: Parser): AstProgram {
+    let node = ast_program()
+    skip_newlines(p)
+    for peek_kind(p, "EOF") == 0 {
+        if peek_kind(p, "IMPORT") == 1 {
+            push(node.imports, parse_import_def(p))
+        } else {
+            let is_pub = 0
+            let pub_tok = peek(p)
+            if check(p, "PUB") == 1 {
+                is_pub = 1
+            }
+            if peek_kind(p, "FUN") == 1 {
+                let fn = parse_fn_def(p)
+                fn.pkg = ""
+                fn.is_pub = is_pub
+                push(node.funcs, fn)
+            } else if peek_kind(p, "EXTERN") == 1 {
+                let ex = parse_extern_def(p)
+                ex.pkg = ""
+                ex.is_pub = is_pub
+                push(node.externs, ex)
+            } else if peek_kind(p, "TYPE") == 1 {
+                let st = parse_struct_def(p)
+                st.pkg = ""
+                st.is_pub = is_pub
+                push(node.structs, st)
+            } else if peek_kind(p, "ENUM") == 1 {
+                let en = parse_enum_def(p)
+                en.pkg = ""
+                en.is_pub = is_pub
+                push(node.enums, en)
+            } else if peek_kind(p, "TEST") == 1 {
+                if is_pub == 1 {
+                    parser_err_tok(p, "E0118", pub_tok, "'pub' cannot be applied to test blocks")
+                }
+                let td = parse_test_def(p)
+                td.pkg = ""
+                push(node.tests, td)
+            } else {
+                let t = peek(p)
+                if is_pub == 1 {
+                    parser_err_tok(p, "E0118", pub_tok, "'pub' must precede fun, type, enum, or extern")
+                } else if t.kind == "ID" && (t.text == "pre" || t.text == "post" || t.text == "requires" || t.text == "ensures") {
+                    let d = parser_err_tok(p, "E0114", t, "contract clause must appear before the function body '{'")
+                    diag_detail(d, "pre / post before '{'", t.text, "keep both contract clauses together with the function header")
+                } else {
+                    parser_err_tok(p, "E0108", t, "unexpected token at top level")
+                }
+                sync_top_level(p)
+            }
+        }
+        skip_newlines(p)
+    }
+    node.closures = p.closures
+    ret node
+}
+fun is_closure_expr_start(p: Parser): i64 {
+    if peek_kind(p, "FUN") == 0 {
+        ret 0
+    }
+    if p.pos + 1 >= p.tokens.len || p.tokens.data[p.pos + 1].kind != "LPAREN" {
+        ret 0
+    }
+    let after = skip_lhs_group(p, p.pos + 1, "RPAREN")
+    if after < p.tokens.len && p.tokens.data[after].kind == "COLON" {
+        ret 1
+    }
+    ret 0
+}
+fun parse_block(p: Parser): AstBlock {
+    let errors = p.bag.error_count
+    let node = ast_block()
+    expect(p, "LBRACE")
+    skip_newlines(p)
+    for peek_kind(p, "RBRACE") == 0 {
+        if peek_kind(p, "EOF") == 1 {
+            let t = peek(p)
+            parser_err_tok(p, "E0109", t, "unexpected end of file in block")
+            node.parse_errors = 1
+            ret node
+        }
+        if is_top_level_start(peek(p).kind) == 1 && is_closure_expr_start(p) == 0 {
+            let t = peek(p)
+            parser_err_tok(p, "E0109", t, "missing '}' before top-level declaration")
+            node.parse_errors = 1
+            ret node
+        }
+        let start_pos = p.pos
+        p.had_stmt_err = 0
+        let stmt = parse_stmt(p)
+        if stmt.kind.len > 0 {
+            push(node.stmts, stmt)
+        }
+        if p.pos == start_pos && peek_kind(p, "EOF") == 0 && peek_kind(p, "RBRACE") == 0 && (is_top_level_start(peek(p).kind) == 0 || is_closure_expr_start(p) == 1) {
+            advance(p)
+        }
+        skip_newlines(p)
+    }
+    expect(p, "RBRACE")
+    node.parse_errors = p.bag.error_count - errors
+    ret node
+}
+fun skip_lhs_group(p: Parser, i: i64, close: str): i64 {
+    let open = p.tokens.data[i].kind
+    let depth = 1
+    i = i + 1
+    for i < p.tokens.len && depth > 0 {
+        let kind = p.tokens.data[i].kind
+        if kind == open {
+            depth = depth + 1
+        } else if kind == close {
+            depth = depth - 1
+        }
+        i = i + 1
+    }
+    ret i
+}
+fun is_assignment(p: Parser): i64 {
+    if peek_kind(p, "ID") == 0 {
+        ret 0
+    }
+    let i = p.pos + 1
+    for i < p.tokens.len {
+        let kind = p.tokens.data[i].kind
+        if kind == "DOT" {
+            if i + 1 >= p.tokens.len || p.tokens.data[i + 1].kind != "ID" {
+                ret 0
+            }
+            i = i + 2
+        } else if kind == "LBRACKET" {
+            i = skip_lhs_group(p, i, "RBRACKET")
+        } else if kind == "LPAREN" {
+            i = skip_lhs_group(p, i, "RPAREN")
+        } else {
+            if kind == "ASSIGN" || kind == "PLUS_ASSIGN" || kind == "MINUS_ASSIGN" {
+                ret 1
+            }
+            ret 0
+        }
+    }
+    ret 0
+}
+fun parse_return_stmt(p: Parser): AstStmt {
+    let kw = expect(p, "RETURN")
+    let node = ast_stmt("Return")
+    set_stmt_span(node, p.source_path, kw)
+    node.expr = ast_expr_empty()
+    if peek_kind(p, "NEWLINE") == 0 && peek_kind(p, "RBRACE") == 0 && peek_kind(p, "EOF") == 0 && peek_kind(p, "COMMA") == 0 {
+        node.expr = parse_expr(p)
+    }
+    ret node
+}
+# Contextual 'err value' is a terminating failure statement.
+# Keep err(...) available as a legacy result constructor and match pattern.
+fun is_error_stmt(p: Parser): i64 {
+    if peek_kind(p, "ID") == 0 || peek(p).text != "err" {
+        ret 0
+    }
+    if p.pos + 1 < p.tokens.len {
+        let next = p.tokens.data[p.pos + 1].kind
+        if next == "LPAREN" || next == "ASSIGN" || next == "PLUS_ASSIGN" || next == "MINUS_ASSIGN" {
+            ret 0
+        }
+    }
+    ret 1
+}
+fun parse_error_stmt(p: Parser): AstStmt {
+    let kw = advance(p)
+    let node = ast_stmt("Return")
+    set_stmt_span(node, p.source_path, kw)
+    node.op = "error_syntax"
+    if peek_kind(p, "NEWLINE") == 1 || peek_kind(p, "RBRACE") == 1 || peek_kind(p, "EOF") == 1 {
+        parser_err_tok(p, "E0118", peek(p), "'err' requires an error value")
+        ret node
+    }
+    node.expr = parse_expr(p)
+    ret node
+}
+fun parse_let_stmt(p: Parser): AstStmt {
+    let kw = expect(p, "LET")
+    let name = expect(p, "ID")
+    let node = ast_stmt("Let")
+    set_stmt_span(node, p.source_path, name)
+    node.name = name.text
+    node.type_name = ""
+    node.value_expr = ast_expr_empty()
+    node.has_init = 0
+    if check(p, "COLON") == 1 {
+        node.type_name = parse_type(p)
+    }
+    if check(p, "ASSIGN") == 1 {
+        node.has_init = 1
+        node.value_expr = parse_expr(p)
+    }
+    expect_stmt_end(p)
+    ret node
+}
+fun parse_assign_stmt(p: Parser): AstStmt {
+    let name = peek(p)
+    let lhs = parse_primary(p)
+    let op = advance(p)
+    let value = parse_expr(p)
+    if lhs.kind == "Var" {
+        let node = ast_stmt("Assign")
+        set_stmt_span(node, p.source_path, name)
+        node.name = lhs.name
+        node.op = op.text
+        node.value_expr = value
+        ret node
+    }
+    if lhs.kind == "FieldAccess" {
+        let node = ast_stmt("FieldSet")
+        set_stmt_span(node, p.source_path, name)
+        node.object = expr_object(lhs)
+        node.name = lhs.name
+        node.op = op.text
+        node.value_expr = value
+        ret node
+    }
+    if lhs.kind == "Subscript" {
+        let node = ast_stmt("SubscriptAssign")
+        set_stmt_span(node, p.source_path, name)
+        node.base = expr_base(lhs)
+        node.index = expr_index(lhs)
+        node.op = op.text
+        node.value_expr = value
+        ret node
+    }
+    parser_err_tok(p, "E0111", name, "invalid assignment target")
+    ret ast_stmt("")
+}
+fun parse_expr_no_struct_lit(p: Parser): AstExpr {
+    let saved = p.allow_struct_lit
+    p.allow_struct_lit = 0
+    let expr = parse_expr(p)
+    p.allow_struct_lit = saved
+    ret expr
+}
+fun parse_if_stmt(p: Parser): AstStmt {
+    let kw = expect(p, "IF")
+    let node = ast_stmt("If")
+    set_stmt_span(node, p.source_path, kw)
+    node.else_block = ast_block_empty()
+    node.expr = parse_expr_no_struct_lit(p)
+    node.then_block = parse_block(p)
+    skip_newlines(p)
+    if check(p, "ELSE") == 1 {
+        skip_newlines(p)
+        if peek_kind(p, "IF") == 1 {
+            let block = ast_block()
+            push(block.stmts, parse_if_stmt(p))
+            node.else_block = block
+        } else {
+            node.else_block = parse_block(p)
+        }
+    }
+    ret node
+}
+fun peek_at(p: Parser, offset: i64): Token {
+    let idx = p.pos + offset
+    if idx < p.tokens.len {
+        ret p.tokens.data[idx]
+    }
+    ret p.eof
+}
+# `in` stays contextual, including `for k, v in m` for map pairs.
+fun for_in_ahead(p: Parser): i64 {
+    if peek_at(p, 0).kind != "ID" {
+        ret 0
+    }
+    let second = peek_at(p, 1)
+    if second.kind == "ID" && second.text == "in" {
+        ret 1
+    }
+    if second.kind == "COMMA" && peek_at(p, 2).kind == "ID" {
+        let fourth = peek_at(p, 3)
+        if fourth.kind == "ID" && fourth.text == "in" {
+            ret 1
+        }
+    }
+    ret 0
+}
+fun parse_for_in(p: Parser, kw: Token): AstStmt {
+    let name_tok = advance(p)
+    if check(p, "COMMA") == 1 {
+        let value_tok = expect(p, "ID")
+        advance(p) # contextual `in`
+        let node = ast_stmt("ForMap")
+        set_stmt_span(node, p.source_path, kw)
+        node.name = name_tok.text
+        node.name2 = value_tok.text
+        node.expr = parse_expr_no_struct_lit(p)
+        p.loop_depth = p.loop_depth + 1
+        node.body = parse_block(p)
+        p.loop_depth = p.loop_depth - 1
+        ret node
+    }
+    advance(p) # contextual `in`
+    let first = parse_expr_no_struct_lit(p)
+    if check(p, "DOTDOT") == 1 {
+        let node = ast_stmt("ForRange")
+        set_stmt_span(node, p.source_path, kw)
+        node.name = name_tok.text
+        node.expr = first
+        node.value_expr = parse_expr_no_struct_lit(p)
+        p.loop_depth = p.loop_depth + 1
+        node.body = parse_block(p)
+        p.loop_depth = p.loop_depth - 1
+        ret node
+    }
+    let node = ast_stmt("ForIn")
+    set_stmt_span(node, p.source_path, kw)
+    node.name = name_tok.text
+    node.expr = first
+    p.loop_depth = p.loop_depth + 1
+    node.body = parse_block(p)
+    p.loop_depth = p.loop_depth - 1
+    ret node
+}
+fun parse_while_stmt(p: Parser): AstStmt {
+    let kw = expect(p, "WHILE")
+    if for_in_ahead(p) == 1 {
+        ret parse_for_in(p, kw)
+    }
+    let node = ast_stmt("While")
+    set_stmt_span(node, p.source_path, kw)
+    node.expr = parse_expr_no_struct_lit(p)
+    p.loop_depth = p.loop_depth + 1
+    node.body = parse_block(p)
+    p.loop_depth = p.loop_depth - 1
+    ret node
+}
+fun parse_break_stmt(p: Parser): AstStmt {
+    let t = expect(p, "BREAK")
+    if p.loop_depth == 0 {
+        parser_err_tok(p, "E0112", t, "break outside loop")
+    }
+    let node = ast_stmt("Break")
+    set_stmt_span(node, p.source_path, t)
+    ret node
+}
+fun parse_continue_stmt(p: Parser): AstStmt {
+    let t = expect(p, "CONTINUE")
+    if p.loop_depth == 0 {
+        parser_err_tok(p, "E0113", t, "continue outside loop")
+    }
+    let node = ast_stmt("Continue")
+    set_stmt_span(node, p.source_path, t)
+    ret node
+}
+fun parse_expr_stmt(p: Parser): AstStmt {
+    let t = peek(p)
+    let node = ast_stmt("ExprStmt")
+    set_stmt_span(node, p.source_path, t)
+    node.expr = parse_expr(p)
+    expect_stmt_end(p)
+    ret node
+}
+fun is_expr_first(kind: str): i64 {
+    if kind == "NUMBER" || kind == "FLOAT" || kind == "CHAR" || kind == "STRING" {
+        ret 1
+    }
+    if kind == "TRUE" || kind == "FALSE" || kind == "BANG" || kind == "MINUS" {
+        ret 1
+    }
+    if kind == "ID" || kind == "LPAREN" || kind == "LBRACKET" || kind == "MATCH" || kind == "FUN" {
+        ret 1
+    }
+    ret 0
+}
+fun is_transfer(kind: str): i64 {
+    if kind == "RETURN" || kind == "BREAK" || kind == "CONTINUE" {
+        ret 1
+    }
+    ret 0
+}
+fun parse_arm_stmt(p: Parser): AstStmt {
+    if is_error_stmt(p) == 1 {
+        ret parse_error_stmt(p)
+    }
+    if peek_kind(p, "RETURN") == 1 {
+        ret parse_return_stmt(p)
+    }
+    if peek_kind(p, "BREAK") == 1 {
+        ret parse_break_stmt(p)
+    }
+    if peek_kind(p, "CONTINUE") == 1 {
+        ret parse_continue_stmt(p)
+    }
+    ret parse_assign_stmt(p)
+}
+fun parse_stmt(p: Parser): AstStmt {
+    let t = peek(p)
+    if is_transfer(t.kind) == 1 || is_error_stmt(p) == 1 || is_assignment(p) == 1 {
+        let node = parse_arm_stmt(p)
+        expect_stmt_end(p)
+        ret node
+    }
+    if t.kind == "LET" {
+        ret parse_let_stmt(p)
+    }
+    if t.kind == "IF" {
+        ret parse_if_stmt(p)
+    }
+    if t.kind == "WHILE" {
+        ret parse_while_stmt(p)
+    }
+    if is_expr_first(t.kind) == 1 {
+        ret parse_expr_stmt(p)
+    }
+    if t.kind == "REMOVED_KEYWORD" {
+        let msg = "removed keyword '" + t.text + "'"
+        let exp = "ret or for"
+        let hint = "use 'ret' or 'for' instead"
+        if t.text == "new" {
+            exp = "struct literal, '[]', or 'list_fill(n, val)'"
+            hint = "use 'Type { ... }', '[]', or 'list_fill(n, val)' instead of 'new'"
+        }
+        let d = parser_err_tok(p, "E0114", t, msg)
+        diag_detail(d, exp, t.text, hint)
+    } else {
+        parser_err_tok(p, "E0115", t, "unexpected token in statement")
+    }
+    sync_stmt(p)
+    ret ast_stmt("")
+}
+fun op_text(kind: str): str {
+    if kind == "PLUS" {
+        ret "+"
+    }
+    if kind == "MINUS" {
+        ret "-"
+    }
+    if kind == "STAR" {
+        ret "*"
+    }
+    if kind == "SLASH" {
+        ret "/"
+    }
+    if kind == "PERCENT" {
+        ret "%"
+    }
+    if kind == "EQEQ" {
+        ret "=="
+    }
+    if kind == "NEQ" {
+        ret "!="
+    }
+    if kind == "LT" {
+        ret "<"
+    }
+    if kind == "GT" {
+        ret ">"
+    }
+    if kind == "LTE" {
+        ret "<="
+    }
+    if kind == "GTE" {
+        ret ">="
+    }
+    if kind == "AND" {
+        ret "&&"
+    }
+    if kind == "OR" {
+        ret "||"
+    }
+    if kind == "BIT_OR" {
+        ret "|"
+    }
+    if kind == "AMPERSAND" {
+        ret "&"
+    }
+    if kind == "SHL" {
+        ret "<<"
+    }
+    if kind == "SHR" {
+        ret ">>"
+    }
+    ret ""
+}
+fun parse_args(p: Parser): AstExpr[] {
+    let args: list[AstExpr] = []
+    let saved = p.allow_struct_lit
+    p.allow_struct_lit = 1
+    if peek_kind(p, "RPAREN") == 0 {
+        push(args, parse_expr(p))
+        for check(p, "COMMA") == 1 {
+            if peek_kind(p, "RPAREN") == 1 {
+                break
+            }
+            push(args, parse_expr(p))
+        }
+    }
+    p.allow_struct_lit = saved
+    ret args
+}
+fun parse_field_inits(p: Parser): AstFieldInit[] {
+    let inits: list[AstFieldInit] = []
+    let saved = p.allow_struct_lit
+    p.allow_struct_lit = 1
+    expect(p, "LBRACE")
+    skip_newlines(p)
+    let done = 0
+    for done == 0 && peek_kind(p, "RBRACE") == 0 && peek_kind(p, "EOF") == 0 {
+        let fname = expect(p, "ID")
+        expect(p, "COLON")
+        let val = parse_expr(p)
+        let init = AstFieldInit {
+            name: fname.text,
+            value: val,
+            file: p.source_path,
+            line: fname.line,
+            col: fname.col,
+            end_col: fname.end_col,
+        }
+        push(inits, init)
+        if check(p, "COMMA") == 1 {
+            skip_newlines(p)
+        } else if check(p, "NEWLINE") == 1 {
+            skip_newlines(p)
+        } else {
+            done = 1
+        }
+    }
+    expect(p, "RBRACE")
+    p.allow_struct_lit = saved
+    ret inits
+}
+fun parse_match_binding(p: Parser, field_name: str, tok: Token): AstMatchBinding {
+    ret AstMatchBinding {
+        name: tok.text,
+        field_name: field_name,
+        binding_id: 0,
+        resolved_type: "",
+        file: p.source_path,
+        line: tok.line,
+        col: tok.col,
+        end_col: tok.end_col,
+    }
+}
+fun ast_arm(p: Parser, t: Token): AstMatchArm {
+    ret AstMatchArm {
+        pat_kind: "",
+        enum_name: "",
+        variant_name: "",
+        bool_val: 0,
+        bindings: [],
+        is_block: 0,
+        expr: ast_expr_empty(),
+        body: ast_block_empty(),
+        file: p.source_path,
+        line: t.line,
+        col: t.col,
+        end_col: t.end_col,
+    }
+}
+fun brace_starts_map(p: Parser): i64 {
+    let i = p.pos + 1
+    for i < p.tokens.len && p.tokens.data[i].kind == "NEWLINE" {
+        i = i + 1
+    }
+    if i < p.tokens.len && p.tokens.data[i].kind == "RBRACE" {
+        ret 1
+    }
+    let depth = 0
+    for i < p.tokens.len {
+        let k = p.tokens.data[i].kind
+        if depth == 0 {
+            if k == "COLON" {
+                ret 1
+            }
+            if k == "NEWLINE" || k == "LET" || is_transfer(k) == 1 || k == "WHILE" || k == "FUN" {
+                ret 0
+            }
+        }
+        if k == "LPAREN" || k == "LBRACKET" || k == "LBRACE" {
+            depth = depth + 1
+        } else if k == "RPAREN" || k == "RBRACKET" || k == "RBRACE" {
+            if depth == 0 {
+                ret 0
+            }
+            depth = depth - 1
+        }
+        i = i + 1
+    }
+    ret 0
+}
+fun parse_match_arm(p: Parser): AstMatchArm {
+    let t = peek(p)
+    let arm = ast_arm(p, t)
+    if check(p, "TRUE") == 1 {
+        arm.pat_kind = "Bool"
+        arm.bool_val = 1
+    } else if check(p, "FALSE") == 1 {
+        arm.pat_kind = "Bool"
+        arm.bool_val = 0
+    } else if peek_kind(p, "ID") == 1 {
+        let id = advance(p)
+        if id.text == "_" {
+            arm.pat_kind = "Wild"
+        } else if id.text == "none" {
+            arm.pat_kind = "Builtin"
+            arm.variant_name = "none"
+        } else if id.text == "some" || id.text == "ok" || id.text == "err" {
+            arm.pat_kind = "Builtin"
+            arm.variant_name = id.text
+            expect(p, "LPAREN")
+            let btok = expect(p, "ID")
+            push(arm.bindings, parse_match_binding(p, "", btok))
+            if id.text == "err" && check(p, "COLON") == 1 {
+                arm.pat_kind = "TypedErr"
+                arm.enum_name = parse_type(p)
+            }
+            expect(p, "RPAREN")
+        } else {
+            arm.pat_kind = "Enum"
+            arm.enum_name = id.text
+            expect(p, "DOT")
+            let vtok = expect(p, "ID")
+            if check(p, "DOT") == 1 {
+                arm.enum_name = id.text + "." + vtok.text
+                vtok = expect(p, "ID")
+            }
+            arm.variant_name = vtok.text
+            arm.end_col = vtok.end_col
+            if check(p, "LPAREN") == 1 {
+                let btok = expect(p, "ID")
+                push(arm.bindings, parse_match_binding(p, "", btok))
+                expect(p, "RPAREN")
+            } else if check(p, "LBRACE") == 1 {
+                skip_newlines(p)
+                let done_b = 0
+                for done_b == 0 && peek_kind(p, "RBRACE") == 0 && peek_kind(p, "EOF") == 0 {
+                    let ftok = expect(p, "ID")
+                    let btok = ftok
+                    if check(p, "COLON") == 1 {
+                        btok = expect(p, "ID")
+                    }
+                    push(arm.bindings, parse_match_binding(p, ftok.text, btok))
+                    if check(p, "COMMA") == 1 {
+                        skip_newlines(p)
+                    } else if check(p, "NEWLINE") == 1 {
+                        skip_newlines(p)
+                    } else {
+                        done_b = 1
+                    }
+                }
+                expect(p, "RBRACE")
+            }
+        }
+    } else {
+        parser_err_tok(p, "E0119", t, "expected match pattern")
+        ret arm
+    }
+    expect(p, "FAT_ARROW")
+    if p.had_stmt_err == 1 {
+        ret arm
+    }
+    let saved = p.allow_struct_lit
+    p.allow_struct_lit = 1
+    if is_transfer(peek(p).kind) == 1 || is_error_stmt(p) == 1 || is_assignment(p) == 1 {
+        arm.is_block = 1
+        arm.body = ast_block()
+        push(arm.body.stmts, parse_arm_stmt(p))
+    } else if peek_kind(p, "LBRACE") == 1 && brace_starts_map(p) == 0 {
+        arm.is_block = 1
+        arm.body = parse_block(p)
+    } else {
+        arm.expr = parse_expr(p)
+    }
+    p.allow_struct_lit = saved
+    ret arm
+}
+fun sync_arm(p: Parser, start: i64): i64 {
+    # A brace in a damaged body still belongs to that arm.
+    let i = start
+    let depth = 0
+    for i < p.tokens.len {
+        let k = p.tokens.data[i].kind
+        if i >= p.pos && depth == 0 {
+            if k == "NEWLINE" || k == "RBRACE" || (i > start && p.tokens.data[i - 1].kind == "NEWLINE") {
+                break
+            }
+        }
+        if k == "LBRACE" {
+            depth = depth + 1
+        } else if k == "RBRACE" && depth > 0 {
+            depth = depth - 1
+        }
+        i = i + 1
+    }
+    p.pos = i
+    ret 0
+}
+fun parse_match_expr(p: Parser): AstExpr {
+    let kw = expect(p, "MATCH")
+    let n = ast_expr("Match")
+    set_expr_span(n, p.source_path, kw)
+    expr_set_left(n, parse_expr_no_struct_lit(p))
+    n.arms = []
+    expect(p, "LBRACE")
+    skip_newlines(p)
+    for peek_kind(p, "RBRACE") == 0 && peek_kind(p, "EOF") == 0 {
+        let start_pos = p.pos
+        let errors = p.bag.error_count
+        p.had_stmt_err = 0
+        p.arm_depth = p.arm_depth + 1
+        let arm = parse_match_arm(p)
+        p.arm_depth = p.arm_depth - 1
+        if p.bag.error_count > errors {
+            n.op = "invalid_arm"
+            sync_arm(p, start_pos)
+        } else {
+            check(p, "COMMA")
+            push(n.arms, arm)
+        }
+        if p.pos == start_pos && peek_kind(p, "RBRACE") == 0 && peek_kind(p, "EOF") == 0 {
+            advance(p)
+        }
+        skip_newlines(p)
+    }
+    expect(p, "RBRACE")
+    ret n
+}
+fun parse_postfix(p: Parser, node: AstExpr): AstExpr {
+    let current = node
+    let done = 0
+    for done == 0 {
+        if check(p, "DOT") == 1 {
+            let field = expect(p, "ID")
+            if check(p, "LPAREN") == 1 {
+                let n = ast_expr("MethodCall")
+                set_expr_span(n, p.source_path, field)
+                expr_set_object(n, current)
+                n.name = field.text
+                n.args = parse_args(p)
+                expect(p, "RPAREN")
+                current = n
+            } else if p.allow_struct_lit == 1 && current.kind == "Var" && peek_kind(p, "LBRACE") == 1 {
+                let n = ast_expr("EnumStructLit")
+                set_expr_span(n, p.source_path, field)
+                n.type_name = current.name
+                n.name = field.text
+                n.field_inits = parse_field_inits(p)
+                current = n
+            } else if p.allow_struct_lit == 1 && current.kind == "FieldAccess" && expr_object(current).kind == "Var" && peek_kind(p, "LBRACE") == 1 {
+                let n = ast_expr("EnumStructLit")
+                set_expr_span(n, p.source_path, field)
+                n.type_name = expr_object(current).name + "." + current.name
+                n.name = field.text
+                n.field_inits = parse_field_inits(p)
+                current = n
+            } else {
+                let n = ast_expr("FieldAccess")
+                set_expr_span(n, p.source_path, field)
+                expr_set_object(n, current)
+                n.name = field.text
+                current = n
+            }
+        } else if peek_kind(p, "LBRACKET") == 1 {
+            let lbr = advance(p)
+            let saved = p.allow_struct_lit
+            p.allow_struct_lit = 1
+            let is_slice = 0
+            let start_e = ast_expr_empty()
+            let end_e = ast_expr_empty()
+            if check(p, "DOTDOT") == 1 {
+                is_slice = 1
+                if peek_kind(p, "RBRACKET") == 0 {
+                    end_e = parse_expr(p)
+                }
+            } else {
+                start_e = parse_expr(p)
+                if check(p, "DOTDOT") == 1 {
+                    is_slice = 1
+                    if peek_kind(p, "RBRACKET") == 0 {
+                        end_e = parse_expr(p)
+                    }
+                }
+            }
+            p.allow_struct_lit = saved
+            let rb = expect(p, "RBRACKET")
+            if is_slice == 1 {
+                let n = ast_expr("Slice")
+                set_expr_span(n, p.source_path, lbr)
+                n.end_col = rb.end_col
+                expr_set_base(n, current)
+                expr_set_index(n, start_e)
+                expr_set_right(n, end_e)
+                current = n
+            } else {
+                let n = ast_expr("Subscript")
+                set_expr_span(n, p.source_path, lbr)
+                n.end_col = rb.end_col
+                expr_set_base(n, current)
+                expr_set_index(n, start_e)
+                current = n
+            }
+        } else if peek_kind(p, "QUESTION") == 1 {
+            let qt = advance(p)
+            let n = ast_expr("Try")
+            set_expr_span(n, p.source_path, qt)
+            expr_set_right(n, current)
+            current = n
+        } else if peek_kind(p, "LPAREN") == 1 {
+            let lp = advance(p)
+            let n = ast_expr("Call")
+            set_expr_span(n, p.source_path, lp)
+            n.name = ""
+            expr_set_object(n, current)
+            n.args = parse_args(p)
+            let rp = expect(p, "RPAREN")
+            n.end_col = rp.end_col
+            current = n
+        } else {
+            done = 1
+        }
+    }
+    ret current
+}
+fun embed_path_is_absolute(path: str): i64 {
+    if path.len == 0 {
+        ret 0
+    }
+    if path.data[0] == 47 || path.data[0] == 92 {
+        ret 1
+    }
+    if path.len >= 2 && path.data[1] == 58 {
+        ret 1
+    }
+    ret 0
+}
+fun embed_resolve_path(source_path: str, path: str): str {
+    if embed_path_is_absolute(path) == 1 || source_path.len == 0 {
+        ret path
+    }
+    let i = source_path.len
+    for i > 0 {
+        i = i - 1
+        if source_path.data[i] == 47 || source_path.data[i] == 92 {
+            if i == 0 {
+                ret "/" + path
+            }
+            ret str_new(source_path.data, i) + "/" + path
+        }
+    }
+    ret path
+}
+fun read_embed(p: Parser, path_tok: Token): str {
+    let resolved = embed_resolve_path(p.source_path, path_tok.text)
+    if file_exists(resolved) == 0 {
+        parser_err_tok(p, "E0117", path_tok, "embed file not found: " + path_tok.text)
+        ret ""
+    }
+    let data = read_file(resolved)
+    ret str_new(data.data, data.len)
+}
+fun parse_if_branch(p: Parser, arm: AstMatchArm): i64 {
+    let start = p.pos
+    let errors = p.bag.error_count
+    expect(p, "LBRACE")
+    if p.pos == start {
+        ret 0
+    }
+    skip_newlines(p)
+    if is_transfer(peek(p).kind) == 1 || is_error_stmt(p) == 1 {
+        arm.is_block = 1
+        arm.body = ast_block()
+        push(arm.body.stmts, parse_arm_stmt(p))
+    } else {
+        arm.expr = parse_expr(p)
+    }
+    skip_newlines(p)
+    if p.bag.error_count == errors {
+        expect(p, "RBRACE")
+    }
+    if p.bag.error_count > errors {
+        recover_container(p, start)
+    }
+    ret 0
+}
+fun parse_if_expr(p: Parser): AstExpr {
+    let kw = advance(p)
+    let node = ast_expr("IfExpr")
+    set_expr_span(node, p.source_path, kw)
+    expr_set_left(node, parse_expr_no_struct_lit(p))
+    let saved = p.allow_struct_lit
+    p.allow_struct_lit = 1
+    let yes = ast_arm(p, kw)
+    yes.pat_kind = "Bool"
+    yes.bool_val = 1
+    parse_if_branch(p, yes)
+    push(node.arms, yes)
+    let end = p.pos
+    skip_newlines(p)
+    if check(p, "ELSE") == 0 {
+        p.pos = end
+        parser_err_tok(p, "E0101", peek(p), "if expression requires 'else'")
+        p.allow_struct_lit = saved
+        ret ast_expr_empty()
+    }
+    skip_newlines(p)
+    let no = ast_arm(p, peek(p))
+    no.pat_kind = "Bool"
+    if peek_kind(p, "IF") == 1 {
+        no.expr = parse_if_expr(p)
+    } else {
+        parse_if_branch(p, no)
+    }
+    push(node.arms, no)
+    p.allow_struct_lit = saved
+    ret node
+}
+fun closing_token(kind: str): str {
+    if kind == "LBRACE" {
+        ret "RBRACE"
+    }
+    if kind == "LPAREN" {
+        ret "RPAREN"
+    }
+    if kind == "LBRACKET" {
+        ret "RBRACKET"
+    }
+    ret ""
+}
+fun recover_container(p: Parser, start: i64): i64 {
+    # Rescan only the damaged literal, including any nested delimiters.
+    let ends: list[str] = []
+    let i = start
+    for i < p.tokens.len {
+        let k = p.tokens.data[i].kind
+        let end = closing_token(k)
+        if end.len > 0 {
+            push(ends, end)
+        } else if k == "RBRACE" || k == "RBRACKET" || k == "RPAREN" {
+            if k != ends.data[ends.len - 1] && (k == "RPAREN" || p.tokens.data[i - 1].kind == "NEWLINE") {
+                p.pos = i
+                ret 0
+            }
+            ends.len = ends.len - 1
+            if ends.len == 0 {
+                p.pos = i + 1
+                ret 0
+            }
+        } else if k == "NEWLINE" {
+            let j = i + 1
+            for j < p.tokens.len && p.tokens.data[j].kind == "NEWLINE" {
+                j = j + 1
+            }
+            if j >= p.tokens.len {
+                break
+            }
+            let next = p.tokens.data[j].kind
+            if next == "LET" || is_transfer(next) == 1 || next == "WHILE" || is_top_level_start(next) == 1 {
+                break
+            }
+            if j + 1 < p.tokens.len && next == "ID" && p.tokens.data[i - 1].kind != "COMMA" && p.tokens.data[i - 1].kind != "COLON" {
+                let after = p.tokens.data[j + 1].kind
+                if after == "LPAREN" || after == "ASSIGN" || after == "PLUS_ASSIGN" || after == "MINUS_ASSIGN" || after == "FAT_ARROW" {
+                    break
+                }
+            }
+        }
+        i = i + 1
+    }
+    p.pos = i
+    ret 0
+}
+fun parse_container(p: Parser): AstExpr {
+    let start = p.pos
+    let lb = advance(p)
+    let node = ast_expr("ListLit")
+    let close = "RBRACKET"
+    if lb.kind == "LBRACE" {
+        node.kind = "MapLit"
+        close = "RBRACE"
+    }
+    set_expr_span(node, p.source_path, lb)
+    let saved = p.allow_struct_lit
+    p.allow_struct_lit = 1
+    skip_newlines(p)
+    for peek_kind(p, close) == 0 {
+        push(node.args, parse_expr(p))
+        if node.kind == "MapLit" && p.had_stmt_err == 0 {
+            expect(p, "COLON")
+            if p.had_stmt_err == 0 {
+                skip_newlines(p)
+                push(node.args, parse_expr(p))
+            }
+        }
+        if p.had_stmt_err == 1 {
+            break
+        }
+        skip_newlines(p)
+        if check(p, "COMMA") == 0 {
+            break
+        }
+        skip_newlines(p)
+    }
+    if p.had_stmt_err == 0 {
+        expect(p, close)
+    }
+    if p.had_stmt_err == 1 {
+        recover_container(p, start)
+        node.kind = ""
+    } else if node.args.len == 0 {
+        if node.kind == "ListLit" {
+            node.kind = "EmptyList"
+        } else {
+            node.kind = "EmptyMap"
+        }
+    }
+    p.allow_struct_lit = saved
+    ret node
+}
+# f"literal {expr}" is opt-in. Parse every hole with the same Qi parser
+# used for ordinary expressions; neither string splitting nor string eval.
+fun parse_fstring(p: Parser): AstExpr {
+    let tok = advance(p)
+    let node = ast_expr("FString")
+    set_expr_span(node, p.source_path, tok)
+    let raw = tok.text
+    let buf: list[u8] = []
+    let i = 0
+    for i < raw.len {
+        let c = raw.data[i]
+        if c == 92 {
+            if i + 1 >= raw.len {
+                parser_err_tok(p, "E0002", tok, "unterminated escape in interpolated string")
+                break
+            }
+            let next = raw.data[i + 1]
+            let decoded = next
+            if next == 110 {
+                decoded = 10
+            } else if next == 114 {
+                decoded = 13
+            } else if next == 116 {
+                decoded = 9
+            } else if next == 48 {
+                decoded = 0
+            } else if next != 92 && next != 34 && next != 39 {
+                parser_err_tok(p, "E0002", tok, "invalid escape in interpolated string")
+            }
+            push(buf, decoded)
+            i = i + 2
+        } else if c == 123 && i + 1 < raw.len && raw.data[i + 1] == 123 {
+            push(buf, 123)
+            i = i + 2
+        } else if c == 125 && i + 1 < raw.len && raw.data[i + 1] == 125 {
+            push(buf, 125)
+            i = i + 2
+        } else if c == 123 {
+            if buf.len > 0 {
+                let piece = ast_expr("String")
+                set_expr_span(piece, p.source_path, tok)
+                piece.value = str_new(buf.data, buf.len)
+                push(node.args, piece)
+                buf = []
+            }
+            let start = i + 1
+            i = start
+            let depth = 1
+            let quote = 0
+            let escaped = 0
+            for i < raw.len && depth > 0 {
+                let ch = raw.data[i]
+                if escaped == 1 {
+                    escaped = 0
+                } else if ch == 92 {
+                    escaped = 1
+                } else if quote != 0 {
+                    if ch == quote {
+                        quote = 0
+                    }
+                } else if ch == 34 || ch == 39 {
+                    quote = ch
+                } else if ch == 123 {
+                    depth = depth + 1
+                } else if ch == 125 {
+                    depth = depth - 1
+                    if depth == 0 {
+                        break
+                    }
+                }
+                i = i + 1
+            }
+            if depth != 0 {
+                parser_err_tok(p, "E0101", tok, "unclosed {expression} in interpolated string")
+                break
+            }
+            let inner_text = str_new(raw.data + start, i - start)
+            let toks = lex_with_diags(inner_text, p.source_path, p.bag)
+            if toks.len == 0 {
+                parser_err_tok(p, "E0101", tok, "empty interpolation expression")
+            } else {
+                let ti = 0
+                for ti < toks.len {
+                    let t = toks.data[ti]
+                    t.line = tok.line
+                    t.col = t.col + tok.col + 1 + start
+                    t.end_col = t.end_col + tok.col + 1 + start
+                    ti = ti + 1
+                }
+                let inner = make_parser_diags(toks, p.source_path, p.bag)
+                inner.closures = p.closures
+                let part = parse_expr(inner)
+                p.closures = inner.closures
+                if inner.pos < toks.len {
+                    parser_err_tok(p, "E0101", tok, "unexpected tokens in interpolated expression")
+                }
+                push(node.args, part)
+            }
+            i = i + 1
+        } else if c == 125 {
+            parser_err_tok(p, "E0101", tok, "unescaped } in interpolated string; write }}")
+            i = i + 1
+        } else {
+            push(buf, c)
+            i = i + 1
+        }
+    }
+    if buf.len > 0 || node.args.len == 0 {
+        let piece = ast_expr("String")
+        set_expr_span(piece, p.source_path, tok)
+        piece.value = str_new(buf.data, buf.len)
+        push(node.args, piece)
+    }
+    ret node
+}
+fun parse_primary(p: Parser): AstExpr {
+    if peek_kind(p, "FUN") == 1 {
+        ret parse_postfix(p, parse_closure(p))
+    }
+    if peek_kind(p, "MATCH") == 1 {
+        ret parse_match_expr(p)
+    }
+    if peek_kind(p, "IF") == 1 {
+        ret parse_postfix(p, parse_if_expr(p))
+    }
+    if peek_kind(p, "LBRACKET") == 1 || peek_kind(p, "LBRACE") == 1 {
+        ret parse_postfix(p, parse_container(p))
+    }
+    if peek_kind(p, "REMOVED_KEYWORD") == 1 {
+        let kw = advance(p)
+        let msg = "removed keyword '" + kw.text + "'"
+        let exp = "valid expression"
+        let hint = "use 'ret' or 'for' instead"
+        if kw.text == "new" {
+            exp = "struct literal, '[]', or 'list_fill(n, val)'"
+            hint = "use 'Type { ... }', '[]', or 'list_fill(n, val)' instead of 'new'"
+        }
+        let d = parser_err_tok(p, "E0114", kw, msg)
+        diag_detail(d, exp, kw.text, hint)
+        for peek_kind(p, "NEWLINE") == 0 && peek_kind(p, "RBRACE") == 0 && peek_kind(p, "RPAREN") == 0 && peek_kind(p, "COMMA") == 0 && peek_kind(p, "EOF") == 0 {
+            advance(p)
+        }
+        ret ast_expr_empty()
+    }
+    if peek_kind(p, "TRUE") == 1 {
+        let t = advance(p)
+        let n = ast_expr("Bool")
+        set_expr_span(n, p.source_path, t)
+        n.value = "1"
+        ret parse_postfix(p, n)
+    }
+    if peek_kind(p, "FALSE") == 1 {
+        let t = advance(p)
+        let n = ast_expr("Bool")
+        set_expr_span(n, p.source_path, t)
+        n.value = "0"
+        ret parse_postfix(p, n)
+    }
+    if peek_kind(p, "NUMBER") == 1 || peek_kind(p, "FLOAT") == 1 {
+        let t = advance(p)
+        let n = ast_expr("Literal")
+        if t.kind == "FLOAT" {
+            n.kind = "Float"
+        }
+        set_expr_span(n, p.source_path, t)
+        n.value = t.text
+        ret parse_postfix(p, n)
+    }
+    if peek_kind(p, "CHAR") == 1 {
+        let t = advance(p)
+        let n = ast_expr("Literal")
+        set_expr_span(n, p.source_path, t)
+        n.value = t.text
+        ret parse_postfix(p, n)
+    }
+    if peek_kind(p, "FSTRING") == 1 {
+        ret parse_postfix(p, parse_fstring(p))
+    }
+    if peek_kind(p, "STRING") == 1 {
+        let t = advance(p)
+        let n = ast_expr("String")
+        set_expr_span(n, p.source_path, t)
+        n.value = t.text
+        ret parse_postfix(p, n)
+    }
+    if peek_kind(p, "ID") == 1 {
+        let t = advance(p)
+        if p.allow_struct_lit == 1 && peek_kind(p, "LBRACE") == 1 {
+            let node = ast_expr("StructLit")
+            set_expr_span(node, p.source_path, t)
+            node.name = t.text
+            node.field_inits = parse_field_inits(p)
+            ret parse_postfix(p, node)
+        }
+        let node = ast_expr("Var")
+        set_expr_span(node, p.source_path, t)
+        node.name = t.text
+        if check(p, "LPAREN") == 1 {
+            if t.text == "embed" {
+                let path = expect(p, "STRING")
+                expect(p, "RPAREN")
+                node.kind = "Embed"
+                node.value = read_embed(p, path)
+                ret parse_postfix(p, node)
+            }
+            node.kind = "Call"
+            node.type_name = ""
+            node.args = parse_args(p)
+            expect(p, "RPAREN")
+            ret parse_postfix(p, node)
+        }
+        ret parse_postfix(p, node)
+    }
+    if check(p, "LPAREN") == 1 {
+        let saved = p.allow_struct_lit
+        p.allow_struct_lit = 1
+        let expr = parse_expr(p)
+        p.allow_struct_lit = saved
+        expect(p, "RPAREN")
+        ret parse_postfix(p, expr)
+    }
+    let t = peek(p)
+    parser_err_tok(p, "E0118", t, "unexpected token in expression")
+    if t.kind != "EOF" && t.kind != "NEWLINE" && t.kind != "RBRACE" && t.kind != "RPAREN" {
+        advance(p)
+    }
+    ret ast_expr_empty()
+}
+fun number_token_is_hex(text: str): i64 {
+    if text.len >= 2 && text.data[0] == 48 && (text.data[1] == 120 || text.data[1] == 88) {
+        ret 1
+    }
+    ret 0
+}
+fun parse_unary(p: Parser): AstExpr {
+    if peek_kind(p, "BANG") == 1 {
+        let t = advance(p)
+        let n = ast_expr("Unary")
+        set_expr_span(n, p.source_path, t)
+        n.op = "!"
+        expr_set_right(n, parse_unary(p))
+        ret n
+    }
+    if peek_kind(p, "MINUS") == 1 {
+        let t = advance(p)
+        if peek_kind(p, "NUMBER") == 1 && is_i64_min_magnitude(peek(p).text, number_token_is_hex(peek(p).text)) == 1 {
+            let next = advance(p)
+            let n = ast_expr("Literal")
+            n.file = p.source_path
+            n.line = t.line
+            n.col = t.col
+            n.end_col = next.end_col
+            n.value = "-9223372036854775808"
+            ret parse_postfix(p, n)
+        }
+        let n = ast_expr("Unary")
+        set_expr_span(n, p.source_path, t)
+        n.op = "-"
+        expr_set_right(n, parse_unary(p))
+        ret n
+    }
+    ret parse_primary(p)
+}
+fun bin_node(op_tok: Token, left: AstExpr, right: AstExpr): AstExpr {
+    let n = ast_expr("Binary")
+    n.file = left.file
+    n.line = op_tok.line
+    n.col = op_tok.col
+    n.end_col = op_tok.end_col
+    n.op = op_text(op_tok.kind)
+    expr_set_left(n, left)
+    expr_set_right(n, right)
+    ret n
+}
+fun parse_factor(p: Parser): AstExpr {
+    let left = parse_unary(p)
+    for peek_kind(p, "STAR") == 1 || peek_kind(p, "SLASH") == 1 || peek_kind(p, "PERCENT") == 1 {
+        let op = advance(p)
+        left = bin_node(op, left, parse_unary(p))
+    }
+    ret left
+}
+fun parse_term(p: Parser): AstExpr {
+    let left = parse_factor(p)
+    for peek_kind(p, "PLUS") == 1 || peek_kind(p, "MINUS") == 1 {
+        let op = advance(p)
+        left = bin_node(op, left, parse_factor(p))
+    }
+    ret left
+}
+fun parse_shift(p: Parser): AstExpr {
+    let left = parse_term(p)
+    for peek_kind(p, "SHL") == 1 || peek_kind(p, "SHR") == 1 {
+        let op = advance(p)
+        left = bin_node(op, left, parse_term(p))
+    }
+    ret left
+}
+fun parse_comparison(p: Parser): AstExpr {
+    let left = parse_shift(p)
+    for peek_kind(p, "LT") == 1 || peek_kind(p, "GT") == 1 || peek_kind(p, "LTE") == 1 || peek_kind(p, "GTE") == 1 {
+        let op = advance(p)
+        left = bin_node(op, left, parse_shift(p))
+    }
+    ret left
+}
+fun parse_equality(p: Parser): AstExpr {
+    let left = parse_comparison(p)
+    for peek_kind(p, "EQEQ") == 1 || peek_kind(p, "NEQ") == 1 {
+        let op = advance(p)
+        left = bin_node(op, left, parse_comparison(p))
+    }
+    ret left
+}
+fun parse_bit_and(p: Parser): AstExpr {
+    let left = parse_equality(p)
+    for peek_kind(p, "AMPERSAND") == 1 {
+        let op = advance(p)
+        left = bin_node(op, left, parse_equality(p))
+    }
+    ret left
+}
+fun parse_bit_or(p: Parser): AstExpr {
+    let left = parse_bit_and(p)
+    for peek_kind(p, "BIT_OR") == 1 {
+        let op = advance(p)
+        left = bin_node(op, left, parse_bit_and(p))
+    }
+    ret left
+}
+fun parse_logic_and(p: Parser): AstExpr {
+    let left = parse_bit_or(p)
+    for peek_kind(p, "AND") == 1 {
+        let op = advance(p)
+        left = bin_node(op, left, parse_bit_or(p))
+    }
+    ret left
+}
+fun parse_logic_or(p: Parser): AstExpr {
+    let left = parse_logic_and(p)
+    for peek_kind(p, "OR") == 1 {
+        let op = advance(p)
+        left = bin_node(op, left, parse_logic_and(p))
+    }
+    ret left
+}
+fun parse_expr(p: Parser): AstExpr {
+    let left = parse_logic_or(p)
+    if peek_kind(p, "QMARK_QMARK") == 1 {
+        let op = advance(p)
+        let node = ast_expr("Coalesce")
+        set_expr_span(node, p.source_path, op)
+        expr_set_left(node, left)
+        if is_transfer(peek(p).kind) == 1 || is_error_stmt(p) == 1 {
+            let arm = ast_arm(p, op)
+            arm.is_block = 1
+            arm.body = ast_block()
+            push(arm.body.stmts, parse_arm_stmt(p))
+            push(node.arms, arm)
+        } else {
+            expr_set_right(node, parse_expr(p))
+        }
+        ret node
+    }
+    ret left
+}

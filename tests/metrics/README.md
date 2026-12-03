@@ -58,3 +58,11 @@ change rankings. No arbitrary 25% advantage threshold is encoded as a gate.
 Correctness gates are mandatory; token regression alerts are advisory unless
 `--max-qi-growth` is explicitly requested. Never trade away correctness to
 improve the token count.
+
+## Whole-compiler token history
+
+The five-program corpus above measures *applications*. The new separate
+`python tests/metrics/stage2.py --history 20` measures the **compiler's own**
+real Stage 2 `src/*.qi` source tokens across Git commits, plus runtime tokens
+and `docs/AI_SPEC.md` tokens. See [`docs/STAGE2.md`](../../docs/STAGE2.md)
+for the compiler bootstrap boundary and provenance of historical measurements.

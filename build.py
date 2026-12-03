@@ -2,17 +2,18 @@
 """Bootstrap Qi (契) from pure-Python stage-0 and verify a byte-identical fixed point.
 
 Pipeline (zero external tools — Python 3 stdlib only):
-    stage0 (pure Python)    ->  build/seed/qi-seed.exe
-    qi-seed.exe             ->  build/gen1/qi.exe
-    gen1/qi.exe             ->  build/gen2/qi.exe
-    assert sha256(gen1) == sha256(gen2)
-    copy gen2 -> build/qi.exe
+    stage0 (Python)       -> build/seed/qi-seed.exe (frozen stage1 source)
+    seed                 -> build/stage1/qi.exe (frozen stage1 source)
+    stage1               -> build/gen1/qi.exe (evolving src source)
+    gen1                 -> build/gen2/qi.exe (same evolving src source)
+    assert sha256(gen1) == sha256(gen2); copy gen2 -> build/qi.exe
 """
 
 from __future__ import annotations
 
 import argparse
 import hashlib
+import json
 from pathlib import Path
 import shutil
 import subprocess
@@ -25,19 +26,39 @@ BUILD = ROOT / "build"
 IS_LINUX = sys.platform.startswith("linux")
 EXE_EXT = "" if IS_LINUX else ".exe"
 HOST_TARGET = "linux" if IS_LINUX else "windows"
-SOURCES = (
-    "src/qi.qi",
-    "src/diag.qi",
-    "src/fmt.qi",
-    "src/lexer.qi",
-    "src/decimal.qi",
-    "src/parser.qi",
-    "src/sema.qi",
-    "src/codegen.qi",
-    "src/asm.qi",
-    "src/pe.qi",
-    "src/elf.qi",
+SOURCE_FILES = (
+    "qi.qi",
+    "diag.qi",
+    "fmt.qi",
+    "lexer.qi",
+    "decimal.qi",
+    "parser.qi",
+    "sema.qi",
+    "codegen.qi",
+    "asm.qi",
+    "pe.qi",
+    "elf.qi",
 )
+
+
+STAGE1_SOURCES = tuple("stage1/" + p for p in SOURCE_FILES)
+STAGE2_SOURCES = tuple("src/" + p for p in SOURCE_FILES)
+
+
+def validate_stage1_snapshot() -> None:
+    lock_path = ROOT / 'stage1' / 'SNAPSHOT.json'
+    manifest = json.loads(lock_path.read_text('utf8'))
+    expected = manifest['files_sha256']
+    actual_files = {p.relative_to(ROOT / 'stage1').as_posix()
+                    for p in (ROOT / 'stage1').rglob('*')
+                    if p.is_file() and p.name != 'SNAPSHOT.json'}
+    if actual_files != set(expected):
+        raise RuntimeError('Stage 1 snapshot file set changed; review it explicitly')
+    for name, digest in expected.items():
+        raw = (ROOT / 'stage1' / name).read_bytes()
+        current = hashlib.sha256(raw.replace(bytes([13, 10]), bytes([10]))).hexdigest()
+        if current != digest:
+            raise RuntimeError(f'Frozen Stage 1 changed: {name}. Changes require a conscious new snapshot.')
 
 
 def sha256_file(path: Path) -> str:
@@ -57,10 +78,10 @@ def build_seed(seed_exe: Path) -> float:
     run([
         sys.executable,
         str(ROOT / "stage0" / "qi.py"),
-        "--main", SOURCES[0],
+        "--main", STAGE1_SOURCES[0],
         "--out-dir", str(seed_dir),
         "-o", str(seed_exe),
-        *SOURCES,
+        *STAGE1_SOURCES,
     ])
     elapsed = time.perf_counter() - start
     if not seed_exe.is_file():
@@ -68,12 +89,12 @@ def build_seed(seed_exe: Path) -> float:
     return elapsed
 
 
-def compile_self(compiler: Path, output: Path) -> float:
+def compile_self(compiler: Path, output: Path, sources: tuple[str, ...]) -> float:
     output.parent.mkdir(parents=True, exist_ok=True)
     if output.exists():
         output.unlink()
     start = time.perf_counter()
-    run([str(compiler), "-o", str(output), *SOURCES])
+    run([str(compiler), "-o", str(output), *sources])
     elapsed = time.perf_counter() - start
     if not output.is_file():
         raise RuntimeError(f"compiler did not produce {output}")
@@ -81,25 +102,31 @@ def compile_self(compiler: Path, output: Path) -> float:
 
 
 def bootstrap(clean: bool = False) -> Path:
+    validate_stage1_snapshot()
     if clean and BUILD.exists():
         shutil.rmtree(BUILD)
 
     seed = BUILD / "seed" / f"qi-seed{EXE_EXT}"
+    stage1 = BUILD / "stage1" / f"qi{EXE_EXT}"
     gen1 = BUILD / "gen1" / f"qi{EXE_EXT}"
     gen2 = BUILD / "gen2" / f"qi{EXE_EXT}"
     final = BUILD / f"qi{EXE_EXT}"
 
-    print("=== [1/3] Stage-0 (pure Python) -> seed ===", flush=True)
+    print("=== [1/4] Stage-0 (Python) -> frozen stage1 seed ===", flush=True)
     t_seed = build_seed(seed)
     print(f"seed: {seed.stat().st_size} bytes  sha256={sha256_file(seed)}  ({t_seed:.3f} s)\n", flush=True)
 
-    print("=== [2/3] Seed -> Generation 1 (self-hosted, zero external tools) ===", flush=True)
-    t_gen1 = compile_self(seed, gen1)
+    print("=== [2/4] Seed -> frozen Stage 1 compiler ===", flush=True)
+    t_stage1 = compile_self(seed, stage1, STAGE1_SOURCES)
+    print(f"stage1: {stage1.stat().st_size} bytes sha256={sha256_file(stage1)} ({t_stage1:.3f} s)", flush=True)
+
+    print("=== [3/4] Stage 1 -> evolving Stage 2 (generation 1) ===", flush=True)
+    t_gen1 = compile_self(stage1, gen1, STAGE2_SOURCES)
     h1 = sha256_file(gen1)
     print(f"gen1: {gen1.stat().st_size} bytes  sha256={h1}  ({t_gen1:.3f} s)\n", flush=True)
 
-    print("=== [3/3] Generation 1 -> Generation 2 (fixed-point check) ===", flush=True)
-    t_gen2 = compile_self(gen1, gen2)
+    print("=== [4/4] Stage 2 -> Stage 2 (byte-identical fixed-point check) ===", flush=True)
+    t_gen2 = compile_self(gen1, gen2, STAGE2_SOURCES)
     h2 = sha256_file(gen2)
     print(f"gen2: {gen2.stat().st_size} bytes  sha256={h2}  ({t_gen2:.3f} s)\n", flush=True)
 

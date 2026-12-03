@@ -1,0 +1,1375 @@
+#
+# Qi self-hosted compiler driver: qi build | qi check | qi test | qi fmt.
+#
+fun die_driver(msg: str): i64 {
+    print("qi: ")
+    print(msg)
+    print("\n")
+    exit(1)
+    ret 0
+}
+fun str_contains(hay: str, needle: str): i64 {
+    if needle.len == 0 {
+        ret 1
+    }
+    if needle.len > hay.len {
+        ret 0
+    }
+    let i = 0
+    for i + needle.len <= hay.len {
+        let j = 0
+        let matched = 1
+        for j < needle.len && matched == 1 {
+            if hay.data[i + j] != needle.data[j] {
+                matched = 0
+            }
+            j = j + 1
+        }
+        if matched == 1 {
+            ret 1
+        }
+        i = i + 1
+    }
+    ret 0
+}
+fun str_ends_with(s: str, suffix: str): i64 {
+    if suffix.len > s.len {
+        ret 0
+    }
+    let off = s.len - suffix.len
+    let i = 0
+    for i < suffix.len {
+        if s.data[off + i] != suffix.data[i] {
+            ret 0
+        }
+        i = i + 1
+    }
+    ret 1
+}
+fun str_lt(a: str, b: str): i64 {
+    let n = a.len
+    if b.len < n {
+        n = b.len
+    }
+    let i = 0
+    for i < n {
+        if a.data[i] < b.data[i] {
+            ret 1
+        }
+        if a.data[i] > b.data[i] {
+            ret 0
+        }
+        i = i + 1
+    }
+    if a.len < b.len {
+        ret 1
+    }
+    ret 0
+}
+fun sort_strs(xs: str[]): i64 {
+    let i = 1
+    for i < xs.len {
+        let key = xs.data[i]
+        let j = i - 1
+        let done = 0
+        for j >= 0 && done == 0 {
+            if str_lt(key, xs.data[j]) == 1 {
+                xs.data[j + 1] = xs.data[j]
+                j = j - 1
+            } else {
+                done = 1
+            }
+        }
+        xs.data[j + 1] = key
+        i = i + 1
+    }
+    ret 0
+}
+fun path_dirname(path: str): str {
+    let i = path.len
+    for i > 0 {
+        i = i - 1
+        if path.data[i] == 47 || path.data[i] == 92 {
+            if i == 0 {
+                ret "/"
+            }
+            ret str_new(path.data, i)
+        }
+    }
+    ret "."
+}
+fun path_normalize(raw: str): str {
+    let abs_unix = 0
+    let drive = ""
+    let start = 0
+    if raw.len >= 2 && raw.data[1] == 58 {
+        drive = str_new(raw.data, 2)
+        start = 2
+        if raw.len > 2 && (raw.data[2] == 47 || raw.data[2] == 92) {
+            abs_unix = 1
+            start = 3
+        }
+    } else if raw.len > 0 && (raw.data[0] == 47 || raw.data[0] == 92) {
+        abs_unix = 1
+        start = 1
+    }
+    let parts: list[str] = []
+    let i = start
+    for i < raw.len {
+        for i < raw.len && (raw.data[i] == 47 || raw.data[i] == 92) {
+            i = i + 1
+        }
+        let s = i
+        for i < raw.len && raw.data[i] != 47 && raw.data[i] != 92 {
+            i = i + 1
+        }
+        if i > s {
+            let seg = str_new(raw.data + s, i - s)
+            if seg == "." {
+                let noop = 0
+            } else if seg == ".." {
+                if parts.len > 0 && parts.data[parts.len - 1] != ".." {
+                    parts.len = parts.len - 1
+                } else if abs_unix == 0 {
+                    push(parts, seg)
+                }
+            } else {
+                push(parts, seg)
+            }
+        }
+    }
+    let buf: list[u8] = []
+    if drive.len > 0 {
+        extend(buf, drive)
+    }
+    if abs_unix == 1 {
+        push(buf, 47)
+    }
+    let k = 0
+    for k < parts.len {
+        if k > 0 {
+            push(buf, 47)
+        }
+        extend(buf, parts.data[k])
+        k = k + 1
+    }
+    if buf.len == 0 {
+        ret "."
+    }
+    ret str_new(buf.data, buf.len)
+}
+fun path_join(dir: str, rel: str): str {
+    if rel.len >= 2 && rel.data[1] == 58 {
+        ret path_normalize(rel)
+    }
+    if rel.len > 0 && (rel.data[0] == 47 || rel.data[0] == 92) {
+        ret path_normalize(rel)
+    }
+    if dir.len == 0 || dir == "." {
+        ret path_normalize(rel)
+    }
+    ret path_normalize(dir + "/" + rel)
+}
+# File selection applies to any folder-as-package (root or imported).
+# Unlike host_os(), target is the output platform requested by --target.
+# Both *_windows_test.qi and *_test_windows.qi are platform-specific tests;
+# neither may appear in a production `qi build`.
+fun qi_file_is_test(name: str): i64 {
+    if str_ends_with(name, "_test.qi") == 1 {
+        ret 1
+    }
+    if str_ends_with(name, "_test_windows.qi") == 1 {
+        ret 1
+    }
+    if str_ends_with(name, "_test_linux.qi") == 1 {
+        ret 1
+    }
+    ret 0
+}
+fun qi_file_for_target(name: str, target: str): i64 {
+    if str_ends_with(name, ".qi") == 0 {
+        ret 0
+    }
+    if str_ends_with(name, "_windows.qi") == 1 || str_ends_with(name, "_windows_test.qi") == 1 {
+        if target == "windows" {
+            ret 1
+        }
+        ret 0
+    }
+    if str_ends_with(name, "_linux.qi") == 1 || str_ends_with(name, "_linux_test.qi") == 1 {
+        if target == "linux" {
+            ret 1
+        }
+        ret 0
+    }
+    ret 1
+}
+fun list_qi_files_in_dir(dir: str, include_tests: i64, target: str): str[] {
+    let entries = os_list_dir(dir)
+    let out: list[str] = []
+    let i = 0
+    for i < entries.len {
+        let name = entries.data[i]
+        if qi_file_for_target(name, target) == 1 {
+            if include_tests == 1 || qi_file_is_test(name) == 0 {
+                let full = path_join(dir, name)
+                if os_is_dir(full) == 0 {
+                    push(out, full)
+                }
+            }
+        }
+        i = i + 1
+    }
+    sort_strs(out)
+    ret out
+}
+# Import paths rooted at std/ never search or fall back to user folders.
+fun std_import_path_valid(path: str): i64 {
+    if path.len <= 4 {
+        ret 0
+    }
+    let part_start = 4
+    let i = 4
+    for i < path.len {
+        let c = i64(path.data[i])
+        if c == 47 {
+            if i == part_start {
+                ret 0
+            }
+            part_start = i + 1
+        } else {
+            let valid = 0
+            if (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c == 95 {
+                valid = 1
+            } else if c >= 48 && c <= 57 && i > part_start {
+                valid = 1
+            }
+            if valid == 0 {
+                ret 0
+            }
+        }
+        i = i + 1
+    }
+    if part_start < path.len {
+        ret 1
+    }
+    ret 0
+}
+fun std_default_root(): str {
+    let exe_dir = path_dirname(argv.data[0])
+    let parent = path_join(exe_dir, "../std")
+    if os_is_dir(parent) == 1 {
+        ret parent
+    }
+    # Supports a stand-alone compiler next to its std directory.
+    let sibling = path_join(exe_dir, "std")
+    if os_is_dir(sibling) == 1 {
+        ret sibling
+    }
+    ret parent
+}
+fun path_ascii_lower(c: i64): i64 {
+    if c >= 65 && c <= 90 {
+        ret c + 32
+    }
+    ret c
+}
+fun path_key_eq(a: str, b: str): i64 {
+    if host_os() != "windows" {
+        if a == b {
+            ret 1
+        }
+        ret 0
+    }
+    if a.len != b.len {
+        ret 0
+    }
+    let i = 0
+    for i < a.len {
+        if path_ascii_lower(a.data[i]) != path_ascii_lower(b.data[i]) {
+            ret 0
+        }
+        i = i + 1
+    }
+    ret 1
+}
+fun sanitize_pkg_id(dir: str, root_dir: str): str {
+    let norm = path_normalize(dir)
+    let r = path_normalize(root_dir)
+    if r != "." && norm.len > r.len + 1 {
+        let matched = 1
+        let i = 0
+        for i < r.len && matched == 1 {
+            if norm.data[i] != r.data[i] {
+                matched = 0
+            }
+            i = i + 1
+        }
+        if matched == 1 && norm.data[r.len] == 47 {
+            ret str_new(norm.data + r.len + 1, norm.len - r.len - 1)
+        }
+    }
+    ret norm
+}
+# Reject pathological AI-generated token shapes before recursive parser/sema.
+# This is a compiler resource limit, not a new Qi syntax rule.
+fun preflight_tokens(tokens: list[Token], file: str, bag: DiagBag): i64 {
+    let openings: list[Token] = []
+    let line_tokens = 0
+    let i = 0
+    for i < tokens.len {
+        let t = tokens.data[i]
+        if t.kind == "NEWLINE" {
+            line_tokens = 0
+        } else if t.kind != "EOF" {
+            line_tokens = line_tokens + 1
+            if line_tokens > 4096 {
+                let d = diag_new("E0120", file, t.line, t.col)
+                diag_msg(d, t.end_col, "source line exceeds 4096 tokens; split the expression into smaller steps")
+                diag_push(bag, d)
+                ret 1
+            }
+        }
+        if t.kind == "LPAREN" || t.kind == "LBRACK" || t.kind == "LBRACE" {
+            push(openings, t)
+            if openings.len > 256 {
+                let d = diag_new("E0120", file, t.line, t.col)
+                diag_msg(d, t.end_col, "delimiter nesting exceeds 256 levels; simplify the expression")
+                diag_push(bag, d)
+                ret 1
+            }
+        } else if t.kind == "RPAREN" || t.kind == "RBRACK" || t.kind == "RBRACE" {
+            if openings.len > 0 {
+                let top = openings.data[openings.len - 1]
+                let matching = (top.kind == "LPAREN" && t.kind == "RPAREN") || (top.kind == "LBRACK" && t.kind == "RBRACK") || (top.kind == "LBRACE" && t.kind == "RBRACE")
+                if matching {
+                    openings.len = openings.len - 1
+                } else {
+                    # Let the normal parser describe mismatched closer syntax.
+                    ret 0
+                }
+            }
+        }
+        i = i + 1
+    }
+    if openings.len > 0 {
+        let top = openings.data[openings.len - 1]
+        let closer = ")"
+        if top.kind == "LBRACK" {
+            closer = "]"
+        }
+        if top.kind == "LBRACE" {
+            closer = "}"
+        }
+        let d = diag_new("E0121", file, top.line, top.col)
+        diag_msg(d, top.end_col, "unclosed delimiter: expected '" + closer + "' for opener here")
+        diag_push(bag, d)
+        # A missing closer is recoverable; continue the ordinary parser to
+        # collect unrelated errors in subsequent functions.
+        ret 0
+    }
+    ret 0
+}
+fun parse_file_diags(path: str, bag: DiagBag): AstProgram {
+    if file_exists(path) == 0 {
+        let d = diag_new("E0000", path, 1, 1)
+        diag_msg(d, 1, "file not found: " + path)
+        diag_push(bag, d)
+        ret ast_program()
+    }
+    let source_bytes = read_file(path)
+    let src = str_new(source_bytes.data, source_bytes.len)
+    diag_register_source(bag, path, src)
+    let tokens = lex_with_diags(src, path, bag)
+    if preflight_tokens(tokens, path, bag) != 0 {
+        ret ast_program()
+    }
+    let p = make_parser_diags(tokens, path, bag)
+    ret parse_program(p)
+}
+fun check_duplicate_struct(out: AstProgram, s: AstStructDef, bag: DiagBag): i64 {
+    if is_float_type(sema_display_name(s.name)) == 1 {
+        let d = diag_new("E0201", s.file, s.line, s.col)
+        diag_msg(d, s.end_col, "type name is a built-in floating type")
+        diag_push(bag, d)
+        ret 1
+    }
+    let i = 0
+    for i < out.structs.len {
+        if out.structs.data[i].name == s.name {
+            let d = diag_new("E0201", s.file, s.line, s.col)
+            diag_msg(d, s.end_col, "duplicate type '" + s.name + "'")
+            diag_push(bag, d)
+            ret 1
+        }
+        i = i + 1
+    }
+    ret 0
+}
+fun check_duplicate_enum(out: AstProgram, en: AstEnumDef, bag: DiagBag): i64 {
+    if is_float_type(sema_display_name(en.name)) == 1 {
+        let d = diag_new("E0201", en.file, en.line, en.col)
+        diag_msg(d, en.end_col, "enum name is a built-in floating type")
+        diag_push(bag, d)
+        ret 1
+    }
+    let i = 0
+    for i < out.enums.len {
+        if out.enums.data[i].name == en.name {
+            let d = diag_new("E0201", en.file, en.line, en.col)
+            diag_msg(d, en.end_col, "duplicate enum '" + en.name + "'")
+            diag_push(bag, d)
+            ret 1
+        }
+        i = i + 1
+    }
+    ret 0
+}
+fun check_duplicate_func(out: AstProgram, f: AstFunDef, bag: DiagBag): i64 {
+    if f.recv_type == "" && is_float_builtin(sema_display_name(f.name)) == 1 {
+        let d = diag_new("E0201", f.file, f.line, f.col)
+        diag_msg(d, f.end_col, "function name conflicts with a floating builtin")
+        diag_push(bag, d)
+        ret 1
+    }
+    let i = 0
+    for i < out.funcs.len {
+        let existing = out.funcs.data[i]
+        if existing.is_ignored_main == 0 && existing.recv_type == f.recv_type && existing.name == f.name {
+            let d = diag_new("E0201", f.file, f.line, f.col)
+            if f.recv_type.len > 0 {
+                diag_msg(d, f.end_col, "duplicate method '" + f.recv_type + "." + f.name + "'")
+            } else {
+                diag_msg(d, f.end_col, "duplicate function '" + f.name + "'")
+            }
+            diag_push(bag, d)
+            ret 1
+        }
+        i = i + 1
+    }
+    ret 0
+}
+fun remap_expr_ids(expr: AstExpr, base: i64): i64 {
+    if expr.kind == "" {
+        ret 0
+    }
+    if expr.kind == "Closure" {
+        expr.binding_id = expr.binding_id + base
+        ret 0
+    }
+    if expr.kind == "Unary" || expr.kind == "Try" {
+        remap_expr_ids(expr_right(expr), base)
+        ret 0
+    }
+    if expr.kind == "Coalesce" {
+        remap_expr_ids(expr_left(expr), base)
+        if expr.arms.len == 1 {
+            remap_block_ids(expr.arms.data[0].body, base)
+        } else {
+            remap_expr_ids(expr_right(expr), base)
+        }
+        ret 0
+    }
+    if expr.kind == "Binary" {
+        remap_expr_ids(expr_left(expr), base)
+        remap_expr_ids(expr_right(expr), base)
+        ret 0
+    }
+    if expr.kind == "Call" || expr.kind == "ListLit" || expr.kind == "MapLit" {
+        if expr.kind == "Call" && expr.name.len == 0 {
+            remap_expr_ids(expr_object(expr), base)
+        }
+        let i = 0
+        for i < expr.args.len {
+            remap_expr_ids(expr.args.data[i], base)
+            i = i + 1
+        }
+        ret 0
+    }
+    if expr.kind == "MethodCall" || expr.kind == "StrMethod" {
+        remap_expr_ids(expr_object(expr), base)
+        let i = 0
+        for i < expr.args.len {
+            remap_expr_ids(expr.args.data[i], base)
+            i = i + 1
+        }
+        ret 0
+    }
+    if expr.kind == "StructLit" || expr.kind == "EnumStructLit" {
+        let i = 0
+        for i < expr.field_inits.len {
+            remap_expr_ids(expr.field_inits.data[i].value, base)
+            i = i + 1
+        }
+        ret 0
+    }
+    if expr.kind == "FieldAccess" {
+        remap_expr_ids(expr_object(expr), base)
+        ret 0
+    }
+    if expr.kind == "Subscript" {
+        remap_expr_ids(expr_base(expr), base)
+        remap_expr_ids(expr_index(expr), base)
+        ret 0
+    }
+    if expr.kind == "Slice" {
+        remap_expr_ids(expr_base(expr), base)
+        remap_expr_ids(expr_index(expr), base)
+        remap_expr_ids(expr_right(expr), base)
+        ret 0
+    }
+    if expr.kind == "Match" || expr.kind == "IfExpr" {
+        remap_expr_ids(expr_left(expr), base)
+        let i = 0
+        for i < expr.arms.len {
+            let arm = expr.arms.data[i]
+            if arm.is_block == 1 {
+                remap_block_ids(arm.body, base)
+            } else {
+                remap_expr_ids(arm.expr, base)
+            }
+            i = i + 1
+        }
+    }
+    ret 0
+}
+fun remap_stmt_ids(stmt: AstStmt, base: i64): i64 {
+    if stmt.kind == "Let" || stmt.kind == "Assign" {
+        remap_expr_ids(stmt.value_expr, base)
+    } else if stmt.kind == "Return" || stmt.kind == "ExprStmt" {
+        remap_expr_ids(stmt.expr, base)
+    } else if stmt.kind == "FieldSet" {
+        remap_expr_ids(stmt.object, base)
+        remap_expr_ids(stmt.value_expr, base)
+    } else if stmt.kind == "SubscriptAssign" {
+        remap_expr_ids(stmt.base, base)
+        remap_expr_ids(stmt.index, base)
+        remap_expr_ids(stmt.value_expr, base)
+    } else if stmt.kind == "If" {
+        remap_expr_ids(stmt.expr, base)
+        remap_block_ids(stmt.then_block, base)
+        remap_block_ids(stmt.else_block, base)
+    } else if stmt.kind == "While" {
+        remap_expr_ids(stmt.expr, base)
+        remap_block_ids(stmt.body, base)
+    } else if stmt.kind == "ForRange" {
+        remap_expr_ids(stmt.expr, base)
+        remap_expr_ids(stmt.value_expr, base)
+        remap_block_ids(stmt.body, base)
+    } else if stmt.kind == "ForIn" || stmt.kind == "ForMap" {
+        remap_expr_ids(stmt.expr, base)
+        remap_block_ids(stmt.body, base)
+    }
+    ret 0
+}
+fun remap_block_ids(block: AstBlock, base: i64): i64 {
+    if block.present == 0 {
+        ret 0
+    }
+    let i = 0
+    for i < block.stmts.len {
+        remap_stmt_ids(block.stmts.data[i], base)
+        i = i + 1
+    }
+    ret 0
+}
+fun merge_closures(out: AstProgram, ast: AstProgram): i64 {
+    let base = out.closures.len
+    let i = 0
+    for i < ast.closures.len {
+        let c = ast.closures.data[i]
+        c.id = c.id + base
+        c.symbol = "$cl$" + itoa(c.id)
+        i = i + 1
+    }
+    i = 0
+    for i < ast.funcs.len {
+        let fn = ast.funcs.data[i]
+        remap_block_ids(fn.body, base)
+        let j = 0
+        for j < fn.pre_exprs.len {
+            remap_expr_ids(fn.pre_exprs.data[j], base)
+            j = j + 1
+        }
+        j = 0
+        for j < fn.post_exprs.len {
+            remap_expr_ids(fn.post_exprs.data[j], base)
+            j = j + 1
+        }
+        i = i + 1
+    }
+    i = 0
+    for i < ast.tests.len {
+        remap_block_ids(ast.tests.data[i].body, base)
+        i = i + 1
+    }
+    i = 0
+    for i < ast.closures.len {
+        remap_block_ids(ast.closures.data[i].body, base)
+        push(out.closures, ast.closures.data[i])
+        i = i + 1
+    }
+    ret 0
+}
+fun merge_one_diags(out: AstProgram, ast: AstProgram, is_main_file: i64, bag: DiagBag): i64 {
+    let i = 0
+    for i < ast.externs.len {
+        let decl = ast.externs.data[i]
+        let dup = 0
+        if is_float_builtin(decl.name) == 1 {
+            let d = diag_new("E0201", decl.file, decl.line, decl.col)
+            diag_msg(d, decl.end_col, "extern name conflicts with a floating builtin")
+            diag_push(bag, d)
+            dup = 1
+        }
+        let j = 0
+        for j < out.externs.len {
+            if out.externs.data[j].name == decl.name {
+                let d = diag_new("E0201", decl.file, decl.line, decl.col)
+                diag_msg(d, decl.end_col, "duplicate extern function '" + decl.name + "'")
+                diag_push(bag, d)
+                dup = 1
+            }
+            j = j + 1
+        }
+        if dup == 0 {
+            push(out.externs, decl)
+        }
+        i = i + 1
+    }
+    i = 0
+    for i < ast.structs.len {
+        let s = ast.structs.data[i]
+        if check_duplicate_struct(out, s, bag) == 0 {
+            push(out.structs, s)
+        }
+        i = i + 1
+    }
+    i = 0
+    for i < ast.enums.len {
+        let en = ast.enums.data[i]
+        if check_duplicate_enum(out, en, bag) == 0 {
+            push(out.enums, en)
+        }
+        i = i + 1
+    }
+    i = 0
+    for i < ast.funcs.len {
+        let f = ast.funcs.data[i]
+        if f.recv_type.len == 0 && f.name == "main" && is_main_file == 0 {
+            f.is_ignored_main = 1
+            push(out.funcs, f)
+            i = i + 1
+        } else {
+            f.is_ignored_main = 0
+            if check_duplicate_func(out, f, bag) == 0 {
+                push(out.funcs, f)
+            }
+            i = i + 1
+        }
+    }
+    i = 0
+    for i < ast.tests.len {
+        push(out.tests, ast.tests.data[i])
+        i = i + 1
+    }
+    merge_closures(out, ast)
+    ret 0
+}
+type DriverOptions {
+    mode: str
+    error_format: str
+    filter: str
+    emit_only: i64
+    output_path: str
+    asm_path: str
+    target: str
+    std_root: str
+    fmt_check: i64
+    fmt_stdout: i64
+    inputs: str[]
+}
+fun parse_driver_options(): DriverOptions {
+    let options = DriverOptions {
+        mode: "build",
+        error_format: "text",
+        filter: "",
+        emit_only: 0,
+        output_path: "",
+        asm_path: "",
+        target: host_os(),
+        std_root: "",
+        fmt_check: 0,
+        fmt_stdout: 0,
+        inputs: [],
+    }
+    let i = 1
+    if argv.len > 1 {
+        let cmd = argv.data[1]
+        if cmd == "build" || cmd == "check" || cmd == "test" || cmd == "fmt" {
+            options.mode = cmd
+            i = 2
+        }
+    }
+    for i < argv.len {
+        let arg = argv.data[i]
+        if arg == "-o" {
+            i = i + 1
+            if i >= argv.len {
+                die_driver("-o requires an output path")
+            }
+            options.output_path = argv.data[i]
+        } else if arg == "--asm" {
+            i = i + 1
+            if i >= argv.len {
+                die_driver("--asm requires an output path")
+            }
+            options.asm_path = argv.data[i]
+        } else if arg == "--target" {
+            i = i + 1
+            if i >= argv.len {
+                die_driver("--target requires windows or linux")
+            }
+            options.target = argv.data[i]
+            if options.target != "windows" && options.target != "linux" {
+                die_driver("unsupported target (expected windows or linux)")
+            }
+        } else if arg == "--std-root" {
+            i = i + 1
+            if i >= argv.len {
+                die_driver("--std-root requires a directory")
+            }
+            options.std_root = path_normalize(argv.data[i])
+        } else if arg == "--error-format=json" {
+            options.error_format = "json"
+        } else if arg == "--error-format=text" {
+            options.error_format = "text"
+        } else if arg == "--error-format" {
+            i = i + 1
+            if i >= argv.len {
+                die_driver("--error-format requires text or json")
+            }
+            options.error_format = argv.data[i]
+            if options.error_format != "text" && options.error_format != "json" {
+                die_driver("unsupported error format (expected text or json)")
+            }
+        } else if arg == "--filter" {
+            i = i + 1
+            if i >= argv.len {
+                die_driver("--filter requires a substring")
+            }
+            options.filter = argv.data[i]
+        } else if arg == "--emit-only" {
+            options.emit_only = 1
+        } else if arg == "--check" {
+            options.fmt_check = 1
+        } else if arg == "--stdout" {
+            options.fmt_stdout = 1
+        } else {
+            if arg.len > 0 && arg.data[0] == 45 {
+                die_driver("unknown option: " + arg)
+            }
+            push(options.inputs, arg)
+        }
+        i = i + 1
+    }
+    if options.inputs.len == 0 {
+        die_driver("usage: qi [build|check|test|fmt] [--target windows|linux] [--std-root dir] [--error-format=text|json] [-o path] <input.qi>...")
+    }
+    if options.mode == "build" && options.output_path.len == 0 {
+        if options.target == "linux" {
+            options.output_path = "a.out"
+        } else {
+            options.output_path = "a.exe"
+        }
+    }
+    ret options
+}
+type PkgLoader {
+    out: AstProgram
+    bag: DiagBag
+    root_dir: str
+    mode: str
+    target: str
+    std_root: str
+    pkg_dirs: str[]
+    pkg_ids: str[]
+    pkg_syms: str[]
+    pkg_states: i64[]
+    stack_dirs: str[]
+    stack_ids: str[]
+}
+fun make_pkg_loader(bag: DiagBag, root_dir: str, options: DriverOptions): PkgLoader {
+    ret PkgLoader {
+        out: ast_program(),
+        bag: bag,
+        root_dir: path_normalize(root_dir),
+        mode: options.mode,
+        target: options.target,
+        std_root: options.std_root,
+        pkg_dirs: [],
+        pkg_ids: [],
+        pkg_syms: [],
+        pkg_states: [],
+        stack_dirs: [],
+        stack_ids: [],
+    }
+}
+fun pkg_find_dir(loader: PkgLoader, norm_dir: str): i64 {
+    let i = 0
+    for i < loader.pkg_dirs.len {
+        if path_key_eq(loader.pkg_dirs.data[i], norm_dir) == 1 {
+            ret i
+        }
+        i = i + 1
+    }
+    ret 0 - 1
+}
+fun pkg_register_file(out: AstProgram, file: str, pkg_id: str): i64 {
+    let fp = AstFilePkg { file: file, pkg: pkg_id }
+    push(out.file_pkgs, fp)
+    ret 0
+}
+fun pkg_tag_ast(ast: AstProgram, pkg_id: str, pkg_sym: str): i64 {
+    let i = 0
+    for i < ast.structs.len {
+        let s = ast.structs.data[i]
+        s.pkg = pkg_id
+        if pkg_id.len > 0 {
+            s.name = pkg_id + "::" + s.name
+        }
+        i = i + 1
+    }
+    i = 0
+    for i < ast.enums.len {
+        let en = ast.enums.data[i]
+        en.pkg = pkg_id
+        if pkg_id.len > 0 {
+            en.name = pkg_id + "::" + en.name
+        }
+        i = i + 1
+    }
+    i = 0
+    for i < ast.funcs.len {
+        let f = ast.funcs.data[i]
+        f.pkg = pkg_id
+        if pkg_id.len > 0 {
+            if f.recv_type.len > 0 {
+                f.symbol_name = "$m$" + pkg_sym + f.recv_type + "__" + f.name
+                f.recv_type = pkg_id + "::" + f.recv_type
+            } else {
+                f.symbol_name = pkg_sym + f.name
+                f.name = pkg_id + "::" + f.name
+            }
+        }
+        i = i + 1
+    }
+    i = 0
+    for i < ast.externs.len {
+        ast.externs.data[i].pkg = pkg_id
+        i = i + 1
+    }
+    i = 0
+    for i < ast.tests.len {
+        ast.tests.data[i].pkg = pkg_id
+        i = i + 1
+    }
+    ret 0
+}
+fun pkg_cycle_chain(loader: PkgLoader, target_dir: str): str {
+    let buf: list[u8] = []
+    let started = 0
+    let i = 0
+    for i < loader.stack_dirs.len {
+        if path_key_eq(loader.stack_dirs.data[i], target_dir) == 1 {
+            started = 1
+        }
+        if started == 1 {
+            if buf.len > 0 {
+                extend(buf, " -> ")
+            }
+            let lbl = loader.stack_ids.data[i]
+            if lbl.len == 0 {
+                lbl = "main"
+            }
+            extend(buf, lbl)
+        }
+        i = i + 1
+    }
+    let end_lbl = target_dir
+    let idx = pkg_find_dir(loader, target_dir)
+    if idx >= 0 {
+        end_lbl = loader.pkg_ids.data[idx]
+        if end_lbl.len == 0 {
+            end_lbl = "main"
+        }
+    }
+    extend(buf, " -> ")
+    extend(buf, end_lbl)
+    ret str_new(buf.data, buf.len)
+}
+fun pkg_load_imported_dir(loader: PkgLoader, norm_dir: str, imp: AstImport): str {
+    let existing = pkg_find_dir(loader, norm_dir)
+    if existing >= 0 {
+        if loader.pkg_states.data[existing] == 1 {
+            let chain = pkg_cycle_chain(loader, norm_dir)
+            let d = diag_new("E0501", imp.file, imp.line, imp.col)
+            diag_msg(d, imp.end_col, "cyclic import detected: " + chain)
+            diag_detail(d, "acyclic package graph", chain, "break the circular import between these packages")
+            diag_push(loader.bag, d)
+            ret ""
+        }
+        ret loader.pkg_ids.data[existing]
+    }
+    let files = list_qi_files_in_dir(norm_dir, 0, loader.target)
+    if files.len == 0 {
+        let d = diag_new("E0502", imp.file, imp.line, imp.col)
+        diag_msg(d, imp.end_col, "imported package '" + imp.path + "' contains no .qi files for target " + loader.target)
+        diag_push(loader.bag, d)
+        ret ""
+    }
+    let idx = loader.pkg_dirs.len
+    let pkg_id = sanitize_pkg_id(norm_dir, loader.root_dir)
+    if pkg_id.len == 0 || pkg_id == "." {
+        pkg_id = "pkg" + itoa(idx)
+    }
+    let pkg_sym = "$p" + itoa(idx) + "$"
+    push(loader.pkg_dirs, norm_dir)
+    push(loader.pkg_ids, pkg_id)
+    push(loader.pkg_syms, pkg_sym)
+    push(loader.pkg_states, 1)
+    push(loader.stack_dirs, norm_dir)
+    push(loader.stack_ids, pkg_id)
+    let pending_imports: list[AstImport] = []
+    let i = 0
+    for i < files.len {
+        let fpath = files.data[i]
+        pkg_register_file(loader.out, fpath, pkg_id)
+        let ast = parse_file_diags(fpath, loader.bag)
+        pkg_tag_ast(ast, pkg_id, pkg_sym)
+        ast.tests = []
+        merge_one_diags(loader.out, ast, 0, loader.bag)
+        let k = 0
+        for k < ast.imports.len {
+            push(pending_imports, ast.imports.data[k])
+            k = k + 1
+        }
+        i = i + 1
+    }
+    pkg_process_imports(loader, pending_imports)
+    loader.pkg_states.data[idx] = 2
+    loader.stack_dirs.len = loader.stack_dirs.len - 1
+    loader.stack_ids.len = loader.stack_ids.len - 1
+    ret pkg_id
+}
+fun pkg_process_imports(loader: PkgLoader, imps: AstImport[]): i64 {
+    let i = 0
+    for i < imps.len {
+        let imp = imps.data[i]
+        let dup = 0
+        let j = 0
+        for j < loader.out.imports.len {
+            let prev = loader.out.imports.data[j]
+            if prev.file == imp.file && prev.alias == imp.alias {
+                let d = diag_new("E0503", imp.file, imp.line, imp.col)
+                diag_msg(d, imp.end_col, "duplicate import alias '" + imp.alias + "' in same file")
+                diag_detail(d, "unique alias", imp.alias, "use 'import \"" + imp.path + "\" as <other_name>'")
+                diag_push(loader.bag, d)
+                dup = 1
+            }
+            j = j + 1
+        }
+        if dup == 0 && imp.path.len > 0 {
+            let cand = ""
+            let invalid_std = 0
+            if imp.path.len >= 4 && str_new(imp.path.data, 3) == "std" && (imp.path.data[3] == 47 || imp.path.data[3] == 92) {
+                if std_import_path_valid(imp.path) == 0 {
+                    let d = diag_new("E0502", imp.file, imp.line, imp.col)
+                    diag_msg(d, imp.end_col, "invalid std import path: '" + imp.path + "'")
+                    diag_detail(d, "std/<package>[/<subpackage>]", imp.path, "use identifier-only package segments; no '.', '..', or empty segments")
+                    diag_push(loader.bag, d)
+                    invalid_std = 1
+                } else {
+                    cand = path_join(loader.std_root, str_new(imp.path.data + 4, imp.path.len - 4))
+                }
+            } else {
+                cand = path_join(path_dirname(imp.file), imp.path)
+                if os_is_dir(cand) == 0 {
+                    cand = path_join(loader.root_dir, imp.path)
+                }
+            }
+            if invalid_std == 0 {
+                if os_is_dir(cand) == 0 {
+                    let d = diag_new("E0502", imp.file, imp.line, imp.col)
+                    diag_msg(d, imp.end_col, "imported package directory not found: '" + imp.path + "'")
+                    diag_detail(d, "directory containing .qi files", imp.path, "check the package path (for std/ imports, use --std-root if the library is installed separately)")
+                    diag_push(loader.bag, d)
+                } else {
+                    let target_pkg = pkg_load_imported_dir(loader, cand, imp)
+                    if target_pkg.len > 0 {
+                        imp.target_pkg = target_pkg
+                        push(loader.out.imports, imp)
+                    }
+                }
+            }
+        }
+        i = i + 1
+    }
+    ret 0
+}
+fun load_program_packages(inputs: str[], options: DriverOptions, bag: DiagBag): AstProgram {
+    let root_files: list[str] = []
+    let root_is_dir = 0
+    let root_dir = "."
+    if inputs.len == 1 && os_is_dir(inputs.data[0]) == 1 {
+        root_is_dir = 1
+        root_dir = path_normalize(inputs.data[0])
+        let inc_tests = 1
+        if options.mode == "build" {
+            inc_tests = 0
+        }
+        root_files = list_qi_files_in_dir(root_dir, inc_tests, options.target)
+        if root_files.len == 0 {
+            let d = diag_new("E0000", root_dir, 1, 1)
+            diag_msg(d, 1, "package directory contains no .qi files: " + root_dir)
+            diag_push(bag, d)
+            ret ast_program()
+        }
+    } else {
+        root_files = inputs
+        if inputs.len > 0 {
+            root_dir = path_dirname(inputs.data[0])
+        }
+    }
+    let loader = make_pkg_loader(bag, root_dir, options)
+    push(loader.pkg_dirs, loader.root_dir)
+    push(loader.pkg_ids, "")
+    push(loader.pkg_syms, "")
+    push(loader.pkg_states, 1)
+    push(loader.stack_dirs, loader.root_dir)
+    push(loader.stack_ids, "")
+    let root_imports: list[AstImport] = []
+    let i = 0
+    for i < root_files.len {
+        let fpath = root_files.data[i]
+        pkg_register_file(loader.out, fpath, "")
+        let ast = parse_file_diags(fpath, bag)
+        let is_main = 0
+        if root_is_dir == 1 || i == 0 {
+            is_main = 1
+        }
+        merge_one_diags(loader.out, ast, is_main, bag)
+        let k = 0
+        for k < ast.imports.len {
+            push(root_imports, ast.imports.data[k])
+            k = k + 1
+        }
+        i = i + 1
+    }
+    pkg_process_imports(loader, root_imports)
+    loader.pkg_states.data[0] = 2
+    loader.stack_dirs.len = 0
+    loader.stack_ids.len = 0
+    ret loader.out
+}
+fun print_diags_and_exit(bag: DiagBag, fmt: str): i64 {
+    if fmt == "json" {
+        print(diag_format_json(bag))
+    } else {
+        print(diag_format_text(bag))
+    }
+    exit(1)
+    ret 0
+}
+fun make_print_stmt(text: str): AstStmt {
+    let s = ast_expr("String")
+    s.value = text
+    s.resolved_type = "str"
+    let call = ast_expr("Call")
+    call.name = "print"
+    call.args = []
+    call.resolved_type = "void"
+    push(call.args, s)
+    let st = ast_stmt("ExprStmt")
+    st.expr = call
+    ret st
+}
+fun make_void_call_stmt(name: str): AstStmt {
+    let call = ast_expr("Call")
+    call.name = name
+    call.args = []
+    call.resolved_type = "void"
+    let st = ast_stmt("ExprStmt")
+    st.expr = call
+    ret st
+}
+fun make_write_status_stmt(status_path: str, token: str): AstStmt {
+    let p_expr = ast_expr("String")
+    p_expr.value = status_path
+    p_expr.resolved_type = "str"
+    let t_expr = ast_expr("String")
+    t_expr.value = token
+    t_expr.resolved_type = "str"
+    let b_call = ast_expr("Call")
+    b_call.name = "bytes"
+    b_call.args = []
+    b_call.resolved_type = "u8[]"
+    push(b_call.args, t_expr)
+    let w_call = ast_expr("Call")
+    w_call.name = "write_file"
+    w_call.args = []
+    w_call.resolved_type = "i64"
+    push(w_call.args, p_expr)
+    push(w_call.args, b_call)
+    let st = ast_stmt("ExprStmt")
+    st.expr = w_call
+    ret st
+}
+fun func_name_taken(ast: AstProgram, name: str): i64 {
+    let i = 0
+    for i < ast.funcs.len {
+        if ast.funcs.data[i].name == name {
+            ret 1
+        }
+        i = i + 1
+    }
+    i = 0
+    for i < ast.externs.len {
+        if ast.externs.data[i].name == name {
+            ret 1
+        }
+        i = i + 1
+    }
+    ret 0
+}
+fun unique_test_fn_name(out: AstProgram, idx: i64): str {
+    let candidate = "__qi_test_" + itoa(idx)
+    let salt = 0
+    for func_name_taken(out, candidate) == 1 {
+        salt = salt + 1
+        candidate = "__qi_test_" + itoa(idx) + "_" + itoa(salt)
+    }
+    ret candidate
+}
+type TestBuildResult {
+    program: AstProgram
+    matched_count: i64
+}
+fun build_test_program(ast: AstProgram, filter: str, status_path: str): TestBuildResult {
+    let out = ast_program()
+    out.structs = ast.structs
+    out.enums = ast.enums
+    out.externs = ast.externs
+    out.closures = ast.closures
+    let i = 0
+    for i < ast.funcs.len {
+        let fn = ast.funcs.data[i]
+        if (fn.recv_type.len > 0 || fn.name != "main") && fn.is_ignored_main == 0 {
+            push(out.funcs, fn)
+        }
+        i = i + 1
+    }
+    let main_body = ast_block()
+    let matched_count = 0
+    i = 0
+    for i < ast.tests.len {
+        let t = ast.tests.data[i]
+        if str_contains(t.name, filter) == 1 {
+            let fn_name = unique_test_fn_name(out, matched_count)
+            let tf = AstFunDef {
+                name: fn_name,
+                pkg: "",
+                is_pub: 0,
+                type_name: "void",
+                recv_name: "",
+                recv_type: "",
+                recv_binding_id: 0,
+                symbol_name: fn_name,
+                params: [],
+                body: t.body,
+                pre_exprs: [],
+                post_exprs: [],
+                result_binding_id: 0,
+                is_ignored_main: 0,
+                file: t.file,
+                line: t.line,
+                col: t.col,
+                end_col: t.end_col,
+            }
+            push(out.funcs, tf)
+            push(main_body.stmts, make_print_stmt("  RUN   " + t.name + "\n"))
+            push(main_body.stmts, make_void_call_stmt(fn_name))
+            push(main_body.stmts, make_print_stmt("  PASS  " + t.name + "\n"))
+            matched_count = matched_count + 1
+        }
+        i = i + 1
+    }
+    push(main_body.stmts, make_print_stmt("\n" + itoa(matched_count) + " passed, 0 failed\n"))
+    if status_path.len > 0 {
+        push(main_body.stmts, make_write_status_stmt(status_path, "OK:" + itoa(matched_count)))
+    }
+    let main_fn = AstFunDef {
+        name: "main",
+        pkg: "",
+        is_pub: 0,
+        type_name: "void",
+        recv_name: "",
+        recv_type: "",
+        recv_binding_id: 0,
+        symbol_name: "main",
+        params: [],
+        body: main_body,
+        pre_exprs: [],
+        post_exprs: [],
+        result_binding_id: 0,
+        is_ignored_main: 0,
+        file: "",
+        line: 0,
+        col: 0,
+        end_col: 0,
+    }
+    push(out.funcs, main_fn)
+    ret TestBuildResult { program: out, matched_count: matched_count }
+}
+fun unique_tmp_base(target: str): str {
+    let pid = os_pid()
+    let prefix = ".qi_test_"
+    if target == "linux" {
+        prefix = "./.qi_test_"
+    }
+    let seq = 0
+    for seq < 10000 {
+        let base = prefix + itoa(pid) + "_" + itoa(seq)
+        let exe_p = base + ".exe"
+        if target == "linux" {
+            exe_p = base
+        }
+        let st_p = base + ".ok"
+        if file_exists(exe_p) == 0 && file_exists(st_p) == 0 {
+            ret base
+        }
+        seq = seq + 1
+    }
+    die_driver("could not allocate unique temporary test path")
+    ret ""
+}
+# Compile the text runtime with the ordinary front/back end only when referenced.
+# Its private symbols cannot collide with source identifiers. The compiler and
+# runtime use the very same integer decimal-to-IEEE implementation.
+fun link_float_text(ast: AstProgram, bag: DiagBag): i64 {
+    let source = embed("decimal.qi")
+    extend(source, embed("runtime/float_text.qi"))
+    let text = str_new(source.data, source.len)
+    let file = "<float text runtime>"
+    diag_register_source(bag, file, text)
+    let rt = parse_program(make_parser_diags(lex_with_diags(text, file, bag), file, bag))
+    pkg_tag_ast(rt, "$float", "$float$")
+    pkg_register_file(rt, file, "$float")
+    sema_check_program(rt, bag, 0)
+    let i = 0
+    for i < rt.funcs.len {
+        push(ast.funcs, rt.funcs.data[i])
+        i = i + 1
+    }
+    ret 0
+}
+fun compile_ast_to_exe(ast: AstProgram, target: str, asm_path: str, output_path: str): i64 {
+    let e = make_emitter(asm_path, target)
+    emit_program(e, ast)
+    let image = assemble_text(str_new(e.out_buf.data, e.out_buf.len))
+    if target == "linux" {
+        elf_write_exe(output_path, image)
+    } else {
+        pe_write_exe(output_path, image, ast.externs)
+    }
+    ret 0
+}
+fun main(): void {
+    let options = parse_driver_options()
+    if options.mode == "fmt" {
+        fmt_run(options.inputs, options.fmt_check, options.fmt_stdout, options.error_format)
+        exit(0)
+    }
+    let bag = diag_bag()
+    if options.std_root.len == 0 {
+        options.std_root = std_default_root()
+    }
+    let ast = load_program_packages(options.inputs, options, bag)
+    let require_main = 0
+    if options.mode == "build" {
+        require_main = 1
+    }
+    sema_check_program(ast, bag, require_main)
+    if diag_has_errors(bag) == 1 {
+        print_diags_and_exit(bag, options.error_format)
+    }
+    if options.mode == "check" {
+        if options.error_format == "json" {
+            print("[]\n")
+        } else {
+            print("OK\n")
+        }
+        exit(0)
+    }
+    if ast.uses_float_text == 1 {
+        link_float_text(ast, bag)
+        if diag_has_errors(bag) == 1 {
+            print_diags_and_exit(bag, options.error_format)
+        }
+    }
+    if options.mode == "test" {
+        if options.emit_only == 0 && options.target != host_os() {
+            die_driver("cannot execute --target " + options.target + " test binary on " + host_os() + " (pass --emit-only to cross-compile)")
+        }
+        let tmp_base = unique_tmp_base(options.target)
+        let runner_path = options.output_path
+        let cleanup_runner = 0
+        if runner_path.len == 0 {
+            if options.target == "linux" {
+                runner_path = tmp_base
+            } else {
+                runner_path = tmp_base + ".exe"
+            }
+            cleanup_runner = 1
+        }
+        let status_path = ""
+        if options.emit_only == 0 {
+            status_path = tmp_base + ".ok"
+        }
+        let built = build_test_program(ast, options.filter, status_path)
+        if built.matched_count == 0 {
+            die_driver("no tests matched")
+        }
+        compile_ast_to_exe(built.program, options.target, options.asm_path, runner_path)
+        if options.emit_only == 1 {
+            print(runner_path)
+            print("\n")
+            exit(0)
+        }
+        let rc = os_run(runner_path)
+        let expected_token = "OK:" + itoa(built.matched_count)
+        let completed_ok = 0
+        if file_exists(status_path) == 1 {
+            let st_bytes = read_file(status_path)
+            let st_str = str_new(st_bytes.data, st_bytes.len)
+            if st_str == expected_token {
+                completed_ok = 1
+            }
+            os_remove(status_path)
+        }
+        if cleanup_runner == 1 {
+            os_remove(runner_path)
+        }
+        if rc < 0 {
+            die_driver("failed to execute test runner: " + runner_path)
+        }
+        if rc == 0 && completed_ok == 0 {
+            print("qi: FAIL test runner exited early before completing all tests\n")
+            exit(1)
+        }
+        exit(rc)
+    }
+    compile_ast_to_exe(ast, options.target, options.asm_path, options.output_path)
+    print(options.output_path)
+    print("\n")
+}

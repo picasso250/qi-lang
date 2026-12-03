@@ -1197,16 +1197,16 @@ fun build_test_program(ast: AstProgram, filter: str, status_path: str): TestBuil
                 end_col: t.end_col,
             }
             push(out.funcs, tf)
-            push(main_body.stmts, make_print_stmt("  RUN   " + t.name + "\n"))
+            push(main_body.stmts, make_print_stmt(f"  RUN   {t.name}\n"))
             push(main_body.stmts, make_void_call_stmt(fn_name))
-            push(main_body.stmts, make_print_stmt("  PASS  " + t.name + "\n"))
+            push(main_body.stmts, make_print_stmt(f"  PASS  {t.name}\n"))
             matched_count = matched_count + 1
         }
         i = i + 1
     }
-    push(main_body.stmts, make_print_stmt("\n" + itoa(matched_count) + " passed, 0 failed\n"))
+    push(main_body.stmts, make_print_stmt(f"\n{matched_count} passed, 0 failed\n"))
     if status_path.len > 0 {
-        push(main_body.stmts, make_write_status_stmt(status_path, "OK:" + itoa(matched_count)))
+        push(main_body.stmts, make_write_status_stmt(status_path, f"OK:{matched_count}"))
     }
     let main_fn = AstFunDef {
         name: "main",
@@ -1347,7 +1347,7 @@ fun main(): void {
             exit(0)
         }
         let rc = os_run(runner_path)
-        let expected_token = "OK:" + itoa(built.matched_count)
+        let expected_token = f"OK:{built.matched_count}"
         let completed_ok = 0
         if file_exists(status_path) == 1 {
             let st_bytes = read_file(status_path)

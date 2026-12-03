@@ -32,9 +32,10 @@
 - **起步底座**：从 `yi-lang` 迁出干净的纯 Python `stage0/` + 自举 `src/` + `runtime/`。
   - **零外部工具链**：无 GCC、无 LLVM、无 NASM、无 MSVC、无 `ld`、无 `libc`。
   - **双端原生交叉编译**：单文件 `qi.exe` / `qi` 原生直出 Windows PE32+ 与 Linux 静态 ELF64。
-- **单主线演进（非多代目录树）**：
-  - 不沿用 `epic-lang` 的 `v0/v1/v2/v3/v4` 多代目录包袱。
-  - Git 历史保留演进记录；工作树始终保持单一活跃 `src/` + `runtime/` + `stage0/`（仅用于冷启动孵化首个 `qi-seed`），每阶段通过 **`gen1 == gen2` 字节级不动点** 验证自举健康度。
+- **单活跃主线 + 一份冻结桥梁（Stage 2 启动，2026-12-03）**：
+  - 不沿用 `epic-lang` 的 `v0/v1/v2/v3/v4` 多代可编辑目录树；只有 `src/` + `runtime/` 持续演进。
+  - 增加一次性冻结的 `stage1/`（含锁定运行时），Stage 0 永远只负责构造 Stage 1；Stage 1 负责构造 Stage 2，之后校验 **Stage 2 gen1 == gen2** 字节级不动点。新增语法无需改 Stage 0，但 Stage 2 自身仍只能使用 Stage 1 能编译的语法，否则必须显式更新引导桥梁。详见 `docs/STAGE2.md`。
+  - `tests/metrics/stage2.py` 从实际 Git 提交树统计每次提交的 Stage 2 源码、运行时和 `AI_SPEC.md` token；源代码减少与功能正确性必须分开衡量。
 
 ---
 
