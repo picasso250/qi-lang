@@ -105,6 +105,16 @@ allows independently recorded input/output tokens, tool calls, fix iterations
 and elapsed time. No AI quota is consumed by the harness itself; no model
 results are claimed until fresh-agent trials have actually been performed.
 
+## Cross-language compiler-speed baselines
+
+Use `python tests/metrics/compile_compare.py --runs 5` to compare compiling
+**equivalent small and generated programs** in Qi, GCC C, Go and Rust on the
+same machine. The benchmark forces Go to recompile its main package, checks
+each executable's output and records source lines, compile times, and binary
+sizes in `build/metrics/cross-compiler.json`. This is a *throughput scaling*
+probe, not an equivalent implementation of the Qi compiler in C/Go/Rust;
+see [benchmark limitations](tests/metrics/README.md#qi-vs-gcc-go-and-rust-controlled-compiler-throughput).
+
 ## Compile speed and source LOC
 
 Qi's bootstrap **does not call a C compiler**: Stage 0 is Python and emits

@@ -101,3 +101,39 @@ reuses an independently verified, frozen bootstrap compiler while continuing
 to recompile Stage 2 twice. Its timing is recorded separately from a genuine
 cold compile (`mode: reused_frozen_stage1` versus `mode: cold`). See
 [`docs/STAGE2.md`](../../docs/STAGE2.md) for the integrity contract.
+
+## Qi vs GCC, Go and Rust: controlled compiler throughput
+
+`compile_compare.py` is an **optional, repeatable local benchmark**, not a
+release correctness gate. It requires locally installed `gcc`, `go`, `rustc`
+and the compiled Qi executable. For example:
+
+```
+python tests/metrics/compile_compare.py --runs 5
+python tests/metrics/compile_compare.py --sizes 200 1000 --runs 3
+```
+
+The program runs a tiny equivalent even-number sum and synthetic sets of
+200, 1000, 2000 and 8000 tiny functions. Each synthetic program has the same
+chain topology: **at most 100 nested calls**, with all chains used by `main`,
+and prints the count of functions as the expected result. Splitting the
+chains avoids pathological compiler-stack overflows that would confound the
+experiment. Each binary is executed and its stdout/exit/stderr checked.
+
+For each language, the timing includes process startup, compilation,
+assembly/linking and writing the executable. Measurements are warmed and
+reported as the median of several repetitions, plus all raw timings. C uses
+GCC `-O0 -g0`, Rust `rustc -C opt-level=0 -C debuginfo=0`, Go uses `go build`
+with a **changed source comment every trial** to force its main package to
+recompile while retaining standard-library cache, and Qi uses its regular
+native `qi build` (no build cache). Windows C-runtime CRLF is normalized for
+comparison. The report, including compiler versions, command modes, output
+sizes and source line counts, is written to `build/metrics/cross-compiler.json`.
+
+**Limitations:** These are simple source-level workload analogues, **not a
+rewrite of the Qi compiler in four languages**. Different languages perform
+different type/lifetime analysis, code optimization and runtime linking. No
+conclusion about one language's general compiler superiority follows. The
+size of the *output binary* is not proportional to the cost of compiling it.
+Do not confuse a Go build-cache hit with a cold compilation, or a fast tiny
+Qi program with the compile time for Qi's entire self-hosted compiler.
