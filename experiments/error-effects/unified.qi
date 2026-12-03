@@ -1,0 +1,46 @@
+# Baseline B: actual Qi code; shared Error can use '?' across every package.
+type Error {
+    kind: str
+    message: str
+    code: i64
+}
+fun error(kind: str, message: str, code: i64): Error {
+    ret Error { kind: kind, message: message, code: code }
+}
+fun read_config(mode: i64): result[str, Error] {
+    if mode == 1 { ret err(error("fs.not_found", "missing", 2)) }
+    if mode == 2 { ret err(error("fs.permission_denied", "denied", 13)) }
+    ret ok("8080")
+}
+fun config_text(mode: i64): result[str, Error] {
+    let text = read_config(mode)?
+    ret ok(text)
+}
+fun connect(mode: i64): result[i64, Error] {
+    if mode == 1 { ret err(error("net.refused", "connection refused", 111)) }
+    if mode == 2 { ret err(error("net.timed_out", "timeout", 110)) }
+    ret ok(5)
+}
+fun workflow(file_mode: i64, net_mode: i64): result[i64, Error] {
+    let config = config_text(file_mode)?
+    let fd = connect(net_mode)?
+    ret ok(fd + config.len)
+}
+fun main(): void {
+    match workflow(0, 0) {
+        ok(n) => assert(n == 9, "unified success")
+        err(_) => panic("unexpected success error")
+    }
+    match workflow(1, 0) {
+        ok(_) => panic("missing file should fail")
+        err(e) => assert(e.kind == "fs.not_found", "unified missing file")
+    }
+    match workflow(0, 1) {
+        ok(_) => panic("connect should fail")
+        err(e) => assert(e.kind == "net.refused", "unified net refused")
+    }
+    # Negative semantic control: the following typo *compiles*.
+    let typo = error("fs.not_fonud", "typo", 2)
+    assert(typo.kind != "fs.not_found", "string error kind typo is unchecked")
+    println("UNIFIED_RESULT_OK")
+}

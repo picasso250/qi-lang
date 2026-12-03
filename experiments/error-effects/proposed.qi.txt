@@ -1,0 +1,54 @@
+# DESIGN SKETCH ONLY. NOT YET VALID QI. No compiler support is claimed.
+# Error definitions remain explicit and namespaced.
+
+enum FsError {
+    NotFound
+    PermissionDenied
+}
+enum NetError {
+    Refused
+    TimedOut
+}
+
+# !T means a successful T or an inferred, finite error set.
+# 'err' exits through the error channel, not the value channel.
+fun read_config(mode: i64): !str {
+    if mode == 1 { err FsError.NotFound }
+    if mode == 2 { err FsError.PermissionDenied }
+    ret "8080"
+}
+fun connect(mode: i64): !i64 {
+    if mode == 1 { err NetError.Refused }
+    if mode == 2 { err NetError.TimedOut }
+    ret 5
+}
+fun workflow(file_mode: i64, net_mode: i64): !i64 {
+    let config = read_config(file_mode)?
+    let fd = connect(net_mode)?
+    ret fd + config.len
+}
+
+# Example 1: explicitly handle one case, and explicitly re-propagate the rest.
+# 'match err' is a candidate expression suffix; syntax not decided.
+fun with_default(file_mode: i64, net_mode: i64): !i64 {
+    ret workflow(file_mode, net_mode) match err {
+        FsError.NotFound => 8080
+        _ => err
+    }
+}
+
+# Example 2: full handling, including a wildcard for unforeseen error kinds.
+fun main(): void {
+    let port = workflow(0, 0) match err {
+        FsError.NotFound => 8080
+        _ => panic("unable to connect")
+    }
+    println(itoa(port))
+}
+
+# Open questions for NWM:
+# (1) Is !T a *closed inferred set* in publicly exported functions, or is it open?
+# (2) How are error payloads represented/typed across function values and ABI?
+# (3) May '_' swallow errors (return a recovery value), or only re-propagate?
+# (4) How does one name/rethrow the received error in '_ => err' precisely?
+# (5) Can a caller distinguish two errors with the same variant name from different enums?

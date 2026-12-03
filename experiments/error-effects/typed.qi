@@ -1,0 +1,60 @@
+# Baseline A: actual Qi code with precise error enums and explicit conversions.
+enum FsError {
+    NotFound
+    PermissionDenied
+}
+enum NetError {
+    Refused
+    TimedOut
+}
+enum AppError {
+    Fs(FsError)
+    Net(NetError)
+}
+
+fun read_config(mode: i64): result[str, FsError] {
+    if mode == 1 { ret err(FsError.NotFound) }
+    if mode == 2 { ret err(FsError.PermissionDenied) }
+    ret ok("8080")
+}
+fun config_text(mode: i64): result[str, FsError] {
+    let text = read_config(mode)?
+    ret ok(text)
+}
+fun connect(mode: i64): result[i64, NetError] {
+    if mode == 1 { ret err(NetError.Refused) }
+    if mode == 2 { ret err(NetError.TimedOut) }
+    ret ok(5)
+}
+fun workflow(file_mode: i64, net_mode: i64): result[i64, AppError] {
+    let config = match config_text(file_mode) {
+        ok(v) => v
+        err(e) => ret err(AppError.Fs(e))
+    }
+    let fd = match connect(net_mode) {
+        ok(v) => v
+        err(e) => ret err(AppError.Net(e))
+    }
+    ret ok(fd + config.len)
+}
+fun main(): void {
+    match workflow(0, 0) {
+        ok(n) => assert(n == 9, "typed success")
+        err(_) => panic("unexpected success error")
+    }
+    match workflow(1, 0) {
+        ok(_) => panic("missing file should fail")
+        err(e) => match e {
+            AppError.Fs(f) => assert(f == FsError.NotFound, "typed fs NotFound")
+            AppError.Net(_) => panic("wrong domain")
+        }
+    }
+    match workflow(0, 1) {
+        ok(_) => panic("connect should fail")
+        err(e) => match e {
+            AppError.Fs(_) => panic("wrong domain")
+            AppError.Net(n) => assert(n == NetError.Refused, "typed net Refused")
+        }
+    }
+    println("TYPED_RESULT_OK")
+}
