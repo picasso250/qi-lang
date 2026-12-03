@@ -70,14 +70,19 @@ def cpio_newc(entries: list[tuple[str, int, bytes, int, int]]) -> bytes:
     return bytes(out)
 
 
-def make_initramfs(init: Path, program: Path, destination: Path) -> None:
+def make_initramfs(init: Path, program: Path, destination: Path,
+                   extras: list[tuple[str, Path]] | None = None) -> None:
     entries = [
         ("dev", 0o40755, b"", 0, 0),
         ("dev/console", 0o20600, b"", 5, 1),
         ("init", 0o100755, init.read_bytes(), 0, 0),
         ("test", 0o100755, program.read_bytes(), 0, 0),
-        ("TRAILER!!!", 0, b"", 0, 0),
     ]
+    for name, executable in (extras or []):
+        if name in ("test", "init", "dev", "TRAILER!!!") or "/" in name or not name:
+            raise VMError(f"Invalid extra guest executable name: {name!r}")
+        entries.append((name, 0o100755, executable.read_bytes(), 0, 0))
+    entries.append(("TRAILER!!!", 0, b"", 0, 0))
     destination.write_bytes(gzip.compress(cpio_newc(entries), mtime=0))
 
 
@@ -110,12 +115,18 @@ def parse_guest_status(log: bytes, token: str, qemu_exit: int, log_file: Path) -
 def boot_case(
     name: str, source: Path, compiler: Path, supervisor: Path, token: str,
     qemu: str, kernel: Path, timeout: int, work: Path,
+    extra_sources: list[tuple[str, Path]] | None = None,
 ) -> tuple[int, bytes]:
     program = work / f"{name}.elf"
     initrd = work / f"{name}.cpio.gz"
     logfile = BUILD / f"linux-vm-{name}.log"
     build_elf(compiler, source, program)
-    make_initramfs(supervisor, program, initrd)
+    extras = []
+    for extra_name, extra_source in (extra_sources or []):
+        extra_program = work / f"{name}-{extra_name}.elf"
+        build_elf(compiler, extra_source, extra_program)
+        extras.append((extra_name, extra_program))
+    make_initramfs(supervisor, program, initrd, extras)
     command = [
         qemu, "-accel", "tcg", "-m", "512M", "-nodefaults",
         "-display", "none", "-no-reboot", "-serial", "stdio",
@@ -150,6 +161,9 @@ def standard_sources(work: Path) -> list[tuple[str, Path, bytes]]:
         ("roundtrip", roundtrip, b"roundtrip OK"),
         # M8 Step 1: genuine two-process loopback TCP on this kernel.
         ("m8_loopback", ROOT / "tests/m8/loopback_vm.qi", b"QI_M8_LOOPBACK_OK"),
+        ("m8_primitives", ROOT / "tests/m8/net_primitives_vm.qi", b"QI_M8_SIGPIPE_SURVIVED"),
+        ("m8_2process", ROOT / "tests/m8/net_vm_orchestrator.qi", b"QI_M8_2PROCESS_OK"),
+        ("m8_api", ROOT / "tests/m8/net_api_smoke.qi", b"QI_M8_NET_API_SMOKE_OK"),
         ("stdlib_smoke", ROOT / "tests/stdlib/smoke.qi", b"QI_STDLIB_PROTOTYPE_OK"),
     ]
 
@@ -188,8 +202,15 @@ def main() -> int:
             else:
                 cases = standard_sources(work)
             for name, source, expected_output in cases:
+                extras = None
+                if name == "m8_2process":
+                    extras = [
+                        ("server", ROOT / "tests/m8/net_server.qi"),
+                        ("client", ROOT / "tests/m8/net_client.qi"),
+                    ]
                 status, log = boot_case(
                     name, source, compiler, supervisor, token, qemu, kernel, args.timeout, work,
+                    extra_sources=extras,
                 )
                 expected_exit = args.expected_exit if args.program else 0
                 if status != expected_exit:

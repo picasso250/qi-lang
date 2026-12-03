@@ -1592,6 +1592,33 @@ fun sema_check_builtin_call(ctx: SemaCtx, expr: AstExpr, expected: str): str {
         }
         ret "str[]"
     }
+    if name == "__net_tcp_listen" || name == "__net_tcp_connect" || name == "__net_tcp_accept" || name == "__net_tcp_local_port" || name == "__net_tcp_recv" || name == "__net_tcp_send" || name == "__net_tcp_close" {
+        let expected_count = 1
+        if name == "__net_tcp_listen" || name == "__net_tcp_connect" || name == "__net_tcp_recv" || name == "__net_tcp_send" {
+            expected_count = 2
+        }
+        if argc != expected_count {
+            let d = sema_err_expr(ctx, "E0312", expr, name + " expects " + itoa(expected_count) + " arguments")
+            diag_detail(d, itoa(expected_count) + " arguments", itoa(argc) + " arguments", "")
+        }
+        let i = 0
+        for i < argc {
+            let typ = sema_check_expr(ctx, expr.args.data[i])
+            let wanted = "i64"
+            if i == 1 && name == "__net_tcp_recv" {
+                wanted = "u8[]"
+            }
+            if i == 1 && name == "__net_tcp_send" {
+                wanted = "slice[u8]"
+            }
+            if sema_is_err(typ) == 0 && typ != wanted && (wanted != "i64" || sema_is_int(typ) == 0) {
+                let d = sema_err_expr(ctx, "E0312", expr.args.data[i], name + " argument type mismatch")
+                diag_detail(d, wanted, sema_fmt_type(typ), "")
+            }
+            i = i + 1
+        }
+        ret "i64"
+    }
     if name == "syscall" {
         if argc < 1 || argc > 7 {
             let d = sema_err_expr(ctx, "E0312", expr, "syscall expects 1 to 7 arguments (nr [, a1..a6]), got " + itoa(argc))
@@ -1729,6 +1756,9 @@ fun sema_is_builtin_value(name: str): i64 {
         ret 1
     }
     if name == "bytes" || name == "parse_i64" || name == "str_slice" || name == "str_new" || name == "file_exists" || name == "read_file" || name == "write_file" {
+        ret 1
+    }
+    if name == "__net_tcp_listen" || name == "__net_tcp_connect" || name == "__net_tcp_accept" || name == "__net_tcp_local_port" || name == "__net_tcp_recv" || name == "__net_tcp_send" || name == "__net_tcp_close" {
         ret 1
     }
     if name == "host_os" || name == "embed" || name == "os_pid" || name == "os_run" || name == "os_remove" || name == "os_is_dir" || name == "os_list_dir" || name == "syscall" {

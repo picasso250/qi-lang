@@ -1,0 +1,120 @@
+# M8 synchronous blocking IPv4 TCP. Ordinary Qi package; internal platform
+# primitives are not part of the public API. No DNS, TLS, async, UDP or IPv6.
+
+pub enum Error {
+    InvalidAddr
+    InvalidPort
+    InvalidBuffer
+    Refused
+    Reset
+    AddrInUse
+    TimedOut
+    ZeroProgress
+    Os(i64)
+}
+
+pub fun (e: Error) message(): str {
+    ret match e {
+        Error.InvalidAddr => "invalid IPv4 address"
+        Error.InvalidPort => "invalid TCP port"
+        Error.InvalidBuffer => "receive buffer must not be empty"
+        Error.Refused => "TCP connection refused"
+        Error.Reset => "TCP connection reset"
+        Error.AddrInUse => "TCP address already in use"
+        Error.TimedOut => "TCP operation timed out"
+        Error.ZeroProgress => "TCP send made no progress"
+        Error.Os(code) => "TCP operating-system error " + itoa(code)
+    }
+}
+
+fun from_os_error(code: i64): Error {
+    if code == -111 || code == -10061 { ret Error.Refused }
+    if code == -104 || code == -10054 { ret Error.Reset }
+    if code == -98 || code == -10048 { ret Error.AddrInUse }
+    if code == -110 || code == -10060 { ret Error.TimedOut }
+    ret Error.Os(code)
+}
+
+# Numeric IPv4 is interpreted as (a << 24 | b << 16 | c << 8 | d).
+pub fun parse_ipv4(ip: str): result[i64, Error] {
+    let parts = ip.split(".")
+    if parts.len != 4 { ret err(Error.InvalidAddr) }
+    let addr = 0
+    for i in 0..4 {
+        let n = parse_i64(parts[i]) ?? ret err(Error.InvalidAddr)
+        if n < 0 || n > 255 { ret err(Error.InvalidAddr) }
+        addr = addr * 256 + n
+    }
+    ret ok(addr)
+}
+
+pub type TcpListener {
+    fd: i64
+}
+
+pub type TcpStream {
+    fd: i64
+}
+
+pub fun listen(ip: str, port: i64): result[TcpListener, Error] {
+    if port < 0 || port > 65535 { ret err(Error.InvalidPort) }
+    let ipv4 = parse_ipv4(ip)?
+    let fd = __net_tcp_listen(ipv4, port)
+    if fd < 0 { ret err(from_os_error(fd)) }
+    ret ok(TcpListener { fd: fd })
+}
+
+pub fun connect(ip: str, port: i64): result[TcpStream, Error] {
+    if port <= 0 || port > 65535 { ret err(Error.InvalidPort) }
+    let ipv4 = parse_ipv4(ip)?
+    let fd = __net_tcp_connect(ipv4, port)
+    if fd < 0 { ret err(from_os_error(fd)) }
+    ret ok(TcpStream { fd: fd })
+}
+
+pub fun (l: TcpListener) local_port(): result[i64, Error] {
+    let port = __net_tcp_local_port(l.fd)
+    if port < 0 { ret err(from_os_error(port)) }
+    ret ok(port)
+}
+
+pub fun (l: TcpListener) accept(): result[TcpStream, Error] {
+    let fd = __net_tcp_accept(l.fd)
+    if fd < 0 { ret err(from_os_error(fd)) }
+    ret ok(TcpStream { fd: fd })
+}
+
+pub fun (l: TcpListener) close(): result[void, Error] {
+    let n = __net_tcp_close(l.fd)
+    if n < 0 { ret err(from_os_error(n)) }
+    ret ok()
+}
+
+pub fun (s: TcpStream) read(buf: list[u8]): result[i64, Error] {
+    if buf.len == 0 { ret err(Error.InvalidBuffer) }
+    let count = __net_tcp_recv(s.fd, buf)
+    if count < 0 { ret err(from_os_error(count)) }
+    ret ok(count) # 0 is EOF
+}
+
+pub fun (s: TcpStream) write_some(buf: slice[u8]): result[i64, Error] {
+    let count = __net_tcp_send(s.fd, buf)
+    if count < 0 { ret err(from_os_error(count)) }
+    ret ok(count)
+}
+
+pub fun (s: TcpStream) write_all(buf: slice[u8]): result[void, Error] {
+    let sent = 0
+    for sent < buf.len {
+        let n = s.write_some(buf[sent..])?
+        if n == 0 { ret err(Error.ZeroProgress) }
+        sent += n
+    }
+    ret ok()
+}
+
+pub fun (s: TcpStream) close(): result[void, Error] {
+    let n = __net_tcp_close(s.fd)
+    if n < 0 { ret err(from_os_error(n)) }
+    ret ok()
+}

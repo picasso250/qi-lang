@@ -1,0 +1,73 @@
+# Qi M8: synchronous IPv4 TCP (experimental)
+
+`lib/net` is an ordinary folder-as-package with no special import privileges.
+A user program can import it using a relative package path. For example, from
+`tests/m8/net_client.qi`:
+
+```qi
+import "../../lib/net"
+
+fun main(): void {
+    let stream = net.connect("127.0.0.1", 8080) ?? panic("connect failed")
+    let payload = bytes("hello")
+    match stream.write_all(payload[..]) {
+        ok(_) => {}
+        err(e) => panic(e.message())
+    }
+    let buffer = list_fill(512, u8(0))
+    let n = stream.read(buffer) ?? panic("read failed")
+    println(itoa(n)) # n == 0 means EOF
+    match stream.close() {
+        ok(_) => {}
+        err(e) => panic(e.message())
+    }
+}
+```
+
+API:
+
+- `net.parse_ipv4(s): result[i64, net.Error]`: dotted decimal IPv4 only.
+- `net.listen(ip, port): result[net.TcpListener, net.Error]`, port 0 requests
+  an ephemeral port; `listener.local_port()`, `listener.accept()`.
+- `net.connect(ip, port): result[net.TcpStream, net.Error]`.
+- `stream.read(buffer: list[u8]): result[i64, net.Error]` receives **up to**
+  `buffer.len` bytes, returning 0 for EOF. Empty receive buffers are rejected.
+- `stream.write_some(data: slice[u8]): result[i64, net.Error]` may return fewer
+  bytes than requested; `stream.write_all(data: slice[u8])` loops to completion
+  or returns an error (including zero-progress send). A `list[u8]` becomes a
+  slice with `data[..]`.
+- `stream.close()` and `listener.close()` return `result[void, net.Error]`.
+  Handles are copyable struct fields; do **not** copy/close them twice. There
+  is currently no destructor or automatic resource closing.
+- `net.Error` distinguishes InvalidAddr, InvalidPort, InvalidBuffer, Refused,
+  Reset, AddrInUse, TimedOut, ZeroProgress, and unrecognized `Os(code)`;
+  `.message(): str` formats a diagnostic.
+
+The internal `__net_tcp_*` compiler intrinsics are **unstable implementation
+plumbing**, not recommended application APIs. They are included and linked on
+the target OS only if their calls are emitted into the program. This compiler
+currently emits all functions of an imported package, even unreachable ones,
+so importing `lib/net` may bring in WinSock even if only `parse_ipv4` is used.
+Programs that never import/call networking do not acquire WinSock imports.
+Linux uses zero-libc raw syscalls and MSG_NOSIGNAL for writes; Windows uses
+lazy WSAStartup + ws2_32.dll. There is no automatic WSACleanup; handles are
+explicitly closed and the system unloads Winsock on process exit.
+
+Non-goals: DNS, TLS, IPv6, UDP, async IO, timeouts, socket ownership tracking,
+thread-safety, and HTTP. Network operations block until the OS completes or
+errors. Multi-process tests are externally bounded by a host-side timeout.
+Raw error codes are negative and OS-specific; even categorized errors may
+need platform-specific handling for less-common failures.
+
+Reproduce both OS builds and Windows native two-process 64 KiB echo:
+
+```shell
+python tests/m8/run.py
+```
+
+Run independent Linux ELF server/client from initramfs QEMU via the standard
+suite, including SIGPIPE/MSG_NOSIGNAL and error-negative tests:
+
+```shell
+python test.py --linux-vm
+```

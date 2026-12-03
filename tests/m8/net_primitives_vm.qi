@@ -1,0 +1,79 @@
+# M8 network primitive smoke in the real Linux QEMU guest.
+fun fail(where: str, code: i64): void {
+    println("QI_M8_NET_FAIL:" + where + ":" + itoa(code))
+    exit(1)
+}
+fun enable_loopback(): void {
+    # socket(AF_INET, SOCK_DGRAM, 0) for network-interface ioctl.
+    let fd = syscall(41, 2, 2, 0)
+    if fd < 0 { fail("ioctl_socket", fd) }
+    # struct ifreq: char ifr_name[16], short ifr_flags at offset 16.
+    let ifr: list[u8] = list_fill(40, u8(0))
+    ifr[0] = 'l'
+    ifr[1] = 'o'
+    # SIOCGIFFLAGS: preserve existing interface flags before setting IFF_UP.
+    let read_flags = syscall(16, fd, 0x8913, ifr.data)
+    if read_flags < 0 { fail("SIOCGIFFLAGS", read_flags) }
+    ifr[16] = u8(i64(ifr[16]) | 1)
+    let set_flags = syscall(16, fd, 0x8914, ifr.data)
+    if set_flags < 0 { fail("SIOCSIFFLAGS", set_flags) }
+    let closed = syscall(3, fd)
+    if closed != 0 { fail("ioctl_close", closed) }
+}
+
+fun main(): void {
+    enable_loopback()
+    let listen_fd = __net_tcp_listen(0x7f000001, 0)
+    if listen_fd < 0 { fail("listen", listen_fd) }
+    let port = __net_tcp_local_port(listen_fd)
+    if port <= 0 || port > 65535 { fail("localport", port) }
+    let pid = syscall(57)
+    if pid < 0 { fail("fork", pid) }
+    if pid == 0 {
+        assert(__net_tcp_close(listen_fd) == 0, "child close inherited listener")
+        let client = __net_tcp_connect(0x7f000001, port)
+        if client < 0 { fail("connect", client) }
+        let data: list[u8] = [u8(99),u8(97),u8(116),u8(33)]
+        let part = data[1..]
+        let sent = __net_tcp_send(client, part)
+        if sent != 3 { fail("send", sent) }
+        let echoed: list[u8] = list_fill(3, u8(0))
+        let n = __net_tcp_recv(client, echoed)
+        if n != 3 { fail("recv", n) }
+        assert(echoed[0] == 'a' && echoed[1] == 't' && echoed[2] == '!', "payload")
+        assert(__net_tcp_close(client) == 0, "close client")
+        println("QI_M8_NET_CLIENT_OK")
+        exit(0)
+    }
+    let server = __net_tcp_accept(listen_fd)
+    if server < 0 { fail("accept", server) }
+    let incoming: list[u8] = list_fill(3, u8(0))
+    let got = __net_tcp_recv(server, incoming)
+    if got != 3 { fail("server_recv", got) }
+    assert(incoming[0] == 'a' && incoming[1] == 't' && incoming[2] == '!', "server payload")
+    let sent = __net_tcp_send(server, incoming[..])
+    if sent != got { fail("server_send", sent) }
+    let eof = __net_tcp_recv(server, incoming)
+    if eof != 0 { fail("server_eof", eof) }
+    assert(__net_tcp_close(server) == 0, "server close")
+    assert(__net_tcp_close(listen_fd) == 0, "listener close")
+    let status: list[u8] = list_fill(4,u8(0))
+    assert(syscall(61, pid, status.data, 0, 0) == pid, "wait")
+    assert(status[0] == 0 && status[1] == 0, "child exit")
+    assert(__net_tcp_recv(-1, list_fill(0, u8(0))) < 0, "zero length recv rejects")
+    # Deterministic MSG_NOSIGNAL verification: AF_UNIX stream socketpair is
+    # already connected, and the peer is closed before send. sendto must
+    # return -EPIPE rather than kill the process via SIGPIPE.
+    let pair = list_fill(8, u8(0))
+    let pair_rc = syscall(53, 1, 1, 0, pair.data)
+    if pair_rc < 0 { fail("socketpair", pair_rc) }
+    let left = i64(pair[0]) + i64(pair[1]) * 256 + i64(pair[2]) * 65536 + i64(pair[3]) * 16777216
+    let right = i64(pair[4]) + i64(pair[5]) * 256 + i64(pair[6]) * 65536 + i64(pair[7]) * 16777216
+    assert(syscall(3, right) == 0, "socketpair peer close")
+    let broken: list[u8] = [u8(42)]
+    let pipe_error = __net_tcp_send(left, broken[..])
+    if pipe_error != -32 { fail("MSG_NOSIGNAL", pipe_error) }
+    assert(syscall(3, left) == 0, "socketpair close")
+    println("QI_M8_SIGPIPE_SURVIVED")
+    println("QI_M8_NET_PRIMITIVES_OK")
+}

@@ -1,0 +1,58 @@
+import "../../lib/net"
+fun fail(where: str, code: i64): void {
+    panic(where + ":" + itoa(code))
+}
+fun enable_loopback(): void {
+    # socket(AF_INET, SOCK_DGRAM, 0) for network-interface ioctl.
+    let fd = syscall(41, 2, 2, 0)
+    if fd < 0 { fail("ioctl_socket", fd) }
+    # struct ifreq: char ifr_name[16], short ifr_flags at offset 16.
+    let ifr: list[u8] = list_fill(40, u8(0))
+    ifr[0] = 'l'
+    ifr[1] = 'o'
+    # SIOCGIFFLAGS: preserve existing interface flags before setting IFF_UP.
+    let read_flags = syscall(16, fd, 0x8913, ifr.data)
+    if read_flags < 0 { fail("SIOCGIFFLAGS", read_flags) }
+    ifr[16] = u8(i64(ifr[16]) | 1)
+    let set_flags = syscall(16, fd, 0x8914, ifr.data)
+    if set_flags < 0 { fail("SIOCSIFFLAGS", set_flags) }
+    syscall(3, fd)
+}
+
+fun main(): void {
+    if host_os() == "linux" {
+        enable_loopback()
+    }
+    assert(net.parse_ipv4("127.0.0.1") == ok(0x7f000001), "parse loopback")
+    assert(net.parse_ipv4("0.0.0.0") == ok(0), "parse zero")
+    assert(net.parse_ipv4("255.255.255.255") == ok(0xffffffff), "parse max")
+    for bad in ["", "999.0.0.1", "x.1.2.3", "1.2.3", "-1.2.3.4"] {
+        match net.parse_ipv4(bad) {
+            ok(_) => panic("invalid IPv4 parsed successfully: " + bad)
+            err(e) => assert(e == net.Error.InvalidAddr, "wrong error type")
+        }
+    }
+    match net.listen("127.0.0.1", -1) {
+        ok(_) => panic("negative port")
+        err(e) => assert(e == net.Error.InvalidPort)
+    }
+    match net.connect("127.0.0.1", 0) {
+        ok(_) => panic("zero connect port")
+        err(e) => assert(e == net.Error.InvalidPort)
+    }
+    let listener = net.listen("127.0.0.1", 0) ?? panic("listen")
+    let port = listener.local_port() ?? panic("local_port")
+    assert(port > 0 && port <= 65535, "ephemeral port")
+    match listener.close() {
+        ok(_) => {}
+        err(e) => panic(e.message())
+    }
+    match net.connect("127.0.0.1", port) {
+        ok(s) => {
+            s.close()
+            panic("port still bound after close")
+        }
+        err(e) => assert(e == net.Error.Refused, "closed port must refuse")
+    }
+    println("QI_M8_NET_API_SMOKE_OK")
+}

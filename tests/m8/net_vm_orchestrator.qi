@@ -1,0 +1,58 @@
+# M8 QEMU integration: orchestrator is /test; server & client are separate
+# independently compiled static Qi ELF executables in the same initramfs.
+fun fail(where: str, code: i64): void {
+    println("QI_M8_2PROC_FAIL:" + where + ":" + itoa(code))
+    exit(1)
+}
+fun enable_loopback(): void {
+    # socket(AF_INET, SOCK_DGRAM, 0) for network-interface ioctl.
+    let fd = syscall(41, 2, 2, 0)
+    if fd < 0 { fail("ioctl_socket", fd) }
+    # struct ifreq: char ifr_name[16], short ifr_flags at offset 16.
+    let ifr: list[u8] = list_fill(40, u8(0))
+    ifr[0] = 'l'
+    ifr[1] = 'o'
+    # SIOCGIFFLAGS: preserve existing interface flags before setting IFF_UP.
+    let read_flags = syscall(16, fd, 0x8913, ifr.data)
+    if read_flags < 0 { fail("SIOCGIFFLAGS", read_flags) }
+    ifr[16] = u8(i64(ifr[16]) | 1)
+    let set_flags = syscall(16, fd, 0x8914, ifr.data)
+    if set_flags < 0 { fail("SIOCSIFFLAGS", set_flags) }
+    syscall(3, fd)
+}
+
+fun launch(path: str): i64 {
+    let pid = syscall(57)
+    if pid < 0 { fail("fork", pid) }
+    if pid == 0 {
+        # os_run uses fork+execve+wait4; child exits with the real exit code.
+        exit(os_run(path))
+    }
+    ret pid
+}
+fun wait_success(pid: i64): void {
+    let status = list_fill(4, u8(0))
+    let waited = syscall(61, pid, status.data, 0, 0)
+    if waited != pid { fail("wait4", waited) }
+    if status[0] != 0 || status[1] != 0 { fail("nonzero_child", i64(status[1])) }
+}
+fun main(): void {
+    enable_loopback()
+    let server = launch("/server")
+    let delay: list[i64] = [0, 50000000]  # 50 ms nanosleep
+    let ready = false
+    for attempt in 0..100 {
+        if file_exists("/m8-port") == 1 {
+            ready = true
+            break
+        }
+        let slept = syscall(35, delay.data, 0)
+        if slept < 0 { fail("nanosleep", slept) }
+    }
+    if !ready { fail("no_portfile", 0) }
+    let client = launch("/client")
+    wait_success(client)
+    wait_success(server)
+    assert(os_remove("/m8-port") == 0, "portfile cleanup")
+    println("QI_M8_2PROCESS_OK")
+}

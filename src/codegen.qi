@@ -33,6 +33,7 @@ type StructInfo {
 type EmitterState {
     out_path: str
     target: str
+    net_used: i64
     out_buf: u8[]
     label_counter: i64
     string_counter: i64
@@ -204,12 +205,21 @@ fun emit_runtime_helpers(e: EmitterState): i64 {
     } else {
         emit_runtime(e, embed("../runtime/windows_os.asm"))
     }
+    # Include OS networking only if a network intrinsic call was emitted.
+    if e.net_used == 1 {
+        if e.target == "linux" {
+            emit_runtime(e, embed("../runtime/linux_net.asm"))
+        } else {
+            emit_runtime(e, embed("../runtime/windows_net.asm"))
+        }
+    }
     ret 0
 }
 fun make_emitter(out_path: str, target: str): EmitterState {
     ret EmitterState {
         out_path: out_path,
         target: target,
+        net_used: 0,
         out_buf: [],
         label_counter: 0,
         string_counter: 0,
@@ -1619,6 +1629,49 @@ fun emit_call_expr(e: EmitterState, expr: AstExpr): i64 {
         emit_expr(e, expr.args.data[0])
         emit_mov(e, "rcx", "rax")
         emit_call_inst(e, "_os_list_dir")
+        ret 0
+    }
+    if name == "__net_tcp_listen" || name == "__net_tcp_connect" || name == "__net_tcp_accept" || name == "__net_tcp_local_port" || name == "__net_tcp_recv" || name == "__net_tcp_send" || name == "__net_tcp_close" {
+        e.net_used = 1
+        let saved_temps = e.temp_count
+        let slots = spill_args(e, expr.args)
+        let target = "_net_tcp_close"
+        if name == "__net_tcp_listen" {
+            target = "_net_tcp_listen"
+        }
+        if name == "__net_tcp_connect" {
+            target = "_net_tcp_connect"
+        }
+        if name == "__net_tcp_accept" {
+            target = "_net_tcp_accept"
+        }
+        if name == "__net_tcp_local_port" {
+            target = "_net_tcp_local_port"
+        }
+        if name == "__net_tcp_recv" || name == "__net_tcp_send" {
+            let is_slice = name == "__net_tcp_send"
+            # descriptor for list[u8]: (data,len,cap); for slice[u8]: (data,len,offset).
+            emit_stack_load(e, "rax", slots.data[1])
+            emit_inst(e, "mov rdx, [rax]")
+            if is_slice {
+                emit_inst(e, "mov r8, [rax+16]")
+                emit_inst(e, "add rdx, r8")
+            }
+            emit_inst(e, "mov rax, rdx")
+            let ptr_slot = temp_save_rax(e)
+            emit_stack_load(e, "rax", slots.data[1])
+            emit_inst(e, "mov rax, [rax+8]")
+            let len_slot = temp_save_rax(e)
+            slots.data[1] = ptr_slot
+            push(slots, len_slot)
+            if is_slice {
+                target = "_net_tcp_send"
+            } else {
+                target = "_net_tcp_recv"
+            }
+        }
+        emit_call_with_slots(e, slots, target)
+        e.temp_count = saved_temps
         ret 0
     }
     if name == "syscall" {

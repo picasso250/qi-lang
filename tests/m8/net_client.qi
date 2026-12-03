@@ -1,0 +1,51 @@
+import "../../lib/net"
+# Two-process TCP echo client: 16 * 4096 = 65536 bytes, plus negative probe.
+fun fail(where: str, code: i64): void {
+    eprintln("M8_CLIENT_FAIL:" + where + ":" + itoa(code))
+    exit(1)
+}
+fun main(): void {
+    let port_arg = ""
+    if argv.len >= 2 {
+        port_arg = argv[1]
+    } else {
+        let raw = read_file("/m8-port")
+        port_arg = str_new(raw.data, raw.len)
+    }
+    let parsed = parse_i64(port_arg)
+    let port = parsed ?? panic("invalid port")
+    let socket = net.connect("127.0.0.1", port) ?? panic("connect failed")
+    let i = 0
+    for i in 0..16 {
+        let data = list_fill(4096, u8(0))
+        let j = 0
+        for j in 0..data.len {
+            data[j] = u8((i * 29 + j) % 251)
+        }
+        match socket.write_all(data[..]) {
+            ok(_) => {}
+            err(e) => panic(e.message())
+        }
+        let echoed = list_fill(4096, u8(0))
+        let received = 0
+        for received < echoed.len {
+            let chunk = list_fill(echoed.len - received, u8(0))
+            let n = socket.read(chunk) ?? panic("recv failed")
+            if n <= 0 { fail("recv", n) }
+            let j = 0
+            for j in 0..n {
+                echoed[received + j] = chunk[j]
+            }
+            received += n
+        }
+        j = 0
+        for j in 0..data.len {
+            if data[j] != echoed[j] { fail("mismatch", j) }
+        }
+    }
+    match socket.close() {
+        ok(_) => {}
+        err(e) => panic(e.message())
+    }
+    println("QI_M8_CLIENT_OK")
+}

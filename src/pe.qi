@@ -120,6 +120,9 @@ fun pe_dll_for(name: str): str {
     if name == "ExitProcess" || name == "GetStdHandle" || name == "WriteFile" || name == "CreateFileA" || name == "ReadFile" || name == "SetFilePointer" || name == "CloseHandle" || name == "GetFileSize" || name == "GetCommandLineA" || name == "HeapAlloc" || name == "HeapFree" || name == "VirtualAlloc" || name == "GetProcessHeap" || name == "CreateProcessA" || name == "WaitForSingleObject" || name == "GetExitCodeProcess" || name == "DeleteFileA" || name == "GetCurrentProcessId" || name == "FindFirstFileA" || name == "FindNextFileA" || name == "FindClose" || name == "GetFileAttributesA" {
         ret "KERNEL32.dll"
     }
+    if name == "WSAStartup" || name == "WSAGetLastError" || name == "socket" || name == "bind" || name == "listen" || name == "accept" || name == "connect" || name == "getsockname" || name == "recv" || name == "send" || name == "closesocket" {
+        ret "ws2_32.dll"
+    }
     ret ""
 }
 fun pe_declared_dll(externs: AstExternDef[], name: str): str {

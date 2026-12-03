@@ -96,6 +96,27 @@ push(buf, 10)
 let text = str_new(buf.data, buf.len)
 ```
 
+### M8 experimental `lib/net` package
+
+- Synchronous blocking IPv4 TCP is provided by the **ordinary Qi folder package**
+  `lib/net/` (import relative to the caller, e.g. `import "../../lib/net"`). This
+  package is experimental and requires **explicit** socket `.close()` calls.
+- `net.listen(ip: str, port: i64): result[net.TcpListener, net.Error]` supports
+  port `0` for a dynamically chosen listener port; use `listener.local_port()`
+  and `listener.accept()` to get `net.TcpStream`.
+- `net.connect(ip: str, port: i64): result[net.TcpStream, net.Error]` requires a
+  dotted-decimal IPv4 literal (no DNS).
+- `stream.read(buf: list[u8]): result[i64, net.Error]` fills up to `buf.len` bytes,
+  where `ok(0)` **means EOF**. It rejects empty buffers. `stream.write_some(data:
+  slice[u8]): result[i64, net.Error]` permits partial writes; use
+  `stream.write_all(data: slice[u8]): result[void, net.Error]` for complete writes.
+  `buf[..]` makes a zero-copy slice of a `list[u8]`.
+- `net.Error` exposes structured categories and `.message()`. Handles are plain
+  copyable structs with **no automatic destructor**; don't copy and double-close
+  them. `__net_tcp_*` functions are unstable internal glue; application code
+  should only use the `net` package. See `lib/net/README.md` for examples.
+- No TLS, DNS, UDP, IPv6, HTTP, timeouts, non-blocking IO or async in M8.
+
 ## 6. Diagnostics Reference
 
 JSON diagnostics include `code`, `severity`, `file`, `line`, `col`, `end_col`, `message`, `expected`, `found`, `def`, `hint`.
