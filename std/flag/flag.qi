@@ -125,6 +125,18 @@ fun (f: FlagSet) reset(): void {
 }
 
 pub fun (f: FlagSet) parse(items: slice[str]): !void {
+    # Names must be expressible as -name or --name; reject unreachable
+    # registrations instead of allowing a permanently unusable flag.
+    for name in f.order {
+        if name.len == 0 || name[0] == 45 {
+            err Error.BadSyntax(name)
+        }
+        for c in name {
+            if c <= 32 || c == 61 || c == 127 {
+                err Error.BadSyntax(name)
+            }
+        }
+    }
     if f.dups.len > 0 {
         err Error.DuplicateFlag(f.dups[0])
     }

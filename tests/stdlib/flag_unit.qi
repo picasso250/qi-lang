@@ -243,3 +243,21 @@ test "usage with no flags" {
     let f = flag.new_set()
     assert(f.usage("app") == "Usage: app [options] [args]\n", "header only")
 }
+
+test "invalid definition names rejected" {
+    let empty: list[str] = []
+    for name in ["", "a=b", "-leading", "bad name", "bad	name"] {
+        let f = flag.new_set()
+        f.string(name, "value", "invalid flag")
+        assert(msg_of(f, empty[..]) == "bad flag syntax \"" + name + "\"", "invalid flag name")
+    }
+    let f = flag.new_set()
+    f.string("file.path", "x", "dots remain valid")
+    f.bool("dry-run", false, "hyphens remain valid")
+    match f.parse(["--file.path=y", "--dry-run"][..]) {
+        ok(_) => {},
+        err(e) => panic(e.message())
+    }
+    assert(f.get_str("file.path") == "y", "dot name")
+    assert(f.get_bool("dry-run"), "hyphen name")
+}
