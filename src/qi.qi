@@ -170,13 +170,33 @@ fun path_join(dir: str, rel: str): str {
     }
     ret path_normalize(dir + "/" + rel)
 }
-fun list_qi_files_in_dir(dir: str, include_tests: i64): str[] {
+# File selection applies to any folder-as-package (root or imported).
+# Unlike host_os(), target is the output platform requested by --target.
+fun qi_file_for_target(name: str, target: str): i64 {
+    if str_ends_with(name, ".qi") == 0 {
+        ret 0
+    }
+    if str_ends_with(name, "_windows.qi") == 1 {
+        if target == "windows" {
+            ret 1
+        }
+        ret 0
+    }
+    if str_ends_with(name, "_linux.qi") == 1 {
+        if target == "linux" {
+            ret 1
+        }
+        ret 0
+    }
+    ret 1
+}
+fun list_qi_files_in_dir(dir: str, include_tests: i64, target: str): str[] {
     let entries = os_list_dir(dir)
     let out: list[str] = []
     let i = 0
     for i < entries.len {
         let name = entries.data[i]
-        if str_ends_with(name, ".qi") == 1 {
+        if qi_file_for_target(name, target) == 1 {
             if include_tests == 1 || str_ends_with(name, "_test.qi") == 0 {
                 let full = path_join(dir, name)
                 if os_is_dir(full) == 0 {
@@ -188,6 +208,51 @@ fun list_qi_files_in_dir(dir: str, include_tests: i64): str[] {
     }
     sort_strs(out)
     ret out
+}
+# Import paths rooted at std/ never search or fall back to user folders.
+fun std_import_path_valid(path: str): i64 {
+    if path.len <= 4 {
+        ret 0
+    }
+    let part_start = 4
+    let i = 4
+    for i < path.len {
+        let c = i64(path.data[i])
+        if c == 47 {
+            if i == part_start {
+                ret 0
+            }
+            part_start = i + 1
+        } else {
+            let valid = 0
+            if (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c == 95 {
+                valid = 1
+            } else if c >= 48 && c <= 57 && i > part_start {
+                valid = 1
+            }
+            if valid == 0 {
+                ret 0
+            }
+        }
+        i = i + 1
+    }
+    if part_start < path.len {
+        ret 1
+    }
+    ret 0
+}
+fun std_default_root(): str {
+    let exe_dir = path_dirname(argv.data[0])
+    let parent = path_join(exe_dir, "../std")
+    if os_is_dir(parent) == 1 {
+        ret parent
+    }
+    # Supports a stand-alone compiler next to its std directory.
+    let sibling = path_join(exe_dir, "std")
+    if os_is_dir(sibling) == 1 {
+        ret sibling
+    }
+    ret parent
 }
 fun path_ascii_lower(c: i64): i64 {
     if c >= 65 && c <= 90 {
@@ -543,6 +608,7 @@ type DriverOptions {
     output_path: str
     asm_path: str
     target: str
+    std_root: str
     fmt_check: i64
     fmt_stdout: i64
     inputs: str[]
@@ -556,6 +622,7 @@ fun parse_driver_options(): DriverOptions {
         output_path: "",
         asm_path: "",
         target: host_os(),
+        std_root: "",
         fmt_check: 0,
         fmt_stdout: 0,
         inputs: [],
@@ -591,6 +658,12 @@ fun parse_driver_options(): DriverOptions {
             if options.target != "windows" && options.target != "linux" {
                 die_driver("unsupported target (expected windows or linux)")
             }
+        } else if arg == "--std-root" {
+            i = i + 1
+            if i >= argv.len {
+                die_driver("--std-root requires a directory")
+            }
+            options.std_root = path_normalize(argv.data[i])
         } else if arg == "--error-format=json" {
             options.error_format = "json"
         } else if arg == "--error-format=text" {
@@ -625,7 +698,7 @@ fun parse_driver_options(): DriverOptions {
         i = i + 1
     }
     if options.inputs.len == 0 {
-        die_driver("usage: qi [build|check|test|fmt] [--target windows|linux] [--error-format=text|json] [-o path] <input.qi>...")
+        die_driver("usage: qi [build|check|test|fmt] [--target windows|linux] [--std-root dir] [--error-format=text|json] [-o path] <input.qi>...")
     }
     if options.mode == "build" && options.output_path.len == 0 {
         if options.target == "linux" {
@@ -641,6 +714,8 @@ type PkgLoader {
     bag: DiagBag
     root_dir: str
     mode: str
+    target: str
+    std_root: str
     pkg_dirs: str[]
     pkg_ids: str[]
     pkg_syms: str[]
@@ -648,12 +723,14 @@ type PkgLoader {
     stack_dirs: str[]
     stack_ids: str[]
 }
-fun make_pkg_loader(bag: DiagBag, root_dir: str, mode: str): PkgLoader {
+fun make_pkg_loader(bag: DiagBag, root_dir: str, options: DriverOptions): PkgLoader {
     ret PkgLoader {
         out: ast_program(),
         bag: bag,
         root_dir: path_normalize(root_dir),
-        mode: mode,
+        mode: options.mode,
+        target: options.target,
+        std_root: options.std_root,
         pkg_dirs: [],
         pkg_ids: [],
         pkg_syms: [],
@@ -768,10 +845,10 @@ fun pkg_load_imported_dir(loader: PkgLoader, norm_dir: str, imp: AstImport): str
         }
         ret loader.pkg_ids.data[existing]
     }
-    let files = list_qi_files_in_dir(norm_dir, 0)
+    let files = list_qi_files_in_dir(norm_dir, 0, loader.target)
     if files.len == 0 {
         let d = diag_new("E0502", imp.file, imp.line, imp.col)
-        diag_msg(d, imp.end_col, "imported package '" + imp.path + "' contains no .qi files")
+        diag_msg(d, imp.end_col, "imported package '" + imp.path + "' contains no .qi files for target " + loader.target)
         diag_push(loader.bag, d)
         ret ""
     }
@@ -827,20 +904,36 @@ fun pkg_process_imports(loader: PkgLoader, imps: AstImport[]): i64 {
             j = j + 1
         }
         if dup == 0 && imp.path.len > 0 {
-            let cand = path_join(path_dirname(imp.file), imp.path)
-            if os_is_dir(cand) == 0 {
-                cand = path_join(loader.root_dir, imp.path)
-            }
-            if os_is_dir(cand) == 0 {
-                let d = diag_new("E0502", imp.file, imp.line, imp.col)
-                diag_msg(d, imp.end_col, "imported package directory not found: '" + imp.path + "'")
-                diag_detail(d, "directory containing .qi files", imp.path, "create directory '" + imp.path + "' with .qi files or check the import path")
-                diag_push(loader.bag, d)
+            let cand = ""
+            let invalid_std = 0
+            if imp.path.len >= 4 && str_new(imp.path.data, 3) == "std" && (imp.path.data[3] == 47 || imp.path.data[3] == 92) {
+                if std_import_path_valid(imp.path) == 0 {
+                    let d = diag_new("E0502", imp.file, imp.line, imp.col)
+                    diag_msg(d, imp.end_col, "invalid std import path: '" + imp.path + "'")
+                    diag_detail(d, "std/<package>[/<subpackage>]", imp.path, "use identifier-only package segments; no '.', '..', or empty segments")
+                    diag_push(loader.bag, d)
+                    invalid_std = 1
+                } else {
+                    cand = path_join(loader.std_root, str_new(imp.path.data + 4, imp.path.len - 4))
+                }
             } else {
-                let target_pkg = pkg_load_imported_dir(loader, cand, imp)
-                if target_pkg.len > 0 {
-                    imp.target_pkg = target_pkg
-                    push(loader.out.imports, imp)
+                cand = path_join(path_dirname(imp.file), imp.path)
+                if os_is_dir(cand) == 0 {
+                    cand = path_join(loader.root_dir, imp.path)
+                }
+            }
+            if invalid_std == 0 {
+                if os_is_dir(cand) == 0 {
+                    let d = diag_new("E0502", imp.file, imp.line, imp.col)
+                    diag_msg(d, imp.end_col, "imported package directory not found: '" + imp.path + "'")
+                    diag_detail(d, "directory containing .qi files", imp.path, "check the package path (for std/ imports, use --std-root if the library is installed separately)")
+                    diag_push(loader.bag, d)
+                } else {
+                    let target_pkg = pkg_load_imported_dir(loader, cand, imp)
+                    if target_pkg.len > 0 {
+                        imp.target_pkg = target_pkg
+                        push(loader.out.imports, imp)
+                    }
                 }
             }
         }
@@ -848,7 +941,7 @@ fun pkg_process_imports(loader: PkgLoader, imps: AstImport[]): i64 {
     }
     ret 0
 }
-fun load_program_packages(inputs: str[], mode: str, bag: DiagBag): AstProgram {
+fun load_program_packages(inputs: str[], options: DriverOptions, bag: DiagBag): AstProgram {
     let root_files: list[str] = []
     let root_is_dir = 0
     let root_dir = "."
@@ -856,10 +949,10 @@ fun load_program_packages(inputs: str[], mode: str, bag: DiagBag): AstProgram {
         root_is_dir = 1
         root_dir = path_normalize(inputs.data[0])
         let inc_tests = 1
-        if mode == "build" {
+        if options.mode == "build" {
             inc_tests = 0
         }
-        root_files = list_qi_files_in_dir(root_dir, inc_tests)
+        root_files = list_qi_files_in_dir(root_dir, inc_tests, options.target)
         if root_files.len == 0 {
             let d = diag_new("E0000", root_dir, 1, 1)
             diag_msg(d, 1, "package directory contains no .qi files: " + root_dir)
@@ -872,7 +965,7 @@ fun load_program_packages(inputs: str[], mode: str, bag: DiagBag): AstProgram {
             root_dir = path_dirname(inputs.data[0])
         }
     }
-    let loader = make_pkg_loader(bag, root_dir, mode)
+    let loader = make_pkg_loader(bag, root_dir, options)
     push(loader.pkg_dirs, loader.root_dir)
     push(loader.pkg_ids, "")
     push(loader.pkg_syms, "")
@@ -1122,7 +1215,10 @@ fun main(): void {
         exit(0)
     }
     let bag = diag_bag()
-    let ast = load_program_packages(options.inputs, options.mode, bag)
+    if options.std_root.len == 0 {
+        options.std_root = std_default_root()
+    }
+    let ast = load_program_packages(options.inputs, options, bag)
     let require_main = 0
     if options.mode == "build" {
         require_main = 1

@@ -1,0 +1,14 @@
+import "std/fs"
+import "std/os"
+# M9.1 std imports and target-selected Qi platform implementation.
+fun main(): void {
+    assert(os.build_target() == host_os(), "target-selected source must match guest OS")
+    assert(os.pid() > 0, "process ID")
+    if host_os() == "linux" {
+        assert(fs.is_dir("/"), "Linux root directory")
+        assert(fs.exists("/test"), "Linux ELF test exists")
+    } else {
+        assert(fs.is_dir("std/fs"), "Windows std source directory")
+    }
+    println("QI_M9_STDLIB_OK")
+}

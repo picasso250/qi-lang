@@ -1,0 +1,2 @@
+# Windows target-specific implementation.
+pub fun build_target(): str { ret "windows" }

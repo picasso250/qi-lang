@@ -7,7 +7,7 @@
 ```text
 qi check <file.qi | pkg_dir>...
 qi test  [--filter substr] [--emit-only] [-o out] <file.qi | pkg_dir>...
-qi build [--target windows|linux] [-o out] [--asm out.asm] <file.qi | pkg_dir>...
+qi build [--target windows|linux] [--std-root dir] [-o out] [--asm out.asm] <file.qi | pkg_dir>...
 qi fmt   [--check] [--stdout] <file.qi | pkg_dir>...
 ```
 
@@ -52,6 +52,13 @@ qi fmt   [--check] [--stdout] <file.qi | pkg_dir>...
   - All `*.qi` files in a folder share one package namespace; declarations are private unless prefixed with `pub` (`pub fun`, `pub type`, `pub enum`, `pub extern`).
   - Import another package folder with `import "rel/pkg"` (alias = last segment; `as` only when two folders share a name). Access exports via `pkg.fn(...)`, `pkg.Type { ... }`, `pkg.Enum.Variant`, and `pkg.Type` in annotations.
   - Circular imports are `E0501`, missing/empty dirs `E0502`, duplicate aliases `E0503`, private cross-package access `E0504`.
+- **M9.1 installed standard-library resolution:** `import "std/fs"` and
+  `import "std/os"` use `std/` installed adjacent to the compiler's parent
+  directory, or the directory specified by `--std-root PATH`. The `std/`
+  prefix is reserved and does not fall back to a local project folder.
+  Common `.qi` files plus `*_windows.qi` / `*_linux.qi` target-specific
+  files share one package namespace; `--target` selects the correct variant
+  even when cross-compiling. These packages remain experimental.
 - **`match`** works as an expression (`ret match e { ... }`, `let v = match e { ... }`) or statement (`match e { ... }`) over `enum`, `option[T]`, `result[T, E]`, and `bool`:
   - Patterns: `Enum.Unit`, `Enum.Tuple(x)`, `Enum.Struct { a, b }` (and `alias.Enum.Variant`), `some(x)`, `none`, `ok(v)`, `err(e)`, `true`, `false`, `_`.
   - After `=>`, write a value, a statement block, or a single `ret`/`break`/`continue`/assignment (`=`, `+=`, `-=`); a map literal is a value. A branch that exits on every path fits any peer type in `match` or `if`. An exhaustive match whose arms all return satisfies the function’s return check.

@@ -34,6 +34,30 @@ fun main(): void {
 
 Floats follow IEEE 754 (including NaN, signed zero and infinities). For AI code generation, see the precise conversion, precision and `extern` limitations in [`docs/AI_SPEC.md`](docs/AI_SPEC.md). M7 tests live in [`tests/floats/`](tests/floats/).
 
+## M9.1: std/ imports and platform-specific Qi sources
+
+Qi now resolves `import "std/fs"` and `import "std/os"` from the installed
+standard-library directory, not the caller's current directory. By default,
+`build/qi.exe` looks in `../std/` relative to the compiler executable;
+use `--std-root PATH` for another installation layout. These ordinary Qi
+packages are experimental; existing `import "../../lib/net"` paths still work.
+
+A directory package may contain shared `.qi` files and target-selected
+`*_windows.qi` / `*_linux.qi` implementations. **`--target`**, not the host
+OS, selects files during checking, compilation and testing. For example:
+
+```qi
+import "std/os"
+fun main(): void {
+    println(os.build_target())
+}
+```
+
+The `std/fs` and `std/os` APIs are a first step, not yet a finalized standard
+library. `std/net` and the error-model experiment belong to later M9 stages.
+See [`std/README.md`](std/README.md) and run `python tests/m9/run.py` for
+cross-target, import-shadowing and error diagnostics coverage.
+
 ## Optional real Linux VM verification
 
 Plain `python test.py` runs the fast suite and host-only VM protocol tests; it does **not** require QEMU.
