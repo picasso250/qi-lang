@@ -10,7 +10,8 @@ fun main(): void {
         port_arg = argv[1]
     } else {
         let raw = read_file("/m8-port")
-        port_arg = str_new(raw.data, raw.len)
+        assert(raw.len >= 2 && raw[raw.len - 1] == 10, "incomplete port file")
+        port_arg = str_new(raw.data, raw.len - 1)
     }
     let parsed = parse_i64(port_arg)
     let port = parsed ?? panic("invalid port")
@@ -22,7 +23,10 @@ fun main(): void {
         for j in 0..data.len {
             data[j] = u8((i * 29 + j) % 251)
         }
-        match socket.write_all(data[..]) {
+        # Deliberately exercise a nonzero slice offset on both OS targets.
+        let prefixed: list[u8] = [u8(7), u8(8), u8(9)]
+        extend(prefixed, data)
+        match socket.write_all(prefixed[3..]) {
             ok(_) => {}
             err(e) => panic(e.message())
         }

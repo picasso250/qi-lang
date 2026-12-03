@@ -51,3 +51,19 @@ ownership: copying structs can double-close their fd.
   retains unknown errors; not all platform error variants are normalized.
 - Cross-package standard-library path discovery and eventual platform-specific
   Qi source selection remain separate language-design questions.
+
+## Post-review corrective hardening (Neon audit)
+
+The 2026-12-03 Neon review found two genuine ABI contract violations in the
+first implementation. Fixed in the follow-up commit:
+
+- Windows: `_net_tcp_local_port` reserves 112 bytes so its sockaddr is clear
+  of Win64's 32-byte argument shadow area; return values from WinSock `int`
+  functions are explicitly normalized to 64-bit Qi integers.
+- Linux: `_net_tcp_accept` preserves callee-saved `rsi` across its syscall.
+- API: strict IPv4 octets, normalized EPIPE/WSAECONNABORTED, per-object
+  closed-handle guards and state invalidation (not full alias ownership).
+- Tests: newline-complete portfile handshake instead of an existence race,
+  nonzero offset `slice[u8]` send on both OSes, duplicate bind, empty receive,
+  double close, and post-close access. ABI-sensitive assembly gets a static
+  contract check in addition to live Windows/QEMU integration.

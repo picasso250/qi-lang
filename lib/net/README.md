@@ -26,7 +26,8 @@ fun main(): void {
 
 API:
 
-- `net.parse_ipv4(s): result[i64, net.Error]`: dotted decimal IPv4 only.
+- `net.parse_ipv4(s): result[i64, net.Error]`: strict dotted decimal IPv4,
+  four 1–3 digit octets, no sign, whitespace or leading zeros (except `0`).
 - `net.listen(ip, port): result[net.TcpListener, net.Error]`, port 0 requests
   an ephemeral port; `listener.local_port()`, `listener.accept()`.
 - `net.connect(ip, port): result[net.TcpStream, net.Error]`.
@@ -37,10 +38,14 @@ API:
   or returns an error (including zero-progress send). A `list[u8]` becomes a
   slice with `data[..]`.
 - `stream.close()` and `listener.close()` return `result[void, net.Error]`.
-  Handles are copyable struct fields; do **not** copy/close them twice. There
-  is currently no destructor or automatic resource closing.
-- `net.Error` distinguishes InvalidAddr, InvalidPort, InvalidBuffer, Refused,
-  Reset, AddrInUse, TimedOut, ZeroProgress, and unrecognized `Os(code)`;
+  A successful `close()` sets the receiver's handle to `-1`; further operations
+  on **that same receiver** return `net.Error.Closed`. This does **not** provide
+  exclusive ownership: copied or manually duplicated `TcpStream` / `TcpListener`
+  handles can still refer to the same OS socket, so do not close aliases twice.
+  There is no destructor or automatic resource closing.
+- `net.Error` distinguishes InvalidAddr, InvalidPort, InvalidBuffer, Closed,
+  Refused, Reset (including Linux EPIPE / Windows WSAECONNABORTED), AddrInUse,
+  TimedOut, ZeroProgress, and unrecognized `Os(code)`;
   `.message(): str` formats a diagnostic.
 
 The internal `__net_tcp_*` compiler intrinsics are **unstable implementation

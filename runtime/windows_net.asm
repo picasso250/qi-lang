@@ -35,6 +35,7 @@ _net_wsa_ok:
     xor eax, eax
     jmp _net_wsa_end
 _net_wsa_err:
+    mov eax, eax              ; WinSock int return: upper half of rax is unspecified
     neg rax                   ; WSAStartup itself returns the positive error code
 _net_wsa_end:
     mov rsp, rbp
@@ -46,6 +47,11 @@ _net_wsa_error:
     mov rbp, rsp
     sub rsp, 32
     call WSAGetLastError
+    mov eax, eax              ; zero-extend the 32-bit WinSock error code
+    test eax, eax
+    jnz _net_wsa_error_nonzero
+    mov eax, 1                ; never return success on a failed WinSock call
+_net_wsa_error_nonzero:
     neg rax
     mov rsp, rbp
     pop rbp
@@ -184,7 +190,7 @@ _net_tcp_accept_done:
 _net_tcp_local_port:
     push rbp
     mov rbp, rsp
-    sub rsp, 96
+    sub rsp, 112              ; shadow space [rbp-112..rbp-81]; sockaddr starts rbp-80
     mov dword [rbp-16], 16
     lea rdx, [rbp-80]
     lea r8, [rbp-16]
@@ -214,6 +220,7 @@ _net_tcp_recv:
     sub rsp, 32
     xor r9d, r9d             ; flags=0
     call recv
+    mov eax, eax              ; normalize 32-bit int result to Qi i64
     cmp eax, -1
     jne _net_tcp_recv_end
     call _net_wsa_error
@@ -235,6 +242,7 @@ _net_tcp_send:
     sub rsp, 32
     xor r9d, r9d             ; flags=0
     call send
+    mov eax, eax              ; normalize 32-bit int result to Qi i64
     cmp eax, -1
     jne _net_tcp_send_end
     call _net_wsa_error
@@ -251,6 +259,7 @@ _net_tcp_close:
     mov rbp, rsp
     sub rsp, 32
     call closesocket
+    mov eax, eax              ; normalize 32-bit int result to Qi i64
     cmp eax, -1
     jne _net_tcp_close_end
     call _net_wsa_error

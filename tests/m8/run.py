@@ -11,6 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 HERE = Path(__file__).resolve().parent
+from abi_contracts import check as check_abi_contracts
 COMPILER = ROOT / "build" / ("qi" if os.name != "nt" else "qi.exe")
 
 
@@ -22,6 +23,7 @@ def build(source: str, output: Path, target: str) -> None:
 
 def main() -> None:
     assert COMPILER.is_file(), f"missing compiler: {COMPILER}"
+    check_abi_contracts()
     host = "windows" if os.name == "nt" else "linux"
     with tempfile.TemporaryDirectory(prefix="qi-m8-net-", ignore_cleanup_errors=True) as folder:
         work = Path(folder)
@@ -51,11 +53,21 @@ def main() -> None:
         server = subprocess.Popen([str(server_bin), str(portfile)], cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         try:
             deadline = time.monotonic() + 10
-            while not portfile.is_file() and server.poll() is None and time.monotonic() < deadline:
+            # A file may exist before write_file() completes. Do not start the
+            # client until the complete, newline-terminated port is visible.
+            port_bytes = None
+            while server.poll() is None and time.monotonic() < deadline:
+                try:
+                    value = portfile.read_bytes()
+                    if value.endswith(b"\n") and value[:-1].isdigit():
+                        port_bytes = value[:-1]
+                        break
+                except OSError:
+                    pass
                 time.sleep(0.04)
-            if not portfile.is_file():
-                raise AssertionError(f"server did not publish port; exit status {server.poll()}")
-            port = int(portfile.read_text("ascii"))
+            if port_bytes is None:
+                raise AssertionError(f"server did not publish complete port; exit status {server.poll()}")
+            port = int(port_bytes)
             assert 0 < port <= 65535, port
             try:
                 client = subprocess.run([str(client_bin), str(port)], cwd=ROOT,

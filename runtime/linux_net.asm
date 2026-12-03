@@ -120,11 +120,13 @@ _net_tcp_connect_end:
 
 _net_tcp_accept:
     push rdi
+    push rsi                 ; rsi is callee-saved in Qi's x64 calling convention
     mov rdi, rcx
     mov eax, 43             ; accept(fd, NULL, NULL)
     xor esi, esi
     xor edx, edx
     syscall
+    pop rsi
     pop rdi
     ret
 

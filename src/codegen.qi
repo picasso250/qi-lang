@@ -965,7 +965,7 @@ fun expr_type(e: EmitterState, expr: AstExpr): TypeInfo {
         if expr.name == "write_file" {
             ret type_i64()
         }
-        if expr.name == "file_exists" || expr.name == "os_pid" || expr.name == "os_run" || expr.name == "os_remove" || expr.name == "os_is_dir" || expr.name == "syscall" {
+        if expr.name == "file_exists" || expr.name == "os_pid" || expr.name == "os_run" || expr.name == "os_remove" || expr.name == "os_is_dir" || expr.name == "syscall" || expr.name == "__net_tcp_listen" || expr.name == "__net_tcp_local_port" || expr.name == "__net_tcp_accept" || expr.name == "__net_tcp_connect" || expr.name == "__net_tcp_recv" || expr.name == "__net_tcp_send" || expr.name == "__net_tcp_close" {
             ret type_i64()
         }
         if expr.name == "os_list_dir" {

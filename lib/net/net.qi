@@ -5,6 +5,7 @@ pub enum Error {
     InvalidAddr
     InvalidPort
     InvalidBuffer
+    Closed
     Refused
     Reset
     AddrInUse
@@ -18,6 +19,7 @@ pub fun (e: Error) message(): str {
         Error.InvalidAddr => "invalid IPv4 address"
         Error.InvalidPort => "invalid TCP port"
         Error.InvalidBuffer => "receive buffer must not be empty"
+        Error.Closed => "TCP socket is closed"
         Error.Refused => "TCP connection refused"
         Error.Reset => "TCP connection reset"
         Error.AddrInUse => "TCP address already in use"
@@ -29,7 +31,7 @@ pub fun (e: Error) message(): str {
 
 fun from_os_error(code: i64): Error {
     if code == -111 || code == -10061 { ret Error.Refused }
-    if code == -104 || code == -10054 { ret Error.Reset }
+    if code == -104 || code == -32 || code == -10054 || code == -10053 { ret Error.Reset }
     if code == -98 || code == -10048 { ret Error.AddrInUse }
     if code == -110 || code == -10060 { ret Error.TimedOut }
     ret Error.Os(code)
@@ -41,7 +43,13 @@ pub fun parse_ipv4(ip: str): result[i64, Error] {
     if parts.len != 4 { ret err(Error.InvalidAddr) }
     let addr = 0
     for i in 0..4 {
-        let n = parse_i64(parts[i]) ?? ret err(Error.InvalidAddr)
+        let part = parts[i]
+        if part.len == 0 || part.len > 3 { ret err(Error.InvalidAddr) }
+        if part.len > 1 && part[0] == '0' { ret err(Error.InvalidAddr) }
+        for j in 0..part.len {
+            if part[j] < '0' || part[j] > '9' { ret err(Error.InvalidAddr) }
+        }
+        let n = parse_i64(part) ?? ret err(Error.InvalidAddr)
         if n < 0 || n > 255 { ret err(Error.InvalidAddr) }
         addr = addr * 256 + n
     }
@@ -73,24 +81,29 @@ pub fun connect(ip: str, port: i64): result[TcpStream, Error] {
 }
 
 pub fun (l: TcpListener) local_port(): result[i64, Error] {
+    if l.fd < 0 { ret err(Error.Closed) }
     let port = __net_tcp_local_port(l.fd)
     if port < 0 { ret err(from_os_error(port)) }
     ret ok(port)
 }
 
 pub fun (l: TcpListener) accept(): result[TcpStream, Error] {
+    if l.fd < 0 { ret err(Error.Closed) }
     let fd = __net_tcp_accept(l.fd)
     if fd < 0 { ret err(from_os_error(fd)) }
     ret ok(TcpStream { fd: fd })
 }
 
 pub fun (l: TcpListener) close(): result[void, Error] {
+    if l.fd < 0 { ret err(Error.Closed) }
     let n = __net_tcp_close(l.fd)
     if n < 0 { ret err(from_os_error(n)) }
+    l.fd = -1
     ret ok()
 }
 
 pub fun (s: TcpStream) read(buf: list[u8]): result[i64, Error] {
+    if s.fd < 0 { ret err(Error.Closed) }
     if buf.len == 0 { ret err(Error.InvalidBuffer) }
     let count = __net_tcp_recv(s.fd, buf)
     if count < 0 { ret err(from_os_error(count)) }
@@ -98,6 +111,7 @@ pub fun (s: TcpStream) read(buf: list[u8]): result[i64, Error] {
 }
 
 pub fun (s: TcpStream) write_some(buf: slice[u8]): result[i64, Error] {
+    if s.fd < 0 { ret err(Error.Closed) }
     let count = __net_tcp_send(s.fd, buf)
     if count < 0 { ret err(from_os_error(count)) }
     ret ok(count)
@@ -114,7 +128,9 @@ pub fun (s: TcpStream) write_all(buf: slice[u8]): result[void, Error] {
 }
 
 pub fun (s: TcpStream) close(): result[void, Error] {
+    if s.fd < 0 { ret err(Error.Closed) }
     let n = __net_tcp_close(s.fd)
     if n < 0 { ret err(from_os_error(n)) }
+    s.fd = -1
     ret ok()
 }

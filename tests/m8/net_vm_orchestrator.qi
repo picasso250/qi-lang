@@ -43,8 +43,11 @@ fun main(): void {
     let ready = false
     for attempt in 0..100 {
         if file_exists("/m8-port") == 1 {
-            ready = true
-            break
+            let portfile = read_file("/m8-port")
+            if portfile.len >= 2 && portfile[portfile.len - 1] == 10 {
+                ready = true
+                break
+            }
         }
         let slept = syscall(35, delay.data, 0)
         if slept < 0 { fail("nanosleep", slept) }
