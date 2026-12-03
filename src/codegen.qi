@@ -50,6 +50,7 @@ type EmitterState {
     funcs: FuncInfo[]
     externs: AstExternDef[]
     strings: StringLit[]
+    string_ids: map[str, i64]
     structs: StructInfo[]
     enums: AstEnumDef[]
     eq_types: str[]
@@ -236,6 +237,7 @@ fun make_emitter(out_path: str, target: str): EmitterState {
         funcs: [],
         externs: [],
         strings: [],
+        string_ids: {},
         structs: [],
         enums: [],
         eq_types: [],
@@ -449,16 +451,14 @@ fun codegen_error(message: str): i64 {
     ret 0
 }
 fun get_string_id(e: EmitterState, text: str): i64 {
-    let i = 0
-    for i < e.strings.len {
-        if e.strings.data[i].text == text {
-            ret e.strings.data[i].id
-        }
-        i = i + 1
+    let found = e.string_ids.get(text) ?? 0
+    if found != 0 {
+        ret found
     }
     e.string_counter = e.string_counter + 1
     let s = StringLit { text: text, id: e.string_counter }
     push(e.strings, s)
+    e.string_ids.set(text, s.id)
     ret s.id
 }
 # Compile-time source locations: no runtime line table.
@@ -4191,6 +4191,13 @@ fun emit_hash_helpers(e: EmitterState): i64 {
     ret 0
 }
 fun emit_program(e: EmitterState, ast: AstProgram): i64 {
+    # Avoid repeated capacity doubling for multi-MB compiler assemblies.
+    # This is only a capacity estimate: normal push/extend still grow safely.
+    if e.out_buf.len == 0 && ast.funcs.len > 0 {
+        let reserve = list_fill(ast.funcs.len * 4096, u8(0))
+        reserve.len = 0
+        e.out_buf = reserve
+    }
     e.externs = ast.externs
     e.enums = ast.enums
     e.closures = ast.closures

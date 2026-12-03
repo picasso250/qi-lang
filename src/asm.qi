@@ -320,10 +320,16 @@ fun asm_parse_operand(image: ExeImage, raw: str, allow_xmm: i64): AsmOperand {
     op.symbol = asm_qualify(image, text)
     ret op
 }
-fun asm_image_new(): ExeImage {
+fun asm_image_new(source_size: i64): ExeImage {
+    # Reserve enough output capacity without changing the emitted contents.
+    # .len resets to 0 while retaining the allocator capacity.
+    let text_buffer = list_fill(source_size / 5, u8(0))
+    let data_buffer = list_fill(source_size / 16, u8(0))
+    text_buffer.len = 0
+    data_buffer.len = 0
     ret ExeImage {
-        text: [],
-        data: [],
+        text: text_buffer,
+        data: data_buffer,
         symbols: [],
         symbol_buckets: list_fill(16384, 0),
         relocs: [],
@@ -1247,8 +1253,13 @@ fun asm_process_line(image: ExeImage, raw: str): i64 {
         asm_define(image, asm_trim(asm_slice(line, 0, line.len - 1)))
         ret 0
     }
-    if asm_parse_data(image, line) == 1 {
-        ret 0
+    # Data directives are rare; avoid allocating/parsing an operand list for
+    # every instruction before the instruction parser runs again.
+    let c = line.data[0]
+    if c == 100 || c == 116 {
+        if asm_parse_data(image, line) == 1 {
+            ret 0
+        }
     }
     if image.section != 1 {
         asm_die("instruction outside .text: " + line)
@@ -1272,7 +1283,7 @@ fun asm_resolve_internal(image: ExeImage): i64 {
     ret 0
 }
 fun assemble_text(src: str): ExeImage {
-    let image = asm_image_new()
+    let image = asm_image_new(src.len)
     let start = 0
     for start < src.len {
         let end = start

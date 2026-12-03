@@ -22,7 +22,9 @@ from pe import pe_write_exe
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 REPO_ROOT = os.path.dirname(SCRIPT_DIR)
 BUILD_DIR = os.path.join(REPO_ROOT, "build", "stage0")
-RUNTIME_DIR = os.path.join(REPO_ROOT, "runtime")
+# Stage 0 exists solely to bootstrap frozen Stage 1; never let changes to
+# Stage 2's runtime silently modify the supposedly frozen seed compiler.
+RUNTIME_DIR = os.path.join(REPO_ROOT, "stage1", "runtime")
 PORTABLE_RUNTIME_ASM_FILES = [
     "gc.asm",
     "str_alloc.asm",

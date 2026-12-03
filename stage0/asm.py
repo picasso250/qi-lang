@@ -79,7 +79,9 @@ class ExeImage:
 
 
 def _parse_int(text: str) -> int | None:
-    if not text:
+    # 95%+ of operands here are symbols, not numbers. Avoid a costly Python
+    # ValueError exception on every register-independent symbol operand.
+    if not text or (not text[0].isdigit() and text[0] not in '+-'):
         return None
     try:
         return int(text, 0)
@@ -529,13 +531,16 @@ def assemble_text(src: str) -> ExeImage:
         if line.endswith(":"):
             _define(image, line[:-1].strip())
             continue
-        if _parse_data(image, line):
-            continue
-        if image.section != 1:
-            raise RuntimeError(f"assembler: instruction outside .text: {line}")
+        # Parse the opcode only once. Previous code split *all* instructions
+        # in _parse_data(), then split them again for instruction dispatch.
         parts = line.split(None, 1)
         name = parts[0]
         args = parts[1].strip() if len(parts) > 1 else ""
+        if name in ("db", "dd", "dq", "times"):
+            if _parse_data(image, line):
+                continue
+        if image.section != 1:
+            raise RuntimeError(f"assembler: instruction outside .text: {line}")
         if not args:
             a, b = AsmOperand(), AsmOperand()
         elif "," in args:
