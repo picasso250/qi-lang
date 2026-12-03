@@ -45,7 +45,7 @@ python test.py --linux-vm
 python tests/linux_vm/run.py
 ```
 
-Requires `qemu-system-x86_64` and a bootable Linux kernel. Set `QI_LINUX_KERNEL`, pass `--kernel`, or use auto-detection of the Windows WSL kernel. The tiny initramfs contains only the Qi-written PID 1 supervisor, the child test and `/dev/console`. The supervisor records the child exit status, then calls Linux `reboot(POWER_OFF)`, avoiding the old PID 1 kernel panic. The optional suite checks native float features, exact rounding, text roundtrips and a deliberately failing child. Guest serial logs are saved in `build/linux-vm-*.log`.
+Requires `qemu-system-x86_64` and a bootable Linux kernel. Set `QI_LINUX_KERNEL`, pass `--kernel`, or use auto-detection of the Windows WSL kernel. The tiny initramfs contains the Qi-written PID 1 supervisor, `/test`, `/dev/console` and (in batch mode) the independently compiled ELF cases. The supervisor records the child exit status, then calls Linux `reboot(POWER_OFF)`, avoiding the old PID 1 kernel panic. The optional suite checks native floats, exact rounding, TCP networking and a deliberately failing child. The standard QEMU suite batches the independent Qi ELF tests into one kernel boot plus a separate failure-control boot; use `python tests/linux_vm/run.py --isolated` for fresh-kernel isolation between every case. Guest serial logs are saved in `build/linux-vm-*.log`.
 
 See [`tests/linux_vm/README.md`](tests/linux_vm/README.md) for custom programs, options and troubleshooting.
 

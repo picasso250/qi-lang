@@ -33,6 +33,36 @@ python tests/linux_vm/run.py --program path/to/exit_7.qi --expected-exit 7
 python tests/linux_vm/run.py --kernel C:\path\to\bzImage --qemu C:\path\to\qemu-system-x86_64.exe
 ```
 
+## Fast batch mode and cold-boot isolation
+
+The default **standard suite uses two Linux kernel boots**, not one per test:
+
+1. Build all eight tests as independent Qi Linux ELF binaries and place them
+   beside a generated Qi `/test` runner inside one initramfs. The runner
+   executes `/features`, `/oracle`, `/roundtrip`, `/m8_loopback`,
+   `/m8_primitives`, `/m8_2process`, `/m8_api`, and `/stdlib_smoke` in order.
+   Each child is a distinct process, with an independently checked exit code
+   and unique output marker. The orchestrator prints tagged start/end markers
+   so stdout cannot accidentally be attributed to a different test.
+2. Cold-boot **once more** for the deliberately failing exit-7 case, to ensure
+   the PID 1 supervisor and host really report a nonzero child status.
+
+The full combined serial trace is `build/linux-vm-batch.log`. Per-case
+`build/linux-vm-<case>.log` files are *extracted sections* of that trace,
+not separate boot logs. This saves repeated QEMU kernel startup time while
+keeping actual Linux syscalls and separate Qi ELF processes.
+
+To diagnose shared state, order dependencies, or cold-boot-specific bugs:
+
+```powershell
+python tests/linux_vm/run.py --isolated
+```
+
+That restores the prior **nine boots** (one for each of eight independent
+kernel lifetimes plus the negative control). Custom `--program` runs still
+boot a single isolated Linux guest. Standard batch and isolated cases both
+use the same 60-second *per-boot* timeout, without silently skipping tests.
+
 ## Why a supervisor?
 
 The previous ad-hoc `build/fp_vm.py` launched the test executable as PID 1.
@@ -48,11 +78,15 @@ shutdown report. A child with exit code 7 still causes a normal VM poweroff,
 but the test runner correctly reports failure unless `--expected-exit 7` was
 explicitly requested. A negative-control test checks this on every full run.
 
-The temporary initramfs uses Python's built-in CPIO/gzip creation and only
-contains `/init`, `/test`, and `/dev/console`. No shell, dynamic linker, disk
+The temporary initramfs uses Python's built-in CPIO/gzip creation and contains
+`/init`, `/test`, `/dev/console`, plus any additional independent executable
+files required by the selected test suite. No shell, dynamic linker, disk
 or root privileges on the host are needed. Each boot has a 60-second timeout
-(configurable with `--timeout`). The complete guest serial log is saved under
-`build/linux-vm-{features,oracle,roundtrip,nonzero,custom}.log`.
+(configurable with `--timeout`). The complete serial logs are saved under
+`build/linux-vm-batch.log` (default standard suite),
+`build/linux-vm-nonzero.log` (negative control), or
+`build/linux-vm-custom.log` (custom source); `--isolated` writes separate
+complete per-case boot logs.
 
 For fast checks of the result protocol without booting a VM:
 
