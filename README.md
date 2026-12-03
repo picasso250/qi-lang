@@ -115,6 +115,23 @@ sizes in `build/metrics/cross-compiler.json`. This is a *throughput scaling*
 probe, not an equivalent implementation of the Qi compiler in C/Go/Rust;
 see [benchmark limitations](tests/metrics/README.md#qi-vs-gcc-go-and-rust-controlled-compiler-throughput).
 
+## Structured native assembler backend (Stage 2)
+
+Native `qi build` emits a typed `AsmItem[]` instruction stream and encodes
+it directly. The old text-assembly path is retained as `--legacy-asm` for
+performance and binary-equivalence comparisons; `--asm <path>` continues to
+emit the original readable ASM. Both backends must produce **byte-identical
+Windows and Linux outputs**. The independent frozen Stage 1 bootstrap is
+unchanged.
+
+```
+python tests/metrics/test_structured_asm.py  # PE/ELF parity, full compiler included
+python tests/metrics/build_perf.py --runs 5  # repeated typed vs text timings
+```
+
+See [the structured-assembly experiment](docs/STRUCTURED_ASM.md) for
+architecture, measurement methodology, limitations and source/size trade-offs.
+
 ## Compile speed and source LOC
 
 Qi's bootstrap **does not call a C compiler**: Stage 0 is Python and emits

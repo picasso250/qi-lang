@@ -137,3 +137,17 @@ conclusion about one language's general compiler superiority follows. The
 size of the *output binary* is not proportional to the cost of compiling it.
 Do not confuse a Go build-cache hit with a cold compilation, or a fast tiny
 Qi program with the compile time for Qi's entire self-hosted compiler.
+
+## Structured vs text-assembly backends
+
+The Stage 2 `qi build` default uses a typed `AsmItem[]` stream, and
+`--legacy-asm` retains the previous mandatory text parsing. The benchmark
+`python tests/metrics/build_perf.py --runs 5` reports `structured_native`
+and `legacy_native` medians from identical compiler sources. Binary equality
+and self-host fixed-point equality are mandatory, not optional.
+`python tests/metrics/test_structured_asm.py` also compares Windows PE and
+Linux ELF bytes for small tests and the **entire Stage 2 compiler**.
+`legacy_emit_asm_only` measures old-style ASM text generation and must not be
+subtracted from `structured_native` as if it were the same backend stage.
+Full design, limitations and measured baseline are in
+[`docs/STRUCTURED_ASM.md`](../../docs/STRUCTURED_ASM.md).

@@ -145,3 +145,14 @@ possible future projects include eliminating that round-trip via direct
 machine-code emission and indexing the front end's symbol lookups. Require
 controlled measurements and byte-identical behavior before accepting such
 changes, rather than adding a complex implementation on speculation.
+
+## Stage 2 structured assembler evolution
+
+The Stage 2 compiler's default backend now encodes `AsmProgram` with typed
+`AsmItem`/`AsmOperand` records; old text-assembly mode remains as
+`qi build --legacy-asm`. The frozen Stage 1 binary is unaffected.
+`tests/metrics/test_structured_asm.py` asserts byte-exact PE and ELF parity
+for multiple native tasks and the entire Stage 2 compiler. The native
+`build_perf.py` report compares `structured_native` and `legacy_native`
+rather than presenting `--asm-only` as a stage of the new path.
+See [`STRUCTURED_ASM.md`](STRUCTURED_ASM.md).

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Benchmark real Qi compiler phases; does not count cache hits as speedups.
+"""Measure Stage2's structured and legacy text-assembly backends head-to-head.
 
-All measurements use the same Stage2 compiler, sources and machine. Each
-command starts a fresh process. Check and --asm-only are lower-cost subsets,
-not precise stage timers; differences include output I/O and process startup.
+All samples build identical source, without a compiler cache. The legacy
+--asm-only timing is diagnostic only; it is NOT a subset of the structured
+pipeline. Every generated self-host binary and intermediate ASM is checked.
 """
 from __future__ import annotations
 import argparse
@@ -45,10 +45,12 @@ def main() -> None:
     asm_only = folder / 'only.asm'
     asm_full = folder / 'full.asm'
     exe = folder / ('compiler.exe' if sys.platform == 'win32' else 'compiler')
+    legacy = folder / ('compiler-legacy.exe' if sys.platform == 'win32' else 'compiler-legacy')
     steps = {
         'check': [str(COMPILER), 'check', *source],
-        'emit_asm_only': [str(COMPILER), 'build', '--asm-only', '--asm', str(asm_only), *source],
-        'full_native': [str(COMPILER), 'build', '--asm', str(asm_full), '-o', str(exe), *source],
+        'legacy_emit_asm_only': [str(COMPILER), 'build', '--asm-only', '--asm', str(asm_only), *source],
+        'structured_native': [str(COMPILER), 'build', '-o', str(exe), *source],
+        'legacy_native': [str(COMPILER), 'build', '--legacy-asm', '--asm', str(asm_full), '-o', str(legacy), *source],
     }
     # One warm-up before timing; reverse order on alternating rounds.
     for cmd in steps.values():
@@ -64,8 +66,9 @@ def main() -> None:
         raise RuntimeError('--asm-only and normal build generated different assembly')
     expected = hashlib.sha256(COMPILER.read_bytes()).hexdigest()
     actual = hashlib.sha256(exe.read_bytes()).hexdigest()
-    if expected != actual:
-        raise RuntimeError('self-hosted compiler output differs from active compiler (fixed-point failure)')
+    legacy_hash = hashlib.sha256(legacy.read_bytes()).hexdigest()
+    if expected != actual or expected != legacy_hash:
+        raise RuntimeError('backends differ, or self-hosted compiler is not byte-identical (fixed-point failure)')
     result = subprocess.run([str(exe), 'check', 'tests/metrics/cases/even_sum/qi.qi'],
                             cwd=ROOT, capture_output=True, timeout=15)
     if result.returncode or result.stdout.strip() != b'OK':
@@ -78,14 +81,15 @@ def main() -> None:
         'source_sha256': hashlib.sha256(b''.join((ROOT / p).read_bytes() for p in source)).hexdigest(),
         'samples_seconds': samples, 'median_seconds': medians,
         'binary_bytes': exe.stat().st_size, 'asm_bytes': asm_only.stat().st_size,
-        'fixed_point': True, 'asm_equivalence': True,
-        'measurement_note': 'Real compilation, no caches. Phase differences are approximate; --asm-only writes assembly to disk.',
+        'legacy_binary_bytes': legacy.stat().st_size,
+        'fixed_point': True, 'asm_equivalence': True, 'backend_equivalence': True,
+        'measurement_note': 'Real compilation, no cache. Structured and legacy backends measured separately on identical sources; --asm-only measures legacy text emission only.',
     }
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
     OUTPUT.write_text(json.dumps(record, indent=2) + '\n', 'utf8')
     for name, value in medians.items():
         print(f'{name:<16} median {value:.3f}s ({args.runs} runs)')
-    print(f"Fixed-point: yes; assembly equal: yes; binary {record['binary_bytes']:,} bytes")
+    print(f"Fixed-point: yes; both backends byte-identical; binary {record['binary_bytes']:,} bytes")
     print(f'Report: {OUTPUT.relative_to(ROOT)}')
 
 
