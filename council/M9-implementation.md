@@ -52,3 +52,16 @@ standard-library design.
 
 The compiler's default layout contract is documented; packaging a standalone
 release must ship the `std` directory or pass `--std-root` explicitly.
+
+## M9.1.1: platform-specific test files
+
+Both `foo_windows_test.qi` and `foo_test_windows.qi` (and their Linux
+counterparts) are test-only files. `qi check` and `qi test` on a root directory
+select only the files for the chosen `--target`. `qi build` excludes ALL
+`*_test.qi`, `*_test_windows.qi`, and `*_test_linux.qi` files. Platform
+selection is checked before parsing, so an invalid or unsupported test for
+the other platform cannot break cross-compilation.
+
+Prefer `foo_windows_test.qi` / `foo_linux_test.qi` for new files, so test
+files consistently end in `_test.qi`. The alternative suffix order is
+accepted for compatibility, not encouraged as a style.

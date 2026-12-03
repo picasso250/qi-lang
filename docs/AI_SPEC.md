@@ -58,7 +58,10 @@ qi fmt   [--check] [--stdout] <file.qi | pkg_dir>...
   prefix is reserved and does not fall back to a local project folder.
   Common `.qi` files plus `*_windows.qi` / `*_linux.qi` target-specific
   files share one package namespace; `--target` selects the correct variant
-  even when cross-compiling. These packages remain experimental.
+  even when cross-compiling. For platform-specific tests both
+  `*_windows_test.qi` and `*_test_windows.qi` (likewise Linux) are recognized
+  and always excluded from production `qi build`. Prefer the former spelling.
+  These packages remain experimental.
 - **`match`** works as an expression (`ret match e { ... }`, `let v = match e { ... }`) or statement (`match e { ... }`) over `enum`, `option[T]`, `result[T, E]`, and `bool`:
   - Patterns: `Enum.Unit`, `Enum.Tuple(x)`, `Enum.Struct { a, b }` (and `alias.Enum.Variant`), `some(x)`, `none`, `ok(v)`, `err(e)`, `true`, `false`, `_`.
   - After `=>`, write a value, a statement block, or a single `ret`/`break`/`continue`/assignment (`=`, `+=`, `-=`); a map literal is a value. A branch that exits on every path fits any peer type in `match` or `if`. An exhaustive match whose arms all return satisfies the function’s return check.

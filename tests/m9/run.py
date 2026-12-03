@@ -107,6 +107,44 @@ test "target selection" { assert(platform_value() == host_os()) }
         assert emitted.is_file()
         print('PASS M9.1 root package selection; qi test native/cross-target')
 
+        # M9.1.1 regression: either suffix order means a *target-specific test*.
+        # Test files are excluded by `build` for BOTH targets; `test` loads
+        # them only for the requested target. Invalid non-selected source must
+        # never poison another target's compilation or check.
+        test_pkg = work/'target_tests'
+        write(test_pkg/'main.qi', 'fun main(): void { println("test pkg main") }' + chr(10))
+        variants = (
+            ('windows', 'alpha_windows_test.qi'),
+            ('windows', 'beta_test_windows.qi'),
+            ('linux', 'gamma_linux_test.qi'),
+            ('linux', 'delta_test_linux.qi'),
+        )
+        for selected, filename in variants:
+            path = write(test_pkg/filename, '%% invalid test file' + chr(10))
+            opposite = 'linux' if selected == 'windows' else 'windows'
+            # No tests at all in the opposite platform, even for `qi check`.
+            qi('check', '--target', opposite, str(test_pkg))
+            qi('build', '--target', opposite, '-o',
+               str(work/f'other-{filename}.bin'), str(test_pkg))
+            qi('build', '--target', selected, '-o',
+               str(work/f'selected-{filename}.bin'), str(test_pkg))
+            bad_test = qi('test', '--target', selected, '--emit-only',
+                          '-o', str(work/f'bad-{filename}.bin'), str(test_pkg),
+                          success=False)
+            assert 'error[' in bad_test.stdout or 'Parse error' in bad_test.stdout, (
+                filename, bad_test.stdout)
+            path.unlink()
+        # Both suffix variants of both targets execute as Qi tests.
+        for selected, filename in variants:
+            write(test_pkg/filename,
+                  f'test "{filename}" {{ assert(host_os() == "{selected}") }}' + chr(10))
+        native = qi('test', '--target', HOST, str(test_pkg))
+        assert 'PASS' in native.stdout or 'passed' in native.stdout.lower(), native.stdout
+        cross = 'linux' if HOST == 'windows' else 'windows'
+        qi('test', '--target', cross, '--emit-only',
+           '-o', str(work/f'cross-target-tests-{cross}.bin'), str(test_pkg))
+        print('PASS M9.1 target-specific test suffixes in both orders, both targets')
+
         # Target with no matching implementation reports missing usable Qi source.
         only_pkg = work/'only'
         write(only_pkg/'feature_windows.qi', 'pub fun feature(): i64 { ret 1 }\n')

@@ -172,17 +172,31 @@ fun path_join(dir: str, rel: str): str {
 }
 # File selection applies to any folder-as-package (root or imported).
 # Unlike host_os(), target is the output platform requested by --target.
+# Both *_windows_test.qi and *_test_windows.qi are platform-specific tests;
+# neither may appear in a production `qi build`.
+fun qi_file_is_test(name: str): i64 {
+    if str_ends_with(name, "_test.qi") == 1 {
+        ret 1
+    }
+    if str_ends_with(name, "_test_windows.qi") == 1 {
+        ret 1
+    }
+    if str_ends_with(name, "_test_linux.qi") == 1 {
+        ret 1
+    }
+    ret 0
+}
 fun qi_file_for_target(name: str, target: str): i64 {
     if str_ends_with(name, ".qi") == 0 {
         ret 0
     }
-    if str_ends_with(name, "_windows.qi") == 1 {
+    if str_ends_with(name, "_windows.qi") == 1 || str_ends_with(name, "_windows_test.qi") == 1 {
         if target == "windows" {
             ret 1
         }
         ret 0
     }
-    if str_ends_with(name, "_linux.qi") == 1 {
+    if str_ends_with(name, "_linux.qi") == 1 || str_ends_with(name, "_linux_test.qi") == 1 {
         if target == "linux" {
             ret 1
         }
@@ -197,7 +211,7 @@ fun list_qi_files_in_dir(dir: str, include_tests: i64, target: str): str[] {
     for i < entries.len {
         let name = entries.data[i]
         if qi_file_for_target(name, target) == 1 {
-            if include_tests == 1 || str_ends_with(name, "_test.qi") == 0 {
+            if include_tests == 1 || qi_file_is_test(name) == 0 {
                 let full = path_join(dir, name)
                 if os_is_dir(full) == 0 {
                     push(out, full)
