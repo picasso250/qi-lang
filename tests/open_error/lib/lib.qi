@@ -1,0 +1,13 @@
+pub enum FetchError {
+    Missing(str)
+    Forbidden
+}
+pub enum UnexpectedError {
+    Offline(str)
+}
+pub fun fetch(path: str): !str {
+    if path == "missing" { err FetchError.Missing(path) }
+    if path == "denied" { err FetchError.Forbidden }
+    if path == "offline" { err UnexpectedError.Offline(path) }
+    ret "OK:" + path
+}

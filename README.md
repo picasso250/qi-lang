@@ -28,6 +28,29 @@ is deliberately unsupported: write `m[key] = (m[key] ?? 0) + 1` explicitly.
 The original `get` and `set` methods remain available for compatibility.
 Map keys/values are evaluated exactly once for each indexing operation.
 
+## Selective error recovery (`? { ... }`)
+
+Callers should handle only errors they can responsibly recover from. The
+open `!T` carrier makes all other errors propagate without a closed error set
+or a catch-all arm:
+
+```qi
+enum FileError { NotFound(str), PermissionDenied }
+fun load(path: str): !str {
+    let config = read(path)? {
+        FileError.NotFound(_) => "{}"
+    }
+    ret config
+}
+```
+
+`read(path)` is illustrative; real functions must be defined or imported.
+If `read` succeeds, its `str` is used. For `NotFound`, `"{}"` replaces it.
+Every other error is propagated unchanged. Every arm must explicitly name
+an enum variant; a wildcard is prohibited. Handlers must return the successful
+value's type or explicitly exit via `ret` / `err`. The operand and enclosing
+function must both use open `!T`. See `tests/open_error/selective.qi`.
+
 ## Opt-in string interpolation
 
 Only strings prefixed with `f` are interpolated; all ordinary string literals

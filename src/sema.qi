@@ -3130,6 +3130,126 @@ fun sema_check_try(ctx: SemaCtx, expr: AstExpr): str {
     }
     ret sema_result_ok(op_t)
 }
+# Selective recovery is strictly for the open !T carrier. A handler
+# only owns the nominal variants it explicitly names; all other errors are
+# forwarded without touching the original open error object.
+fun sema_check_selective_try(ctx: SemaCtx, expr: AstExpr): str {
+    let value_t = sema_check_try(ctx, expr)
+    let source_t = expr_right(expr).resolved_type
+    if sema_is_result(source_t) == 0 || sema_result_err(source_t) != "error" || sema_is_result(ctx.current_ret_type) == 0 || sema_result_err(ctx.current_ret_type) != "error" {
+        let d = sema_err_expr(ctx, "E0406", expr, "selective '?' requires open !T operand and enclosing !T function")
+        diag_detail(d, "!T -> !T", sema_fmt_type(source_t) + " -> " + sema_fmt_type(ctx.current_ret_type), "use an open error return type or handle this result with match")
+        ret "<error>"
+    }
+    let covered: map[str, bool] = {}
+    let i = 0
+    for i < expr.arms.len {
+        let arm = expr.arms.data[i]
+        let mark = ctx.locals.len
+        ctx.depth = ctx.depth + 1
+        if arm.pat_kind != "Enum" {
+            let d = diag_new("E0401", arm.file, arm.line, arm.col)
+            diag_msg(d, arm.end_col, "selective '?' only accepts explicit nominal enum variant patterns")
+            diag_detail(d, "ErrorType.Variant", arm.variant_name, "all unhandled errors propagate automatically")
+            diag_push(ctx.bag, d)
+        } else {
+            let resolved = sema_resolve_type(ctx.program, ctx.current_file, arm.enum_name)
+            let eidx = sema_find_enum(ctx.program, resolved)
+            if eidx < 0 {
+                let d = diag_new("E0401", arm.file, arm.line, arm.col)
+                diag_msg(d, arm.end_col, "unknown error enum '" + arm.enum_name + "' in selective '?'")
+                diag_push(ctx.bag, d)
+            } else {
+                let en = ctx.program.enums.data[eidx]
+                if en.pkg != ctx.current_pkg && en.is_pub == 0 {
+                    let d = diag_new("E0504", arm.file, arm.line, arm.col)
+                    diag_msg(d, arm.end_col, "error enum '" + arm.enum_name + "' is private to its package")
+                    diag_push(ctx.bag, d)
+                }
+                arm.enum_name = resolved
+                let vidx = sema_find_variant(en, arm.variant_name)
+                if vidx < 0 {
+                    let d = diag_new("E0401", arm.file, arm.line, arm.col)
+                    diag_msg(d, arm.end_col, "unknown error variant '" + arm.variant_name + "'")
+                    diag_def(d, sema_fmt_enum_def(en))
+                    diag_push(ctx.bag, d)
+                } else {
+                    let key = resolved + "." + arm.variant_name
+                    if covered.get(key) ?? false {
+                        let d = diag_new("E0402", arm.file, arm.line, arm.col)
+                        diag_msg(d, arm.end_col, "duplicate selective error handler for '" + key + "'")
+                        diag_push(ctx.bag, d)
+                    }
+                    covered.set(key, true)
+                    let v = en.variants.data[vidx]
+                    if v.kind == "Unit" {
+                        if arm.bindings.len != 0 {
+                            let d = diag_new("E0401", arm.file, arm.line, arm.col)
+                            diag_msg(d, arm.end_col, "unit error variant cannot bind a payload")
+                            diag_push(ctx.bag, d)
+                        }
+                    } else if v.kind == "Tuple" {
+                        if arm.bindings.len != 1 || arm.bindings.data[0].field_name.len != 0 {
+                            let d = diag_new("E0401", arm.file, arm.line, arm.col)
+                            diag_msg(d, arm.end_col, "tuple error variant requires one positional binding")
+                            diag_push(ctx.bag, d)
+                        } else {
+                            let b = arm.bindings.data[0]
+                            b.resolved_type = v.payload_type
+                            if b.name != "_" {
+                                b.binding_id = sema_add_local(ctx, b.name, v.payload_type)
+                            }
+                        }
+                    } else if v.kind == "Struct" {
+                        let bi = 0
+                        for bi < arm.bindings.len {
+                            let b = arm.bindings.data[bi]
+                            let fi = 0 - 1
+                            let j = 0
+                            for j < v.fields.len {
+                                if v.fields.data[j].name == b.field_name {
+                                    fi = j
+                                }
+                                j = j + 1
+                            }
+                            if fi < 0 {
+                                let d = diag_new("E0309", b.file, b.line, b.col)
+                                diag_msg(d, b.end_col, "unknown error payload field '" + b.field_name + "'")
+                                diag_push(ctx.bag, d)
+                            } else {
+                                b.resolved_type = v.fields.data[fi].type_name
+                                if b.name != "_" {
+                                    b.binding_id = sema_add_local(ctx, b.name, b.resolved_type)
+                                }
+                            }
+                            bi = bi + 1
+                        }
+                    }
+                }
+            }
+        }
+        if arm.is_block == 1 {
+            if sema_check_block(ctx, arm.body) == 0 {
+                let d = diag_new("E0304", arm.file, arm.line, arm.col)
+                diag_msg(d, arm.end_col, "selective error handler block must terminate with ret or err")
+                diag_detail(d, "terminating branch", "fallthrough", "return from the function or provide a fallback expression")
+                diag_push(ctx.bag, d)
+            }
+        } else {
+            let actual = sema_check_expr_expect(ctx, arm.expr, value_t)
+            if sema_is_err(actual) == 0 && actual != "<never>" && sema_types_compat(value_t, actual) == 0 {
+                let d = diag_new("E0304", arm.file, arm.line, arm.col)
+                diag_msg(d, arm.end_col, "selective error handler must produce successful value of type '" + sema_fmt_type(value_t) + "'")
+                diag_detail(d, sema_fmt_type(value_t), sema_fmt_type(actual), "")
+                diag_push(ctx.bag, d)
+            }
+        }
+        ctx.depth = ctx.depth - 1
+        ctx.locals.len = mark
+        i = i + 1
+    }
+    ret value_t
+}
 fun sema_check_coalesce_fallback(ctx: SemaCtx, expr: AstExpr, expected: str): i64 {
     if expr.arms.len == 1 {
         sema_check_block(ctx, expr.arms.data[0].body)
@@ -3491,6 +3611,9 @@ fun sema_check_expr_expect_inner(ctx: SemaCtx, expr: AstExpr, expected: str): st
         ret sema_set_type(expr, "<error>")
     }
     if expr.kind == "Try" {
+        if expr.op == "selective" {
+            ret sema_set_type(expr, sema_check_selective_try(ctx, expr))
+        }
         ret sema_set_type(expr, sema_check_try(ctx, expr))
     }
     if expr.kind == "Coalesce" {

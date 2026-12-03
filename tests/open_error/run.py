@@ -26,7 +26,9 @@ def main() -> None:
         d = Path(dirname)
         for source, expected in ((HERE / 'open.qi', 'QI_OPEN_ERROR_OK'),
                                  (HERE / 'first_class.qi', 'QI_FIRST_CLASS_OK'),
-                                 (HERE / 'error_stmt.qi', 'QI_ERR_STATEMENT_OK')):
+                                 (HERE / 'error_stmt.qi', 'QI_ERR_STATEMENT_OK'),
+                                 (HERE / 'selective.qi', 'QI_SELECTIVE_TRY_OK'),
+                                 (HERE / 'selective_pkg.qi', 'QI_SELECTIVE_PKG_OK')):
             for target in ('windows', 'linux'):
                 qi('check', '--target', target, source)
                 binary = d / (source.stem + '-' + target + ('.exe' if target == 'windows' else ''))
@@ -36,7 +38,7 @@ def main() -> None:
                     out = subprocess.run([str(binary)], cwd=ROOT, capture_output=True,
                                          text=True, timeout=15)
                     assert out.returncode == 0 and out.stdout.strip() == expected, (source, out.stdout, out.stderr)
-        print('PASS open !T: three host programs, err statement, recoverable payload, PE & ELF')
+        print('PASS open !T: five host programs, err statement, recoverable payload, PE & ELF')
 
         # A separately-named source simulates a legacy nominal result moving
         # through a modern open !T function without losing its original value.
@@ -106,6 +108,26 @@ fun main(): void {
             errors = json.loads(qi('check', '--error-format=json', bad, success=False))
             assert code in [x['code'] for x in errors], (body, errors)
         print('PASS err: invalid return type, missing payload, legacy syntax migration diagnostic')
+        selective_negative = [
+            ('let n = read()? { _ => 0 }', '!i64', 'E0401'),
+            ('let n = read()? { Other.Missing(_) => 0 }', '!i64', 'E0401'),
+            ('let n = read()? { E.NotFound(_) => "bad" }', '!i64', 'E0304'),
+            ('let n = read()? { E.NotFound(_) => 0' + chr(10) + '        E.NotFound(_) => 1 }', '!i64', 'E0402'),
+            ('let n = read()? { E.NotFound(_) => { println("recovering") } }', '!i64', 'E0304'),
+            ('let n = read()? { E.NotFound(_) => 0 }', 'void', 'E0405'),
+        ]
+        header = 'enum E { NotFound(str) }' + chr(10) + 'fun read(): !i64 { err E.NotFound("missing") }' + chr(10)
+        for body, ret_type, code in selective_negative:
+            bad.write_text(header + 'fun invalid(): ' + ret_type + ' {' + chr(10) + '    ' + body + chr(10) + '    ret 1' + chr(10) + '}' + chr(10), encoding='utf8')
+            errors = json.loads(qi('check', '--error-format=json', bad, success=False))
+            assert code in [x['code'] for x in errors], (body, code, errors)
+        print('PASS selective ?: wildcard/unknown/type/duplicate/fallthrough/invalid-context diagnostics')
+        formatted = qi('fmt', '--stdout', HERE / 'selective.qi')
+        fixed = d / 'fmt_selective.qi'
+        fixed.write_text(formatted, encoding='utf8')
+        assert qi('fmt', '--stdout', fixed) == formatted
+        qi('check', fixed)
+        print('PASS selective ?: formatter is byte-idempotent, output compiles')
     print('PASS open error language contract')
 
 

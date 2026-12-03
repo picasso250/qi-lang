@@ -1692,6 +1692,33 @@ fun parse_postfix(p: Parser, node: AstExpr): AstExpr {
             let n = ast_expr("Try")
             set_expr_span(n, p.source_path, qt)
             expr_set_right(n, current)
+            if check(p, "LBRACE") == 1 {
+                n.op = "selective"
+                skip_newlines(p)
+                for peek_kind(p, "RBRACE") == 0 && peek_kind(p, "EOF") == 0 {
+                    let begin = p.pos
+                    let errors = p.bag.error_count
+                    p.had_stmt_err = 0
+                    p.arm_depth = p.arm_depth + 1
+                    let arm = parse_match_arm(p)
+                    p.arm_depth = p.arm_depth - 1
+                    if p.bag.error_count > errors {
+                        n.op = "invalid_arm"
+                        sync_arm(p, begin)
+                    } else {
+                        check(p, "COMMA")
+                        push(n.arms, arm)
+                    }
+                    if p.pos == begin && peek_kind(p, "RBRACE") == 0 && peek_kind(p, "EOF") == 0 {
+                        advance(p)
+                    }
+                    skip_newlines(p)
+                }
+                expect(p, "RBRACE")
+                if n.arms.len == 0 {
+                    parser_err_tok(p, "E0119", qt, "selective '?' requires at least one error pattern")
+                }
+            }
             current = n
         } else if peek_kind(p, "LPAREN") == 1 {
             let lp = advance(p)

@@ -1,0 +1,27 @@
+import "lib"
+fun get(path: str): !str {
+    let s = lib.fetch(path)? {
+        lib.FetchError.Missing(p) => f"default:{p}"
+    }
+    ret s
+}
+fun main(): void {
+    match get("missing") {
+        ok(s) => assert(s == "default:missing")
+        err(_) => panic("must recover missing")
+    }
+    match get("denied") {
+        ok(_) => panic("should propagate denied")
+        err(e) => assert(e.is(lib.FetchError))
+    }
+    match get("offline") {
+        ok(_) => panic("should propagate offline")
+        err(e) => match e.as(lib.UnexpectedError) {
+            some(raw) => match raw {
+                lib.UnexpectedError.Offline(path) => assert(path == "offline")
+            }
+            none => panic("cross-package error lost")
+        }
+    }
+    println("QI_SELECTIVE_PKG_OK")
+}

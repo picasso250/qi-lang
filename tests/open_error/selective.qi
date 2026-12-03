@@ -1,0 +1,124 @@
+enum ReadError {
+    NotFound(str)
+    PermissionDenied
+    CorruptData
+}
+enum OtherError {
+    Offline(str)
+}
+fun read(path: str): !str {
+    if path == "missing" {
+        err ReadError.NotFound(path)
+    }
+    if path == "denied" {
+        err ReadError.PermissionDenied
+    }
+    if path == "corrupt" {
+        err ReadError.CorruptData
+    }
+    if path == "offline" {
+        err OtherError.Offline(path)
+    }
+    ret "file:" + path
+}
+fun config(path: str): !str {
+    let content = read(path)? {
+        ReadError.NotFound(_) => "{}"
+    }
+    ret content
+}
+fun alias(path: str): !str {
+    let content = read(path)? {
+        ReadError.NotFound(name) => f"not-found:{name}"
+        ReadError.CorruptData => "corrupt-default"
+    }
+    ret content
+}
+fun hop(path: str): !str {
+    ret config(path)?
+}
+fun redirect(path: str): !str {
+    let content = read(path)? {
+        ReadError.NotFound(_) => err OtherError.Offline("redirected")
+    }
+    ret content
+}
+fun explicit_return(path: str): !str {
+    let content = read(path)? {
+        ReadError.NotFound(_) => ret "locally returned"
+    }
+    ret content
+}
+fun counted(path: str, events: list[i64]): !str {
+    events[0] += 1
+    ret read(path)?
+}
+fun counted_recover(path: str, events: list[i64]): !str {
+    let content = counted(path, events)? {
+        ReadError.NotFound(_) => "default"
+    }
+    ret content
+}
+fun main(): void {
+    match hop("missing") {
+        ok(s) => assert(s == "{}")
+        err(_) => panic("missing should recover")
+    }
+    match alias("missing") {
+        ok(s) => assert(s == "not-found:missing")
+        err(_) => panic("payload should recover")
+    }
+    match alias("corrupt") {
+        ok(s) => assert(s == "corrupt-default")
+        err(_) => panic("variant should recover")
+    }
+    match hop("okay") {
+        ok(s) => assert(s == "file:okay")
+        err(_) => panic("unexpected")
+    }
+    match hop("denied") {
+        ok(_) => panic("denied should propagate")
+        err(e) => match e.as(ReadError) {
+            some(raw) => match raw {
+                ReadError.PermissionDenied => assert(e.message() == "ReadError.PermissionDenied")
+                ReadError.NotFound(_) => panic("wrong")
+                ReadError.CorruptData => panic("wrong")
+            }
+            none => panic("lost denied type")
+        }
+    }
+    match hop("offline") {
+        ok(_) => panic("offline should propagate")
+        err(e) => match e.as(OtherError) {
+            some(raw) => match raw {
+                OtherError.Offline(s) => assert(s == "offline")
+            }
+            none => panic("lost external nominal error")
+        }
+    }
+    let calls = [0]
+    match counted_recover("missing", calls) {
+        ok(s) => assert(s == "default")
+        err(_) => panic("counted failure should recover")
+    }
+    assert(calls[0] == 1)
+    match counted_recover("okay", calls) {
+        ok(s) => assert(s == "file:okay")
+        err(_) => panic("counted success should unwrap")
+    }
+    assert(calls[0] == 2)
+    match redirect("missing") {
+        ok(_) => panic("explicit handler err must propagate")
+        err(e) => match e.as(OtherError) {
+            some(raw) => match raw {
+                OtherError.Offline(s) => assert(s == "redirected")
+            }
+            none => panic("wrong transformed error")
+        }
+    }
+    match explicit_return("missing") {
+        ok(s) => assert(s == "locally returned")
+        err(_) => panic("explicit return not applied")
+    }
+    println("QI_SELECTIVE_TRY_OK")
+}

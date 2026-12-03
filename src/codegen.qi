@@ -516,6 +516,19 @@ fun collect_expr_strings(e: EmitterState, node: AstExpr): i64 {
             collect_error_type_strings(e, err_t)
         }
     }
+    if node.kind == "Try" && node.op == "selective" {
+        let i = 0
+        for i < node.arms.len {
+            let arm = node.arms.data[i]
+            get_string_id(e, arm.enum_name)
+            if arm.is_block == 1 {
+                collect_block_strings(e, arm.body)
+            } else {
+                collect_expr_strings(e, arm.expr)
+            }
+            i = i + 1
+        }
+    }
     if node.kind == "Call" && node.name == "i64" && node.args.len == 1 && is_float_type(node.args.data[0].resolved_type) == 1 {
         get_string_id(e, runtime_error_expr("RUNTIME ERROR: float outside i64 range", node))
     }
@@ -1084,6 +1097,26 @@ fun pre_scan_expr(e: EmitterState, expr: AstExpr): i64 {
     }
     if expr.kind == "Unary" || expr.kind == "OptSome" || expr.kind == "ResOk" || expr.kind == "ResErr" || expr.kind == "EnumTuple" || expr.kind == "Try" {
         pre_scan_expr(e, expr_right(expr))
+        if expr.kind == "Try" && expr.op == "selective" {
+            let i = 0
+            for i < expr.arms.len {
+                let arm = expr.arms.data[i]
+                let bi = 0
+                for bi < arm.bindings.len {
+                    let b = arm.bindings.data[bi]
+                    if b.binding_id > 0 {
+                        add_local_bound(e, b.name, user_type(b.resolved_type), b.binding_id)
+                    }
+                    bi = bi + 1
+                }
+                if arm.is_block == 1 {
+                    pre_scan_block(e, arm.body)
+                } else {
+                    pre_scan_expr(e, arm.expr)
+                }
+                i = i + 1
+            }
+        }
         ret 0
     }
     if expr.kind == "Binary" {
@@ -2782,7 +2815,90 @@ fun emit_effect_box(e: EmitterState, source_err: str, target_err: str, from_resu
     e.temp_count = old_temps
     ret 0
 }
+# Selective recovery: evaluate the operand once, inspect the open carrier's
+# nominal type + variant, and preserve the *original result pointer* when
+# none of the locally owned variants matches. No reboxing or catch-all.
+fun emit_selective_try(e: EmitterState, expr: AstExpr): i64 {
+    let mark = e.temp_count
+    emit_expr(e, expr_right(expr))
+    let result_slot = temp_save_rax(e)
+    let success = fresh_label(e)
+    let done = fresh_label(e)
+    emit_inst(e, "cmp qword [rax], 0")
+    emit_jmp_id(e, "je", "L", success)
+    let i = 0
+    for i < expr.arms.len {
+        let arm = expr.arms.data[i]
+        let next = fresh_label(e)
+        let en_idx = find_enum_def(e, arm.enum_name)
+        let en = e.enums.data[en_idx]
+        let vi = sema_find_variant(en, arm.variant_name)
+        let v = en.variants.data[vi]
+        # Result payload -> open error object -> canonical nominal type name.
+        emit_stack_load(e, "rax", result_slot)
+        emit_mov(e, "rax", "[rax+8]")
+        emit_mov(e, "rcx", "[rax]")
+        emit_lea_ref_id(e, "rdx", "_str_obj_", get_string_id(e, arm.enum_name))
+        emit_call_inst(e, "_str_equal")
+        emit_inst(e, "test rax, rax")
+        emit_jmp_id(e, "jz", "L", next)
+        emit_stack_load(e, "rax", result_slot)
+        emit_mov(e, "rax", "[rax+8]")
+        emit_mov(e, "rax", "[rax+8]")
+        out_s(e, "    cmp qword [rax], ")
+        out_i(e, v.tag)
+        out_nl(e)
+        emit_jmp_id(e, "jne", "L", next)
+        if v.kind == "Tuple" && arm.bindings.len == 1 {
+            let b = arm.bindings.data[0]
+            if b.binding_id > 0 {
+                emit_mov(e, "rdx", "[rax+8]")
+                emit_stack_store(e, find_local_slot_bound(e, b.name, b.binding_id), "rdx")
+            }
+        } else if v.kind == "Struct" {
+            let bi = 0
+            for bi < arm.bindings.len {
+                let b = arm.bindings.data[bi]
+                if b.binding_id > 0 {
+                    let fidx = 0
+                    let fi = 0
+                    for fi < v.fields.len {
+                        if v.fields.data[fi].name == b.field_name {
+                            fidx = fi
+                        }
+                        fi = fi + 1
+                    }
+                    out_s(e, "    mov rdx, [rax+")
+                    out_i(e, 8 + fidx * 8)
+                    out_line(e, "]")
+                    emit_stack_store(e, find_local_slot_bound(e, b.name, b.binding_id), "rdx")
+                }
+                bi = bi + 1
+            }
+        }
+        if arm.is_block == 1 {
+            emit_block(e, arm.body)
+        } else {
+            emit_expr(e, arm.expr)
+        }
+        emit_jmp_id(e, "jmp", "L", done)
+        emit_label_id(e, "L", next)
+        i = i + 1
+    }
+    # Unmatched: the exact original !T result, not a freshly boxed error.
+    emit_stack_load(e, "rax", result_slot)
+    emit_jmp_id(e, "jmp", "L", e.current_ep_id)
+    emit_label_id(e, "L", success)
+    emit_stack_load(e, "rax", result_slot)
+    emit_mov(e, "rax", "[rax+8]")
+    emit_label_id(e, "L", done)
+    e.temp_count = mark
+    ret 0
+}
 fun emit_try(e: EmitterState, expr: AstExpr): i64 {
+    if expr.op == "selective" {
+        ret emit_selective_try(e, expr)
+    }
     emit_expr(e, expr_right(expr))
     let ok_id = fresh_label(e)
     let op_t = expr_right(expr).resolved_type
