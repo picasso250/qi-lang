@@ -96,12 +96,12 @@ The binaries are byte-identical, not merely behavior-compatible.
 | Whole compiler source/output metric | Before (commit `5ef0a45`) | Structured branch working tree |
 |---|---:|---:|
 | Stage 2 Qi code LOC (nonempty, non-comment lines) | 16,320 | 16,536 |
-| Stage 2 Qi `cl100k_base` tokens | 154,292 | 156,591 |
+| Stage 2 Qi `cl100k_base` tokens | 154,292 | 156,465 |
 | Windows compiler EXE | 877,056 B | 885,760 B |
 | `AI_SPEC.md` tokens | 6,451 | 6,451 |
 
-The working-tree measurements above are a snapshot taken after the full
-regression; after further changes, regenerate them with
+The source measurements above are counted from canonical LF-normalized Git
+blobs at commits `5ef0a45` and `d96ee78`; after further changes, regenerate them with
 `python tests/metrics/stage2.py --working-tree`. The compiler-size increase
 is 8,704 B (~0.99%), and code LOC grows by 216 (~1.3%). Runtime assembly and
 frozen Stage 1 are not altered. A measured **~15%** speedup is useful but is

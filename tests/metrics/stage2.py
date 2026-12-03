@@ -174,11 +174,14 @@ def working(encoder) -> dict:
             if file.is_file():
                 name = file.relative_to(ROOT).as_posix()
                 if classify(name):
-                    files[name] = file.read_bytes()
+                    # Compare the WORKTREE to Git blob objects, not to the
+                    # OS-specific checkout representation. Git stores these
+                    # text files with LF; Windows may check them out as CRLF.
+                    files[name] = file.read_bytes().replace(bytes([13, 10]), bytes([10]))
     data = count_tree(files, encoder)
     data['sha'] = 'WORKTREE'
     data['date'] = ''
-    data['subject'] = 'uncommitted working tree (not a validated commit)'
+    data['subject'] = 'uncommitted working tree (LF normalized, not a validated commit)'
     return data
 
 
