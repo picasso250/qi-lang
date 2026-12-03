@@ -28,7 +28,7 @@ def main() -> int:
     parser.add_argument("--skip-stage0", action="store_true",
                         help="Skip Python stage-0 unit/e2e tests")
     parser.add_argument("--linux-vm", action="store_true",
-                        help="Also boot Qi floats on a real Linux kernel via QEMU (optional)")
+                        help="Also boot Qi floating-point and TCP-loopback tests in QEMU (optional)")
     args = parser.parse_args()
 
     failed: list[str] = []

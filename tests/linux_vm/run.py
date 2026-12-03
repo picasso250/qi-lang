@@ -133,7 +133,7 @@ def boot_case(
     return parse_guest_status(log, token, result.returncode, logfile), log
 
 
-def float_sources(work: Path) -> list[tuple[str, Path, bytes]]:
+def standard_sources(work: Path) -> list[tuple[str, Path, bytes]]:
     # Reuse the independent exact-Fraction oracle from the standard float suite.
     spec = importlib.util.spec_from_file_location("qi_float_vectors", ROOT / "tests/floats/run.py")
     if spec is None or spec.loader is None:
@@ -148,6 +148,8 @@ def float_sources(work: Path) -> list[tuple[str, Path, bytes]]:
         ("features", ROOT / "tests/floats/features.qi", b"native floats OK"),
         ("oracle", oracle, b"oracle OK"),
         ("roundtrip", roundtrip, b"roundtrip OK"),
+        # M8 Step 1: genuine two-process loopback TCP on this kernel.
+        ("m8_loopback", ROOT / "tests/m8/loopback_vm.qi", b"QI_M8_LOOPBACK_OK"),
     ]
 
 
@@ -183,7 +185,7 @@ def main() -> int:
             if args.program:
                 cases = [("custom", args.program.resolve(), None)]
             else:
-                cases = float_sources(work)
+                cases = standard_sources(work)
             for name, source, expected_output in cases:
                 status, log = boot_case(
                     name, source, compiler, supervisor, token, qemu, kernel, args.timeout, work,

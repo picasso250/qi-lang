@@ -1,0 +1,113 @@
+# M8 Step 1: true Linux loopback TCP echo in a QEMU guest.
+# This runs as /test under the existing Qi Linux VM supervisor.
+# Deliberately uses raw Linux syscalls: no compiler or TCP runtime changes.
+# Parent and child are separate Linux processes, created by fork(2).
+
+fun fail(where: str, code: i64): void {
+    println("QI_M8_FAIL:" + where + ":" + itoa(code))
+    exit(1)
+}
+
+fun close_fd(fd: i64): void {
+    let rc = syscall(3, fd)
+    if rc != 0 { fail("close", rc) }
+}
+
+# TCP is a byte stream: read/write may transfer fewer bytes than requested.
+fun write_all(fd: i64, buf: list[u8]): void {
+    let pos = 0
+    for pos < buf.len {
+        let n = syscall(1, fd, buf.data + pos, buf.len - pos)
+        if n <= 0 { fail("write_all", n) }
+        pos += n
+    }
+}
+
+fun read_exact(fd: i64, buf: list[u8]): void {
+    let pos = 0
+    for pos < buf.len {
+        let n = syscall(0, fd, buf.data + pos, buf.len - pos)
+        if n <= 0 { fail("read_exact", n) }
+        pos += n
+    }
+}
+
+fun enable_loopback(): void {
+    # socket(AF_INET, SOCK_DGRAM, 0) for network-interface ioctl.
+    let fd = syscall(41, 2, 2, 0)
+    if fd < 0 { fail("ioctl_socket", fd) }
+    # struct ifreq: char ifr_name[16], short ifr_flags at offset 16.
+    let ifr: list[u8] = list_fill(40, u8(0))
+    ifr[0] = 'l'
+    ifr[1] = 'o'
+    # SIOCGIFFLAGS: preserve existing interface flags before setting IFF_UP.
+    let read_flags = syscall(16, fd, 0x8913, ifr.data)
+    if read_flags < 0 { fail("SIOCGIFFLAGS", read_flags) }
+    ifr[16] = u8(i64(ifr[16]) | 1)
+    let set_flags = syscall(16, fd, 0x8914, ifr.data)
+    if set_flags < 0 { fail("SIOCSIFFLAGS", set_flags) }
+    close_fd(fd)
+}
+
+fun address_loopback(): list[u8] {
+    # struct sockaddr_in, little-endian AF_INET, network-order port/IP.
+    let addr: list[u8] = list_fill(16, u8(0))
+    addr[0] = 2
+    addr[4] = 127
+    addr[7] = 1
+    ret addr
+}
+
+fun main(): void {
+    if host_os() != "linux" { exit(90) }
+    enable_loopback()
+    println("QI_M8_LOOPBACK_UP")
+
+    let listen_fd = syscall(41, 2, 1, 0)
+    if listen_fd < 0 { fail("listen_socket", listen_fd) }
+    let addr = address_loopback()
+    # Bind ephemeral port (port=0), avoid fixed ports/races.
+    let bound = syscall(49, listen_fd, addr.data, addr.len)
+    if bound < 0 { fail("bind", bound) }
+    let listening = syscall(50, listen_fd, 1)
+    if listening < 0 { fail("listen", listening) }
+    let addrlen: list[u8] = list_fill(4, u8(0))
+    addrlen[0] = 16
+    let got = syscall(51, listen_fd, addr.data, addrlen.data)
+    if got < 0 { fail("getsockname", got) }
+    if addr[2] == 0 && addr[3] == 0 { fail("ephemeral_port_zero", 0) }
+
+    let pid = syscall(57)
+    if pid < 0 { fail("fork", pid) }
+    if pid == 0 {
+        close_fd(listen_fd)
+        let client_fd = syscall(41, 2, 1, 0)
+        if client_fd < 0 { fail("client_socket", client_fd) }
+        let connected = syscall(42, client_fd, addr.data, addr.len)
+        if connected < 0 { fail("connect", connected) }
+        let payload: list[u8] = [u8(80), u8(73), u8(78), u8(71)]
+        write_all(client_fd, payload)
+        let reply: list[u8] = list_fill(4, u8(0))
+        read_exact(client_fd, reply)
+        if reply[0] != 80 || reply[1] != 73 || reply[2] != 78 || reply[3] != 71 {
+            fail("client_echo_mismatch", 0)
+        }
+        close_fd(client_fd)
+        println("QI_M8_CLIENT_OK")
+        exit(0)
+    }
+
+    let accepted = syscall(43, listen_fd, 0, 0)
+    if accepted < 0 { fail("accept", accepted) }
+    let bytes: list[u8] = list_fill(4, u8(0))
+    read_exact(accepted, bytes)
+    write_all(accepted, bytes)
+    close_fd(accepted)
+    close_fd(listen_fd)
+
+    let status: list[u8] = list_fill(4, u8(0))
+    let waited = syscall(61, pid, status.data, 0, 0)
+    if waited != pid { fail("wait4", waited) }
+    if status[0] != 0 || status[1] != 0 { fail("child_exit_status", i64(status[1])) }
+    println("QI_M8_LOOPBACK_OK")
+}
