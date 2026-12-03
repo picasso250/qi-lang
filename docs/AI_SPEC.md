@@ -1,4 +1,4 @@
-# Qi AI Spec (M9.2 Implemented Subset)
+# Qi AI Spec (Open !T, after M10)
 
 > Use `qi check` for diagnostics and `qi test` to run native tests.
 
@@ -42,7 +42,7 @@ qi fmt   [--check] [--stdout] <file.qi | pkg_dir>...
   - `slice[T]`: read-only zero-copy view (`xs[a..b]`, `xs[a..]`, `xs[..b]`, `xs[..]`, bounds-checked, end-exclusive; range on `str` returns `str`).
   - `map[K, V]`: GC hash table, empty `{}`, `m.len`, `m.set(k, v)`, `m.get(k): option[V]`, `m.has(k): bool`, `m.del(k): bool`, `m.keys(): list[K]` (unspecified order). `K` must be immutable (`E0316` for structs/lists/slices/maps/`fun`).
   - `[a, b]` and `{k: v, ...}` accept newlines and trailing commas. Expected types flow into nested `[]`/`{}`/`none`/`ok`/`err`/`0..255`; without context, the first entry sets types; empty literals need context (`E0403`); duplicate map keys keep last value.
-  - `option[T]`: `some(v)` / `none`; `result[T, E]`: `ok(v)` (or `ok()` for `void`) / `err(e)`. Both infer from context.
+  - `option[T]`: `some(v)` / `none`; `!T`: `ret value` for success and `ret fail(error_value)` for failure (ordinary `match` uses `ok(v)` / `err(e)`). `result[T,E]` and contextual `ok` / `err` remain available only for migrating older code.
 - User types: `type Name { f: T ... }` (full-field literal `Name { f: e }`: `E0204` missing, `E0309` unknown, `E0404` dup); `enum Name { Unit, Tuple(T), Struct { a: A } }` (recursive tagged union).
 - Strict `bool` on `if`/`for`/`&&`/`||`/`!`/`assert`. Value `==`/`!=` works on scalars, `str`, structs, enums, `option`, `result`; rejected on `void`, `list`, `slice`, `map`, `fun` (`E0313`).
 - Function types `fun(A, B): R` and value-capture closures `fun(x: i64): i64 { ret x + base }` (explicit types; writing captured names is `E0317`; `main`/builtins/externs/private imports cannot be taken as values; call expressions directly: `cbs[0](x)`).
@@ -63,40 +63,15 @@ qi fmt   [--check] [--stdout] <file.qi | pkg_dir>...
   `*_windows_test.qi` and `*_test_windows.qi` (likewise Linux) are recognized
   and always excluded from production `qi build`. Prefer the former spelling.
   These packages remain experimental.
-- **`match`** works as an expression (`ret match e { ... }`, `let v = match e { ... }`) or statement (`match e { ... }`) over `enum`, `option[T]`, `result[T, E]`, and `bool`:
+- **`match`** works as an expression (`ret match e { ... }`, `let v = match e { ... }`) or statement (`match e { ... }`) over `enum`, `option[T]`, `!T` (and legacy `result[T, E]`), and `bool`:
   - Patterns: `Enum.Unit`, `Enum.Tuple(x)`, `Enum.Struct { a, b }` (and `alias.Enum.Variant`), `some(x)`, `none`, `ok(v)`, `err(e)`, `true`, `false`, `_`.
   - After `=>`, write a value, a statement block, or a single `ret`/`break`/`continue`/assignment (`=`, `+=`, `-=`); a map literal is a value. A branch that exits on every path fits any peer type in `match` or `if`. An exhaustive match whose arms all return satisfies the function’s return check.
   - Missing variants are `E0401` (lists full variant payload shapes); duplicate/unreachable arms are `E0402`.
-- **`?`**: in a function or closure returning `option[U]` or `result[U, E]`, `expr?` unwraps `some`/`ok` and on `none`/`err` returns that wrapper (`post` still runs). The other wrapper, a plain value, or a mismatched `result` error is `E0406`. Any other return type is `E0405`.
-- **Native M9.2 inferred error sets (`!T`):**
-  - `fun read(path: str): !str { ... }` means a function that produces `str` on
-    success and automatically infers a **closed** set of nominal error types.
-    `let n = fs.write(...)?` propagates the `fs.Error` type; `ret fail(Error.Bad)`
-    introduces a directly constructed error; `ret value` wraps success in `ok`.
-    For `!void`, use bare `ret` to return success.
-  - Errors are compared **by canonical nominal type identity**, not their
-    spellings or origin order. `{fs.Error, net.Error}` is the same set as
-    `{net.Error, fs.Error}`. A single `fs.Error` from two calls remains one
-    error type. Structurally equal *sets* are equal, but distinct nominal
-    `Error` declarations are not conflated.
-  - Callers write `match run() { ok(v) => ...; err(e: fs.Error) => ... }`,
-    with one `err(e: Type)` arm per possible error type. The ordinary import
-    syntax still applies: `import "std/fs" as filesystem` permits
-    `err(e: filesystem.Error)`. `E0401` lists missing typed handlers;
-    `E0402` rejects duplicates. In `!T` matches `err(e)` and wildcard `_`
-    are **not** exhaustive and are rejected rather than swallowing new types.
-    An impossible error-type arm also produces `E0401`.
-  - Errors propagate through static function calls, package calls, statically
-    known receiver methods, and local or parameter `result[T,E]` values. The
-    inference pass computes a least fixed point over recursive `!T` calls.
-    If it cannot resolve a `?` source, compilation fails (`E0406`) rather
-    than assuming there is no error. General higher-order/closure effect
-    polymorphism is not yet implemented.
-  - `result[T,E]` and its original `?`, `ok`, `err`, `match` behavior **remain
-    unchanged**. Public `!T` functions must not expose a private error enum
-    (`E0504`). The internal tagged layout is an implementation detail of
-    whole-program compilation, not a promise of separately compiled binary
-    compatibility.
+- **`?`**: in a function or closure returning `option[U]` or `!U` (legacy `result[U, E]` supported), `expr?` unwraps `some`/`ok` and on `none`/`err` returns that wrapper (`post` still runs). The other wrapper, a plain value, or a mismatched `result` error is `E0406`. Any other return type is `E0405`.
+- **Open, first-class `!T` (current preferred error model):** `!T` is a tagged success-or-failure value; it is valid in function returns, local annotations, parameters, struct fields, `list[!T]`, and `option[!T]`. A function signature is stable even if the implementation adds a new source of failure. `!T` is represented internally as `result[T, error]`, but source-level `result[T,E]` is **legacy compatibility syntax** and should not be used for new APIs. The previous whole-program inferred closed error sets were removed.
+- **Creating and propagating failures:** `fun load(): !str { ret "ready" }` automatically returns success. `ret fail(MyError.Bad)` creates a failure with its original nominal type and payload. In `!void`, bare `ret` succeeds. `let x = read()?` propagates a failure with `?`, and returning another `!T` directly forwards it. When a legacy `result[T,E]` is propagated with `?` into `!T`, its `E` is boxed once as an open `error`. Already-open errors are passed through without reboxing.
+- **Handling and inspecting:** `match v { ok(x) => ...; err(e) => ... }` covers every `!T` (the error arm is not enumerated by type). An `error` value has `e.message(): str` (default `Type.Variant` for enums, original text for string errors), `e.is(ErrorType): bool`, and `e.as(ErrorType): option[ErrorType]`; the latter recovers the original value, including enum payload. These are intrinsic, statically checked operations; `e.as` cannot name a private external type. Default messages do not serialize payload fields; call `e.as(Type)` and the type's ordinary `message()` method for application-specific formatting.
+- **Tradeoff:** compilation does not enforce exhausting *every future error source* across module boundaries. Code that needs to branch on specific cases should work with a named error enum and an exhaustive `match` on that enum after `e.as(Type)`; no inferred set silently changes the public signature. There is no general exception handler or hidden recovery.
 - **`??`**: below `||`, right-associative. Left must be `option[T]` or `result[T, E]` (`E0313`). `some`/`ok` yields `T` and skips the RHS; `none`/`err` evaluates a value in context `T` (`[]`, `{}`, `none`, `ok`, `err`, `0..255`), or one `ret`/`break`/`continue`, or `panic`. A bad value is `E0304`. `a ?? b + c` means `a ?? (b + c)`.
 - **Receiver methods** (Go-style static dispatch, no inheritance, no overloading):
   `pub fun (p: Point) sum(): i64 { ret p.x + p.y }` → call as `p.sum()`. Method names cannot collide with struct fields (`E0201`).
@@ -141,15 +116,15 @@ let text = str_new(buf.data, buf.len)
 - Synchronous blocking IPv4 TCP is provided by the **ordinary Qi folder package**
   `lib/net/` (import relative to the caller, e.g. `import "../../lib/net"`). This
   package is experimental and requires **explicit** socket `.close()` calls.
-- `net.listen(ip: str, port: i64): result[net.TcpListener, net.Error]` supports
+- `net.listen(ip: str, port: i64): !net.TcpListener` supports
   port `0` for a dynamically chosen listener port; use `listener.local_port()`
   and `listener.accept()` to get `net.TcpStream`.
-- `net.connect(ip: str, port: i64): result[net.TcpStream, net.Error]` requires a
+- `net.connect(ip: str, port: i64): !net.TcpStream` requires a
   dotted-decimal IPv4 literal (no DNS).
-- `stream.read(buf: list[u8]): result[i64, net.Error]` fills up to `buf.len` bytes,
-  where `ok(0)` **means EOF**. It rejects empty buffers. `stream.write_some(data:
-  slice[u8]): result[i64, net.Error]` permits partial writes; use
-  `stream.write_all(data: slice[u8]): result[void, net.Error]` for complete writes.
+- `stream.read(buf: list[u8]): !i64` fills up to `buf.len` bytes,
+  where successful `0` **means EOF**. It rejects empty buffers. `stream.write_some(data:
+  slice[u8]): !i64` permits partial writes; use
+  `stream.write_all(data: slice[u8]): !void` for complete writes.
   `buf[..]` makes a zero-copy slice of a `list[u8]`.
 - `net.Error` exposes structured categories and `.message()`. Handles are plain
   copyable structs with **no automatic destructor**; don't copy and double-close
@@ -180,6 +155,7 @@ fun (e: Expr) eval(): i64 {
     }
 }
 
+# Legacy compatibility example; new error-handling APIs should use !T.
 fun divide(a: i64, b: i64): result[i64, str] {
     if b == 0 {
         ret err("division by zero")

@@ -1,8 +1,8 @@
 import "std/fs"
 import "../../lib/net"
 
-# Both error types have stable nominal identities; the collection of types
-# is anonymous, canonicalized and closed. No generated enum name is exposed.
+# Both error types retain their nominal identities inside open !T values.
+# Internal calls can gain new error sources without changing this signature.
 fun write_then_connect(path: str): !i64 {
     let n = fs.write(path, bytes("network-probe"))?
     let stream = net.connect("not-ip", 80)?
@@ -25,8 +25,13 @@ fun main(): void {
     let value = if true { write_then_connect(path) } else { reverse(path) }
     match value {
         ok(_) => panic("network connect must reject invalid IP")
-        err(e: fs.Error) => panic("unexpected fs error")
-        err(e: net.Error) => assert(e == net.Error.InvalidAddr)
+        err(e) => {
+            assert(e.is(net.Error))
+            match e.as(net.Error) {
+                some(original) => assert(original == net.Error.InvalidAddr)
+                none => panic("lost net error")
+            }
+        }
     }
     assert(os_remove(path) == 0)
     println("QI_M9_2_NET_OK")

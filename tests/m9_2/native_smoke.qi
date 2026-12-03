@@ -28,13 +28,18 @@ fun main(): void {
     let result = combined(path, false)
     match result {
         ok(n) => assert(n == 14)
-        err(e: fs.Error) => panic("unexpected fs error")
-        err(e: LocalError) => panic("unexpected local error")
+        err(e) => panic("unexpected error: " + e.message())
     }
     let failed = fail_local()
     match failed {
         ok(_) => panic("should fail")
-        err(e: LocalError) => assert(e == LocalError.Missing)
+        err(e) => {
+            assert(e.is(LocalError))
+            match e.as(LocalError) {
+                some(original) => assert(original == LocalError.Missing)
+                none => panic("lost original error")
+            }
+        }
     }
     assert(os_remove(path) == 0)
     println("QI_M9_2_NATIVE_OK")

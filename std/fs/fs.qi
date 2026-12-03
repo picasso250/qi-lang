@@ -26,17 +26,17 @@ pub fun list_dir_unchecked(path: str): list[str] {
     ret os_list_dir(path)
 }
 
-pub fun write(path: str, data: list[u8]): result[i64, Error] {
+pub fun write(path: str, data: list[u8]): !i64 {
     let written = write_file(path, data)
     if written != data.len {
-        ret err(Error.Io)
+        ret fail(Error.Io)
     }
-    ret ok(written)
+    ret written
 }
 
-pub fun remove(path: str): result[void, Error] {
+pub fun remove(path: str): !void {
     if os_remove(path) != 0 {
-        ret err(Error.Io)
+        ret fail(Error.Io)
     }
-    ret ok()
+    ret
 }

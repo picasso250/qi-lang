@@ -1,0 +1,46 @@
+enum ReadError {
+    Missing(str)
+    PermissionDenied
+}
+
+fun read(path: str): !str {
+    if path == "bad" {
+        ret fail(ReadError.Missing(path))
+    }
+    ret "ok"
+}
+
+fun middle(path: str): !str {
+    let value = read(path)?
+    ret value
+}
+
+fun deep(path: str): !str {
+    ret middle(path)?
+}
+
+fun main(): void {
+    let success: !str = deep("good")
+    match success {
+        ok(value) => assert(value == "ok")
+        err(e) => panic("unexpected error")
+    }
+
+    let failed: !str = deep("bad")
+    match failed {
+        ok(value) => panic("should fail")
+        err(e) => {
+            assert(e.message() == "ReadError.Missing")
+            assert(e.is(ReadError))
+            assert(!e.is(str))
+            match e.as(ReadError) {
+                some(original) => match original {
+                    ReadError.Missing(path) => assert(path == "bad")
+                    ReadError.PermissionDenied => panic("wrong kind")
+                }
+                none => panic("lost error payload")
+            }
+        }
+    }
+    println("QI_OPEN_ERROR_OK")
+}

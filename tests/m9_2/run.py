@@ -1,7 +1,12 @@
 #!/usr/bin/env python3
-"""M9.2 native !T, anonymous error sets, typed matches and backwards compatibility."""
+"""Open error ABI regression: M9.2 suites migrated from inferred error sets.
+
+Unlike the retired inference contract, changing callee implementation must
+NOT force caller changes. Exercise failure identity and payload on both images.
+"""
 from __future__ import annotations
 
+import json
 import subprocess
 import sys
 import tempfile
@@ -22,201 +27,118 @@ EXAMPLES = [
 def qi(*args: str, success: bool = True) -> subprocess.CompletedProcess[str]:
     proc = subprocess.run([str(COMPILER), *map(str, args)], cwd=ROOT,
                           capture_output=True, text=True, timeout=35)
-    assert (proc.returncode == 0) == success, (args, proc.stdout, proc.stderr)
+    assert (proc.returncode == 0) == success, (args, proc.stdout[:2000], proc.stderr)
     return proc
 
 
-def negative(source: str, codes: tuple[str, ...], work: Path) -> str:
-    file = work / 'bad.qi'
+def negative(work: Path, source: str, code: str) -> None:
+    path = work / 'invalid.qi'
+    path.write_text(source, encoding='utf8')
+    result = qi('check', '--error-format=json', path, success=False)
+    codes = [item['code'] for item in json.loads(result.stdout)]
+    assert code in codes, (code, codes, result.stdout[:2500])
+
+
+def execute(work: Path, name: str, source: str, expect: str) -> None:
+    file = work / (name + '.qi')
     file.write_text(source, encoding='utf8')
-    outcome = qi('check', str(file), success=False)
-    for code in codes:
-        assert f'error[{code}]' in outcome.stdout, (code, outcome.stdout)
-    return outcome.stdout
+    image = work / (name + ('.exe' if HOST == 'windows' else ''))
+    qi('build', '-o', image, file)
+    result = subprocess.run([str(image)], cwd=ROOT, capture_output=True,
+                            text=True, timeout=20)
+    assert result.returncode == 0 and result.stdout.strip() == expect, (
+        name, result.returncode, result.stdout, result.stderr)
 
 
 def main() -> None:
     assert COMPILER.is_file(), 'build Qi with python build.py first'
-    with tempfile.TemporaryDirectory(dir=ROOT / 'build', prefix='m9_2-',
-                                     ignore_cleanup_errors=True) as dir_name:
-        work = Path(dir_name)
+    with tempfile.TemporaryDirectory(dir=ROOT / 'build', prefix='open-errors-',
+                                     ignore_cleanup_errors=True) as dirname:
+        work = Path(dirname)
         for name, expected in EXAMPLES:
             source = HERE / name
             for target in ('windows', 'linux'):
-                qi('check', '--target', target, str(source))
+                qi('check', '--target', target, source)
                 binary = work / f'{Path(name).stem}-{target}'
                 if target == 'windows':
                     binary = binary.with_suffix('.exe')
-                qi('build', '--target', target, '-o', str(binary), str(source))
-                assert binary.read_bytes().startswith(
-                    b'MZ' if target == 'windows' else b'\x7fELF')
+                qi('build', '--target', target, '-o', binary, source)
+                assert binary.read_bytes().startswith(b'MZ' if target == 'windows' else b'\x7fELF')
                 if target == HOST:
                     result = subprocess.run([str(binary)], cwd=ROOT,
                                             capture_output=True, text=True, timeout=20)
                     assert result.returncode == 0 and result.stdout.strip() == expected, (
                         name, result.returncode, result.stdout, result.stderr)
-        print('PASS M9.2 native !T filesystem, TCP, local/variable errors and cross-package PE/ELF')
+        print('PASS open !T: filesystem/TCP/cross-package identity, values, PE/ELF')
 
-        # Existing ordinary result has *unchanged* matching and propagation.
-        normal = '''enum E { Broken }
-fun old(): result[i64, E] { ret err(E.Broken) }
-fun run(): result[i64, E] {
-    let x = old()?
-    ret ok(x)
-}
-fun main(): void {
-    match run() {
-        ok(_) => panic("expected error")
-        err(e) => assert(e == E.Broken)
-    }
-    println("OLD_RESULT_OK")
-}
-'''
-        legacy = work / 'ordinary_result.qi'
-        legacy.write_text(normal, 'utf8')
-        image = work / ('ordinary_result.exe' if HOST == 'windows' else 'ordinary_result')
-        qi('build', '-o', image, legacy)
-        proc = subprocess.run([str(image)], cwd=ROOT, capture_output=True,
-                              text=True, timeout=15)
-        assert proc.returncode == 0 and proc.stdout.strip() == 'OLD_RESULT_OK'
-        print('PASS M9.2 ordinary result[T,E] and ? behavior unchanged')
-        common = '''enum FirstError { One }
-enum SecondError { Two }
-fun first(): !i64 { ret fail(FirstError.One) }
-fun second(): !i64 { ret fail(SecondError.Two) }
-fun both(): !i64 {
-    let a = first()?
-    let b = second()?
-    ret a + b
-}
-'''
-        incomplete = common + '''fun main(): void {
-    match both() {
-        ok(_) => {}
-        err(e: FirstError) => {}
-    }
-}
-'''
-        report = negative(incomplete, ('E0401',), work)
-        assert 'err(e: SecondError)' in report, report
-        print('PASS M9.2 new error requires explicit new handler (precise E0401)')
-        # The caller source is unchanged; only the callee gains an additional
-        # propagated error. The compiler must invalidate the old typed match.
-        before = '''enum Left { A }
-enum Right { B }
-fun newly_called(): !i64 { ret fail(Right.B) }
-fun service(): !i64 { ret fail(Left.A) }
+        # A signature remains stable when the implementation gains a new source of failure.
+        before = '''enum Original { A }
+enum Later { B }
+fun extra(): !i64 { ret fail(Later.B) }
+fun service(): !i64 { ret fail(Original.A) }
 fun main(): void {
     match service() {
-        ok(_) => assert(true)
-        err(e: Left) => assert(true)
+        ok(_) => panic("unexpected success")
+        err(e) => println(e.message())
     }
 }
 '''
-        original = work / 'evolution.qi'
-        original.write_text(before, 'utf8')
-        qi('check', original)
-        after = before.replace('fun service(): !i64 { ret fail(Left.A) }',
-                               chr(10).join([
-                                   'fun service(): !i64 {',
-                                   '    let _ignored = newly_called()?',
-                                   '    ret fail(Left.A)',
-                                   '}',
-                               ]))
-        original.write_text(after, 'utf8')
-        changed = qi('check', original, success=False)
-        assert 'E0401' in changed.stdout and 'err(e: Right)' in changed.stdout, changed.stdout
-        print('PASS M9.2 real implementation change invalidates unchanged caller')
+        execute(work, 'before', before, 'Original.A')
+        after = before.replace('fun service(): !i64 { ret fail(Original.A) }',
+                               'fun service(): !i64 {\n    let x = extra()?\n    ret x\n}')
+        execute(work, 'after', after, 'Later.B')
+        print('PASS open !T: changed internal error origin, unchanged signature and caller')
 
-        # A wildcard is intentionally not a substitute for typed error arms.
-        no_handler = common + '''fun main(): void {
-    match both() {
-        ok(_) => {}
-    }
-}
-'''
-        report = negative(no_handler, ('E0401',), work)
-        assert 'FirstError' in report and 'SecondError' in report
-        wildcard = common + '''fun main(): void {
-    match both() {
-        ok(_) => {}
-        err(_) => {}
-    }
-}
-'''
-        negative(wildcard, ('E0401',), work)
-        non_typed = common + '''fun main(): void {
-    match both() {
-        ok(_) => {}
-        _ => {}
-    }
-}
-'''
-        negative(non_typed, ('E0401',), work)
-        print('PASS M9.2 no handler, wildcard and untyped err cannot silence effects')
-
-        duplicate = common + '''fun main(): void {
-    match both() {
-        ok(_) => {}
-        err(e: FirstError) => {}
-        err(e: FirstError) => {}
-        err(e: SecondError) => {}
-    }
-}
-'''
-        negative(duplicate, ('E0402',), work)
-        unknown = common + '''fun main(): void {
-    match first() {
-        ok(_) => {}
-        err(e: FirstError) => {}
-        err(e: SecondError) => {}
-    }
-}
-'''
-        negative(unknown, ('E0401',), work)
-        print('PASS M9.2 duplicate and impossible error handlers rejected')
-
-        # !T return and public error visibility are validated by the real Qi
-        # semantic checker, not by the old external Python PoC.
-        privacy = '''enum Hidden { Bad }
-pub fun expose(): !i64 {
-    ret fail(Hidden.Bad)
-}
-'''
-        report = negative(privacy, ('E0504',), work)
-        assert 'private error type' in report
-        invalid_success = '''fun wrong(): !i64 { ret "unexpected" }
-'''
-        negative(invalid_success, ('E0305',), work)
-        invalid_propagate = '''enum E { Bad }
-fun child(): !i64 { ret fail(E.Bad) }
-fun parent(): result[i64, str] {
-    let x = child()?
-    ret ok(x)
-}
-'''
-        negative(invalid_propagate, ('E0406',), work)
-        print('PASS M9.2 public private-error escape, wrong success, and invalid ? rejected')
-
-        # Empty closed error set is a valid success-only !T, with exactly one
-        # required match arm; no fake enum name or synthetic error appears.
-        empty_effect = '''fun only_success(): !i64 { ret 9 }
+        private_dir = work / 'privacy'
+        private_dir.mkdir()
+        pkg_dir = private_dir / 'lib'
+        pkg_dir.mkdir()
+        (pkg_dir / 'lib.qi').write_text('''enum Secret { Hidden(i64) }
+pub fun sample(): !i64 { ret fail(Secret.Hidden(42)) }
+''', encoding='utf8')
+        (private_dir / 'main.qi').write_text('''import "lib"
 fun main(): void {
-    match only_success() {
-        ok(n) => assert(n == 9)
+    match lib.sample() {
+        ok(_) => panic("bad")
+        err(e) => assert(e.message() == "lib.Secret.Hidden")
     }
-    println("EMPTY_EFFECT_OK")
+    println("PRIVATE_OK")
 }
-'''
-        src = work / 'empty.qi'
-        src.write_text(empty_effect, encoding='utf8')
-        image = work / ('empty.exe' if HOST == 'windows' else 'empty')
-        qi('build', '-o', image, src)
-        done = subprocess.run([str(image)], cwd=ROOT, capture_output=True,
-                              text=True, timeout=15)
-        assert done.returncode == 0 and done.stdout.strip() == 'EMPTY_EFFECT_OK'
-        print('PASS M9.2 canonical empty structural error set')
-    print('PASS M9.2 native compiler feature, not experimental source transpilation')
+''', encoding='utf8')
+        file = private_dir / 'main.qi'
+        image = work / ('private.exe' if HOST == 'windows' else 'private')
+        qi('build', '-o', image, file)
+        result = subprocess.run([str(image)], cwd=ROOT, capture_output=True,
+                                text=True, timeout=20)
+        assert result.returncode == 0 and result.stdout.strip() == 'PRIVATE_OK', result.stdout
+        print('PASS open !T: private errors may remain private across package boundaries')
+
+        negative(work, '''fun invalid(): !i64 { ret "unexpected" }
+''', 'E0305')
+        negative(work, '''fun broken(): !i64 {
+    let x: option[i64] = some(1)
+    ret x?
+}
+''', 'E0406')
+        negative(work, '''enum MyError { Oops }
+fun f(): !i64 { ret fail(MyError.Oops) }
+fun main(): void {
+    match f() { ok(n) => println(itoa(n)) }
+}
+''', 'E0401')
+        negative(work, '''fun main(): void {
+    let a: !i64 = 0
+    match a { ok(v) => println(itoa(v)), err(_) => {} }
+}
+''', 'E0304')
+        negative(work, '''enum E { A }
+fun f(): !i64 { ret fail(E.A) }
+fun main(): void {
+    match f() { ok(n) => {}, err(e) => e.as(Nonexistent) }
+}
+''', 'E0203')
+        print('PASS open !T: invalid successful return, option mismatch, exhaustive match, typing, projection diagnostics')
+    print('PASS open error carrier; retired inferred error-set tests replaced by stable ABI checks')
 
 
 if __name__ == '__main__':

@@ -1,0 +1,102 @@
+#!/usr/bin/env python3
+"""Open !T contract: native values, precise payload recovery, cross-target ABI."""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[2]
+HERE = Path(__file__).resolve().parent
+COMPILER = ROOT / 'build' / ('qi.exe' if sys.platform.startswith('win') else 'qi')
+HOST = 'linux' if sys.platform.startswith('linux') else 'windows'
+
+
+def qi(*args: object, success: bool = True) -> str:
+    proc = subprocess.run([str(COMPILER), *[str(v) for v in args]], cwd=ROOT,
+                          capture_output=True, text=True, timeout=35)
+    assert (proc.returncode == 0) == success, (args, proc.returncode, proc.stdout[:4000], proc.stderr[:1000])
+    return proc.stdout
+
+
+def main() -> None:
+    with tempfile.TemporaryDirectory(dir=ROOT / 'build', prefix='open-error-') as dirname:
+        d = Path(dirname)
+        for source, expected in ((HERE / 'open.qi', 'QI_OPEN_ERROR_OK'),
+                                 (HERE / 'first_class.qi', 'QI_FIRST_CLASS_OK')):
+            for target in ('windows', 'linux'):
+                qi('check', '--target', target, source)
+                binary = d / (source.stem + '-' + target + ('.exe' if target == 'windows' else ''))
+                qi('build', '--target', target, '-o', binary, source)
+                assert binary.read_bytes().startswith(b'MZ' if target == 'windows' else b'\x7fELF'), binary
+                if target == HOST:
+                    out = subprocess.run([str(binary)], cwd=ROOT, capture_output=True,
+                                         text=True, timeout=15)
+                    assert out.returncode == 0 and out.stdout.strip() == expected, (source, out.stdout, out.stderr)
+        print('PASS open !T: two host programs, first-class containers, recoverable enum payload, PE & ELF')
+
+        # A separately-named source simulates a legacy nominal result moving
+        # through a modern open !T function without losing its original value.
+        typed = d / 'typed_lift.qi'
+        typed.write_text('''enum E { Corrupt(str) }
+fun low(): result[i64, E] { ret err(E.Corrupt("raw")) }
+fun high(): !i64 { ret low()? }
+fun again(): !i64 { ret high()? }
+fun main(): void {
+    match again() {
+        ok(_) => panic("should fail")
+        err(e) => {
+            assert(e.message() == "E.Corrupt")
+            match e.as(E) {
+                some(value) => match value {
+                    E.Corrupt(msg) => assert(msg == "raw")
+                }
+                none => panic("lost legacy error")
+            }
+        }
+    }
+    println("QI_TYPED_LIFT_OK")
+}
+''', encoding='utf8')
+        image = d / ('typed_lift.exe' if HOST == 'windows' else 'typed_lift')
+        qi('build', '-o', image, typed)
+        p = subprocess.run([str(image)], capture_output=True, text=True, timeout=15)
+        assert p.returncode == 0 and p.stdout.strip() == 'QI_TYPED_LIFT_OK', (p.returncode, p.stdout, p.stderr)
+        print('PASS open !T: legacy typed result to open error preserves type and payload through hops')
+
+        text_file = d / 'string_failure.qi'
+        text_file.write_text('''fun low(): !i64 { ret fail("disk full") }
+fun high(): !i64 { ret low()? }
+fun main(): void {
+    match high() {
+        ok(_) => panic("wrong")
+        err(e) => {
+            assert(e.message() == "disk full")
+            assert(e.as(str) == some("disk full"))
+            assert(!e.is(i64))
+        }
+    }
+    println("QI_STRING_ERROR_OK")
+}
+''', encoding='utf8')
+        image = d / ('string_failure.exe' if HOST == 'windows' else 'string_failure')
+        qi('build', '-o', image, text_file)
+        p = subprocess.run([str(image)], capture_output=True, text=True, timeout=15)
+        assert p.returncode == 0 and p.stdout.strip() == 'QI_STRING_ERROR_OK', (p.returncode, p.stdout)
+        print('PASS open !T: human-readable string errors pass unchanged through propagation')
+
+        bad = d / 'invalid.qi'
+        bad.write_text('''fun main(): void {
+    let x: !i64 = 4
+}
+''', encoding='utf8')
+        errors = json.loads(qi('check', '--error-format=json', bad, success=False))
+        assert any(x['code'] == 'E0304' for x in errors), errors
+        print('PASS open !T: explicit assignment cannot silently wrap a bare value')
+    print('PASS open error language contract')
+
+
+if __name__ == '__main__':
+    main()

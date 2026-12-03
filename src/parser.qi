@@ -534,7 +534,9 @@ fun parse_closure(p: Parser): AstExpr {
 }
 fun parse_type(p: Parser): str {
     if check(p, "BANG") == 1 {
-        ret "!" + parse_type(p)
+        # Lower at the parser boundary so list[!T], option[!T],
+        # and function arguments do not become ambiguous suffix types.
+        ret "result[" + parse_type(p) + ",error]"
     }
     let t = peek(p)
     if t.kind == "FUN" {

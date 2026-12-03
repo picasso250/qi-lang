@@ -33,7 +33,6 @@ SOURCES = (
     "src/decimal.qi",
     "src/parser.qi",
     "src/sema.qi",
-    "src/effects.qi",
     "src/codegen.qi",
     "src/asm.qi",
     "src/pe.qi",

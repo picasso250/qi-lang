@@ -10,14 +10,19 @@ fun main(): void {
     let got = if true { app.first(path) } else { app.second(path) }
     match got {
         ok(_) => panic("expected local error")
-        err(e: filesystem.Error) => panic("expected LocalError, got Fs")
-        err(e: app.LocalError) => assert(e == app.LocalError.Bad)
+        err(e) => {
+            assert(e.is(app.LocalError))
+            match e.as(app.LocalError) {
+                some(original) => assert(original == app.LocalError.Bad)
+                none => panic("missing cross-package error")
+            }
+        }
     }
     # Separate function with only one possible error type.
     let another = app.save(path)
     match another {
         ok(n) => assert(n == 1)
-        err(e: filesystem.Error) => panic("unexpected fs error")
+        err(e) => panic("unexpected fs error: " + e.message())
     }
     assert(os_remove(path) == 0)
     println("QI_M9_2_CROSS_OK")

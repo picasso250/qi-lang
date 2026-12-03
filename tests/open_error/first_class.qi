@@ -1,0 +1,46 @@
+enum Failure { Bad(i64) }
+
+fun make(n: i64): !i64 {
+    if n < 0 { ret fail(Failure.Bad(n)) }
+    ret n
+}
+
+fun accept(v: !i64): !i64 {
+    ret v
+}
+
+type Holder {
+    current: !i64
+    maybe: option[!i64]
+    items: list[!i64]
+}
+
+fun main(): void {
+    let xs: list[!i64] = []
+    push(xs, make(-8))
+    let h = Holder { current: make(42), maybe: some(make(-4)), items: xs }
+    let original = accept(h.items[0])
+    match original {
+        ok(_) => panic("wrong")
+        err(e) => match e.as(Failure) {
+            some(v) => match v {
+                Failure.Bad(n) => assert(n == -8)
+            }
+            none => panic("lost payload")
+        }
+    }
+    let kept: !i64 = accept(h.current)
+    match kept {
+        ok(v) => assert(v == 42)
+        err(_) => panic("wrong")
+    }
+    let nested: !i64 = match h.maybe {
+        some(v) => v
+        none => make(0)
+    }
+    match nested {
+        ok(_) => panic("wrong")
+        err(e) => assert(e.is(Failure))
+    }
+    println("QI_FIRST_CLASS_OK")
+}

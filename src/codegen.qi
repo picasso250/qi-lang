@@ -486,9 +486,35 @@ fun panic_prefix(expr: AstExpr): str {
     }
     ret "PANIC (" + loc + itoa(expr.line) + "): "
 }
+# Cache all possible default error messages before .data emission.
+fun collect_error_type_strings(e: EmitterState, typ: str): i64 {
+    if typ == "error" {
+        ret 0
+    }
+    get_string_id(e, typ)
+    let idx = find_enum_def(e, typ)
+    if idx >= 0 {
+        let en = e.enums.data[idx]
+        let i = 0
+        for i < en.variants.len {
+            get_string_id(e, sema_display_name(typ) + "." + en.variants.data[i].name)
+            i = i + 1
+        }
+    }
+    ret 0
+}
 fun collect_expr_strings(e: EmitterState, node: AstExpr): i64 {
     if node.kind == "" {
         ret 0
+    }
+    if node.kind == "ErrorMethod" && (node.name == "as" || node.name == "is") {
+        get_string_id(e, node.type_name)
+    }
+    if node.kind == "Try" && sema_is_result(expr_right(node).resolved_type) == 1 {
+        let err_t = sema_result_err(expr_right(node).resolved_type)
+        if err_t != "error" {
+            collect_error_type_strings(e, err_t)
+        }
     }
     if node.kind == "Call" && node.name == "i64" && node.args.len == 1 && is_float_type(node.args.data[0].resolved_type) == 1 {
         get_string_id(e, runtime_error_expr("RUNTIME ERROR: float outside i64 range", node))
@@ -517,7 +543,7 @@ fun collect_expr_strings(e: EmitterState, node: AstExpr): i64 {
             collect_expr_strings(e, node.field_inits.data[i].value)
             i = i + 1
         }
-    } else if node.kind == "MethodCall" || node.kind == "MapMethod" || node.kind == "StrMethod" {
+    } else if node.kind == "MethodCall" || node.kind == "MapMethod" || node.kind == "StrMethod" || node.kind == "ErrorMethod" {
         collect_expr_strings(e, expr_object(node))
         let i = 0
         for i < node.args.len {
@@ -595,6 +621,9 @@ fun collect_expr_strings(e: EmitterState, node: AstExpr): i64 {
 }
 fun collect_stmt_strings(e: EmitterState, node: AstStmt): i64 {
     if node.kind == "Return" || node.kind == "ExprStmt" {
+        if node.op == "effect_fail" && node.type_name != "error" {
+            collect_error_type_strings(e, node.type_name)
+        }
         collect_expr_strings(e, node.expr)
     } else if node.kind == "Let" || node.kind == "Assign" {
         collect_expr_strings(e, node.value_expr)
@@ -1069,7 +1098,7 @@ fun pre_scan_expr(e: EmitterState, expr: AstExpr): i64 {
         }
         ret 0
     }
-    if expr.kind == "MethodCall" || expr.kind == "MapMethod" || expr.kind == "StrMethod" {
+    if expr.kind == "MethodCall" || expr.kind == "MapMethod" || expr.kind == "StrMethod" || expr.kind == "ErrorMethod" {
         pre_scan_expr(e, expr_object(expr))
         let i = 0
         for i < expr.args.len {
@@ -2627,68 +2656,58 @@ fun emit_enum_struct_lit(e: EmitterState, expr: AstExpr): i64 {
     emit_stack_load(e, "rax", obj_slot)
     ret 0
 }
-# Wrap a nominal error, or re-tag an already inferred error-set payload,
-# into a canonical anonymous error-set result. The inner tagged object is
-# [type_index, raw_error], the outer result is [1, inner_object].
+# Open error carrier: [type_name: &str, raw_payload: i64].
+# An already-open error is passed through; no rebox per '?' hop.
+# The enclosing !T result remains the ordinary [tag, payload] pair.
 fun emit_effect_box(e: EmitterState, source_err: str, target_err: str, from_result: i64): i64 {
     let old_temps = e.temp_count
     if from_result == 1 {
         emit_mov(e, "rax", "[rax+8]")
     }
-    let payload_slot = 0
-    let tag_slot = 0
-    let fixed_tag = effects_index(target_err, source_err)
-    if effects_is_set(source_err) == 1 {
-        let inner_slot = temp_save_rax(e)
-        emit_mov(e, "rax", "[rax+8]")
-        payload_slot = temp_save_rax(e)
-        emit_stack_load(e, "r10", inner_slot)
-        emit_mov(e, "r11", "[r10]")
-        let sources = effects_items(source_err)
-        let done_id = fresh_label(e)
-        let i = 0
-        for i < sources.len {
-            let next_id = fresh_label(e)
-            emit_mov_i(e, "r10", i)
-            emit_inst(e, "cmp r11, r10")
-            emit_jmp_id(e, "jne", "L", next_id)
-            let mapped = effects_index(target_err, sources.data[i])
-            if mapped < 0 {
-                die("unhandled anonymous error type in code generation")
+    if source_err != "error" {
+        let raw_slot = temp_save_rax(e)
+        let typename_id = get_string_id(e, source_err)
+        # Default message includes the precise enum variant, not just its type.
+        if source_err == "str" {
+            emit_stack_load(e, "rax", raw_slot)
+        } else {
+            emit_lea_ref_id(e, "rax", "_str_obj_", typename_id)
+            let eidx = find_enum_def(e, source_err)
+            if eidx >= 0 {
+                let en = e.enums.data[eidx]
+                let end_id = fresh_label(e)
+                emit_stack_load(e, "r10", raw_slot)
+                emit_mov(e, "r10", "[r10]")
+                let i = 0
+                for i < en.variants.len {
+                    let next_id = fresh_label(e)
+                    emit_mov_i(e, "rcx", en.variants.data[i].tag)
+                    emit_inst(e, "cmp r10, rcx")
+                    emit_jmp_id(e, "jne", "L", next_id)
+                    let variant_id = get_string_id(e, sema_display_name(source_err) + "." + en.variants.data[i].name)
+                    emit_lea_ref_id(e, "rax", "_str_obj_", variant_id)
+                    emit_jmp_id(e, "jmp", "L", end_id)
+                    emit_label_id(e, "L", next_id)
+                    i = i + 1
+                }
+                emit_label_id(e, "L", end_id)
             }
-            emit_mov_i(e, "r9", mapped)
-            emit_jmp_id(e, "jmp", "L", done_id)
-            emit_label_id(e, "L", next_id)
-            i = i + 1
         }
-        emit_mov(e, "ecx", "1")
-        emit_call_inst(e, "_rt_exit")
-        emit_label_id(e, "L", done_id)
-        emit_mov(e, "rax", "r9")
-        tag_slot = temp_save_rax(e)
-    } else {
-        if fixed_tag < 0 {
-            die("nominal error type not present in inferred effect set")
-        }
-        payload_slot = temp_save_rax(e)
+        let message_slot = temp_save_rax(e)
+        emit_mov(e, "rcx", "24")
+        emit_call_inst(e, "_rt_alloc")
+        emit_lea_ref_id(e, "rdx", "_str_obj_", typename_id)
+        emit_mov(e, "[rax]", "rdx")
+        emit_stack_load(e, "rdx", raw_slot)
+        emit_mov(e, "[rax+8]", "rdx")
+        emit_stack_load(e, "rdx", message_slot)
+        emit_mov(e, "[rax+16]", "rdx")
     }
-    emit_mov(e, "rcx", "16")
-    emit_call_inst(e, "_rt_alloc")
-    if effects_is_set(source_err) == 1 {
-        emit_stack_load(e, "r10", tag_slot)
-        emit_mov(e, "[rax]", "r10")
-    } else if fixed_tag != 0 {
-        out_s(e, "    mov qword [rax], ")
-        out_i(e, fixed_tag)
-        out_nl(e)
-    }
-    emit_stack_load(e, "rdx", payload_slot)
-    emit_mov(e, "[rax+8]", "rdx")
-    let inner = temp_save_rax(e)
+    let error_slot = temp_save_rax(e)
     emit_mov(e, "rcx", "16")
     emit_call_inst(e, "_rt_alloc")
     emit_mov(e, "qword [rax]", "1")
-    emit_stack_load(e, "rdx", inner)
+    emit_stack_load(e, "rdx", error_slot)
     emit_mov(e, "[rax+8]", "rdx")
     e.temp_count = old_temps
     ret 0
@@ -2708,8 +2727,10 @@ fun emit_try(e: EmitterState, expr: AstExpr): i64 {
     emit_inst(e, "cmp qword [rax], 0")
     emit_jmp_id(e, "je", "L", ok_id)
     let fn_t = type_str_repr(e.current_ret_type)
-    if sema_is_result(fn_t) == 1 && effects_is_set(sema_result_err(fn_t)) == 1 {
-        emit_effect_box(e, sema_result_err(op_t), sema_result_err(fn_t), 1)
+    if sema_is_result(fn_t) == 1 && sema_result_err(fn_t) == "error" {
+        if sema_result_err(op_t) != "error" {
+            emit_effect_box(e, sema_result_err(op_t), "error", 1)
+        }
         emit_jmp_id(e, "jmp", "L", e.current_ep_id)
         emit_label_id(e, "L", ok_id)
         emit_mov(e, "rax", "[rax+8]")
@@ -2762,6 +2783,42 @@ fun emit_coalesce(e: EmitterState, expr: AstExpr): i64 {
         }
     }
     emit_label_id(e, "L", end_id)
+    ret 0
+}
+fun emit_error_method(e: EmitterState, expr: AstExpr): i64 {
+    emit_expr(e, expr_object(expr))
+    let old_temps = e.temp_count
+    let error_slot = temp_save_rax(e)
+    if expr.name == "message" {
+        emit_mov(e, "rax", "[rax+16]")
+        e.temp_count = old_temps
+        ret 0
+    }
+    let id = get_string_id(e, expr.type_name)
+    emit_mov(e, "rcx", "[rax]")
+    emit_lea_ref_id(e, "rdx", "_str_obj_", id)
+    emit_call_inst(e, "_str_equal")
+    if expr.name == "is" {
+        e.temp_count = old_temps
+        ret 0
+    }
+    let none_id = fresh_label(e)
+    let done_id = fresh_label(e)
+    emit_inst(e, "test rax, rax")
+    emit_jmp_id(e, "jz", "L", none_id)
+    emit_stack_load(e, "rax", error_slot)
+    emit_mov(e, "rax", "[rax+8]")
+    let raw_slot = temp_save_rax(e)
+    emit_mov(e, "rcx", "16")
+    emit_call_inst(e, "_rt_alloc")
+    emit_mov(e, "qword [rax]", "1")
+    emit_stack_load(e, "rdx", raw_slot)
+    emit_mov(e, "[rax+8]", "rdx")
+    emit_jmp_id(e, "jmp", "L", done_id)
+    emit_label_id(e, "L", none_id)
+    emit_opt_none(e)
+    emit_label_id(e, "L", done_id)
+    e.temp_count = old_temps
     ret 0
 }
 fun emit_method_call(e: EmitterState, expr: AstExpr): i64 {
@@ -2956,6 +3013,10 @@ fun emit_expr(e: EmitterState, expr: AstExpr): i64 {
         emit_coalesce(e, expr)
         ret 0
     }
+    if expr.kind == "ErrorMethod" {
+        emit_error_method(e, expr)
+        ret 0
+    }
     if expr.kind == "MethodCall" {
         emit_method_call(e, expr)
         ret 0
@@ -3081,6 +3142,11 @@ fun emit_post(e: EmitterState): i64 {
     ret 0
 }
 fun emit_return(e: EmitterState, stmt: AstStmt): i64 {
+    if stmt.op == "effect_passthrough" {
+        emit_expr(e, stmt.expr)
+        emit_jmp_id(e, "jmp", "L", e.current_ep_id)
+        ret 0
+    }
     if stmt.op == "effect_ok" {
         let rt = type_str_repr(e.current_ret_type)
         let trunc_u8 = 0

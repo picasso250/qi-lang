@@ -2,12 +2,12 @@ enum Fault { Oops }
 
 type Box { value: i64 }
 
-fun conventional(): result[i64, Fault] {
-    ret err(Fault.Oops)
+fun conventional(): !i64 {
+    ret fail(Fault.Oops)
 }
 
-fun (b: Box) maybe(): result[i64, Fault] {
-    ret err(Fault.Oops)
+fun (b: Box) maybe(): !i64 {
+    ret fail(Fault.Oops)
 }
 
 fun via_let(): !i64 {
@@ -16,7 +16,7 @@ fun via_let(): !i64 {
     ret n
 }
 
-fun via_param(outcome: result[i64, Fault]): !i64 {
+fun via_param(outcome: !i64): !i64 {
     ret outcome?
 }
 
@@ -32,7 +32,7 @@ fun via_fail_var(): !i64 {
 }
 
 fun test_void(): !void {
-    let outcome: result[i64, Fault] = conventional()
+    let outcome: !i64 = conventional()
     let n = outcome?
     assert(n == 0)
     ret
@@ -45,6 +45,7 @@ fun only_success(): !void {
 fun main(): void {
     match only_success() {
         ok(_) => assert(true)
+        err(_) => panic("unexpected failure")
     }
     let a = via_let()
     let b = via_param(conventional())
@@ -52,19 +53,43 @@ fun main(): void {
     let d = via_fail_var()
     match a {
         ok(_) => panic("via_let must fail")
-        err(e: Fault) => assert(e == Fault.Oops)
+        err(e) => {
+            assert(e.is(Fault))
+            match e.as(Fault) {
+                some(original) => assert(original == Fault.Oops)
+                none => panic("lost Fault")
+            }
+        }
     }
     match b {
         ok(_) => panic("via_param must fail")
-        err(e: Fault) => assert(e == Fault.Oops)
+        err(e) => {
+            assert(e.is(Fault))
+            match e.as(Fault) {
+                some(original) => assert(original == Fault.Oops)
+                none => panic("lost Fault")
+            }
+        }
     }
     match c {
         ok(_) => panic("via_method must fail")
-        err(e: Fault) => assert(e == Fault.Oops)
+        err(e) => {
+            assert(e.is(Fault))
+            match e.as(Fault) {
+                some(original) => assert(original == Fault.Oops)
+                none => panic("lost Fault")
+            }
+        }
     }
     match d {
         ok(_) => panic("via_fail_var must fail")
-        err(e: Fault) => assert(e == Fault.Oops)
+        err(e) => {
+            assert(e.is(Fault))
+            match e.as(Fault) {
+                some(original) => assert(original == Fault.Oops)
+                none => panic("lost Fault")
+            }
+        }
     }
     println("QI_M9_2_VARS_OK")
 }
