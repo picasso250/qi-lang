@@ -602,7 +602,7 @@ fun collect_stmt_strings(e: EmitterState, node: AstStmt): i64 {
         collect_expr_strings(e, node.expr)
         collect_expr_strings(e, node.value_expr)
         collect_block_strings(e, node.body)
-    } else if node.kind == "ForIn" {
+    } else if node.kind == "ForIn" || node.kind == "ForMap" {
         collect_expr_strings(e, node.expr)
         collect_block_strings(e, node.body)
     }
@@ -1156,9 +1156,12 @@ fun pre_scan_block(e: EmitterState, block: AstBlock): i64 {
             pre_scan_expr(e, stmt.value_expr)
             add_local_bound(e, stmt.name, type_i64(), stmt.binding_id)
             pre_scan_block(e, stmt.body)
-        } else if stmt.kind == "ForIn" {
+        } else if stmt.kind == "ForIn" || stmt.kind == "ForMap" {
             pre_scan_expr(e, stmt.expr)
             add_local_bound(e, stmt.name, user_type(stmt.type_name), stmt.binding_id)
+            if stmt.kind == "ForMap" {
+                add_local_bound(e, stmt.name2, user_type(stmt.type_name2), stmt.binding_id2)
+            }
             pre_scan_block(e, stmt.body)
         }
         i = i + 1
@@ -3327,6 +3330,75 @@ fun emit_for_in(e: EmitterState, stmt: AstStmt): i64 {
     e.temp_count = mark
     ret 0
 }
+# Scan the hash table storage captured at loop entry. No entry copies,
+# version counter or resize tracking: only O(1) stack slots are needed.
+# The pointers saved below are GC roots, keeping the original storage alive
+# even if a body call rehashes the map. Mutating the map while iterating has
+# unspecified visited entries but must remain memory safe and finite.
+fun emit_for_map(e: EmitterState, stmt: AstStmt): i64 {
+    let mark = e.temp_count
+    emit_expr(e, stmt.expr)
+    let map_slot = temp_save_rax(e)
+    emit_stack_load(e, "rcx", map_slot)
+    emit_inst(e, "mov rax, [rcx+16]")
+    let cap_slot = temp_save_rax(e)
+    emit_stack_load(e, "rcx", map_slot)
+    emit_inst(e, "mov rax, [rcx]")
+    let states_slot = temp_save_rax(e)
+    emit_stack_load(e, "rcx", map_slot)
+    emit_inst(e, "mov rax, [rcx+24]")
+    let keys_slot = temp_save_rax(e)
+    emit_stack_load(e, "rcx", map_slot)
+    emit_inst(e, "mov rax, [rcx+32]")
+    let vals_slot = temp_save_rax(e)
+    emit_inst(e, "xor eax, eax")
+    let idx_slot = temp_save_rax(e)
+    let key_slot = find_local_slot_bound(e, stmt.name, stmt.binding_id)
+    let val_slot = find_local_slot_bound(e, stmt.name2, stmt.binding_id2)
+    let top_id = fresh_label(e)
+    let step_id = fresh_label(e)
+    let end_id = fresh_label(e)
+    emit_label_id(e, "L", top_id)
+    emit_stack_load(e, "rax", idx_slot)
+    emit_stack_load(e, "rcx", cap_slot)
+    emit_inst(e, "cmp rax, rcx")
+    emit_jmp_id(e, "jge", "L", end_id)
+    emit_stack_load(e, "rcx", states_slot)
+    emit_inst(e, "movzx edx, byte [rcx+rax]")
+    emit_inst(e, "cmp edx, 1")
+    emit_jmp_id(e, "jne", "L", step_id)
+    emit_stack_load(e, "rax", idx_slot)
+    emit_stack_load(e, "rcx", keys_slot)
+    emit_inst(e, "mov rax, [rcx+rax*8]")
+    if stmt.type_name == "u8" {
+        emit_inst(e, "movzx eax, al")
+        emit_stack_store(e, key_slot, "al")
+    } else {
+        emit_stack_store(e, key_slot, "rax")
+    }
+    emit_stack_load(e, "rax", idx_slot)
+    emit_stack_load(e, "rcx", vals_slot)
+    emit_inst(e, "mov rax, [rcx+rax*8]")
+    if stmt.type_name2 == "u8" {
+        emit_inst(e, "movzx eax, al")
+        emit_stack_store(e, val_slot, "al")
+    } else {
+        emit_stack_store(e, val_slot, "rax")
+    }
+    push(e.loop_starts, step_id)
+    push(e.loop_ends, end_id)
+    emit_block(e, stmt.body)
+    e.loop_starts.len = e.loop_starts.len - 1
+    e.loop_ends.len = e.loop_ends.len - 1
+    emit_label_id(e, "L", step_id)
+    emit_stack_load(e, "rax", idx_slot)
+    emit_inst(e, "add rax, 1")
+    emit_stack_store(e, idx_slot, "rax")
+    emit_jmp_id(e, "jmp", "L", top_id)
+    emit_label_id(e, "L", end_id)
+    e.temp_count = mark
+    ret 0
+}
 fun emit_break(e: EmitterState, stmt: AstStmt): i64 {
     if e.loop_ends.len == 0 {
         die("break outside loop")
@@ -3374,6 +3446,9 @@ fun emit_stmt(e: EmitterState, stmt: AstStmt): i64 {
     }
     if stmt.kind == "ForIn" {
         ret emit_for_in(e, stmt)
+    }
+    if stmt.kind == "ForMap" {
+        ret emit_for_map(e, stmt)
     }
     if stmt.kind == "Break" {
         ret emit_break(e, stmt)

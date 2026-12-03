@@ -3743,7 +3743,7 @@ fun stmt_has_break(stmt: AstStmt): i64 {
     if stmt.kind == "Break" {
         ret 1
     }
-    if stmt.kind == "While" || stmt.kind == "ForRange" || stmt.kind == "ForIn" {
+    if stmt.kind == "While" || stmt.kind == "ForRange" || stmt.kind == "ForIn" || stmt.kind == "ForMap" {
         if expr_has_break(stmt.expr) == 1 {
             ret 1
         }
@@ -3976,6 +3976,36 @@ fun sema_check_stmt(ctx: SemaCtx, stmt: AstStmt): i64 {
         ctx.depth = ctx.depth + 1
         stmt.binding_id = sema_add_local(ctx, stmt.name, "i64")
         stmt.type_name = "i64"
+        ctx.loop_depth = ctx.loop_depth + 1
+        sema_check_block(ctx, stmt.body)
+        ctx.loop_depth = ctx.loop_depth - 1
+        ctx.depth = ctx.depth - 1
+        ctx.locals.len = mark
+        ret 0
+    }
+    if stmt.kind == "ForMap" {
+        let ct = sema_check_expr(ctx, stmt.expr)
+        let kt = "<error>"
+        let vt = "<error>"
+        if sema_is_err(ct) == 0 {
+            if sema_is_map(ct) == 1 {
+                kt = sema_map_key(ct)
+                vt = sema_map_val(ct)
+            } else {
+                let d = sema_err_expr(ctx, "E0310", stmt.expr, "key/value iteration requires map[K, V]")
+                diag_detail(d, "map[K, V]", sema_fmt_type(ct), "use 'for x in xs' for lists, slices and strings")
+            }
+        }
+        let mark = ctx.locals.len
+        ctx.depth = ctx.depth + 1
+        if stmt.name == stmt.name2 {
+            let d = sema_err_stmt(ctx, "E0307", stmt, "duplicate map iteration binding '" + stmt.name + "'")
+            diag_detail(d, "distinct key and value names", stmt.name, "use different names, e.g. 'for k, v in m'")
+        }
+        stmt.binding_id = sema_add_local(ctx, stmt.name, kt)
+        stmt.type_name = kt
+        stmt.binding_id2 = sema_add_local(ctx, stmt.name2, vt)
+        stmt.type_name2 = vt
         ctx.loop_depth = ctx.loop_depth + 1
         sema_check_block(ctx, stmt.body)
         ctx.loop_depth = ctx.loop_depth - 1

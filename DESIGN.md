@@ -356,6 +356,13 @@ M4.2.1 / M4.3（已完成）：禁止隐式有损 `i64 -> u8` 窄化并新增显
 - `tests/linux_vm/run.py` 使用 Python 标准库生成 CPIO+gzip 内存根文件系统，QEMU 启动真实 Linux x86-64 内核（可复用 Windows WSL kernel）。同时检查**子程序退出码**、QEMU 退出码、正常关机消息和无 panic，并用随机握手令牌避免把测试程序的任意 stdout 错认成结果。额外启动退出码 7 的失败对照组；宿主端 `test_runner.py` 验证 8 种结果协议情况。
 - **按需运行** `python test.py --linux-vm`；普通 `python test.py` 仍无需 QEMU 或 Linux 内核。测试不依赖发行版、libc、Shell、磁盘镜像；完整串口日志保存在 `build/linux-vm-*.log`。实现与参数说明见 `tests/linux_vm/README.md`。
 
+## M9.3 · `for k, v in map`（零快照键值遍历）
+
+- **语法**：`for k, v in m { ... }`，`m: map[K, V]`；`k`、`v` 分别静态推导为 `K`、`V`，只在此作用域存在，必须不同名（`E0307`）。单变量 `for x in map` 仍拒绝（`E0310`）。不引入元组与新关键字。
+- **实现**：以 O(1) 栈槽保存 `cap`、`states`、`keys`、`vals` 引用和索引，扫描固定容量范围的开放寻址哈希表槽，访问时检查 `state == 1`，无 `map.keys()` 临时列表、无 key/value 全量拷贝、无版本计数器或锁；时间 O(capacity)，额外空间 O(1)。局部 `v` 的重新绑定不修改 map，引用结构体对象本身可继续被修改。
+- **修改规则**：与 Go 不同，不承诺遍历期间修改 map 的元素访问顺序、恰好一次或增删可见性；**只承诺内存安全和有限遍历**。迭代器把旧数组指针保存在 GC 可扫描的栈槽，即使循环体触发哈希表扩容、重建、垃圾回收，也不会访问已被回收的内存。普通不修改的遍历仍保证遍历开始时全部元素各一次、顺序不定。
+- **验证**：`tests/map_pairs/` 覆盖空 map、复杂值类型、`u8`、浮点值、嵌套、`break` / `continue`、表达式只求值一次、扩容 + GC、双端原生生成、诊断及 `qi fmt` 幂等；Linux QEMU 执行也纳入集成用例。
+
 ## 8. 已确认的工程决策（Resolved Decisions）
 
 1. **函数返回值风格**：全函数统一要求显式 `ret`（Go 风格，零歧义）；表达式型 `match` 分支产出值。

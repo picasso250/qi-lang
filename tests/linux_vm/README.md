@@ -37,10 +37,10 @@ python tests/linux_vm/run.py --kernel C:\path\to\bzImage --qemu C:\path\to\qemu-
 
 The default **standard suite uses two Linux kernel boots**, not one per test:
 
-1. Build all fourteen tests as independent Qi Linux ELF binaries and place them
+1. Build all fifteen tests as independent Qi Linux ELF binaries and place them
    beside a generated Qi `/test` runner inside one initramfs. The runner
    executes `/features`, `/oracle`, `/roundtrip`, `/m8_loopback`,
-   `/m8_primitives`, `/m8_2process`, `/m8_api`, `/stdlib_smoke`, `/m9_std`, `/m9_2_native`, `/m9_2_vars`, `/m9_2_cross`, `/m9_2_net`, and `/pre_post` in order.
+   `/m8_primitives`, `/m8_2process`, `/m8_api`, `/stdlib_smoke`, `/m9_std`, `/m9_2_native`, `/m9_2_vars`, `/m9_2_cross`, `/m9_2_net`, `/pre_post`, and `/map_pairs` in order.
    Each child is a distinct process, with an independently checked exit code
    and unique output marker. The orchestrator prints tagged start/end markers
    so stdout cannot accidentally be attributed to a different test.
@@ -58,7 +58,7 @@ To diagnose shared state, order dependencies, or cold-boot-specific bugs:
 python tests/linux_vm/run.py --isolated
 ```
 
-That restores **fifteen boots** (one for each of fourteen independent
+That restores **sixteen boots** (one for each of fifteen independent
 kernel lifetimes plus the negative control). Custom `--program` runs still
 boot a single isolated Linux guest. Standard batch and isolated cases both
 use the same 60-second *per-boot* timeout, without silently skipping tests.

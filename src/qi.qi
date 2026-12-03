@@ -494,7 +494,7 @@ fun remap_stmt_ids(stmt: AstStmt, base: i64): i64 {
         remap_expr_ids(stmt.expr, base)
         remap_expr_ids(stmt.value_expr, base)
         remap_block_ids(stmt.body, base)
-    } else if stmt.kind == "ForIn" {
+    } else if stmt.kind == "ForIn" || stmt.kind == "ForMap" {
         remap_expr_ids(stmt.expr, base)
         remap_block_ids(stmt.body, base)
     }

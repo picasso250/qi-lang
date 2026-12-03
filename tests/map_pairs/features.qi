@@ -1,0 +1,140 @@
+# for k, v in map: no copies, no ordering promise, O(capacity) slot scan.
+type Counter {
+    calls: i64
+}
+
+type Box {
+    value: i64
+}
+
+fun watched(c: Counter, m: map[i64, i64]): map[i64, i64] {
+    c.calls += 1
+    ret m
+}
+
+fun test_pair_iteration(): void {
+    let empty: map[str, i64] = {}
+    let empty_count = 0
+    for k, v in empty {
+        empty_count += 1
+    }
+    assert(empty_count == 0)
+
+    let m: map[i64, i64] = {}
+    for i in 0..50 {
+        m.set(i, i * 3)
+    }
+    let c = Counter { calls: 0 }
+    let seen = list_fill(50, false)
+    let count = 0
+    let sum = 0
+    for k, v in watched(c, m) {
+        assert(k >= 0 && k < 50)
+        assert(v == k * 3)
+        assert(!seen[k])
+        seen[k] = true
+        count += 1
+        sum += v
+    }
+    assert(c.calls == 1)
+    assert(count == 50)
+    assert(sum == 3675)
+    for v in seen {
+        assert(v)
+    }
+
+    let odd_sum = 0
+    for k, v in m {
+        if k % 2 == 0 { continue }
+        odd_sum += v
+    }
+    assert(odd_sum == 1875)
+
+    let early_count = 0
+    for k, v in m {
+        early_count += 1
+        break
+    }
+    assert(early_count == 1)
+    for k, v in m {
+        v = 999
+    }
+    assert(m.get(3) == some(9))
+
+    let key_8: map[u8, u8] = { u8(1): u8(250), u8(2): u8(251) }
+    let byte_sum = 0
+    for k, v in key_8 {
+        byte_sum += i64(k) + i64(v)
+    }
+    assert(byte_sum == 504)
+
+    let boxes: map[str, Box] = {
+        "x": Box { value: 10 },
+        "y": Box { value: 20 },
+    }
+    let box_sum = 0
+    for k, v in boxes {
+        box_sum += v.value
+        assert(boxes.get(k) == some(v))
+    }
+    assert(box_sum == 30)
+    for k, v in boxes {
+        v.value += 1
+    }
+    assert(boxes.get("x")== some(Box { value: 11 }))
+    assert(boxes.get("y")== some(Box { value: 21 }))
+
+    let decimals: map[i64, f64] = { 1: 1.25, 2: 2.5 }
+    let float_sum = 0.0
+    for k, v in decimals {
+        float_sum += v
+    }
+    assert(float_sum == 3.75)
+
+    let nested = 0
+    for k, v in m {
+        for k, v in key_8 {
+            nested += i64(k) + i64(v)
+        }
+    }
+    assert(nested == 50 * 504)
+}
+
+# A deliberately mutated map: results are unspecified but iteration must
+# terminate and old backing arrays must remain valid even through rehash+GC.
+fun test_mutation_is_safe(): void {
+    let m: map[i64, i64] = { 1: 11, 2: 22, 3: 33 }
+    let ran = 0
+    for k, v in m {
+        if ran == 0 {
+            for i in 0..250 {
+                m.set(i + 1000, i)
+                let garbage = list_fill(512, i)
+                assert(garbage.len == 512)
+            }
+        }
+        ran += 1
+        assert(ran <= 8)
+    }
+    assert(ran >= 1)
+    assert(m.len == 253)
+    let deleted: map[i64, i64] = { 1: 10, 2: 20, 3: 30 }
+    for k, v in deleted {
+        assert(deleted.del(k))
+    }
+    assert(deleted.len == 0)
+}
+
+fun main(): void {
+    test_pair_iteration()
+    test_mutation_is_safe()
+    println("QI_MAP_PAIRS_OK")
+}
+
+test "map pairs: empty, i64, u8, str, struct, float, nested, control and evaluated once" {
+    test_pair_iteration()
+}
+
+test "map pairs: mutation remains safe and finite through rehash/GC" {
+    test_mutation_is_safe()
+}

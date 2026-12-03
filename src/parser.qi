@@ -55,7 +55,9 @@ type AstStmt {
     op: str
     kind: str
     name: str
+    name2: str
     type_name: str
+    type_name2: str
     expr: AstExpr
     value_expr: AstExpr
     object: AstExpr
@@ -65,6 +67,7 @@ type AstStmt {
     else_block: AstBlock
     body: AstBlock
     binding_id: i64
+    binding_id2: i64
     has_init: i64
     file: str
     line: i64
@@ -317,7 +320,9 @@ fun ast_stmt(kind: str): AstStmt {
         op: "",
         kind: kind,
         name: "",
+        name2: "",
         type_name: "",
+        type_name2: "",
         expr: ast_expr_empty(),
         value_expr: ast_expr_empty(),
         object: ast_expr_empty(),
@@ -327,6 +332,7 @@ fun ast_stmt(kind: str): AstStmt {
         else_block: ast_block_empty(),
         body: ast_block_empty(),
         binding_id: 0,
+        binding_id2: 0,
         has_init: 0,
         file: "",
         line: 0,
@@ -1120,20 +1126,39 @@ fun peek_at(p: Parser, offset: i64): Token {
     }
     ret p.eof
 }
-# `in` stays a contextual word: only `for <id> in ...` opens an iteration header.
+# `in` stays contextual, including `for k, v in m` for map pairs.
 fun for_in_ahead(p: Parser): i64 {
     if peek_at(p, 0).kind != "ID" {
         ret 0
     }
     let second = peek_at(p, 1)
-    if second.kind != "ID" || second.text != "in" {
-        ret 0
+    if second.kind == "ID" && second.text == "in" {
+        ret 1
     }
-    ret 1
+    if second.kind == "COMMA" && peek_at(p, 2).kind == "ID" {
+        let fourth = peek_at(p, 3)
+        if fourth.kind == "ID" && fourth.text == "in" {
+            ret 1
+        }
+    }
+    ret 0
 }
 fun parse_for_in(p: Parser, kw: Token): AstStmt {
     let name_tok = advance(p)
-    advance(p)
+    if check(p, "COMMA") == 1 {
+        let value_tok = expect(p, "ID")
+        advance(p) # contextual `in`
+        let node = ast_stmt("ForMap")
+        set_stmt_span(node, p.source_path, kw)
+        node.name = name_tok.text
+        node.name2 = value_tok.text
+        node.expr = parse_expr_no_struct_lit(p)
+        p.loop_depth = p.loop_depth + 1
+        node.body = parse_block(p)
+        p.loop_depth = p.loop_depth - 1
+        ret node
+    }
+    advance(p) # contextual `in`
     let first = parse_expr_no_struct_lit(p)
     if check(p, "DOTDOT") == 1 {
         let node = ast_stmt("ForRange")

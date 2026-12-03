@@ -70,6 +70,26 @@ model is implemented in M9.2 below.
 See [`std/README.md`](std/README.md) and run `python tests/m9/run.py` for
 cross-target, import-shadowing and error diagnostics coverage.
 
+## Direct map iteration: `for k, v in m`
+
+Qi supports two loop bindings directly over any `map[K, V]`, eliminating
+`m.keys()` followed by `m.get(k)` and an `option` unwrap:
+
+```qi
+let counts = { "alice": 2, "bob": 5 }
+for name, count in counts {
+    println(name + ": " + itoa(count))
+}
+```
+
+`name` and `count` are ordinary local bindings (no tuple type and no new
+keywords). Iteration evaluates the map once, does not copy entries or allocate
+a snapshot, and scans hash slots in O(capacity) time and O(1) extra space.
+Order is unspecified. Mutating the map during iteration is **not** given
+Go-style semantics: visits become unspecified, though the scan remains finite
+and memory-safe even if the map rehashes. Prefer finishing the iteration before
+inserting or deleting entries when the exact set matters.
+
 ## Function contracts: `pre` / `post`
 
 Qi uses two short **contextual** contract words, with both declarations in the
