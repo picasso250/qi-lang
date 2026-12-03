@@ -1,0 +1,73 @@
+# M9.2 conceptual source. This is NOT yet native Qi syntax.
+# Prototype: only top-level named functions may return !T.
+import "std/fs"
+import "../lib/net"
+
+enum LocalError {
+    Empty
+}
+
+fun require_nonzero(n: i64): !i64 {
+    if n == 0 {
+        ret fail(LocalError.Empty)
+    }
+    ret n
+}
+
+fun write_note(path: str): !i64 {
+    let n = fs.write(path, bytes("Qi M9 effect probe"))?
+    ret n
+}
+
+fun combined(path: str, should_connect: bool): !i64 {
+    let n = write_note(path)?
+    let count = require_nonzero(n)?
+    if should_connect {
+        let stream = net.connect("not-ip", 80)?
+        # This branch is unreachable for the invalid IP above.
+        match stream.close() {
+            ok(_) => {}
+            err(_) => {}
+        }
+    }
+    ret count
+}
+
+fun main(): void {
+    let path = "build/m9-effect-probe.tmp"
+    if host_os() == "linux" {
+        path = "/m9-effect-probe.tmp"
+    }
+    let success = combined(path, false)
+    match success {
+        ok(n) => assert(n == 18, "effect success bytes")
+        err(_) => panic("unexpected write error")
+    }
+    let missing = combined(path + "/missing", false)
+    match missing {
+        ok(_) => panic("expected filesystem error")
+        err(e) => match e {
+            M9EffectError_combined.Fs(_) => assert(true)
+            M9EffectError_combined.Net(_) => panic("expected Fs error, got Net")
+            M9EffectError_combined.Local(_) => panic("expected Fs error, got Local")
+        }
+    }
+    let remote = combined(path, true)
+    match remote {
+        ok(_) => panic("expected network address error")
+        err(e) => match e {
+            M9EffectError_combined.Fs(_) => panic("expected Net error, got Fs")
+            M9EffectError_combined.Net(err_value) => assert(err_value == net.Error.InvalidAddr)
+            M9EffectError_combined.Local(_) => panic("expected Net error, got Local")
+        }
+    }
+    let local = require_nonzero(0)
+    match local {
+        ok(_) => panic("expected local error")
+        err(e) => match e {
+            M9EffectError_require_nonzero.Local(err_value) => assert(err_value == LocalError.Empty)
+        }
+    }
+    assert(os_remove(path) == 0, "cleanup")
+    println("QI_M9_EFFECT_POC_OK")
+}
