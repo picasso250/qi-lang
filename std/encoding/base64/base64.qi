@@ -1,0 +1,206 @@
+# std/encoding/base64: RFC 4648 standard Base64 in plain Qi.
+#
+# Scope: bytes in, text out; text in, bytes out. No files, no streaming, no
+# URL-safe alphabet, no external dependency. Both directions are ordinary Qi
+# built on `list[u8]`, so any byte value round-trips, including NUL and bytes
+# that are not valid UTF-8.
+#
+# Format decisions (see docs/stdlib.html for the full contract):
+#   * The standard alphabet is used: A-Z a-z 0-9 + /. The URL-safe alphabet
+#     (- and _) is deliberately not accepted, so a decoder never guesses which
+#     variant a caller meant.
+#   * Output is padded with '=' to a multiple of four characters. A one-byte
+#     tail becomes two characters and "=="; a two-byte tail becomes three
+#     characters and "=".
+#   * Decoding is strict. Every byte must be an alphabet character or '=' at
+#     the very end. Whitespace, line breaks and stray bytes are errors rather
+#     than being skipped, so a corrupted payload never decodes to plausible
+#     bytes. This is stricter than Go's encoding/base64, which silently drops
+#     CR and LF.
+#   * The input length must be a multiple of four. Unpadded input such as
+#     "QUJD" minus its padding is rejected instead of being guessed at; use the
+#     padded spelling. This matches Go's StdEncoding, not its RawStdEncoding.
+#   * The unused low bits of the final character must be zero, so exactly one
+#     text spelling maps to each byte string. Go's default decoder and Python's
+#     `base64.b64decode` accept non-canonical input; this package rejects it,
+#     like Go's `Encoding.Strict()`.
+#   * Empty input is valid: `encode([])` is "" and `decode("")` is `[]`.
+
+pub enum Error {
+    InvalidCharacter { offset: i64, byte: i64 }
+    InvalidLength { length: i64 }
+    InvalidPadding { offset: i64 }
+    NonZeroTrailingBits { offset: i64 }
+}
+
+pub fun (e: Error) message(): str {
+    ret match e {
+        Error.InvalidCharacter { offset, byte } => f"invalid base64 character (byte {byte}) at offset {offset}"
+        Error.InvalidLength { length } => f"invalid base64 length {length}: not a multiple of 4"
+        Error.InvalidPadding { offset } => f"invalid base64 padding at offset {offset}"
+        Error.NonZeroTrailingBits { offset } => f"non-zero trailing bits at offset {offset}"
+    }
+}
+
+# 0-based byte offset of the offending character, or -1 when the error is about
+# the length as a whole.
+pub fun (e: Error) offset(): i64 {
+    ret match e {
+        Error.InvalidCharacter { offset } => offset
+        Error.InvalidLength { length } => -1
+        Error.InvalidPadding { offset } => offset
+        Error.NonZeroTrailingBits { offset } => offset
+    }
+}
+
+fun alphabet(): str {
+    ret "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+}
+
+# Sextet value of an alphabet byte, or -1 when the byte is not in the alphabet.
+# '=' is padding, not a value, so it is rejected here too.
+fun value_of(b: u8): i64 {
+    let v = i64(b)
+    if v >= 65 && v <= 90 {
+        ret v - 65
+    }
+    if v >= 97 && v <= 122 {
+        ret v - 97 + 26
+    }
+    if v >= 48 && v <= 57 {
+        ret v - 48 + 52
+    }
+    if v == 43 {
+        ret 62
+    }
+    if v == 47 {
+        ret 63
+    }
+    ret -1
+}
+
+# Encodes bytes as padded standard Base64. `encode([])` is "".
+pub fun encode(data: list[u8]): str {
+    let a = alphabet()
+    let n = data.len
+    let out: list[u8] = []
+    let i = 0
+    for i + 3 <= n {
+        let b0 = i64(data[i])
+        let b1 = i64(data[i + 1])
+        let b2 = i64(data[i + 2])
+        push(out, a[(b0 >> 2) & 63])
+        push(out, a[((b0 & 3) << 4) | (b1 >> 4)])
+        push(out, a[((b1 & 15) << 2) | (b2 >> 6)])
+        push(out, a[b2 & 63])
+        i += 3
+    }
+    let rest = n - i
+    if rest == 1 {
+        let b0 = i64(data[i])
+        push(out, a[(b0 >> 2) & 63])
+        push(out, a[(b0 & 3) << 4])
+        push(out, u8(61))
+        push(out, u8(61))
+    } else if rest == 2 {
+        let b0 = i64(data[i])
+        let b1 = i64(data[i + 1])
+        push(out, a[(b0 >> 2) & 63])
+        push(out, a[((b0 & 3) << 4) | (b1 >> 4)])
+        push(out, a[(b1 & 15) << 2])
+        push(out, u8(61))
+    }
+    if out.len == 0 {
+        ret ""
+    }
+    ret str_new(out.data, out.len)
+}
+
+# Decodes padded standard Base64 into bytes. Strict: see the file header for
+# the four rejections. `decode("")` is an empty list.
+pub fun decode(text: str): !list[u8] {
+    let n = text.len
+    let out: list[u8] = []
+    if n == 0 {
+        ret out
+    }
+    if n % 4 != 0 {
+        err Error.InvalidLength { length: n }
+    }
+
+    # Padding is a suffix: find the first '=' and require the rest to be '='.
+    let pad_start = n
+    let i = 0
+    for i < n {
+        if text[i] == 61 {
+            pad_start = i
+            break
+        }
+        i += 1
+    }
+    let pad = n - pad_start
+    if pad > 2 {
+        err Error.InvalidPadding { offset: pad_start }
+    }
+    for j in pad_start..n {
+        if text[j] != 61 {
+            err Error.InvalidPadding { offset: j }
+        }
+    }
+    for j in 0..pad_start {
+        if value_of(text[j]) < 0 {
+            err Error.InvalidCharacter { offset: j, byte: i64(text[j]) }
+        }
+    }
+
+    # Reject non-canonical trailing bits so the encoding stays a bijection.
+    if pad == 1 {
+        if (value_of(text[pad_start - 1]) & 3) != 0 {
+            err Error.NonZeroTrailingBits { offset: pad_start - 1 }
+        }
+    } else if pad == 2 {
+        if (value_of(text[pad_start - 1]) & 15) != 0 {
+            err Error.NonZeroTrailingBits { offset: pad_start - 1 }
+        }
+    }
+
+    let k = 0
+    for k + 4 <= pad_start {
+        let v0 = value_of(text[k])
+        let v1 = value_of(text[k + 1])
+        let v2 = value_of(text[k + 2])
+        let v3 = value_of(text[k + 3])
+        push(out, u8((v0 << 2) | (v1 >> 4)))
+        push(out, u8(((v1 & 15) << 4) | (v2 >> 2)))
+        push(out, u8(((v2 & 3) << 6) | v3))
+        k += 4
+    }
+    if pad_start - k == 2 {
+        let v0 = value_of(text[k])
+        let v1 = value_of(text[k + 1])
+        push(out, u8((v0 << 2) | (v1 >> 4)))
+    } else if pad_start - k == 3 {
+        let v0 = value_of(text[k])
+        let v1 = value_of(text[k + 1])
+        let v2 = value_of(text[k + 2])
+        push(out, u8((v0 << 2) | (v1 >> 4)))
+        push(out, u8(((v1 & 15) << 4) | (v2 >> 2)))
+    }
+    ret out
+}
+
+# Convenience for text payloads: encodes the UTF-8 bytes of `text`.
+pub fun encode_text(text: str): str {
+    ret encode(bytes(text))
+}
+
+# Convenience for text payloads: returns the decoded bytes as a str without
+# validating UTF-8, exactly as `str_new` does. Use `decode` when the payload is
+# arbitrary binary data and you need to inspect it as bytes.
+pub fun decode_text(text: str): !str {
+    let data = decode(text)?
+    if data.len == 0 {
+        ret ""
+    }
+    ret str_new(data.data, data.len)
+}

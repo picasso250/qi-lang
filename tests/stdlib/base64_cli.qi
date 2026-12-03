@@ -1,0 +1,76 @@
+# Real CLI used by tests/stdlib/base64_run.py: exercises std/encoding/base64
+# through compiled native code, in a machine-readable format so the Python
+# driver can diff Qi against Python's base64 module.
+#
+#   base64_cli encode <file>   read bytes, print the encoded text
+#   base64_cli decode <file>   read text, print OK/ERR with decoded bytes as hex
+#   base64_cli rt <file>       read bytes, encode, decode, print the bytes as hex
+import "std/encoding/base64"
+import "std/fs"
+
+fun hex(data: list[u8]): str {
+    let digits = "0123456789abcdef"
+    let out: list[u8] = []
+    for b in data {
+        let v = i64(b)
+        push(out, digits[(v >> 4) & 15])
+        push(out, digits[v & 15])
+    }
+    if out.len == 0 {
+        ret ""
+    }
+    ret str_new(out.data, out.len)
+}
+
+fun kind_name(e: base64.Error): str {
+    ret match e {
+        base64.Error.InvalidCharacter { offset, byte } => "InvalidCharacter"
+        base64.Error.InvalidLength { length } => "InvalidLength"
+        base64.Error.InvalidPadding { offset } => "InvalidPadding"
+        base64.Error.NonZeroTrailingBits { offset } => "NonZeroTrailingBits"
+    }
+}
+
+fun decode_mode(text: str): str {
+    match base64.decode(text) {
+        ok(data) => ret "OK " + itoa(data.len) + "\n" + hex(data) + "\n"
+        err(e) => match e.as (base64.Error) {
+            some(x) => ret "ERR " + kind_name(x) + " " + itoa(x.offset()) + " " + x.message() + "\n"
+            none => ret "ERR Other -1 " + e.message() + "\n"
+        }
+    }
+}
+
+fun rt_mode(data: list[u8]): str {
+    let text = base64.encode(data)
+    match base64.decode(text) {
+        ok(back) => ret "RT " + itoa(back.len) + "\n" + hex(back) + "\n"
+        err(e) => ret "ERR Other -1 " + e.message() + "\n"
+    }
+}
+
+fun main(): void {
+    if argv.len < 3 {
+        eprintln("usage: base64_cli encode|decode|rt <file>")
+        exit(2)
+    }
+    let mode = argv[1]
+    match fs.read(argv[2]) {
+        ok(raw) => {
+            if mode == "encode" {
+                println(base64.encode(raw))
+            } else if mode == "decode" {
+                print(decode_mode(str_new(raw.data, raw.len)))
+            } else if mode == "rt" {
+                print(rt_mode(raw))
+            } else {
+                eprintln("unknown mode: " + mode)
+                exit(2)
+            }
+        }
+        err(e) => {
+            eprintln(e.message())
+            exit(1)
+        }
+    }
+}

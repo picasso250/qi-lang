@@ -357,6 +357,51 @@ positions and 120 randomised round trips. The same run diffs 25 samples against
 Python's `csv` module and pins the 7 documented divergences, so neither side can
 drift silently.
 
+## M9.6: std/encoding/base64 — RFC 4648 Base64
+
+`std/encoding/base64` converts bytes to padded standard Base64 and back, in
+plain Qi, with no compiler, runtime or Stage 1 change. Bytes are the interface,
+so anything `fs.read` returns can be encoded, including NUL and invalid UTF-8;
+`encode_text` / `decode_text` are thin conveniences for UTF-8 payloads.
+
+```qi
+import "std/encoding/base64"
+
+fun main(): void {
+    let coded = base64.encode_text("hello, 世界")
+    assert(coded == "aGVsbG8sIOS4lueVjA==")
+    let raw = base64.decode(coded) ?? panic("bad base64")
+    println(str_new(raw.data, raw.len))
+}
+```
+
+Output uses the standard alphabet (`A-Z a-z 0-9 + /`) and is padded to a
+multiple of four, so a one-byte tail becomes `==` and a two-byte tail becomes
+`=`. Empty input is valid both ways: `encode([])` is `""` and `decode("")` is an
+empty list.
+
+Decoding is strict in four ways. The length must be a multiple of four; padding
+must be a suffix of one or two `=`; every other byte must be in the alphabet;
+and the unused low bits of the final character must be zero. The last rule keeps
+encoding a bijection — one byte string, one spelling — and is the reason
+`Zh==` is an error here while Go's default decoder and Python's `b64decode`
+quietly return `b"f"`. Whitespace is also an error rather than being skipped:
+Go's `encoding/base64` drops CR and LF, which hides truncated or re-wrapped
+payloads. Unpadded input (`Zg` for `Zg==`) is rejected too; there is no
+`RawStdEncoding` mode.
+
+`base64.Error` has four variants — `InvalidCharacter`, `InvalidLength`,
+`InvalidPadding`, `NonZeroTrailingBits` — with a 0-based `offset()` (`-1` when
+the complaint is about the length as a whole). As with `csv`, the open error's
+`message()` is only the type name; call `e.as(base64.Error)` first for the
+readable sentence.
+
+`python tests/stdlib/base64_run.py` runs 16 in-process tests, builds the CLI for
+Windows PE and Linux ELF, and executes it natively over 18 fixed vectors and 16
+error positions. It diffs 300 random payloads against Python's `base64` module
+in both directions — Qi reads Python's output, Python reads Qi's — and pins the
+5 documented divergences, so neither side can drift silently.
+
 ## Direct map iteration: `for k, v in m`
 
 Qi supports two loop bindings directly over any `map[K, V]`, eliminating

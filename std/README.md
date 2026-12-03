@@ -1,8 +1,9 @@
 # Qi standard-library source root (M9.1)
 
-`import "std/fs"`, `import "std/os"`, `import "std/flag"` and
-`import "std/encoding/csv"` load ordinary Qi packages from `std/` next to the
-compiler installation root (`build/qi.exe` -> `../std/`).
+`import "std/fs"`, `import "std/os"`, `import "std/flag"`,
+`import "std/encoding/csv"` and `import "std/encoding/base64"` load ordinary Qi
+packages from `std/` next to the compiler installation root (`build/qi.exe` ->
+`../std/`).
 These APIs remain experimental. M9.3 introduces checked `fs.read` and
 `fs.list_dir` on both targets without changing frozen Stage 1.
 
@@ -113,3 +114,46 @@ equal-width checks, streaming, CRLF output and BOM handling.
 Tests: `python tests/stdlib/csv_run.py` (25 in-process tests, PE/ELF builds, a
 native CLI over 30 parse cases and 7 error positions, 25 samples diffed against
 Python's `csv` module, 7 pinned divergences, 120 randomised round trips).
+
+## M9.6: `std/encoding/base64`
+
+`base64` is RFC 4648 standard Base64 in plain Qi: `encode(list[u8])` returns
+padded text, `decode(str)` returns `!list[u8]`, and `encode_text` /
+`decode_text` are thin conveniences for UTF-8 payloads. Bytes are the real
+interface, so any value from `fs.read` round-trips, including NUL and bytes that
+are not valid UTF-8.
+
+```qi
+import "std/encoding/base64"
+
+fun main(): void {
+    let coded = base64.encode_text("hello, 世界")
+    assert(coded == "aGVsbG8sIOS4lueVjA==")
+    let raw = base64.decode(coded) ?? panic("bad base64")
+    println(str_new(raw.data, raw.len))
+}
+```
+
+Rules worth remembering:
+
+- The alphabet is `A-Z a-z 0-9 + /`; output is padded to a multiple of four.
+  The URL-safe alphabet (`-`, `_`) is rejected, not guessed at.
+- Decoding is strict. Input length must be a multiple of four, padding must be a
+  suffix of one or two `=`, and only alphabet bytes may appear. Newlines and
+  spaces are errors — unlike Go, which silently drops CR and LF.
+- The unused low bits of the last character must be zero, so one text spelling
+  maps to one byte string. Go's default decoder and Python's `b64decode` accept
+  non-canonical input; this package rejects it, like Go's `Encoding.Strict()`.
+- Empty input is valid in both directions: `encode([])` is `""`, `decode("")`
+  is an empty list.
+- `base64.Error` has four variants (`InvalidCharacter`, `InvalidLength`,
+  `InvalidPadding`, `NonZeroTrailingBits`) with 0-based `offset()` (`-1` for a
+  length error). `e.message()` is the readable text; the open error's own
+  `message()` is only `Type.Variant`.
+
+Not supported on purpose: the URL-safe alphabet, unpadded input, streaming,
+files, and automatic whitespace skipping.
+
+Tests: `python tests/stdlib/base64_run.py` (16 in-process tests, PE/ELF builds,
+18 fixed vectors, 16 error positions, 300 random payloads diffed against
+Python's `base64` module in both directions, 5 pinned divergences).

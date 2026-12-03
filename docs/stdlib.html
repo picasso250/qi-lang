@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Qi（契）标准库文档：fs 文件系统、os 操作系统、net IPv4 TCP 网络 API、flag 命令行参数、csv 读写、类型、错误和示例。">
+  <meta name="description" content="Qi（契）标准库文档：fs 文件系统、os 操作系统、net IPv4 TCP 网络 API、flag 命令行参数、csv 读写、base64 编解码、类型、错误和示例。">
   <meta name="color-scheme" content="light dark">
   <title>标准库 · Qi Documentation</title>
   <style>
@@ -96,8 +96,9 @@
     <a class="pkg-link" data-pkg-link="net" href="#net"><span class="pkg-icon">net</span><span class="pkg-info"><span class="pkg-name">net</span><span class="pkg-desc">IPv4 / TCP · 实验中</span></span></a>
     <a class="pkg-link" data-pkg-link="flag" href="#flag"><span class="pkg-icon">flag</span><span class="pkg-info"><span class="pkg-name">flag</span><span class="pkg-desc">命令行参数</span></span></a>
     <a class="pkg-link" data-pkg-link="csv" href="#csv"><span class="pkg-icon">csv</span><span class="pkg-info"><span class="pkg-name">csv</span><span class="pkg-desc">CSV 读写</span></span></a>
+    <a class="pkg-link" data-pkg-link="base64" href="#base64"><span class="pkg-icon">b64</span><span class="pkg-info"><span class="pkg-name">base64</span><span class="pkg-desc">Base64 编解码</span></span></a>
   </nav>
-  <div class="side-bottom">适用于 <strong>Qi M9.5</strong> 的当前源码。接口尚未冻结。<div style="margin-top:9px"><a href="../std/README.md">标准库说明 ↗</a><br><a href="../README.md">项目首页 ↗</a></div></div>
+  <div class="side-bottom">适用于 <strong>Qi M9.6</strong> 的当前源码。接口尚未冻结。<div style="margin-top:9px"><a href="../std/README.md">标准库说明 ↗</a><br><a href="../README.md">项目首页 ↗</a></div></div>
 </aside>
 <main id="content">
 <article class="page" id="fs" data-package="fs">
@@ -521,6 +522,110 @@ fun main(): void {
   </section>
   <p class="footer">Qi · Standard Library / csv　 ·　 源码是最终依据。</p>
 </article>
+<article class="page" id="base64" data-package="base64">
+  <div class="breadcrumbs">qi <span>›</span> standard library <span>›</span> <span>base64</span></div>
+  <div class="page-hero"><div class="eyebrow">PACKAGE REFERENCE</div><h1 class="package-title">base64 <small>标准 Base64</small></h1>
+    <p class="lead">按 RFC 4648 做标准 Base64 编解码：<code>encode</code> 把字节编码为带补位的文本，<code>decode</code> 把文本还原为字节。接口以字节为核心，因此任意二进制数据都能往返；解码是严格的，非法字符、错误补位和非规范尾位都会返回带偏移量的错误。</p>
+    <div class="chips"><span class="chip stable">std/encoding/base64</span><span class="chip">4 functions</span><span class="chip">1 error enum · 4 kinds</span><span class="chip">RFC 4648</span><span class="chip exp">API 未冻结</span></div>
+    <div class="import-line"><span>IMPORT</span><div class="import-code">import "std/encoding/base64"</div></div>
+  </div>
+  <section class="doc-section" id="base64-overview"><h2>概览</h2>
+    <p>本包只做字节 ↔ 文本的转换：不读文件、不流式处理、不做 MIME 折行、不做 URL 安全变体。文件由 <a href="#fs">fs</a> 读写，读到的 <code>list[u8]</code> 可以直接交给 <code>encode</code>，解码结果也是 <code>list[u8]</code>，任何字节值都能原样往返，包括 <code>0x00</code> 和不是合法 UTF-8 的字节。</p>
+    <p>字母表固定为标准表 <code>A-Z a-z 0-9 + /</code>，输出补位到 4 的倍数：尾部剩 1 字节补 <code>==</code>，剩 2 字节补 <code>=</code>，正好 3 字节不补。空输入合法：<code>encode([])</code> 是 <code>""</code>，<code>decode("")</code> 是空列表。</p>
+    <div class="note"><strong>为什么默认严格：</strong>宽松解码会把损坏的数据变成“看起来合理”的字节。这里宁可报错，也不猜调用者的意图，因此换行、空格、URL 安全字母表和缺失补位都不会被自动容忍。</div>
+  </section>
+  <section class="doc-section" id="base64-boundaries"><h2>边界语义</h2>
+    <p>下面每条都是固定行为，测试逐条覆盖：</p>
+    <ul>
+      <li><code>""</code>：编码得到 <code>""</code>，解码得到 0 字节，<strong>不是错误</strong>。</li>
+      <li><code>Zg==</code> / <code>Zm8=</code> / <code>Zm9v</code>：分别对应 1、2、3 字节，补位数量由尾部长度决定。</li>
+      <li>长度必须是 4 的倍数。缺补位的 <code>Zg</code> 会返回 <code>InvalidLength</code>，而不是被猜测补成 <code>Zg==</code>。</li>
+      <li><code>=</code> 只能出现在结尾，且最多两个。<code>Zg==Zg==</code>、<code>Zg=A</code>、<code>====</code> 都是 <code>InvalidPadding</code>。</li>
+      <li>末尾字符的低位必须为 0。例如 <code>Zh==</code> 与 <code>Zg==</code> 都“能解出”<code>f</code>，但前者不是规范写法，本包返回 <code>NonZeroTrailingBits</code>。</li>
+      <li>空白不是分隔符。<code>Zg==\n</code> 因长度为 5 报 <code>InvalidLength</code>，<code>Zg\n=</code> 因换行报 <code>InvalidCharacter</code>。</li>
+      <li>URL 安全字母表不识别：<code>-</code> 和 <code>_</code> 是 <code>InvalidCharacter</code>，不会按变体解释。</li>
+    </ul>
+  </section>
+  <section class="doc-section" id="base64-example"><h2>示例：编码与解码</h2>
+    <div class="code-wrap"><div class="code-top"><span>example/base64.qi</span><button class="copy" type="button">复制代码</button></div><pre><code>import "std/encoding/base64"
+
+fun main(): void {
+    let raw = bytes("hello, 世界")
+    let coded = base64.encode(raw)
+    assert(coded == "aGVsbG8sIOS4lueVjA==", coded)
+
+    let back = base64.decode(coded) ?? panic("bad base64")
+    assert(back.len == raw.len, "round trip")
+    println(str_new(back.data, back.len))
+}</code></pre></div>
+    <p>处理文本时可以用更短的 <code>encode_text</code> / <code>decode_text</code>：它们只是对 UTF-8 字节的包装。<code>decode_text</code> 不校验 UTF-8，字节会原样放进 <code>str</code>；需要检查内容时用 <code>decode</code> 拿字节。</p>
+  </section>
+  <section class="doc-section" id="base64-example-errors"><h2>示例：报告解码错误</h2>
+    <div class="code-wrap"><div class="code-top"><span>example/base64_errors.qi</span><button class="copy" type="button">复制代码</button></div><pre><code>import "std/encoding/base64"
+
+fun main(): void {
+    match base64.decode("Zg!=") {
+        ok(data) => println("bytes: " + itoa(data.len))
+        err(e) => {
+            match e.as(base64.Error) {
+                # message() 已含偏移；x.offset() 可单独取 0 起字节位置（长度错误为 -1）
+                some(x) => eprintln("base64: " + x.message())
+                none => eprintln("base64: " + e.message())
+            }
+            exit(1)
+        }
+    }
+}</code></pre></div>
+    <div class="note"><strong>为什么用 <code>e.as</code>：</strong>开放错误 <code>!T</code> 的 <code>message()</code> 只给出 <code>Error.InvalidCharacter</code>，不带偏移量。取回 <code>base64.Error</code> 后，<code>message()</code> 才是可读句子，<code>offset()</code> 还能单独用于定位。</div>
+  </section>
+  <section class="doc-section" id="base64-index"><h2>索引</h2><div class="index-label" style="margin-bottom:12px">TYPES</div><div class="index-grid">
+    <a class="index-card" href="#base64-error"><strong>Error</strong><span>四类解码错误，带偏移量</span></a>
+    <a class="index-card" href="#base64-error-message"><strong>Error.message</strong><span>可读错误说明</span></a>
+    <a class="index-card" href="#base64-error-offset"><strong>Error.offset</strong><span>出错字节偏移（0 起）</span></a>
+  </div><div class="index-label" style="margin:22px 0 12px">FUNCTIONS</div><div class="index-grid">
+    <a class="index-card" href="#base64-encode"><strong>encode</strong><span>字节 → 带补位的 Base64 文本</span></a>
+    <a class="index-card" href="#base64-decode"><strong>decode</strong><span>Base64 文本 → 字节（严格）</span></a>
+    <a class="index-card" href="#base64-encode-text"><strong>encode_text</strong><span>文本 → Base64 文本</span></a>
+    <a class="index-card" href="#base64-decode-text"><strong>decode_text</strong><span>Base64 文本 → 文本</span></a>
+  </div></section>
+  <section class="doc-section" id="base64-reference"><h2>API 参考</h2>
+    <section class="api" id="base64-error"><h3><a href="#base64-error">enum Error</a></h3><div class="signature">pub enum Error {
+    InvalidCharacter { offset: i64, byte: i64 }
+    InvalidLength { length: i64 }
+    InvalidPadding { offset: i64 }
+    NonZeroTrailingBits { offset: i64 }
+}</div>
+      <div class="api-description"><p>四类解码错误，除长度错误外都携带 0 起的字节偏移，足以直接定位到出错字符。</p>
+        <ul><li><code>InvalidCharacter</code>：出现了字母表之外的字节，<code>byte</code> 是那个字节的数值（空格 32、换行 10、<code>!</code> 33、<code>-</code> 45）。</li><li><code>InvalidLength</code>：长度不是 4 的倍数，<code>length</code> 是实际长度。</li><li><code>InvalidPadding</code>：<code>=</code> 不在结尾、数量超过两个，或出现在数据中间。</li><li><code>NonZeroTrailingBits</code>：末尾字符未使用的低位不是 0，即非规范编码。</li></ul>
+      </div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/encoding/base64/base64.qi#L29" target="_blank" rel="noopener">Source · std/encoding/base64/base64.qi:29</a></section>
+    <section class="api" id="base64-error-message"><h3><a href="#base64-error-message">method Error.message</a></h3><div class="signature">pub fun (e: Error) message(): str</div>
+      <div class="api-description"><p>生成单行英文说明，例如 <code>invalid base64 character (byte 33) at offset 2</code>。文本稳定，可直接展示或写入日志。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/encoding/base64/base64.qi#L36" target="_blank" rel="noopener">Source · std/encoding/base64/base64.qi:36</a></section>
+    <section class="api" id="base64-error-offset"><h3><a href="#base64-error-offset">method Error.offset</a></h3><div class="signature">pub fun (e: Error) offset(): i64</div>
+      <div class="api-description"><p>返回 0 起的字节偏移；长度错误没有单一位置，返回 <code>-1</code>。偏移按字节计，不是字符：Base64 文本本身是 ASCII，所以两者在这里一致。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/encoding/base64/base64.qi#L47" target="_blank" rel="noopener">Source · std/encoding/base64/base64.qi:47</a></section>
+    <section class="api" id="base64-encode"><h3><a href="#base64-encode">fun encode</a></h3><div class="signature">pub fun encode(data: list[u8]): str</div>
+      <div class="api-description"><p>把任意字节编码为标准 Base64 文本，补位到 4 的倍数。空列表返回空串。输出只含 ASCII 字符，可以安全写入只接受文本的通道。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/encoding/base64/base64.qi#L83" target="_blank" rel="noopener">Source · std/encoding/base64/base64.qi:83</a></section>
+    <section class="api" id="base64-decode"><h3><a href="#base64-decode">fun decode</a></h3><div class="signature">pub fun decode(text: str): !list[u8]</div>
+      <div class="api-description"><p>把 Base64 文本解码为字节，成功返回 <code>ok(bytes)</code>，失败返回 <code>base64.Error</code>，可用 <code>e.as(base64.Error)</code> 取回。</p><p>解码是严格的：长度必须是 4 的倍数，<code>=</code> 只能是结尾的一到两个，其余字节必须属于标准字母表，且末尾字符的低位必须为 0。空文本成功返回空列表。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/encoding/base64/base64.qi#L121" target="_blank" rel="noopener">Source · std/encoding/base64/base64.qi:121</a></section>
+    <section class="api" id="base64-encode-text"><h3><a href="#base64-encode-text">fun encode_text</a></h3><div class="signature">pub fun encode_text(text: str): str</div>
+      <div class="api-description"><p><code>encode(bytes(text))</code> 的简写，用于 UTF-8 文本载荷。二进制数据请直接用 <code>encode</code>。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/encoding/base64/base64.qi#L193" target="_blank" rel="noopener">Source · std/encoding/base64/base64.qi:193</a></section>
+    <section class="api" id="base64-decode-text"><h3><a href="#base64-decode-text">fun decode_text</a></h3><div class="signature">pub fun decode_text(text: str): !str</div>
+      <div class="api-description"><p>解码后把字节放进 <code>str</code>，<strong>不校验 UTF-8</strong>：字节原样保留，与 <code>str_new</code> 的行为一致。载荷可能是任意二进制时，请用 <code>decode</code> 并自行检查。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/encoding/base64/base64.qi#L200" target="_blank" rel="noopener">Source · std/encoding/base64/base64.qi:200</a></section>
+  </section>
+  <section class="doc-section" id="base64-differences"><h2>与 Go、Python 的差异</h2>
+    <p>这里是刻意的选择，不是遗漏：</p>
+    <ul>
+      <li><strong>不跳过换行。</strong>Go 的 <code>encoding/base64</code> 在解码时静默丢弃 CR 和 LF，这让被截断或重新折行的载荷也能“成功”解码。本包把换行视为 <code>InvalidCharacter</code> 或 <code>InvalidLength</code>。</li>
+      <li><strong>拒绝非规范尾位。</strong>Go 的默认解码器和 Python 的 <code>b64decode</code> 都接受 <code>Zh==</code> 并返回 <code>f</code>；本包只在 <code>Go 的 Encoding.Strict()</code> 那一档，要求尾位为 0，保证一个字节串只有一种写法。</li>
+      <li><strong>不接受缺补位输入。</strong>Go 需要另用 <code>RawStdEncoding</code> 才能解 <code>Zg</code>；本包没有这个模式，统一要求补位。</li>
+      <li><strong>不提供 URL 安全字母表。</strong>Go 的 <code>URLEncoding</code> 和 Python 的 <code>urlsafe_b64decode</code> 是另一套表；本包不猜，<code>-</code> 与 <code>_</code> 一律报错。</li>
+      <li><strong>Python 的 <code>validate=False</code> 会丢字符。</strong><code>Zg!=</code> 在 Python 里可能变成 <code>f</code>，本包返回带偏移的 <code>InvalidCharacter</code>；即使 Python 用 <code>validate=True</code>，也仍然接受非规范尾位。</li>
+    </ul>
+  </section>
+  <section class="doc-section" id="base64-limitations"><h2>当前尚不支持</h2>
+    <p>URL 安全字母表（<code>-</code>、<code>_</code>）、无补位输入（Raw 模式）、MIME 76 列折行、流式编解码、文件读写、空白容忍模式、以及自定义字母表。需要这些时，请在本包之上做一次预处理，或先把输入规范化成标准带补位文本。</p>
+  </section>
+  <p class="footer">Qi · Standard Library / base64　 ·　 源码是最终依据。</p>
+</article>
 </main>
 <aside class="toc" aria-label="本页目录"><div class="toc-label">On this page</div><nav id="toc-links"></nav><div class="toc-help">快捷键 <span class="kbd">/</span> 搜索 API<br><span class="kbd">Esc</span> 关闭搜索</div></aside>
 </div>
@@ -532,7 +637,7 @@ fun main(): void {
   const toc = document.getElementById('toc-links');
   const search = document.getElementById('search');
   const results = document.getElementById('search-results');
-  const pkgIds = new Set(['fs', 'os', 'net', 'flag', 'csv']);
+  const pkgIds = new Set(['fs', 'os', 'net', 'flag', 'csv', 'base64']);
   const themeButton = document.getElementById('theme');
   const root = document.documentElement;
   let storedTheme = null;

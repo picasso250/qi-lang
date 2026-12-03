@@ -41,8 +41,12 @@ def main() -> None:
                          cwd=ROOT, capture_output=True, text=True, timeout=180)
     assert csv.returncode == 0, (csv.stdout, csv.stderr)
     print(csv.stdout.strip())
+    base64 = subprocess.run([sys.executable, str(Path(__file__).with_name('base64_run.py'))],
+                            cwd=ROOT, capture_output=True, text=True, timeout=240)
+    assert base64.returncode == 0, (base64.stdout, base64.stderr)
+    print(base64.stdout.strip())
     print("PASS stdlib prototype: ordinary packages; Windows/Linux images; "
-          "native fs/os/flag/csv semantics")
+          "native fs/os/flag/csv/base64 semantics")
 
 
 if __name__ == "__main__":
