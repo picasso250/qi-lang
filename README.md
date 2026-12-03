@@ -225,7 +225,7 @@ fun main(): void {
 }
 ```
 
-Floats follow IEEE 754 (including NaN, signed zero and infinities). For AI code generation, see the precise conversion, precision and `extern` limitations in [`docs/AI_SPEC.md`](docs/AI_SPEC.md). M7 tests live in [`tests/floats/`](tests/floats/).
+Floats follow IEEE 754 (including NaN, signed zero and infinities). For AI code generation, the compact [`docs/AI_SPEC.md`](docs/AI_SPEC.md) covers float basics; exact conversion, precision and `extern` boundaries are validated in [`tests/floats/`](tests/floats/).
 
 ## M9.1: std/ imports and platform-specific Qi sources
 
