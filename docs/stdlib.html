@@ -94,6 +94,7 @@
     <a class="pkg-link active" data-pkg-link="fs" href="#fs"><span class="pkg-icon">fs</span><span class="pkg-info"><span class="pkg-name">fs</span><span class="pkg-desc">文件与目录</span></span></a>
     <a class="pkg-link" data-pkg-link="os" href="#os"><span class="pkg-icon">os</span><span class="pkg-info"><span class="pkg-name">os</span><span class="pkg-desc">进程与平台</span></span></a>
     <a class="pkg-link" data-pkg-link="net" href="#net"><span class="pkg-icon">net</span><span class="pkg-info"><span class="pkg-name">net</span><span class="pkg-desc">IPv4 / TCP · 实验中</span></span></a>
+    <a class="pkg-link" data-pkg-link="flag" href="#flag"><span class="pkg-icon">flag</span><span class="pkg-info"><span class="pkg-name">flag</span><span class="pkg-desc">命令行参数</span></span></a>
   </nav>
   <div class="side-bottom">适用于 <strong>Qi M9.3</strong> 的当前源码。接口尚未冻结。<div style="margin-top:9px"><a href="../std/README.md">标准库说明 ↗</a><br><a href="../README.md">项目首页 ↗</a></div></div>
 </aside>
@@ -288,6 +289,137 @@ match stream.read(buffer) {
   <section class="doc-section" id="net-limitations"><h2>当前尚不支持</h2><p>DNS、域名连接、IPv6、UDP、TLS、HTTP、异步 I/O、用户可配置的超时、完整的 socket 所有权检查以及自动资源释放。目前只提供同步、阻塞的 IPv4 TCP 操作。</p><p>Windows 通过 WinSock <code>ws2_32.dll</code>；Linux 使用不依赖 libc 的原生系统调用。这些实现细节不属于公共 API。</p></section>
   <p class="footer">Qi · Experimental Library / net　 ·　 以 <a href="../lib/net/README.md">lib/net/README.md</a> 与源码为准。</p>
 </article>
+<article class="page" id="flag" data-package="flag">
+  <div class="breadcrumbs">qi <span>›</span> standard library <span>›</span> <span>flag</span></div>
+  <div class="page-hero"><div class="eyebrow">PACKAGE REFERENCE</div><h1 class="package-title">flag <small>命令行参数</small></h1>
+    <p class="lead">一个刻意小巧、类型安全的命令行参数解析器：先声明 <code>bool</code>、<code>i64</code>、<code>str</code> 三种参数，再解析一次。没有全局状态、没有反射、没有外部依赖，错误通过 <code>!T</code> 返回。</p>
+    <div class="chips"><span class="chip stable">std/flag</span><span class="chip">1 type + 1 error enum</span><span class="chip">bool / i64 / str</span><span class="chip">纯 Qi 实现</span><span class="chip exp">API 未冻结</span></div>
+    <div class="import-line"><span>IMPORT</span><div class="import-code">import "std/flag"</div></div>
+  </div>
+  <section class="doc-section" id="flag-overview"><h2>概览</h2>
+    <p>使用模型只有三步：用 <code>bool</code> / <code>i64</code> / <code>string</code> 注册参数，调用 <code>parse</code>，再用对应的 <code>get_*</code> 和 <code>args()</code> 取值。参数集合就是一个普通结构体，不需要初始化全局状态。</p>
+    <h3 style="margin:18px 0 8px;font-size:15px">支持的写法</h3>
+    <ul>
+      <li><code>-port=9000</code>、<code>-port 9000</code>、<code>--port=9000</code>、<code>--port 9000</code>：单横线与双横线等价，等号与空格等价。</li>
+      <li><code>-verbose</code> / <code>--verbose</code>：布尔开关，不写值时即为真，并且<strong>不会消费后面的参数</strong>，所以 <code>--verbose input.json</code> 会留下位置参数 <code>input.json</code>。</li>
+      <li><code>--verbose=false</code>：显式赋值。布尔文本只接受 <code>true</code>、<code>false</code>、<code>1</code>、<code>0</code>。</li>
+      <li><code>--</code>：结束选项解析，之后的所有内容（包括 <code>--verbose</code> 这样的文本）都是位置参数。</li>
+      <li><code>-</code> 单独出现、以及空字符串，都按位置参数处理。</li>
+    </ul>
+    <h3 style="margin:18px 0 8px;font-size:15px">固定规则</h3>
+    <ul>
+      <li>同一个参数出现多次时，<strong>最后一次生效</strong>。</li>
+      <li>同一个名字注册两次时，<code>parse</code> 返回 <code>Error.DuplicateFlag</code>，不会静默覆盖。</li>
+      <li><code>parse</code> 可以重复调用：每次都会回到注册时的默认值并清空位置参数，不残留上一次的状态。</li>
+      <li>未知参数、缺少值、类型转换失败都会失败退出，绝不会被忽略。</li>
+    </ul>
+    <div class="note"><strong>与 Go 的差异：</strong>Qi 的 <code>flag</code> 没有隐藏的 <code>-h</code> 行为，也不支持 <code>-abc</code> 合并或 <code>-n5</code> 粘连写法。需要帮助参数时自己注册 <code>flags.bool("help", false, "show usage")</code>，再打印 <code>usage</code>。</div>
+    <div class="note warning"><strong>命名注意：</strong><code>argv</code> 是 Qi 的内建全局名字。传给 <code>parse</code> 的参数切片请直接写 <code>argv[1..]</code>，不要把自己的局部变量或函数参数也命名为 <code>argv</code>。</div>
+  </section>
+  <section class="doc-section" id="flag-example"><h2>示例：真实 CLI</h2>
+    <div class="code-wrap"><div class="code-top"><span>example/flag.qi</span><button class="copy" type="button">复制代码</button></div><pre><code>import "std/flag"
+
+fun main(): void {
+    let flags = flag.new_set()
+    flags.bool("verbose", false, "verbose output")
+    flags.i64("port", 8080, "listening port")
+    flags.string("output", "out.txt", "output file")
+    flags.parse_or_exit("app", argv[1..])
+    let rest = flags.args()
+    println("port=" + itoa(flags.get_i64("port")))
+    println("output=" + flags.get_str("output"))
+    println("files=" + itoa(rest.len))
+    if flags.get_bool("verbose") {
+        println("verbose on")
+    }
+}</code></pre></div>
+    <p>运行 <code>app --port=9000 --verbose --output result.txt input.json</code> 会输出 <code>port=9000</code>、<code>output=result.txt</code>、<code>files=1</code> 和 <code>verbose on</code>。参数错误时 <code>parse_or_exit</code> 向 stderr 打印一行原因加用法说明，并以退出码 <code>2</code> 结束。</p>
+  </section>
+  <section class="doc-section" id="flag-example-errors"><h2>示例：自己处理解析错误</h2>
+    <div class="code-wrap"><div class="code-top"><span>example/flag_errors.qi</span><button class="copy" type="button">复制代码</button></div><pre><code>import "std/flag"
+
+fun main(): void {
+    let flags = flag.new_set()
+    flags.i64("port", 8080, "listening port")
+    match flags.parse(argv[1..]) {
+        ok(_) => {}
+        err(e) => {
+            let text = e.message()
+            match e.as(flag.Error) {
+                some(x) => { text = x.message() }
+                none => {}
+            }
+            eprintln("app: " + text)
+            exit(1)
+        }
+    }
+    println(itoa(flags.get_i64("port")))
+}</code></pre></div>
+    <div class="note"><strong>为什么要 <code>e.as</code>：</strong>开放错误 <code>!T</code> 的默认消息只是“类型.变体”（例如 <code>Error.InvalidValue</code>），不包含参数名和原始值。用 <code>e.as(flag.Error)</code> 取回枚举后调用 <code>message()</code> 才能得到可读文本；<code>parse_or_exit</code> 内部已经这样处理。</div>
+  </section>
+  <section class="doc-section" id="flag-index"><h2>索引</h2><div class="index-label" style="margin-bottom:12px">TYPES</div><div class="index-grid">
+    <a class="index-card" href="#flag-flagset"><strong>FlagSet</strong><span>参数集合：注册、解析、取值</span></a>
+    <a class="index-card" href="#flag-error"><strong>Error</strong><span>解析错误枚举</span></a>
+    <a class="index-card" href="#flag-error-message"><strong>Error.message</strong><span>可读错误说明</span></a>
+  </div><div class="index-label" style="margin:22px 0 12px">FUNCTIONS</div><div class="index-grid">
+    <a class="index-card" href="#flag-new-set"><strong>new_set</strong><span>创建参数集合</span></a>
+    <a class="index-card" href="#flag-bool"><strong>bool</strong><span>注册布尔开关</span></a>
+    <a class="index-card" href="#flag-i64"><strong>i64</strong><span>注册整数参数</span></a>
+    <a class="index-card" href="#flag-string"><strong>string</strong><span>注册字符串参数</span></a>
+    <a class="index-card" href="#flag-parse"><strong>parse</strong><span>解析参数，失败返回 <code>!T</code></span></a>
+    <a class="index-card" href="#flag-parse-or-exit"><strong>parse_or_exit</strong><span>解析或打印用法并退出 2</span></a>
+    <a class="index-card" href="#flag-get-bool"><strong>get_bool</strong><span>读取布尔值</span></a>
+    <a class="index-card" href="#flag-get-i64"><strong>get_i64</strong><span>读取整数值</span></a>
+    <a class="index-card" href="#flag-get-str"><strong>get_str</strong><span>读取字符串值</span></a>
+    <a class="index-card" href="#flag-args"><strong>args</strong><span>位置参数</span></a>
+    <a class="index-card" href="#flag-usage"><strong>usage</strong><span>生成帮助说明</span></a>
+  </div></section>
+  <section class="doc-section" id="flag-reference"><h2>API 参考</h2>
+    <section class="api" id="flag-flagset"><h3><a href="#flag-flagset">type FlagSet</a></h3><div class="signature">pub type FlagSet { kinds, defs, values, help, order, dups, pos }</div>
+      <div class="api-description"><p>一个参数集合：已注册参数的类型与默认值、已解析出的值、位置参数。字段属于实现细节，请只通过方法访问。值以规范文本保存（布尔为 <code>"true"</code>/<code>"false"</code>），由 <code>get_*</code> 按类型转换，因此整个集合只有一份状态需要重置。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/flag/flag.qi#L38" target="_blank" rel="noopener">Source · std/flag/flag.qi:38</a></section>
+    <section class="api" id="flag-error"><h3><a href="#flag-error">enum Error</a></h3><div class="signature">pub enum Error { UnknownFlag(str), MissingValue(str), InvalidValue { flag: str, value: str, want: str }, DuplicateFlag(str), BadSyntax(str) }</div>
+      <div class="api-description"><p>解析失败的分类。每个变体都带上定位问题所需的全部信息：参数名、原始文本、期望类型或无法解析的原始参数。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/flag/flag.qi#L20" target="_blank" rel="noopener">Source · std/flag/flag.qi:20</a></section>
+    <section class="api" id="flag-error-message"><h3><a href="#flag-error-message">method Error.message</a></h3><div class="signature">pub fun (e: Error) message(): str</div>
+      <div class="api-description"><p>把错误转换成一行可直接展示给用户的英文说明，例如 <code>invalid i64 value "abc" for flag "port"</code>。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/flag/flag.qi#L28" target="_blank" rel="noopener">Source · std/flag/flag.qi:28</a></section>
+    <section class="api" id="flag-new-set"><h3><a href="#flag-new-set">fun new_set</a></h3><div class="signature">pub fun new_set(): FlagSet</div>
+      <div class="api-description"><p>创建一个空集合，尚未注册任何参数。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/flag/flag.qi#L48" target="_blank" rel="noopener">Source · std/flag/flag.qi:48</a></section>
+    <section class="api" id="flag-bool"><h3><a href="#flag-bool">method FlagSet.bool</a></h3><div class="signature">pub fun (f: FlagSet) bool(name: str, def: bool, help: str): void</div>
+      <div class="api-description"><p>注册布尔开关。<code>def</code> 是默认值，<code>help</code> 是 <code>usage</code> 中的说明文本。开关本身不消费后面的参数；只接受 <code>--name=true</code> 这种显式赋值。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/flag/flag.qi#L74" target="_blank" rel="noopener">Source · std/flag/flag.qi:74</a></section>
+    <section class="api" id="flag-i64"><h3><a href="#flag-i64">method FlagSet.i64</a></h3><div class="signature">pub fun (f: FlagSet) i64(name: str, def: i64, help: str): void</div>
+      <div class="api-description"><p>注册 64 位整数参数，默认值按十进制写入帮助文本。解析使用 <code>parse_i64</code>，接受可选负号与前导零之外的普通十进制写法，溢出视为错误。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/flag/flag.qi#L82" target="_blank" rel="noopener">Source · std/flag/flag.qi:82</a></section>
+    <section class="api" id="flag-string"><h3><a href="#flag-string">method FlagSet.string</a></h3><div class="signature">pub fun (f: FlagSet) string(name: str, def: str, help: str): void</div>
+      <div class="api-description"><p>注册字符串参数。值原样保存，不做引号处理或转义解释。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/flag/flag.qi#L86" target="_blank" rel="noopener">Source · std/flag/flag.qi:86</a></section>
+    <section class="api" id="flag-parse"><h3><a href="#flag-parse">method FlagSet.parse</a></h3><div class="signature">pub fun (f: FlagSet) parse(items: slice[str]): !void</div>
+      <div class="api-description"><p>解析参数切片，通常来自 <code>argv[1..]</code>（下标 0 是程序路径）。成功时 <code>!void</code> 直接返回，位置参数通过 <code>args()</code> 获取；失败时返回 <code>flag.Error</code> 之一。</p><p>可重复调用：每次先恢复到注册时的默认值并清空位置参数。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/flag/flag.qi#L127" target="_blank" rel="noopener">Source · std/flag/flag.qi:127</a></section>
+    <section class="api" id="flag-parse-or-exit"><h3><a href="#flag-parse-or-exit">method FlagSet.parse_or_exit</a></h3><div class="signature">pub fun (f: FlagSet) parse_or_exit(prog: str, items: slice[str]): void</div>
+      <div class="api-description"><p>解析失败时向 stderr 打印 <code>prog: 原因</code> 与 <code>usage(prog)</code>，然后以退出码 <code>2</code> 结束。成功时行为与 <code>parse</code> 相同。适合不需要自定义错误处理的普通 CLI。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/flag/flag.qi#L197" target="_blank" rel="noopener">Source · std/flag/flag.qi:197</a></section>
+    <section class="api" id="flag-get-bool"><h3><a href="#flag-get-bool">method FlagSet.get_bool</a></h3><div class="signature">pub fun (f: FlagSet) get_bool(name: str): bool</div>
+      <div class="api-description"><p>读取布尔参数。名字未注册或类型不是 <code>bool</code> 时 <code>panic</code>：这是代码错误，不是用户输入错误，消息会同时指出参数名和实际类型。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/flag/flag.qi#L227" target="_blank" rel="noopener">Source · std/flag/flag.qi:227</a></section>
+    <section class="api" id="flag-get-i64"><h3><a href="#flag-get-i64">method FlagSet.get_i64</a></h3><div class="signature">pub fun (f: FlagSet) get_i64(name: str): i64</div>
+      <div class="api-description"><p>读取整数参数。类型或名字不匹配时 <code>panic</code>，与 <code>get_bool</code> 一致。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/flag/flag.qi#L231" target="_blank" rel="noopener">Source · std/flag/flag.qi:231</a></section>
+    <section class="api" id="flag-get-str"><h3><a href="#flag-get-str">method FlagSet.get_str</a></h3><div class="signature">pub fun (f: FlagSet) get_str(name: str): str</div>
+      <div class="api-description"><p>读取字符串参数。类型或名字不匹配时 <code>panic</code>，与 <code>get_bool</code> 一致。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/flag/flag.qi#L235" target="_blank" rel="noopener">Source · std/flag/flag.qi:235</a></section>
+    <section class="api" id="flag-args"><h3><a href="#flag-args">method FlagSet.args</a></h3><div class="signature">pub fun (f: FlagSet) args(): list[str]</div>
+      <div class="api-description"><p>返回解析后剩下的位置参数（不含程序路径），保持命令行中的原始顺序与拼写。返回的是副本，修改它不会影响集合。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/flag/flag.qi#L239" target="_blank" rel="noopener">Source · std/flag/flag.qi:239</a></section>
+    <section class="api" id="flag-usage"><h3><a href="#flag-usage">method FlagSet.usage</a></h3><div class="signature">pub fun (f: FlagSet) usage(prog: str): str</div>
+      <div class="api-description"><p>生成帮助文本，按注册顺序输出每个参数的写法、说明和非零默认值，结尾带换行。程序名由调用方提供，包内不猜测 <code>argv[0]</code>。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/flag/flag.qi#L248" target="_blank" rel="noopener">Source · std/flag/flag.qi:248</a></section>
+  </section>
+  <section class="doc-section" id="flag-errors"><h2>错误语义</h2>
+    <p><code>Error.message()</code> 的输出是稳定的单行文本，可以直接展示给用户：</p>
+    <ul>
+      <li><code>Error.UnknownFlag("nope")</code> → <code>unknown flag "nope"</code></li>
+      <li><code>Error.MissingValue("port")</code> → <code>missing value for flag "port"</code></li>
+      <li><code>Error.InvalidValue { flag: "port", value: "abc", want: "i64" }</code> → <code>invalid i64 value "abc" for flag "port"</code></li>
+      <li><code>Error.DuplicateFlag("port")</code> → <code>flag "port" is defined more than once</code></li>
+      <li><code>Error.BadSyntax("--=x")</code> → <code>bad flag syntax "--=x"</code></li>
+    </ul>
+    <p><code>--port --verbose</code> 这样的输入会被当成“<code>port</code> 的值是 <code>--verbose</code>”，因此整数解析失败并报 <code>invalid i64 value</code>，而不是悄悄跳过。这与 Go 一致：值位置上的下一个参数永远被消费。</p>
+  </section>
+  <section class="doc-section" id="flag-limitations"><h2>当前尚不支持</h2>
+    <p>子命令、环境变量、配置文件、参数分组、自动补全、短参数合并（<code>-abc</code>）、粘连赋值（<code>-n5</code>）、重复参数收集成列表、内建 <code>-h</code>，以及基于反射的自动绑定。这些都不在 <code>std/flag</code> 的范围内，需要时应由程序自己组合现有接口实现。</p>
+  </section>
+  <p class="footer">Qi · Standard Library / flag　 ·　 源码是最终依据。</p>
+</article>
 </main>
 <aside class="toc" aria-label="本页目录"><div class="toc-label">On this page</div><nav id="toc-links"></nav><div class="toc-help">快捷键 <span class="kbd">/</span> 搜索 API<br><span class="kbd">Esc</span> 关闭搜索</div></aside>
 </div>
@@ -299,7 +431,7 @@ match stream.read(buffer) {
   const toc = document.getElementById('toc-links');
   const search = document.getElementById('search');
   const results = document.getElementById('search-results');
-  const pkgIds = new Set(['fs', 'os', 'net']);
+  const pkgIds = new Set(['fs', 'os', 'net', 'flag']);
   const themeButton = document.getElementById('theme');
   const root = document.documentElement;
   let storedTheme = null;

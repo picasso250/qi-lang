@@ -53,10 +53,10 @@ qi fmt   [--check] [--stdout] <file.qi | pkg_dir>...
   - All `*.qi` files in a folder share one package namespace; declarations are private unless prefixed with `pub` (`pub fun`, `pub type`, `pub enum`, `pub extern`).
   - Import another package folder with `import "rel/pkg"` (alias = last segment; `as` only when two folders share a name). Access exports via `pkg.fn(...)`, `pkg.Type { ... }`, `pkg.Enum.Variant`, and `pkg.Type` in annotations.
   - Circular imports are `E0501`, missing/empty dirs `E0502`, duplicate aliases `E0503`, private cross-package access `E0504`.
-- **M9.1 installed standard-library resolution:** `import "std/fs"` and
-  `import "std/os"` use `std/` installed adjacent to the compiler's parent
-  directory, or the directory specified by `--std-root PATH`. The `std/`
-  prefix is reserved and does not fall back to a local project folder.
+- **M9.1 installed standard-library resolution:** `import "std/fs"`,
+  `import "std/os"` and `import "std/flag"` use `std/` installed adjacent to the
+  compiler's parent directory, or the directory specified by `--std-root PATH`.
+  The `std/` prefix is reserved and does not fall back to a local project folder.
   Common `.qi` files plus `*_windows.qi` / `*_linux.qi` target-specific
   files share one package namespace; `--target` selects the correct variant
   even when cross-compiling. For platform-specific tests both

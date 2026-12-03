@@ -33,7 +33,11 @@ def main() -> None:
                              cwd=ROOT, capture_output=True, text=True, timeout=90)
     assert checked.returncode == 0, (checked.stdout, checked.stderr)
     print(checked.stdout.strip())
-    print("PASS stdlib prototype: ordinary packages; Windows/Linux images; native fs/os semantics")
+    flag = subprocess.run([sys.executable, str(Path(__file__).with_name('flag_run.py'))],
+                          cwd=ROOT, capture_output=True, text=True, timeout=120)
+    assert flag.returncode == 0, (flag.stdout, flag.stderr)
+    print(flag.stdout.strip())
+    print("PASS stdlib prototype: ordinary packages; Windows/Linux images; native fs/os/flag semantics")
 
 
 if __name__ == "__main__":

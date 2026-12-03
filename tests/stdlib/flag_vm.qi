@@ -1,0 +1,38 @@
+# std/flag on a real Linux kernel: same parsing rules, same error text.
+import "std/flag"
+
+fun main(): void {
+    let flags = flag.new_set()
+    flags.bool("verbose", false, "verbose output")
+    flags.i64("port", 8080, "listening port")
+    flags.string("output", "out.txt", "output file")
+    let cmd = ["app", "--port=9000", "--verbose", "--output", "result.txt", "input.json"]
+    match flags.parse(cmd[1..]) {
+        ok(_) => {},
+        err(e) => panic(e.message())
+    }
+    assert(flags.get_i64("port") == 9000, "port from --port=9000")
+    assert(flags.get_bool("verbose"), "bool switch")
+    assert(flags.get_str("output") == "result.txt", "space separated value")
+    let rest = flags.args()
+    assert(rest.len == 1, "one positional argument")
+    assert(rest[0] == "input.json", "positional value")
+    assert(flags.usage("app").len > 40, "usage text generated")
+    match flags.parse(["app", "-port", "-1", "--", "--verbose"][1..]) {
+        ok(_) => {},
+        err(e) => panic(e.message())
+    }
+    assert(flags.get_i64("port") == -1, "negative value in space form")
+    assert(!flags.get_bool("verbose"), "flags after -- are positional")
+    assert(flags.args().len == 1, "one positional after --")
+    match flags.parse(["app", "--port=abc"][1..]) {
+        ok(_) => panic("bad integer accepted"),
+        err(e) => {
+            match e.as (flag.Error) {
+                some(x) => assert(x.message() == "invalid i64 value \"abc\" for flag \"port\"", "error text"),
+                none => panic("flag.Error was erased")
+            }
+        }
+    }
+    println("QI_FLAG_VM_OK")
+}

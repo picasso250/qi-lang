@@ -1,0 +1,288 @@
+# std/flag: a small, typed command-line flag parser for real Qi CLI programs.
+#
+# Design notes:
+#   * One ordinary struct, no globals, no reflection, no hidden exceptions.
+#   * Flag values are stored as canonical text and converted by the typed
+#     getters, so the flag set has a single source of truth to reset.
+#   * Errors are returned with the existing open `!T` model.
+#
+# Accepted forms (one or two leading dashes are equivalent):
+#   -port=9000   -port 9000   --port=9000   --port 9000
+#   -verbose     --verbose                 bool flags never consume a value
+#   --                                     end of options; the rest is positional
+
+enum Kind {
+    Bool
+    Int
+    Str
+}
+
+pub enum Error {
+    UnknownFlag(str)
+    MissingValue(str)
+    InvalidValue { flag: str, value: str, want: str }
+    DuplicateFlag(str)
+    BadSyntax(str)
+}
+
+pub fun (e: Error) message(): str {
+    ret match e {
+        Error.UnknownFlag(name) => f"unknown flag \"{name}\""
+        Error.MissingValue(name) => f"missing value for flag \"{name}\""
+        Error.InvalidValue { flag, value, want } => f"invalid {want} value \"{value}\" for flag \"{flag}\""
+        Error.DuplicateFlag(name) => f"flag \"{name}\" is defined more than once"
+        Error.BadSyntax(raw) => f"bad flag syntax \"{raw}\""
+    }
+}
+
+pub type FlagSet {
+    kinds: map[str, Kind]
+    defs: map[str, str]
+    values: map[str, str]
+    help: map[str, str]
+    order: list[str]
+    dups: list[str]
+    pos: list[str]
+}
+
+pub fun new_set(): FlagSet {
+    ret FlagSet { kinds: {}, defs: {}, values: {}, help: {}, order: [], dups: [], pos: [] }
+}
+
+fun kind_name(k: Kind): str {
+    ret match k {
+        Kind.Bool => "bool"
+        Kind.Int => "i64"
+        Kind.Str => "str"
+    }
+}
+
+# A name registered twice is remembered and reported by parse(); the last
+# definition wins for the value type, so the error is not silently ignored.
+fun (f: FlagSet) register(name: str, kind: Kind, def: str, help: str): void {
+    if f.kinds.has(name) {
+        push(f.dups, name)
+    } else {
+        push(f.order, name)
+    }
+    f.kinds.set(name, kind)
+    f.defs.set(name, def)
+    f.values.set(name, def)
+    f.help.set(name, help)
+}
+
+pub fun (f: FlagSet) bool(name: str, def: bool, help: str): void {
+    if def {
+        f.register(name, Kind.Bool, "true", help)
+    } else {
+        f.register(name, Kind.Bool, "false", help)
+    }
+}
+
+pub fun (f: FlagSet) i64(name: str, def: i64, help: str): void {
+    f.register(name, Kind.Int, itoa(def), help)
+}
+
+pub fun (f: FlagSet) string(name: str, def: str, help: str): void {
+    f.register(name, Kind.Str, def, help)
+}
+
+fun is_bool_text(text: str): bool {
+    ret text == "true" || text == "false" || text == "1" || text == "0"
+}
+
+# Values are stored canonically: bool as "true"/"false", i64 as decimal text,
+# str verbatim. The raw user text is kept only for error messages.
+fun (f: FlagSet) assign(name: str, kind: Kind, text: str): !void {
+    if kind == Kind.Int {
+        match parse_i64(text) {
+            some(_) => {}
+            none => err Error.InvalidValue { flag: name, value: text, want: "i64" }
+        }
+        f.values.set(name, text)
+    } else if kind == Kind.Bool {
+        if !is_bool_text(text) {
+            err Error.InvalidValue { flag: name, value: text, want: "bool" }
+        }
+        if text == "true" || text == "1" {
+            f.values.set(name, "true")
+        } else {
+            f.values.set(name, "false")
+        }
+    } else {
+        f.values.set(name, text)
+    }
+    ret
+}
+
+# parse() is repeatable: every call starts from the registered defaults and
+# clears previous positional arguments.
+fun (f: FlagSet) reset(): void {
+    f.pos = []
+    for name in f.order {
+        f.values.set(name, f.defs.get(name) ?? "")
+    }
+}
+
+pub fun (f: FlagSet) parse(items: slice[str]): !void {
+    if f.dups.len > 0 {
+        err Error.DuplicateFlag(f.dups[0])
+    }
+    f.reset()
+    let skip = false
+    let stopped = false
+    for i in 0..items.len {
+        let arg = items[i]
+        if skip {
+            skip = false
+            continue
+        }
+        if stopped {
+            push(f.pos, arg)
+            continue
+        }
+        if arg == "--" {
+            stopped = true
+            continue
+        }
+        if arg.len < 2 || arg[0] != '-' {
+            push(f.pos, arg)
+            continue
+        }
+        let start = 1
+        if arg[1] == '-' {
+            start = 2
+        }
+        let body = str_slice(arg, start, arg.len)
+        let name = body
+        let inline = ""
+        let has_inline = false
+        match body.find("=") {
+            some(at) => {
+                name = str_slice(body, 0, at)
+                inline = str_slice(body, at + 1, body.len)
+                has_inline = true
+            }
+            none => {}
+        }
+        if name.len == 0 {
+            err Error.BadSyntax(arg)
+        }
+        match f.kinds.get(name) {
+            none => err Error.UnknownFlag(name)
+            some(k) => {
+                if k == Kind.Bool {
+                    if has_inline {
+                        f.assign(name, k, inline)?
+                    } else {
+                        f.values.set(name, "true")
+                    }
+                } else if has_inline {
+                    f.assign(name, k, inline)?
+                } else if i + 1 < items.len {
+                    f.assign(name, k, items[i + 1])?
+                    skip = true
+                } else {
+                    err Error.MissingValue(name)
+                }
+            }
+        }
+    }
+    ret
+}
+
+# Convenience for programs whose only reaction to bad input is to complain
+# and exit with the conventional usage exit code 2. The open error is narrowed
+# back to Error so the message is the readable one, not the default type name.
+pub fun (f: FlagSet) parse_or_exit(prog: str, items: slice[str]): void {
+    match f.parse(items) {
+        ok(_) => {}
+        err(e) => {
+            let text = e.message()
+            match e.as (Error) {
+                some(x) => text = x.message()
+                none => {}
+            }
+            eprintln(prog + ": " + text)
+            eprint(f.usage(prog))
+            exit(2)
+        }
+    }
+}
+
+# A wrong name or a wrong getter is a programming error, not user input, so it
+# panics with the fully qualified reason instead of returning an option.
+fun (f: FlagSet) text_of(name: str, want: Kind): str {
+    match f.kinds.get(name) {
+        some(k) => {
+            if k != want {
+                panic(f"flag \"{name}\" is a {kind_name(k)} flag, not a {kind_name(want)} flag")
+            }
+        }
+        none => panic(f"flag \"{name}\" is not defined")
+    }
+    ret f.values.get(name) ?? ""
+}
+
+pub fun (f: FlagSet) get_bool(name: str): bool {
+    ret f.text_of(name, Kind.Bool) == "true"
+}
+
+pub fun (f: FlagSet) get_i64(name: str): i64 {
+    ret parse_i64(f.text_of(name, Kind.Int)) ?? panic(f"flag \"{name}\" does not hold an integer")
+}
+
+pub fun (f: FlagSet) get_str(name: str): str {
+    ret f.text_of(name, Kind.Str)
+}
+
+pub fun (f: FlagSet) args(): list[str] {
+    let out: list[str] = []
+    for a in f.pos {
+        push(out, a)
+    }
+    ret out
+}
+
+# Deterministic help text in registration order.
+pub fun (f: FlagSet) usage(prog: str): str {
+    let out = "Usage: " + prog + " [options] [args]\n"
+    if f.order.len == 0 {
+        ret out
+    }
+    out += "\nOptions:\n"
+    for name in f.order {
+        let kind = f.kinds.get(name) ?? Kind.Str
+        out += "  -" + name
+        if kind == Kind.Int {
+            out += " <i64>"
+        } else if kind == Kind.Str {
+            out += " <str>"
+        }
+        out += "\n"
+        let line = f.help.get(name) ?? ""
+        let def = f.defs.get(name) ?? ""
+        let shown = ""
+        if kind == Kind.Bool {
+            if def == "true" {
+                shown = "(default true)"
+            }
+        } else if kind == Kind.Int {
+            if def != "0" {
+                shown = "(default " + def + ")"
+            }
+        } else if def.len > 0 {
+            shown = "(default \"" + def + "\")"
+        }
+        if shown.len > 0 {
+            if line.len > 0 {
+                line += " "
+            }
+            line += shown
+        }
+        if line.len > 0 {
+            out += "        " + line + "\n"
+        }
+    }
+    ret out
+}

@@ -204,10 +204,10 @@ python tests/linux_vm/run.py --program tests/m10/divzero.qi --expected-exit 1
 ## Standard library reference
 
 Browse the [**Qi standard library API documentation**](docs/stdlib.html) — a
-self-contained, Go-style Chinese reference for **`fs`**, **`os`**, and **`net`**,
-with signatures, usage examples, error handling, source links, package search,
-and offline/mobile support. Open `docs/stdlib.html` directly in a browser; no
-server or dependency is needed. The filesystem and OS packages import from
+self-contained, Go-style Chinese reference for **`fs`**, **`os`**, **`net`**,
+and **`flag`**, with signatures, usage examples, error handling, source links,
+package search, and offline/mobile support. Open `docs/stdlib.html` directly in
+a browser; no server or dependency is needed. The filesystem and OS packages import from
 `std/`; networking is still an experimental package at `lib/net` (not yet
 `std/net`). Documentation accuracy is checked against exported Qi definitions
 and compiler-checked examples by `python tests/docs/run.py`.
@@ -277,6 +277,44 @@ may return an OS error rather than silently return incomplete content.
 output plus native behavior; `python test.py --linux-vm` additionally runs
 checked FS under a real Linux kernel. Documentation is in
 [`docs/stdlib.html`](docs/stdlib.html).
+
+## M9.4: std/flag — typed command-line flags
+
+`std/flag` is a small, type-safe alternative to Go's `flag` package, written in
+plain Qi with no globals, no reflection and no external dependencies. Declare
+`bool`, `i64` and `str` flags on a `FlagSet`, parse once, then read values or
+positionals:
+
+```qi
+import "std/flag"
+
+fun main(): void {
+    let flags = flag.new_set()
+    flags.bool("verbose", false, "verbose output")
+    flags.i64("port", 8080, "listening port")
+    flags.string("output", "out.txt", "output file")
+    flags.parse_or_exit("app", argv[1..])
+    println(itoa(flags.get_i64("port")))
+    for name in flags.args() {
+        println(name)
+    }
+}
+```
+
+`-name=value`, `-name value`, `--name=value` and `--name value` are equivalent;
+`--verbose` is a switch that never consumes the next word; `--` ends option
+parsing; `-` and the empty string stay positional. Repeated input keeps the
+last value, a name registered twice fails `parse` with `DuplicateFlag`, and
+every call to `parse` restarts from the registered defaults. Failures use the
+existing open `!T` model with a nominal `flag.Error` that carries the flag name,
+the offending text and the expected type, so one message is usually enough to
+fix the command line. Getter misuse (wrong name or wrong type) is a programming
+error and panics with both types named.
+
+`python tests/stdlib/flag_run.py` runs 17 in-process unit tests, builds the same
+CLI for Windows PE and Linux ELF, executes the documented example, checks six
+usage errors exiting `2`, and checks the two panic messages. Stage 1 remains
+frozen: this milestone adds only Qi sources, tests and documentation.
 
 ## Direct map iteration: `for k, v in m`
 
