@@ -1,0 +1,41 @@
+import "std/fs"
+
+enum LocalError { Missing }
+
+fun write_note(path: str): !i64 {
+    let n = fs.write(path, bytes("QI_M9_2_NATIVE"))?
+    ret n
+}
+
+fun fail_local(): !i64 {
+    ret fail(LocalError.Missing)
+}
+
+fun combined(path: str, want_fail: bool): !i64 {
+    let n = write_note(path)?
+    if want_fail {
+        let x = fail_local()?
+        ret x
+    }
+    ret n
+}
+
+fun main(): void {
+    let path = "build/m9-2-native.tmp"
+    if host_os() == "linux" {
+        path = "/m9-2-native.tmp"
+    }
+    let result = combined(path, false)
+    match result {
+        ok(n) => assert(n == 14)
+        err(e: fs.Error) => panic("unexpected fs error")
+        err(e: LocalError) => panic("unexpected local error")
+    }
+    let failed = fail_local()
+    match failed {
+        ok(_) => panic("should fail")
+        err(e: LocalError) => assert(e == LocalError.Missing)
+    }
+    assert(os_remove(path) == 0)
+    println("QI_M9_2_NATIVE_OK")
+}

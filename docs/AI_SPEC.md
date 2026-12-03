@@ -1,4 +1,4 @@
-# Qi AI Spec (M7 Implemented Subset)
+# Qi AI Spec (M9.2 Implemented Subset)
 
 > Use `qi check` for diagnostics and `qi test` to run native tests.
 
@@ -67,6 +67,35 @@ qi fmt   [--check] [--stdout] <file.qi | pkg_dir>...
   - After `=>`, write a value, a statement block, or a single `ret`/`break`/`continue`/assignment (`=`, `+=`, `-=`); a map literal is a value. A branch that exits on every path fits any peer type in `match` or `if`. An exhaustive match whose arms all return satisfies the function’s return check.
   - Missing variants are `E0401` (lists full variant payload shapes); duplicate/unreachable arms are `E0402`.
 - **`?`**: in a function or closure returning `option[U]` or `result[U, E]`, `expr?` unwraps `some`/`ok` and on `none`/`err` returns that wrapper (`ensures` still runs). The other wrapper, a plain value, or a mismatched `result` error is `E0406`. Any other return type is `E0405`.
+- **Native M9.2 inferred error sets (`!T`):**
+  - `fun read(path: str): !str { ... }` means a function that produces `str` on
+    success and automatically infers a **closed** set of nominal error types.
+    `let n = fs.write(...)?` propagates the `fs.Error` type; `ret fail(Error.Bad)`
+    introduces a directly constructed error; `ret value` wraps success in `ok`.
+    For `!void`, use bare `ret` to return success.
+  - Errors are compared **by canonical nominal type identity**, not their
+    spellings or origin order. `{fs.Error, net.Error}` is the same set as
+    `{net.Error, fs.Error}`. A single `fs.Error` from two calls remains one
+    error type. Structurally equal *sets* are equal, but distinct nominal
+    `Error` declarations are not conflated.
+  - Callers write `match run() { ok(v) => ...; err(e: fs.Error) => ... }`,
+    with one `err(e: Type)` arm per possible error type. The ordinary import
+    syntax still applies: `import "std/fs" as filesystem` permits
+    `err(e: filesystem.Error)`. `E0401` lists missing typed handlers;
+    `E0402` rejects duplicates. In `!T` matches `err(e)` and wildcard `_`
+    are **not** exhaustive and are rejected rather than swallowing new types.
+    An impossible error-type arm also produces `E0401`.
+  - Errors propagate through static function calls, package calls, statically
+    known receiver methods, and local or parameter `result[T,E]` values. The
+    inference pass computes a least fixed point over recursive `!T` calls.
+    If it cannot resolve a `?` source, compilation fails (`E0406`) rather
+    than assuming there is no error. General higher-order/closure effect
+    polymorphism is not yet implemented.
+  - `result[T,E]` and its original `?`, `ok`, `err`, `match` behavior **remain
+    unchanged**. Public `!T` functions must not expose a private error enum
+    (`E0504`). The internal tagged layout is an implementation detail of
+    whole-program compilation, not a promise of separately compiled binary
+    compatibility.
 - **`??`**: below `||`, right-associative. Left must be `option[T]` or `result[T, E]` (`E0313`). `some`/`ok` yields `T` and skips the RHS; `none`/`err` evaluates a value in context `T` (`[]`, `{}`, `none`, `ok`, `err`, `0..255`), or one `ret`/`break`/`continue`, or `panic`. A bad value is `E0304`. `a ?? b + c` means `a ?? (b + c)`.
 - **Receiver methods** (Go-style static dispatch, no inheritance, no overloading):
   `pub fun (p: Point) sum(): i64 { ret p.x + p.y }` → call as `p.sum()`. Method names cannot collide with struct fields (`E0201`).

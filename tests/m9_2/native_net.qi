@@ -1,0 +1,33 @@
+import "std/fs"
+import "../../lib/net"
+
+# Both error types have stable nominal identities; the collection of types
+# is anonymous, canonicalized and closed. No generated enum name is exposed.
+fun write_then_connect(path: str): !i64 {
+    let n = fs.write(path, bytes("network-probe"))?
+    let stream = net.connect("not-ip", 80)?
+    stream.close()
+    ret n
+}
+
+fun reverse(path: str): !i64 {
+    let stream = net.connect("not-ip", 80)?
+    stream.close()
+    let n = fs.write(path, bytes("network-probe"))?
+    ret n
+}
+
+fun main(): void {
+    let path = "build/m9-2-net.tmp"
+    if host_os() == "linux" {
+        path = "/m9-2-net.tmp"
+    }
+    let value = if true { write_then_connect(path) } else { reverse(path) }
+    match value {
+        ok(_) => panic("network connect must reject invalid IP")
+        err(e: fs.Error) => panic("unexpected fs error")
+        err(e: net.Error) => assert(e == net.Error.InvalidAddr)
+    }
+    assert(os_remove(path) == 0)
+    println("QI_M9_2_NET_OK")
+}

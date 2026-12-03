@@ -1,0 +1,24 @@
+import "std/fs"
+
+pub enum LocalError { Bad }
+
+pub fun save(path: str): !i64 {
+    let n = fs.write(path, bytes("X"))?
+    ret n
+}
+
+pub fun local(): !i64 {
+    ret fail(LocalError.Bad)
+}
+
+pub fun first(path: str): !i64 {
+    let n = save(path)?
+    let ignored = local()?
+    ret n + ignored
+}
+
+pub fun second(path: str): !i64 {
+    let ignored = local()?
+    let n = save(path)?
+    ret n + ignored
+}

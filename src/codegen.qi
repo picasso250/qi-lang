@@ -2596,6 +2596,72 @@ fun emit_enum_struct_lit(e: EmitterState, expr: AstExpr): i64 {
     emit_stack_load(e, "rax", obj_slot)
     ret 0
 }
+# Wrap a nominal error, or re-tag an already inferred error-set payload,
+# into a canonical anonymous error-set result. The inner tagged object is
+# [type_index, raw_error], the outer result is [1, inner_object].
+fun emit_effect_box(e: EmitterState, source_err: str, target_err: str, from_result: i64): i64 {
+    let old_temps = e.temp_count
+    if from_result == 1 {
+        emit_mov(e, "rax", "[rax+8]")
+    }
+    let payload_slot = 0
+    let tag_slot = 0
+    let fixed_tag = effects_index(target_err, source_err)
+    if effects_is_set(source_err) == 1 {
+        let inner_slot = temp_save_rax(e)
+        emit_mov(e, "rax", "[rax+8]")
+        payload_slot = temp_save_rax(e)
+        emit_stack_load(e, "r10", inner_slot)
+        emit_mov(e, "r11", "[r10]")
+        let sources = effects_items(source_err)
+        let done_id = fresh_label(e)
+        let i = 0
+        for i < sources.len {
+            let next_id = fresh_label(e)
+            emit_mov_i(e, "r10", i)
+            emit_inst(e, "cmp r11, r10")
+            emit_jmp_id(e, "jne", "L", next_id)
+            let mapped = effects_index(target_err, sources.data[i])
+            if mapped < 0 {
+                die("unhandled anonymous error type in code generation")
+            }
+            emit_mov_i(e, "r9", mapped)
+            emit_jmp_id(e, "jmp", "L", done_id)
+            emit_label_id(e, "L", next_id)
+            i = i + 1
+        }
+        emit_mov(e, "ecx", "1")
+        emit_call_inst(e, "_rt_exit")
+        emit_label_id(e, "L", done_id)
+        emit_mov(e, "rax", "r9")
+        tag_slot = temp_save_rax(e)
+    } else {
+        if fixed_tag < 0 {
+            die("nominal error type not present in inferred effect set")
+        }
+        payload_slot = temp_save_rax(e)
+    }
+    emit_mov(e, "rcx", "16")
+    emit_call_inst(e, "_rt_alloc")
+    if effects_is_set(source_err) == 1 {
+        emit_stack_load(e, "r10", tag_slot)
+        emit_mov(e, "[rax]", "r10")
+    } else if fixed_tag != 0 {
+        out_s(e, "    mov qword [rax], ")
+        out_i(e, fixed_tag)
+        out_nl(e)
+    }
+    emit_stack_load(e, "rdx", payload_slot)
+    emit_mov(e, "[rax+8]", "rdx")
+    let inner = temp_save_rax(e)
+    emit_mov(e, "rcx", "16")
+    emit_call_inst(e, "_rt_alloc")
+    emit_mov(e, "qword [rax]", "1")
+    emit_stack_load(e, "rdx", inner)
+    emit_mov(e, "[rax+8]", "rdx")
+    e.temp_count = old_temps
+    ret 0
+}
 fun emit_try(e: EmitterState, expr: AstExpr): i64 {
     emit_expr(e, expr_right(expr))
     let ok_id = fresh_label(e)
@@ -2611,6 +2677,13 @@ fun emit_try(e: EmitterState, expr: AstExpr): i64 {
     emit_inst(e, "cmp qword [rax], 0")
     emit_jmp_id(e, "je", "L", ok_id)
     let fn_t = type_str_repr(e.current_ret_type)
+    if sema_is_result(fn_t) == 1 && effects_is_set(sema_result_err(fn_t)) == 1 {
+        emit_effect_box(e, sema_result_err(op_t), sema_result_err(fn_t), 1)
+        emit_jmp_id(e, "jmp", "L", e.current_ep_id)
+        emit_label_id(e, "L", ok_id)
+        emit_mov(e, "rax", "[rax+8]")
+        ret 0
+    }
     let rewrap = 0
     if sema_is_result(op_t) == 1 && sema_is_result(fn_t) == 1 {
         if sema_result_err(fn_t) == "u8" && sema_result_err(op_t) != "u8" {
@@ -2697,6 +2770,22 @@ fun emit_match(e: EmitterState, expr: AstExpr): i64 {
             emit_stack_load(e, "rax", scrut_slot)
             out_s(e, "    cmp qword [rax], ")
             out_i(e, tag)
+            out_nl(e)
+            emit_jmp_id(e, "jne", "L", next_id)
+            if arm.bindings.len == 1 {
+                let b = arm.bindings.data[0]
+                if b.binding_id > 0 {
+                    emit_mov(e, "rdx", "[rax+8]")
+                    emit_stack_store(e, find_local_slot_bound(e, b.name, b.binding_id), "rdx")
+                }
+            }
+        } else if arm.pat_kind == "TypedErr" {
+            emit_stack_load(e, "rax", scrut_slot)
+            emit_inst(e, "cmp qword [rax], 1")
+            emit_jmp_id(e, "jne", "L", next_id)
+            emit_mov(e, "rax", "[rax+8]")
+            out_s(e, "    cmp qword [rax], ")
+            out_i(e, arm.bool_val)
             out_nl(e)
             emit_jmp_id(e, "jne", "L", next_id)
             if arm.bindings.len == 1 {
@@ -2961,6 +3050,23 @@ fun emit_ensures(e: EmitterState): i64 {
     ret 0
 }
 fun emit_return(e: EmitterState, stmt: AstStmt): i64 {
+    if stmt.op == "effect_ok" {
+        let rt = type_str_repr(e.current_ret_type)
+        let trunc_u8 = 0
+        if sema_result_ok(rt) == "u8" {
+            trunc_u8 = 1
+        }
+        emit_tagged_one(e, 0, stmt.expr, trunc_u8)
+        emit_jmp_id(e, "jmp", "L", e.current_ep_id)
+        ret 0
+    }
+    if stmt.op == "effect_fail" {
+        emit_expr(e, stmt.expr)
+        let rt = type_str_repr(e.current_ret_type)
+        emit_effect_box(e, stmt.type_name, sema_result_err(rt), 0)
+        emit_jmp_id(e, "jmp", "L", e.current_ep_id)
+        ret 0
+    }
     if e.current_fn == "main" {
         if stmt.expr.kind == "" {
             emit_ensures(e)

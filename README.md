@@ -54,9 +54,51 @@ fun main(): void {
 ```
 
 The `std/fs` and `std/os` APIs are a first step, not yet a finalized standard
-library. `std/net` and the error-model experiment belong to later M9 stages.
+library. `std/net` belongs to a later M9 stage; the anonymous !T error
+model is implemented in M9.2 below.
 See [`std/README.md`](std/README.md) and run `python tests/m9/run.py` for
 cross-target, import-shadowing and error diagnostics coverage.
+
+## M9.2: native inferred errors (`!T`)
+
+Qi **now compiles `!T` natively**. Each function's error set is a closed,
+anonymous structural set of the **canonical nominal error types** reachable
+through `?` and `ret fail(error)`. Equal sets are the same type regardless of
+function name, declaration order, or import alias. There are **no user-visible
+synthetic error enums**, and **the existing `import "path"` grammar is unchanged**.
+
+```qi
+import "std/fs"
+
+fun write_note(path: str): !i64 {
+    let n = fs.write(path, bytes("hello"))?
+    ret n
+}
+
+fun main(): void {
+    match write_note("note.txt") {
+        ok(n) => println(itoa(n))
+        err(e: fs.Error) => panic("file write failed")
+    }
+}
+```
+
+A typed `err(e: Type)` arm is required **for every possible error type**;
+missing handlers are `E0401`, repeated handlers are `E0402`. The catch-all
+`err(_)` and wildcard `_` do **not** hide new effect types. Adding a propagated
+error upstream forces callers to handle it explicitly. A direct local error
+uses `ret fail(MyError.Variant)` in `!T` functions. `ret value` returns success,
+and `ret` returns success from `!void`; ordinary `result[T,E]` remains a fully
+supported first-class type, with its existing `ok`/`err` semantics.
+
+This initial native feature supports statically resolvable named functions,
+package calls, receiver methods and typed/locally-inferred result variables;
+general higher-order effect inference and closure effects are **not** yet
+supported. A direct binary ABI for separately compiled Qi packages is
+intentionally deferred: today's compiler builds the whole program together.
+See [`council/M9.2-native.md`](council/M9.2-native.md) and
+[`tests/m9_2/`](tests/m9_2/) for the precise contract and real Windows/Linux
+execution tests.
 
 ## Optional real Linux VM verification
 

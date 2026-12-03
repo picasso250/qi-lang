@@ -1,0 +1,361 @@
+# M9.2 native, closed and anonymous structural error sets.
+# The representation is an INTERNAL canonical type string:
+#   effects[pkg::Error,other::Error]
+# Source-level !T becomes result[T,effects[...]]. No generated enum names.
+# No changes to import syntax or to ordinary result[T,E].
+
+type EffectSummary {
+    index: i64
+    errors: str[]
+}
+type EffectLocal {
+    name: str
+    type_name: str
+}
+type EffectScan {
+    program: AstProgram
+    owner: AstFunDef
+    summaries: EffectSummary[]
+    errors: str[]
+    locals: EffectLocal[]
+}
+fun effects_is_set(t: str): i64 {
+    if sema_starts_with(t, "effects[") == 1 && str_ends_with(t, "]") == 1 {
+        ret 1
+    }
+    ret 0
+}
+fun effects_items(set_type: str): str[] {
+    let parts: list[str] = []
+    if effects_is_set(set_type) == 0 {
+        ret parts
+    }
+    let start = 8
+    let i = 8
+    for i < set_type.len - 1 {
+        if set_type.data[i] == 44 {
+            push(parts, str_new(set_type.data + start, i - start))
+            start = i + 1
+        }
+        i = i + 1
+    }
+    if start < set_type.len - 1 {
+        push(parts, str_new(set_type.data + start, set_type.len - 1 - start))
+    }
+    ret parts
+}
+fun effects_has(xs: str[], name: str): i64 {
+    let i = 0
+    for i < xs.len {
+        if xs.data[i] == name {
+            ret 1
+        }
+        i = i + 1
+    }
+    ret 0
+}
+fun effects_add(xs: str[], name: str): i64 {
+    if name.len == 0 {
+        ret 0
+    }
+    if effects_is_set(name) == 1 {
+        let names = effects_items(name)
+        let i = 0
+        for i < names.len {
+            effects_add(xs, names.data[i])
+            i = i + 1
+        }
+        ret 0
+    }
+    if effects_has(xs, name) == 0 {
+        push(xs, name)
+    }
+    ret 0
+}
+fun effects_set_string(xs: str[]): str {
+    sort_strs(xs)
+    let s = "effects["
+    let i = 0
+    for i < xs.len {
+        if i > 0 {
+            s = s + ","
+        }
+        s = s + xs.data[i]
+        i = i + 1
+    }
+    ret s + "]"
+}
+fun effects_index(set_type: str, member: str): i64 {
+    let xs = effects_items(set_type)
+    let i = 0
+    for i < xs.len {
+        if xs.data[i] == member {
+            ret i
+        }
+        i = i + 1
+    }
+    ret 0 - 1
+}
+fun effects_public_type(t: str): str {
+    if effects_is_set(t) == 1 {
+        let items = effects_items(t)
+        let s = "{"
+        let i = 0
+        for i < items.len {
+            if i > 0 {
+                s = s + ", "
+            }
+            s = s + sema_display_name(items.data[i])
+            i = i + 1
+        }
+        ret s + "}"
+    }
+    ret sema_fmt_type(t)
+}
+fun effects_local_type(scan: EffectScan, name: str): str {
+    let i = scan.locals.len
+    for i > 0 {
+        i = i - 1
+        if scan.locals.data[i].name == name {
+            ret scan.locals.data[i].type_name
+        }
+    }
+    ret ""
+}
+fun effects_find_called(scan: EffectScan, call: AstExpr): i64 {
+    if call.kind == "Call" && call.name.len > 0 {
+        ret sema_find_func(scan.program, sema_qualify_name(scan.owner.pkg, call.name))
+    }
+    if call.kind == "MethodCall" && expr_object(call).kind == "Var" {
+        let recv_type = effects_local_type(scan, expr_object(call).name)
+        if recv_type.len > 0 {
+            ret sema_find_method(scan.program, recv_type, call.name)
+        }
+        let pkg = sema_find_import_pkg(scan.program, scan.owner.file, expr_object(call).name)
+        if pkg.len > 0 {
+            ret sema_find_func(scan.program, sema_qualify_name(pkg, call.name))
+        }
+    }
+    ret 0 - 1
+}
+fun effects_fn_return(scan: EffectScan, idx: i64): str {
+    if idx < 0 {
+        ret ""
+    }
+    let fn = scan.program.funcs.data[idx]
+    if fn.type_name.len > 0 && fn.type_name.data[0] == 33 {
+        let inner = str_new(fn.type_name.data + 1, fn.type_name.len - 1)
+        let i = 0
+        for i < scan.summaries.len {
+            if scan.summaries.data[i].index == idx {
+                let set_type = effects_set_string(scan.summaries.data[i].errors)
+                ret "result[" + inner + "," + set_type + "]"
+            }
+            i = i + 1
+        }
+        ret ""
+    }
+    ret fn.type_name
+}
+fun effects_guess_type(scan: EffectScan, expr: AstExpr): str {
+    if expr.kind == "Var" {
+        ret effects_local_type(scan, expr.name)
+    }
+    if expr.kind == "Try" {
+        let op_type = effects_guess_type(scan, expr_right(expr))
+        if sema_is_result(op_type) == 1 {
+            ret sema_result_ok(op_type)
+        }
+        if sema_is_option(op_type) == 1 {
+            ret sema_option_inner(op_type)
+        }
+        ret ""
+    }
+    if expr.kind == "Call" || expr.kind == "MethodCall" {
+        ret effects_fn_return(scan, effects_find_called(scan, expr))
+    }
+    if expr.kind == "FieldAccess" {
+        let nominal = effects_value_type(expr)
+        if nominal.len > 0 {
+            ret sema_resolve_type(scan.program, scan.owner.file, nominal)
+        }
+    }
+    if expr.kind == "Literal" {
+        ret "i64"
+    }
+    if expr.kind == "String" {
+        ret "str"
+    }
+    if expr.kind == "Bool" {
+        ret "bool"
+    }
+    ret ""
+}
+fun effects_add_call_error(scan: EffectScan, call: AstExpr): i64 {
+    let idx = effects_find_called(scan, call)
+    if idx < 0 {
+        ret 0
+    }
+    let fn = scan.program.funcs.data[idx]
+    if fn.type_name.len > 0 && fn.type_name.data[0] == 33 {
+        let i = 0
+        for i < scan.summaries.len {
+            if scan.summaries.data[i].index == idx {
+                let j = 0
+                for j < scan.summaries.data[i].errors.len {
+                    effects_add(scan.errors, scan.summaries.data[i].errors.data[j])
+                    j = j + 1
+                }
+                ret 0
+            }
+            i = i + 1
+        }
+    }
+    if sema_is_result(fn.type_name) == 1 {
+        effects_add(scan.errors, sema_result_err(fn.type_name))
+    }
+    ret 0
+}
+fun effects_value_type(expr: AstExpr): str {
+    # Source form Error.Variant, pkg.Error.Variant, or Error.Variant(arg).
+    let base = expr
+    if base.kind == "MethodCall" {
+        base = expr_object(base)
+    }
+    if base.kind == "FieldAccess" {
+        base = expr_object(base)
+    }
+    if base.kind == "Var" {
+        ret base.name
+    }
+    if base.kind == "FieldAccess" && expr_object(base).kind == "Var" {
+        ret expr_object(base).name + "." + base.name
+    }
+    ret ""
+}
+fun effects_scan_expr(scan: EffectScan, expr: AstExpr): i64 {
+    if expr.kind == "Try" {
+        let operand_type = effects_guess_type(scan, expr_right(expr))
+        if sema_is_result(operand_type) == 1 {
+            effects_add(scan.errors, sema_result_err(operand_type))
+        } else {
+            effects_add_call_error(scan, expr_right(expr))
+        }
+    }
+    let i = 0
+    for i < expr.kids.len {
+        effects_scan_expr(scan, expr.kids.data[i])
+        i = i + 1
+    }
+    i = 0
+    for i < expr.args.len {
+        effects_scan_expr(scan, expr.args.data[i])
+        i = i + 1
+    }
+    i = 0
+    for i < expr.field_inits.len {
+        effects_scan_expr(scan, expr.field_inits.data[i].value)
+        i = i + 1
+    }
+    i = 0
+    for i < expr.arms.len {
+        let arm = expr.arms.data[i]
+        effects_scan_expr(scan, arm.expr)
+        effects_scan_block(scan, arm.body)
+        i = i + 1
+    }
+    ret 0
+}
+fun effects_scan_stmt(scan: EffectScan, stmt: AstStmt): i64 {
+    if stmt.kind == "Return" && stmt.expr.kind == "Call" && stmt.expr.name == "fail" && stmt.expr.args.len == 1 {
+        let source = stmt.expr.args.data[0]
+        let typ = effects_guess_type(scan, source)
+        if typ.len == 0 {
+            let raw = effects_value_type(source)
+            if raw.len > 0 {
+                typ = sema_resolve_type(scan.program, scan.owner.file, raw)
+            }
+        }
+        effects_add(scan.errors, typ)
+    }
+    effects_scan_expr(scan, stmt.expr)
+    effects_scan_expr(scan, stmt.value_expr)
+    effects_scan_expr(scan, stmt.object)
+    effects_scan_expr(scan, stmt.base)
+    effects_scan_expr(scan, stmt.index)
+    effects_scan_block(scan, stmt.body)
+    effects_scan_block(scan, stmt.then_block)
+    effects_scan_block(scan, stmt.else_block)
+    if stmt.kind == "Let" {
+        let typ = ""
+        if stmt.type_name.len > 0 {
+            typ = sema_resolve_type(scan.program, scan.owner.file, stmt.type_name)
+        } else if stmt.has_init == 1 {
+            typ = effects_guess_type(scan, stmt.value_expr)
+        }
+        if typ.len > 0 {
+            push(scan.locals, EffectLocal { name: stmt.name, type_name: typ })
+        }
+    }
+    ret 0
+}
+fun effects_scan_block(scan: EffectScan, block: AstBlock): i64 {
+    if block.present == 0 {
+        ret 0
+    }
+    let mark = scan.locals.len
+    let i = 0
+    for i < block.stmts.len {
+        effects_scan_stmt(scan, block.stmts.data[i])
+        i = i + 1
+    }
+    scan.locals.len = mark
+    ret 0
+}
+fun effects_infer_program(program: AstProgram, bag: DiagBag): i64 {
+    let summaries: list[EffectSummary] = []
+    let i = 0
+    for i < program.funcs.len {
+        let fn = program.funcs.data[i]
+        if fn.type_name.len > 0 && fn.type_name.data[0] == 33 {
+            push(summaries, EffectSummary { index: i, errors: [] })
+        }
+        i = i + 1
+    }
+    # Monotone fixed point. Handles mutually recursive function groups.
+    let changed = 1
+    for changed == 1 {
+        changed = 0
+        let j = 0
+        for j < summaries.len {
+            let item = summaries.data[j]
+            let fn = program.funcs.data[item.index]
+            let prev = item.errors.len
+            let scan = EffectScan { program: program, owner: fn, summaries: summaries, errors: item.errors, locals: [] }
+            let pi = 0
+            for pi < fn.params.len {
+                let param = fn.params.data[pi]
+                push(scan.locals, EffectLocal { name: param.name, type_name: param.type_name })
+                pi = pi + 1
+            }
+            if fn.recv_type.len > 0 {
+                push(scan.locals, EffectLocal { name: fn.recv_name, type_name: fn.recv_type })
+            }
+            effects_scan_block(scan, fn.body)
+            if item.errors.len > prev {
+                changed = 1
+            }
+            j = j + 1
+        }
+    }
+    i = 0
+    for i < summaries.len {
+        let item = summaries.data[i]
+        let fn = program.funcs.data[item.index]
+        sort_strs(item.errors)
+        let inner = str_new(fn.type_name.data + 1, fn.type_name.len - 1)
+        fn.type_name = "result[" + inner + "," + effects_set_string(item.errors) + "]"
+        i = i + 1
+    }
+    ret 0
+}

@@ -527,6 +527,9 @@ fun parse_closure(p: Parser): AstExpr {
     ret n
 }
 fun parse_type(p: Parser): str {
+    if check(p, "BANG") == 1 {
+        ret "!" + parse_type(p)
+    }
     let t = peek(p)
     if t.kind == "FUN" {
         ret parse_fn_type(p)
@@ -1425,6 +1428,10 @@ fun parse_match_arm(p: Parser): AstMatchArm {
             expect(p, "LPAREN")
             let btok = expect(p, "ID")
             push(arm.bindings, parse_match_binding(p, "", btok))
+            if id.text == "err" && check(p, "COLON") == 1 {
+                arm.pat_kind = "TypedErr"
+                arm.enum_name = parse_type(p)
+            }
             expect(p, "RPAREN")
         } else {
             arm.pat_kind = "Enum"
