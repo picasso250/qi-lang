@@ -3,5 +3,5 @@ fun main(): void {
     for word in argv[1].split(",") {
         counts[word] = (counts[word] ?? 0) + 1
     }
-    println(itoa(counts["red"] ?? 0) + "," + itoa(counts["blue"] ?? 0) + "," + itoa(counts["green"] ?? 0))
+    println(f"{counts["red"] ?? 0},{counts["blue"] ?? 0},{counts["green"] ?? 0}")
 }

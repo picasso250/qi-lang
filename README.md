@@ -28,6 +28,24 @@ is deliberately unsupported: write `m[key] = (m[key] ?? 0) + 1` explicitly.
 The original `get` and `set` methods remain available for compatibility.
 Map keys/values are evaluated exactly once for each indexing operation.
 
+## Opt-in string interpolation
+
+Only strings prefixed with `f` are interpolated; all ordinary string literals
+retain their existing meaning and do not interpret `{name}` as an expression.
+
+```qi
+let counts: map[str, i64] = {"red": 3}
+let name = "Qi"
+println(f"{name}: {counts["red"] ?? 0}")  # Qi: 3
+println(f"{{{name}}}")                   # {Qi}
+println("{name}")                       # {name}
+```
+
+Holes are ordinary Qi expressions, evaluated once from left to right. Values
+may be `str`, `i64`, `u8`, `bool`, `f32` or `f64`; other types must be converted
+explicitly. There is no implicit object formatting or format-specifier
+language. `qi fmt` keeps interpolations intact, including quoted expressions.
+
 ## Design validation: measure, do not guess
 
 Run `python verify.py` for a fast cold-bootstrap + fixed-point + focused

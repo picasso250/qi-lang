@@ -3287,6 +3287,34 @@ fun sema_check_expr_expect_inner(ctx: SemaCtx, expr: AstExpr, expected: str): st
     if expr.kind == "String" {
         ret sema_set_type(expr, "str")
     }
+    if expr.kind == "FString" {
+        let i = 0
+        for i < expr.args.len {
+            let part = expr.args.data[i]
+            let typ = sema_check_expr(ctx, part)
+            if typ == "str" || typ == "bool" {
+                # Directly render a string, or select "true"/"false".
+            } else if typ == "i64" || typ == "u8" || is_float_type(typ) == 1 {
+                let call = ast_expr("Call")
+                call.file = part.file
+                call.line = part.line
+                call.col = part.col
+                call.end_col = part.end_col
+                call.name = "itoa"
+                if is_float_type(typ) == 1 {
+                    call.name = "format_" + typ
+                }
+                push(call.args, part)
+                sema_check_expr(ctx, call)
+                expr.args.data[i] = call
+            } else if sema_is_err(typ) == 0 {
+                let d = sema_err_expr(ctx, "E0304", part, "unsupported interpolation value type")
+                diag_detail(d, "str | i64 | u8 | bool | f32 | f64", sema_fmt_type(typ), "convert it explicitly before interpolation")
+            }
+            i = i + 1
+        }
+        ret sema_set_type(expr, "str")
+    }
     if expr.kind == "Embed" {
         ret sema_set_type(expr, "u8[]")
     }

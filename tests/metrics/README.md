@@ -47,6 +47,11 @@ Run `--full --metrics` locally when comparing language changes.
   For real 10× claims, later record per-task tool calls, total input/output
   tokens, elapsed time and successful iterations in a controlled AI study.
 
+The fast Qi-only gate also includes a separate interpolation test (both PE and
+ELF binaries, one-call evaluation, float formatting, invalid-input diagnostics,
+formatter roundtrip). The Linux VM integration boots the same program. These
+feature tests are **not** added to the five-task cross-language token totals.
+
 These five examples are a **seed benchmark**, not a representative corpus.
 They are deliberately small, so small differences and tokenizer bias can
 change rankings. No arbitrary 25% advantage threshold is encoded as a gate.

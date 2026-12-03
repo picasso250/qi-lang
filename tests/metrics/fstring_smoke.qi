@@ -1,0 +1,30 @@
+fun bump(xs: list[i64]): i64 {
+    xs[0] += 1
+    ret xs[0]
+}
+
+fun main(): void {
+    let a = 12
+    let b = 34
+    assert(f"{a},{b}" == "12,34")
+    assert("{a},{b}" == "{a},{b}")
+    assert(f"{{{a}}}" == "{12}")
+    assert(f"{{}}" == "{}")
+    assert(f"x={a+1}; b={b-2}" == "x=13; b=32")
+    assert(f"t={true};f={false}" == "t=true;f=false")
+    let m: map[str, i64] = {"red": 4}
+    assert(f"{m["red"] ?? 0},{m["blue"] ?? 0}" == "4,0")
+    assert(f"escape:\n{a}" == "escape:\n12")
+    let small = u8(255)
+    assert(f"{small}" == "255")
+    let half = f64(1.5)
+    assert(f"{half}" == "1.5")
+    let one_half = f32(1.5)
+    assert(f"{one_half}" == "1.5")
+    let xs = [0]
+    assert(f"{bump(xs)}:{bump(xs)}" == "1:2")
+    assert(xs[0] == 2)
+    assert(f"{f"{a}"}" == "12")
+    assert(f"only literals" == "only literals")
+    println("FSTR_OK")
+}

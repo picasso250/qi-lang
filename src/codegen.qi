@@ -523,7 +523,16 @@ fun collect_expr_strings(e: EmitterState, node: AstExpr): i64 {
         get_string_id(e, runtime_error_expr("RUNTIME ERROR: integer division by zero", node))
         get_string_id(e, runtime_error_expr("RUNTIME ERROR: integer division overflow", node))
     }
-    if node.kind == "String" || node.kind == "Embed" {
+    if node.kind == "FString" {
+        get_string_id(e, "")
+        get_string_id(e, "true")
+        get_string_id(e, "false")
+        let i = 0
+        for i < node.args.len {
+            collect_expr_strings(e, node.args.data[i])
+            i = i + 1
+        }
+    } else if node.kind == "String" || node.kind == "Embed" {
         get_string_id(e, node.value)
     } else if node.kind == "Unary" || node.kind == "OptSome" || node.kind == "ResOk" || node.kind == "ResErr" || node.kind == "EnumTuple" || node.kind == "Try" {
         collect_expr_strings(e, expr_right(node))
@@ -1087,6 +1096,14 @@ fun pre_scan_expr(e: EmitterState, expr: AstExpr): i64 {
     }
     if expr.kind == "IndirectCall" {
         pre_scan_expr(e, expr_object(expr))
+        let i = 0
+        for i < expr.args.len {
+            pre_scan_expr(e, expr.args.data[i])
+            i = i + 1
+        }
+        ret 0
+    }
+    if expr.kind == "FString" {
         let i = 0
         for i < expr.args.len {
             pre_scan_expr(e, expr.args.data[i])
@@ -2260,6 +2277,38 @@ fun emit_fail_exit(e: EmitterState, msg: str): i64 {
 fun emit_fail_at(e: EmitterState, message: str, at: AstExpr): i64 {
     ret emit_fail_exit(e, runtime_error_expr(message, at))
 }
+fun emit_fstring(e: EmitterState, expr: AstExpr): i64 {
+    let mark = e.temp_count
+    let empty_id = get_string_id(e, "")
+    emit_lea_ref_id(e, "rax", "_str_obj_", empty_id)
+    let out_slot = temp_save_rax(e)
+    let i = 0
+    for i < expr.args.len {
+        let part = expr.args.data[i]
+        emit_expr(e, part)
+        if part.resolved_type == "bool" {
+            let false_id = fresh_label(e)
+            let done_id = fresh_label(e)
+            emit_inst(e, "test rax, rax")
+            emit_jmp_id(e, "jz", "L", false_id)
+            emit_lea_ref_id(e, "rax", "_str_obj_", get_string_id(e, "true"))
+            emit_jmp_id(e, "jmp", "L", done_id)
+            emit_label_id(e, "L", false_id)
+            emit_lea_ref_id(e, "rax", "_str_obj_", get_string_id(e, "false"))
+            emit_label_id(e, "L", done_id)
+        }
+        let part_slot = temp_save_rax(e)
+        emit_stack_load(e, "rcx", out_slot)
+        emit_stack_load(e, "rdx", part_slot)
+        emit_call_inst(e, "_str_cat")
+        emit_stack_store(e, out_slot, "rax")
+        e.temp_count = mark + 1
+        i = i + 1
+    }
+    emit_stack_load(e, "rax", out_slot)
+    e.temp_count = mark
+    ret 0
+}
 fun emit_subscript(e: EmitterState, expr: AstExpr): i64 {
     let base_type = expr_type(e, expr_base(expr))
     if sema_is_map(type_str_repr(base_type)) == 1 {
@@ -2960,6 +3009,9 @@ fun emit_expr(e: EmitterState, expr: AstExpr): i64 {
     if expr.kind == "Literal" {
         emit_mov(e, "rax", expr.value)
         ret 0
+    }
+    if expr.kind == "FString" {
+        ret emit_fstring(e, expr)
     }
     if expr.kind == "String" {
         let id = get_string_id(e, expr.value)
