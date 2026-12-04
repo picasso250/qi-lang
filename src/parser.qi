@@ -1251,7 +1251,7 @@ fun is_expr_first(kind: str): i64 {
     if kind == "NUMBER" || kind == "FLOAT" || kind == "CHAR" || kind == "STRING" {
         ret 1
     }
-    if kind == "TRUE" || kind == "FALSE" || kind == "BANG" || kind == "MINUS" {
+    if kind == "TRUE" || kind == "FALSE" || kind == "BANG" || kind == "TILDE" || kind == "MINUS" {
         ret 1
     }
     if kind == "ID" || kind == "LPAREN" || kind == "LBRACKET" || kind == "MATCH" || kind == "FUN" {
@@ -1357,6 +1357,9 @@ fun op_text(kind: str): str {
     }
     if kind == "BIT_OR" {
         ret "|"
+    }
+    if kind == "CARET" {
+        ret "^"
     }
     if kind == "AMPERSAND" {
         ret "&"
@@ -2174,6 +2177,14 @@ fun parse_unary(p: Parser): AstExpr {
         expr_set_right(n, parse_unary(p))
         ret n
     }
+    if peek_kind(p, "TILDE") == 1 {
+        let t = advance(p)
+        let n = ast_expr("Unary")
+        set_expr_span(n, p.source_path, t)
+        n.op = "~"
+        expr_set_right(n, parse_unary(p))
+        ret n
+    }
     if peek_kind(p, "MINUS") == 1 {
         let t = advance(p)
         if peek_kind(p, "NUMBER") == 1 && is_i64_min_magnitude(peek(p).text, number_token_is_hex(peek(p).text)) == 1 {
@@ -2253,11 +2264,19 @@ fun parse_bit_and(p: Parser): AstExpr {
     }
     ret left
 }
-fun parse_bit_or(p: Parser): AstExpr {
+fun parse_bit_xor(p: Parser): AstExpr {
     let left = parse_bit_and(p)
-    for peek_kind(p, "BIT_OR") == 1 {
+    for peek_kind(p, "CARET") == 1 {
         let op = advance(p)
         left = bin_node(op, left, parse_bit_and(p))
+    }
+    ret left
+}
+fun parse_bit_or(p: Parser): AstExpr {
+    let left = parse_bit_xor(p)
+    for peek_kind(p, "BIT_OR") == 1 {
+        let op = advance(p)
+        left = bin_node(op, left, parse_bit_xor(p))
     }
     ret left
 }

@@ -249,7 +249,7 @@ fun ft_is_binop(t: FTok, unary: i64): i64 {
         }
         ret 1
     }
-    if x == "+" || x == "*" || x == "/" || x == "%" || x == "&" || x == "|" {
+    if x == "+" || x == "*" || x == "/" || x == "%" || x == "&" || x == "^" || x == "|" {
         ret 1
     }
     if x == "<<" || x == ">>" || x == "==" || x == "!=" || x == "<" || x == "<=" {
@@ -360,9 +360,9 @@ fun ft_sep(toks: FTok[], un: i64[], pi: i64, ci: i64): i64 {
     if c.kind == 5 {
         ret 2
     }
-    # Unary suffix (`-x`, `!flag`) never takes a following space.
+    # Unary suffix (`-x`, `!flag`, `~mask`) never takes a following space.
     if pp == 1 {
-        if pt == "!" {
+        if pt == "!" || pt == "~" {
             ret 0
         }
         if pt == "-" && un.data[pi] == 1 {
@@ -374,8 +374,8 @@ fun ft_sep(toks: FTok[], un: i64[], pi: i64, ci: i64): i64 {
     }
     # Unary prefix: the left neighbour alone decides (`[-1]`, `a && !b`).
     if cp == 1 {
-        if ct == "!" || (ct == "-" && un.data[ci] == 1) {
-            if pp == 1 && (pt == "(" || pt == "[" || pt == "." || pt == ".." || pt == "!") {
+        if ct == "!" || ct == "~" || (ct == "-" && un.data[ci] == 1) {
+            if pp == 1 && (pt == "(" || pt == "[" || pt == "." || pt == ".." || pt == "!" || pt == "~") {
                 ret 0
             }
             ret 1
@@ -468,8 +468,8 @@ fun ft_format(src: str): str {
         } else if t.kind == 5 {
             prev = prev
         } else {
-            if t.kind == 4 && (t.text == "-" || t.text == "!") {
-                if ft_unary_pos(toks, un, i, prev) == 1 {
+            if t.kind == 4 && (t.text == "-" || t.text == "!" || t.text == "~") {
+                if t.text == "~" || ft_unary_pos(toks, un, i, prev) == 1 {
                     un.data[i] = 1
                 }
             }

@@ -2153,6 +2153,10 @@ fun emit_binary(e: EmitterState, expr: AstExpr): i64 {
         emit_inst(e, "and rax, rcx")
         ret 0
     }
+    if expr.op == "^" {
+        emit_inst(e, "xor rax, rcx")
+        ret 0
+    }
     if expr.op == "|" {
         emit_inst(e, "or rax, rcx")
         ret 0
@@ -3362,6 +3366,8 @@ fun emit_expr(e: EmitterState, expr: AstExpr): i64 {
             emit_inst(e, "cmp rax, 0")
             emit_inst(e, "sete al")
             emit_inst(e, "movzx eax, al")
+        } else if expr.op == "~" {
+            emit_inst(e, "xor rax, -1")
         } else if expr.resolved_type == "f32" {
             emit_mov(e, "ecx", "0x80000000")
             emit_inst(e, "xor rax, rcx")

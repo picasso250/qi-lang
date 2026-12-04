@@ -2925,7 +2925,7 @@ fun sema_check_binary(ctx: SemaCtx, expr: AstExpr, expected: str): str {
         }
         ret "i64"
     }
-    if op == "-" || op == "*" || op == "/" || op == "%" || op == "&" || op == "|" || op == "<<" || op == ">>" {
+    if op == "-" || op == "*" || op == "/" || op == "%" || op == "&" || op == "^" || op == "|" || op == "<<" || op == ">>" {
         if sema_is_err(lt) == 0 && sema_is_int(lt) == 0 {
             let d = sema_err_expr(ctx, "E0313", expr_left(expr), "operator '" + op + "' requires integer operand")
             diag_detail(d, "i64 | u8", sema_fmt_type(lt), "")
@@ -3596,6 +3596,14 @@ fun sema_check_expr_expect_inner(ctx: SemaCtx, expr: AstExpr, expected: str): st
                 ret sema_set_type(expr, "<error>")
             }
             ret sema_set_type(expr, "bool")
+        }
+        if expr.op == "~" {
+            if sema_is_err(rt) == 0 && sema_is_int(rt) == 0 {
+                let d = sema_err_expr(ctx, "E0313", expr, "unary '~' requires integer operand")
+                diag_detail(d, "i64 | u8", sema_fmt_type(rt), "")
+                ret sema_set_type(expr, "<error>")
+            }
+            ret sema_set_type(expr, "i64")
         }
         if expr.op == "-" {
             if is_float_type(rt) == 1 {

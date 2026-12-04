@@ -1,0 +1,31 @@
+fun main(): void {
+    # binary xor
+    println(itoa(7 ^ 3))
+    println(itoa(0 ^ 0))
+    println(itoa(-1 ^ 0))
+    println(itoa(0 ^ -1))
+    println(itoa(-1 ^ -1))
+    println(itoa(9223372036854775807 ^ -9223372036854775808))
+    let a = 5
+    a = a ^ 2
+    println(itoa(a))
+    # unary complement
+    println(itoa(~0))
+    println(itoa(~-1))
+    println(itoa(~9223372036854775807))
+    println(itoa(~(-9223372036854775808)))
+    println(itoa(~~5))
+    let mask = ~16
+    println(itoa(255 & mask))
+    # u8 operands widen to i64, matching the other integer operators
+    println(itoa(~u8(0)))
+    println(itoa(~u8(255)))
+    println(itoa(u8(12) ^ u8(10)))
+    # precedence: arithmetic and shift bind tighter than &, & tighter than ^, ^ tighter than |
+    println(itoa(1 | 2 ^ 3))
+    println(itoa(3 ^ 1 & 1))
+    println(itoa(1 ^ 2 + 3))
+    println(itoa(1 ^ 2 << 1))
+    println(itoa(~1 + 1))
+    println(itoa((~1) * 2))
+}
