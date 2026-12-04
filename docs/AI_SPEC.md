@@ -22,7 +22,7 @@ qi fmt [--check] <file | directory>...
 - Primitives: `i64`, `u8`, `bool`, `str`, `f32`, `f64`, `void`. Numeric casts are explicit, especially int/float and `f32`/`f64`; `u8(x)` keeps the low byte. `panic(msg)` exits; bounds/division errors also terminate with source location.
 - String: immutable, byte-indexed UTF-8 `str`; `s.len`, `s[i]: u8`, `s[a..b]`, concatenation with `+`; methods `contains`, `starts_with`, `ends_with`, `find` (returns option), `trim`, `split`. `'x'` is a byte character. `f"Hello {name}"` interpolates `str`/numeric/bool; no format specifiers or automatic formatting of objects.
 - Floats follow IEEE 754; `parse_f32`, `parse_f64` return options; `format_f32`, `format_f64` emit exact stored decimal values (not shortest representations). Integer literals do not implicitly become floats; float map keys are forbidden.
-- **Operators** (all supported, use them freely): arithmetic `+ - * / %`, comparison `== != < > <= >=`, logical `&& || !`, bitwise `& | ^ << >>`, unary `~`, assignment `= += -=`; `+=` also appends to `str`. Deliberately absent: `*= /= %= &= |= ^= <<= >>=` — write `a = a * 2` instead. `%` and the bitwise operators are integer-only; floats support `+ - * /`.
+- **Operators** (all supported, use them freely): arithmetic `+ - * / %`, comparison `== != < > <= >=`, logical `&& || !`, bitwise `& | ^ << >>`, unary `~`, assignment `= += -= *= /= %= &= |= ^= <<= >>=`. `+=` also appends to `str`. `%` and the bitwise operators are integer-only; floats support `+ - * /` with `+= -= *= /=`.
 
 ## Values, containers, types
 
