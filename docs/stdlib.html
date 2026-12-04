@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Qi（契）标准库文档：fs 文件系统、os 操作系统、net IPv4 TCP 网络 API、flag 命令行参数、csv 读写、base64 编解码、类型、错误和示例。">
+  <meta name="description" content="Qi（契）标准库文档：fs 文件系统、os 操作系统、net IPv4 TCP 网络 API、flag 命令行参数、csv 读写、base64 编解码、json 解析与生成、类型、错误和示例。">
   <meta name="color-scheme" content="light dark">
   <title>标准库 · Qi Documentation</title>
   <style>
@@ -97,8 +97,9 @@
     <a class="pkg-link" data-pkg-link="flag" href="#flag"><span class="pkg-icon">flag</span><span class="pkg-info"><span class="pkg-name">flag</span><span class="pkg-desc">命令行参数</span></span></a>
     <a class="pkg-link" data-pkg-link="csv" href="#csv"><span class="pkg-icon">csv</span><span class="pkg-info"><span class="pkg-name">csv</span><span class="pkg-desc">CSV 读写</span></span></a>
     <a class="pkg-link" data-pkg-link="base64" href="#base64"><span class="pkg-icon">b64</span><span class="pkg-info"><span class="pkg-name">base64</span><span class="pkg-desc">Base64 编解码</span></span></a>
+    <a class="pkg-link" data-pkg-link="json" href="#json"><span class="pkg-icon">{ }</span><span class="pkg-info"><span class="pkg-name">json</span><span class="pkg-desc">JSON 解析与生成</span></span></a>
   </nav>
-  <div class="side-bottom">适用于 <strong>Qi M9.6</strong> 的当前源码。接口尚未冻结。<div style="margin-top:9px"><a href="../std/README.md">标准库说明 ↗</a><br><a href="../README.md">项目首页 ↗</a></div></div>
+  <div class="side-bottom">适用于 <strong>Qi M9.7</strong> 的当前源码。接口尚未冻结。<div style="margin-top:9px"><a href="../std/README.md">标准库说明 ↗</a><br><a href="../README.md">项目首页 ↗</a></div></div>
 </aside>
 <main id="content">
 <article class="page" id="fs" data-package="fs">
@@ -626,6 +627,196 @@ fun main(): void {
   </section>
   <p class="footer">Qi · Standard Library / base64　 ·　 源码是最终依据。</p>
 </article>
+<article class="page" id="json" data-package="json">
+  <div class="breadcrumbs">qi <span>›</span> standard library <span>›</span> <span>json</span></div>
+  <div class="page-hero"><div class="eyebrow">PACKAGE REFERENCE</div><h1 class="package-title">json <small>JSON 解析与生成</small></h1>
+    <p class="lead">按 RFC 8259 做 JSON 解析与生成：<code>parse</code> 把文本变成 <code>Value</code> 树，<code>stringify</code> 把树变回文本。数字以原始文本保存，从不经过 <code>f64</code>；两个方向都会校验数字语法；错误带行号、列号和字节偏移。</p>
+    <div class="chips"><span class="chip stable">std/encoding/json</span><span class="chip">22 functions</span><span class="chip">2 enums · 14 + 6 variants</span><span class="chip">RFC 8259</span><span class="chip exp">API 未冻结</span></div>
+    <div class="import-line"><span>IMPORT</span><div class="import-code">import "std/encoding/json"</div></div>
+  </div>
+  <section class="doc-section" id="json-overview"><h2>概览</h2>
+    <p>本包只做文本 ↔ 值树的转换：不读文件、不流式处理、不绑定结构体、不依赖外部库。文件由 <a href="#fs">fs</a> 读写，读到的字节用 <code>str_new</code> 变成文本后交给 <code>parse</code>。</p>
+    <p>一个 <code>Value</code> 是六种形态之一：<code>Null</code>、<code>Bool</code>、<code>Number</code>、<code>String</code>、<code>Array</code>、<code>Object</code>。读取用 <code>as_*</code> 与 <code>get</code> / <code>at</code>，它们都返回 <code>option</code>，因为“不是这个形状”不是错误，只是没有值；构造用 <code>Value</code> 的变体、<code>int</code> 和 <code>number</code>。</p>
+    <div class="note"><strong>为什么数字是文本：</strong><code>Number("0.1")</code> 存的是 <code>"0.1"</code>，不是 <code>0.1000000000000000055511151231257827</code>。JSON 是数据交换格式，调用者的 40 位整数、<code>1e400</code>、末尾的 <code>.00</code> 都是原始信息，本包不替它决定精度。</div>
+  </section>
+  <section class="doc-section" id="json-boundaries"><h2>边界语义</h2>
+    <p>下面每条都是固定行为，测试逐条覆盖：</p>
+    <ul>
+      <li>顶层可以是任意值，包括裸数字和裸字符串（RFC 8259 第 2 节）。<code>parse("42")</code> 成功。</li>
+      <li>空白只有四个字节：空格、TAB、LF、CR。不间断空格 <code>U+00A0</code>、垂直制表符 <code>U+000B</code> 都是 <code>UnexpectedChar</code>。</li>
+      <li>值之后只允许空白。多一个值、多一个逗号、多一个字母都是 <code>TrailingContent</code>。</li>
+      <li>空文本是错误（<code>UnexpectedEnd</code>），不是 <code>null</code>。</li>
+      <li>开头有 UTF-8 BOM 会被拒绝（<code>ByteOrderMark</code>），不会被静默跳过，这样偏移量始终指向调用者看到的字节。</li>
+      <li>同名键后者胜出（与 Go、Python 一致），打印时只出现一次。</li>
+      <li>打印时键按 UTF-8 字节排序。map 不保存插入顺序，排序让同一棵树永远输出同一串字节，跨平台、跨运行都一致。</li>
+      <li>嵌套上限 512 层，先检查再递归，所以恶意文档不会耗尽栈；512 层本身可以正常解析和打印。</li>
+    </ul>
+  </section>
+  <section class="doc-section" id="json-numbers"><h2>数字：保留原始文本，两个方向都校验</h2>
+    <p>语法固定为 <code>-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?</code>。解析时按语法扫描并保留切片，打印时用同一条语法校验保存的文本，因此 <code>Number("01")</code>、<code>Number("1.")</code>、<code>Number("")</code> 既不能从文本解析出来，也不能被打印出去（返回 <code>InvalidNumberText</code>，不是 panic）。</p>
+    <ul>
+      <li><code>9007199254740993</code>（2<sup>53</sup>+1）打印回来一位不差；<code>as_f64()</code> 是另一个问题，它明确给出邻接的 f64。</li>
+      <li><code>1e400</code>、<code>1e-400</code> 是合法 JSON，原样保留；<code>as_f64()</code> 对溢出返回 <code>none</code>，对下溢返回 <code>some(0.0)</code>。</li>
+      <li><code>as_i64()</code> 只接受整数写法且必须在 i64 范围内：<code>1.0</code>、<code>1e3</code>、<code>9223372036854775808</code> 都返回 <code>none</code>。</li>
+      <li><code>NaN</code>、<code>Infinity</code>、<code>-Infinity</code> 不是 JSON：解析失败，打印需要先构造合法文本。</li>
+    </ul>
+  </section>
+  <section class="doc-section" id="json-example"><h2>示例：解析与生成</h2>
+    <div class="code-wrap"><div class="code-top"><span>example/json.qi</span><button class="copy" type="button">复制代码</button></div><pre><code>import "std/encoding/json"
+
+fun main(): void {
+    let text = "{\"name\": \"Ada\", \"score\": 2.50e3, \"tags\": [\"math\", \"logic\"]}"
+    let doc = json.parse(text) ?? panic("invalid json")
+
+    # 紧凑输出：键按 UTF-8 字节排序，2.50e3 原样保留
+    println(json.stringify(doc) ?? panic("cannot print"))
+
+    match doc.get("tags") {
+        some(tags) => match tags.as_array() {
+            some(items) => println("tags: " + itoa(items.len))
+            none => println("tags is not an array")
+        }
+        none => println("no tags")
+    }
+}</code></pre></div>
+    <p>输出是 <code>{"name":"Ada","score":2.50e3,"tags":["math","logic"]}</code> 与 <code>tags: 2</code>。注意 <code>score</code> 没有变成 <code>2500</code> 或 <code>2500.0</code>：本包不解释数字，只搬运数字。</p>
+  </section>
+  <section class="doc-section" id="json-example-errors"><h2>示例：报告解析错误</h2>
+    <div class="code-wrap"><div class="code-top"><span>example/json_errors.qi</span><button class="copy" type="button">复制代码</button></div><pre><code>import "std/encoding/json"
+
+fun main(): void {
+    match json.parse("{\"a\": 01}") {
+        ok(v) => println(json.stringify(v) ?? panic("cannot print"))
+        err(e) => {
+            match e.as(json.Error) {
+                # message() 已含行列；offset() 是 0 起的字节偏移
+                some(x) => eprintln("json: " + x.message() + " (offset " + itoa(x.offset()) + ")")
+                none => eprintln("json: " + e.message())
+            }
+            exit(1)
+        }
+    }
+}</code></pre></div>
+    <div class="note"><strong>为什么用 <code>e.as</code>：</strong>开放错误 <code>!T</code> 的 <code>message()</code> 只给出 <code>Error.InvalidNumber</code>，不带位置。取回 <code>json.Error</code> 后，<code>message()</code> 才是完整句子（<code>invalid number at line 1, column 6</code>），<code>line()</code> / <code>column()</code> / <code>offset()</code> 还能单独用于标注。</div>
+  </section>
+  <section class="doc-section" id="json-differences"><h2>与 Go、Python 的差异</h2>
+    <p>这里是刻意的选择，测试把两边都钉住：</p>
+    <ul>
+      <li><strong>数字不经过浮点。</strong>Python 把 <code>1e400</code> 变成 <code>inf</code>，Go 的 <code>float64</code> 字段同理；本包保留文本，需要数值时由调用者显式选择 <code>as_i64</code> / <code>as_f64</code>。</li>
+      <li><strong>孤立的代理项是错误。</strong><code>"\uD800"</code> 在 Python 里变成一个无法编码为 UTF-8 的孤立代理字符，Go 静默替换为 <code>U+FFFD</code>；本包返回 <code>LoneSurrogate</code>，因为 Qi 的 <code>str</code> 是 UTF-8 字节串，写不出的东西不如报错。</li>
+      <li><strong>拒绝 BOM。</strong>RFC 8259 允许忽略，Python 直接报错；本包也报错，并给出专门的 <code>ByteOrderMark</code>。</li>
+      <li><strong>自带深度上限。</strong>Python 的 C 扫描器可以嵌到上千层；本包在 512 层停止，换来确定的栈占用。</li>
+      <li><strong>不做宽松模式。</strong>单引号字符串、注释、尾随逗号、未加引号的键一律拒绝。需要宽松解析时，应先修正数据。</li>
+      <li><strong>键顺序不保留。</strong>需要保序的场景请改用 <code>list</code> 或直接保留原始文本。</li>
+    </ul>
+  </section>
+  <section class="doc-section" id="json-index"><h2>索引</h2><div class="index-label" style="margin-bottom:12px">TYPES</div><div class="index-grid">
+    <a class="index-card" href="#json-value"><strong>Value</strong><span>JSON 值的六种形态</span></a>
+    <a class="index-card" href="#json-error"><strong>Error</strong><span>解析与打印错误，带位置</span></a>
+    <a class="index-card" href="#json-error-message"><strong>Error.message</strong><span>可读错误说明</span></a>
+    <a class="index-card" href="#json-error-offset"><strong>Error.offset</strong><span>出错字节偏移（0 起）</span></a>
+    <a class="index-card" href="#json-error-line"><strong>Error.line</strong><span>出错行号（1 起）</span></a>
+    <a class="index-card" href="#json-error-column"><strong>Error.column</strong><span>出错列号（按字符）</span></a>
+  </div><div class="index-label" style="margin:22px 0 12px">PARSING AND PRINTING</div><div class="index-grid">
+    <a class="index-card" href="#json-parse"><strong>parse</strong><span>文本 → Value</span></a>
+    <a class="index-card" href="#json-stringify"><strong>stringify</strong><span>Value → 紧凑文本</span></a>
+    <a class="index-card" href="#json-stringify-indented"><strong>stringify_indented</strong><span>Value → 缩进文本</span></a>
+    <a class="index-card" href="#json-number"><strong>number</strong><span>校验并包装数字文本</span></a>
+    <a class="index-card" href="#json-int"><strong>int</strong><span>i64 → Value</span></a>
+    <a class="index-card" href="#json-valid-number"><strong>valid_number</strong><span>校验 RFC 8259 数字语法</span></a>
+  </div><div class="index-label" style="margin:22px 0 12px">READING VALUES</div><div class="index-grid">
+    <a class="index-card" href="#json-value-kind"><strong>Value.kind</strong><span>形态名</span></a>
+    <a class="index-card" href="#json-value-is-null"><strong>Value.is_null</strong><span>是否 null</span></a>
+    <a class="index-card" href="#json-value-as-bool"><strong>Value.as_bool</strong><span>布尔值</span></a>
+    <a class="index-card" href="#json-value-as-number-text"><strong>Value.as_number_text</strong><span>原始数字文本</span></a>
+    <a class="index-card" href="#json-value-as-str"><strong>Value.as_str</strong><span>字符串</span></a>
+    <a class="index-card" href="#json-value-as-array"><strong>Value.as_array</strong><span>数组</span></a>
+    <a class="index-card" href="#json-value-as-object"><strong>Value.as_object</strong><span>对象</span></a>
+    <a class="index-card" href="#json-value-as-i64"><strong>Value.as_i64</strong><span>精确整数</span></a>
+    <a class="index-card" href="#json-value-as-f64"><strong>Value.as_f64</strong><span>浮点近似</span></a>
+    <a class="index-card" href="#json-value-get"><strong>Value.get</strong><span>按名取成员</span></a>
+    <a class="index-card" href="#json-value-at"><strong>Value.at</strong><span>按下标取元素</span></a>
+    <a class="index-card" href="#json-equal"><strong>equal</strong><span>结构相等</span></a>
+  </div></section>
+  <section class="doc-section" id="json-reference"><h2>API 参考</h2>
+    <section class="api" id="json-value"><h3><a href="#json-value">enum Value</a></h3><div class="signature">pub enum Value {
+    Null
+    Bool(bool)
+    Number(str)
+    String(str)
+    Array(list[Value])
+    Object(map[str, Value])
+}</div>
+      <div class="api-description"><p>JSON 值的六种形态，可递归嵌套。<code>Number</code> 保存原始文本而不是数值；<code>Object</code> 是 <code>map[str, Value]</code>，因此键序不保留、同名键后者胜出。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/encoding/json/json.qi#L142" target="_blank" rel="noopener">Source · std/encoding/json/json.qi:142</a></section>
+    <section class="api" id="json-error"><h3><a href="#json-error">enum Error</a></h3><div class="signature">pub enum Error {
+    UnexpectedEnd { offset: i64, line: i64, column: i64 }
+    UnexpectedChar { offset: i64, line: i64, column: i64, byte: i64 }
+    InvalidLiteral { offset: i64, line: i64, column: i64 }
+    InvalidNumber { offset: i64, line: i64, column: i64 }
+    InvalidEscape { offset: i64, line: i64, column: i64, byte: i64 }
+    InvalidUnicodeEscape { offset: i64, line: i64, column: i64 }
+    LoneSurrogate { offset: i64, line: i64, column: i64 }
+    InvalidUtf8 { offset: i64, line: i64, column: i64 }
+    ControlChar { offset: i64, line: i64, column: i64 }
+    TrailingContent { offset: i64, line: i64, column: i64 }
+    DepthLimit { offset: i64, line: i64, column: i64, limit: i64 }
+    ByteOrderMark { offset: i64 }
+    InvalidNumberText { text: str }
+    InvalidStringText { text: str }
+}</div>
+      <div class="api-description"><p>十二种解析错误各带位置，两种打印错误没有位置（它们描述的是值而不是文本）。</p>
+        <ul><li><code>UnexpectedEnd</code>：值、成员或字符串还没结束输入就没了。</li><li><code>UnexpectedChar</code>：此处不允许这个字节，<code>byte</code> 是它的数值。</li><li><code>InvalidLiteral</code>：<code>true</code> / <code>false</code> / <code>null</code> 拼错。</li><li><code>InvalidNumber</code>：数字语法不成立，位置指向数字的第一个字节。</li><li><code>InvalidEscape</code>：反斜杠后不是合法转义，位置指向那个字符。</li><li><code>InvalidUnicodeEscape</code>：<code>\u</code> 后不是四位十六进制。</li><li><code>LoneSurrogate</code>：代理项没有配对。</li><li><code>InvalidUtf8</code>：字符串里有不合法的 UTF-8 字节序列。</li><li><code>ControlChar</code>：字符串里有未转义的 0x00-0x1F 字节。</li><li><code>TrailingContent</code>：根值之后还有内容。</li><li><code>DepthLimit</code>：嵌套超过 512 层，<code>limit</code> 是上限。</li><li><code>ByteOrderMark</code>：开头有 UTF-8 BOM。</li><li><code>InvalidNumberText</code>：打印时 <code>Number</code> 里的文本不是合法 JSON 数字，<code>text</code> 是它。</li><li><code>InvalidStringText</code>：打印时字符串不是合法 UTF-8。</li></ul>
+      </div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/encoding/json/json.qi#L36" target="_blank" rel="noopener">Source · std/encoding/json/json.qi:36</a></section>
+    <section class="api" id="json-error-message"><h3><a href="#json-error-message">method Error.message</a></h3><div class="signature">pub fun (e: Error) message(): str</div>
+      <div class="api-description"><p>生成单行英文说明，例如 <code>invalid number at line 1, column 6</code>、<code>unpaired surrogate escape at line 1, column 2</code>；打印错误没有位置，例如 <code>invalid JSON number text "01"</code>。文本稳定，可直接展示或写入日志。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/encoding/json/json.qi#L55" target="_blank" rel="noopener">Source · std/encoding/json/json.qi:55</a></section>
+    <section class="api" id="json-error-offset"><h3><a href="#json-error-offset">method Error.offset</a></h3><div class="signature">pub fun (e: Error) offset(): i64</div>
+      <div class="api-description"><p>返回 0 起的字节偏移；打印错误没有位置，返回 <code>-1</code>。偏移按字节计，适合直接切片或喂给编辑器。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/encoding/json/json.qi#L80" target="_blank" rel="noopener">Source · std/encoding/json/json.qi:80</a></section>
+    <section class="api" id="json-error-line"><h3><a href="#json-error-line">method Error.line</a></h3><div class="signature">pub fun (e: Error) line(): i64</div>
+      <div class="api-description"><p>返回 1 起的行号，只按 LF 计数；打印错误返回 <code>0</code>。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/encoding/json/json.qi#L100" target="_blank" rel="noopener">Source · std/encoding/json/json.qi:100</a></section>
+    <section class="api" id="json-error-column"><h3><a href="#json-error-column">method Error.column</a></h3><div class="signature">pub fun (e: Error) column(): i64</div>
+      <div class="api-description"><p>返回 1 起的列号，按 UTF-8 字符计数：一个三字节的汉字仍只占一列。列号相对当前物理行的开头；打印错误返回 <code>0</code>。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/encoding/json/json.qi#L121" target="_blank" rel="noopener">Source · std/encoding/json/json.qi:121</a></section>
+    <section class="api" id="json-value-kind"><h3><a href="#json-value-kind">method Value.kind</a></h3><div class="signature">pub fun (v: Value) kind(): str</div>
+      <div class="api-description"><p>返回 <code>"null"</code>、<code>"bool"</code>、<code>"number"</code>、<code>"string"</code>、<code>"array"</code> 或 <code>"object"</code>。用于日志和错误信息，不需要为此写 <code>match</code>。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/encoding/json/json.qi#L153" target="_blank" rel="noopener">Source · std/encoding/json/json.qi:153</a></section>
+    <section class="api" id="json-value-is-null"><h3><a href="#json-value-is-null">method Value.is_null</a></h3><div class="signature">pub fun (v: Value) is_null(): bool</div>
+      <div class="api-description"><p>是否为 <code>Null</code>。区分“成员存在但值是 null”与“成员不存在”时，先 <code>get</code> 再 <code>is_null</code>。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/encoding/json/json.qi#L164" target="_blank" rel="noopener">Source · std/encoding/json/json.qi:164</a></section>
+    <section class="api" id="json-value-as-bool"><h3><a href="#json-value-as-bool">method Value.as_bool</a></h3><div class="signature">pub fun (v: Value) as_bool(): option[bool]</div>
+      <div class="api-description"><p>布尔值；其他形态返回 <code>none</code>。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/encoding/json/json.qi#L171" target="_blank" rel="noopener">Source · std/encoding/json/json.qi:171</a></section>
+    <section class="api" id="json-value-as-number-text"><h3><a href="#json-value-as-number-text">method Value.as_number_text</a></h3><div class="signature">pub fun (v: Value) as_number_text(): option[str]</div>
+      <div class="api-description"><p>数字的原始文本，不做任何转换。需要精确比较、重新排序或写入另一个 JSON 文档时用它。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/encoding/json/json.qi#L179" target="_blank" rel="noopener">Source · std/encoding/json/json.qi:179</a></section>
+    <section class="api" id="json-value-as-str"><h3><a href="#json-value-as-str">method Value.as_str</a></h3><div class="signature">pub fun (v: Value) as_str(): option[str]</div>
+      <div class="api-description"><p>字符串内容，转义已经解码成真实字节（<code>"\\uD83D\\uDE00"</code> 得到 <code>"😀"</code>）。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/encoding/json/json.qi#L186" target="_blank" rel="noopener">Source · std/encoding/json/json.qi:186</a></section>
+    <section class="api" id="json-value-as-array"><h3><a href="#json-value-as-array">method Value.as_array</a></h3><div class="signature">pub fun (v: Value) as_array(): option[list[Value]]</div>
+      <div class="api-description"><p>数组里的元素列表；其他形态返回 <code>none</code>。空数组是 <code>some([])</code>。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/encoding/json/json.qi#L193" target="_blank" rel="noopener">Source · std/encoding/json/json.qi:193</a></section>
+    <section class="api" id="json-value-as-object"><h3><a href="#json-value-as-object">method Value.as_object</a></h3><div class="signature">pub fun (v: Value) as_object(): option[map[str, Value]]</div>
+      <div class="api-description"><p>对象成员表；其他形态返回 <code>none</code>。拿到 map 后可以自己遍历，但遍历顺序不确定，需要稳定顺序时用 <code>stringify</code> 的输出。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/encoding/json/json.qi#L200" target="_blank" rel="noopener">Source · std/encoding/json/json.qi:200</a></section>
+    <section class="api" id="json-value-as-i64"><h3><a href="#json-value-as-i64">method Value.as_i64</a></h3><div class="signature">pub fun (v: Value) as_i64(): option[i64]</div>
+      <div class="api-description"><p>精确整数值。只接受 <code>-?(0|[1-9][0-9]*)</code> 且必须在 i64 范围内：<code>1.0</code>、<code>1e3</code>、<code>9223372036854775808</code> 返回 <code>none</code>，不会悄悄取整或截断。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/encoding/json/json.qi#L210" target="_blank" rel="noopener">Source · std/encoding/json/json.qi:210</a></section>
+    <section class="api" id="json-value-as-f64"><h3><a href="#json-value-as-f64">method Value.as_f64</a></h3><div class="signature">pub fun (v: Value) as_f64(): option[f64]</div>
+      <div class="api-description"><p>浮点近似值，由 <code>parse_f64</code> 完成转换。<code>1e400</code> 溢出返回 <code>none</code>，<code>1e-400</code> 下溢返回 <code>some(0.0)</code>。需要原样精度时用 <code>as_number_text</code>。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/encoding/json/json.qi#L227" target="_blank" rel="noopener">Source · std/encoding/json/json.qi:227</a></section>
+    <section class="api" id="json-value-get"><h3><a href="#json-value-get">method Value.get</a></h3><div class="signature">pub fun (v: Value) get(name: str): option[Value]</div>
+      <div class="api-description"><p>按名取对象成员。不是对象或成员不存在返回 <code>none</code>；成员存在但值是 null 返回 <code>some(Value.Null)</code>，两种情况可以区分。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/encoding/json/json.qi#L236" target="_blank" rel="noopener">Source · std/encoding/json/json.qi:236</a></section>
+    <section class="api" id="json-value-at"><h3><a href="#json-value-at">method Value.at</a></h3><div class="signature">pub fun (v: Value) at(index: i64): option[Value]</div>
+      <div class="api-description"><p>按下标取数组元素，0 起。越界、负数或不是数组返回 <code>none</code>，不 panic。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/encoding/json/json.qi#L244" target="_blank" rel="noopener">Source · std/encoding/json/json.qi:244</a></section>
+    <section class="api" id="json-equal"><h3><a href="#json-equal">fun equal</a></h3><div class="signature">pub fun equal(a: Value, b: Value): bool</div>
+      <div class="api-description"><p>结构相等：形态相同、成员相同、数组顺序相同。对象比较与键序无关；数字按文本比较，所以 <code>1</code> 与 <code>1.0</code> 不相等。测试里判断“解析-打印-再解析”是否保持值，就靠它。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/encoding/json/json.qi#L260" target="_blank" rel="noopener">Source · std/encoding/json/json.qi:260</a></section>
+    <section class="api" id="json-parse"><h3><a href="#json-parse">fun parse</a></h3><div class="signature">pub fun parse(text: str): !Value</div>
+      <div class="api-description"><p>把一段完整 JSON 文本解析为 <code>Value</code>。成功返回 <code>ok(value)</code>，失败返回 <code>json.Error</code>（用 <code>e.as(json.Error)</code> 取回）。</p><p>前后空白允许，值之后不允许其他内容；顶层可以是任意值；空文本是错误；BOM 是错误；嵌套上限 512 层。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/encoding/json/json.qi#L930" target="_blank" rel="noopener">Source · std/encoding/json/json.qi:930</a></section>
+    <section class="api" id="json-valid-number"><h3><a href="#json-valid-number">fun valid_number</a></h3><div class="signature">pub fun valid_number(text: str): bool</div>
+      <div class="api-description"><p>判断文本是否是完整的 RFC 8259 数字。<code>stringify</code> 用同一条规则，所以 <code>valid_number</code> 为真的文本一定能打印出去。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/encoding/json/json.qi#L1113" target="_blank" rel="noopener">Source · std/encoding/json/json.qi:1113</a></section>
+    <section class="api" id="json-number"><h3><a href="#json-number">fun number</a></h3><div class="signature">pub fun number(text: str): !Value</div>
+      <div class="api-description"><p>校验文本后包装成 <code>Value.Number</code>，非法文本返回 <code>InvalidNumberText</code>。手工构造文档时优先用它，而不是直接写 <code>Value.Number</code>。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/encoding/json/json.qi#L1130" target="_blank" rel="noopener">Source · std/encoding/json/json.qi:1130</a></section>
+    <section class="api" id="json-int"><h3><a href="#json-int">fun int</a></h3><div class="signature">pub fun int(n: i64): Value</div>
+      <div class="api-description"><p>把 i64 变成 <code>Value.Number</code>，文本由 <code>itoa</code> 生成，天然合法。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/encoding/json/json.qi#L1138" target="_blank" rel="noopener">Source · std/encoding/json/json.qi:1138</a></section>
+    <section class="api" id="json-stringify"><h3><a href="#json-stringify">fun stringify</a></h3><div class="signature">pub fun stringify(value: Value): !str</div>
+      <div class="api-description"><p>生成紧凑 JSON：没有多余空格，键按 UTF-8 字节排序，末尾不带换行。字符串按需转义（<code>"</code>、<code>\</code>、0x00-0x1F 用短形式或 <code>\u00XX</code>），其他字符按 UTF-8 原样输出。</p><p>非法 <code>Number</code> 文本返回 <code>InvalidNumberText</code>，非法 UTF-8 字符串返回 <code>InvalidStringText</code>：打印不会因为数据有问题而 panic。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/encoding/json/json.qi#L1143" target="_blank" rel="noopener">Source · std/encoding/json/json.qi:1143</a></section>
+    <section class="api" id="json-stringify-indented"><h3><a href="#json-stringify-indented">fun stringify_indented</a></h3><div class="signature">pub fun stringify_indented(value: Value, indent: i64): !str</div>
+      <div class="api-description"><p>同一个打印器的缩进版本，每层 <code>indent</code> 个空格，<code>"a": 1</code> <strong>冒号后带一个空格</strong>。空数组和空对象仍写成 <code>[]</code> / <code>{}</code>，不换行。<code>indent</code> 取 0 时与 <code>stringify</code> 完全一致；超出 0-8 是编程错误，会 panic。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/encoding/json/json.qi#L1149" target="_blank" rel="noopener">Source · std/encoding/json/json.qi:1149</a></section>
+  </section>
+  <section class="doc-section" id="json-limitations"><h2>当前尚不支持</h2>
+    <p>流式解析、注释与尾随逗号等宽松语法、<code>NaN</code> / <code>Infinity</code>、结构体或 map 的自动绑定、键序保留、按 JSON Pointer 取值的查询语言、以及把 <code>Number</code> 格式化成最短往返写法。需要这些时，请在本包之上处理 <code>Value</code> 树，或先规范化输入。</p>
+  </section>
+  <p class="footer">Qi · Standard Library / json　 ·　 源码是最终依据。</p>
+</article>
 </main>
 <aside class="toc" aria-label="本页目录"><div class="toc-label">On this page</div><nav id="toc-links"></nav><div class="toc-help">快捷键 <span class="kbd">/</span> 搜索 API<br><span class="kbd">Esc</span> 关闭搜索</div></aside>
 </div>
@@ -637,7 +828,7 @@ fun main(): void {
   const toc = document.getElementById('toc-links');
   const search = document.getElementById('search');
   const results = document.getElementById('search-results');
-  const pkgIds = new Set(['fs', 'os', 'net', 'flag', 'csv', 'base64']);
+  const pkgIds = new Set(['fs', 'os', 'net', 'flag', 'csv', 'base64', 'json']);
   const themeButton = document.getElementById('theme');
   const root = document.documentElement;
   let storedTheme = null;
@@ -670,7 +861,7 @@ fun main(): void {
     results.replaceChildren();
     if (!hits.length) {
       const empty = document.createElement('div'); empty.className = 'search-empty';
-      empty.textContent = '没有匹配的 API。试试 write、read、TcpStream 或 Error。';
+      empty.textContent = '没有匹配的 API。试试 write、read、TcpStream 或 parse。';
       results.append(empty);
     } else {
       for (const hit of hits) {

@@ -45,8 +45,12 @@ def main() -> None:
                             cwd=ROOT, capture_output=True, text=True, timeout=240)
     assert base64.returncode == 0, (base64.stdout, base64.stderr)
     print(base64.stdout.strip())
+    json_suite = subprocess.run([sys.executable, str(Path(__file__).with_name('json_run.py'))],
+                                cwd=ROOT, capture_output=True, text=True, timeout=600)
+    assert json_suite.returncode == 0, (json_suite.stdout, json_suite.stderr)
+    print(json_suite.stdout.strip())
     print("PASS stdlib prototype: ordinary packages; Windows/Linux images; "
-          "native fs/os/flag/csv/base64 semantics")
+          "native fs/os/flag/csv/base64/json semantics")
 
 
 if __name__ == "__main__":

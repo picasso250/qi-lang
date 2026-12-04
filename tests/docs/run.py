@@ -18,7 +18,8 @@ PAGE = ROOT / 'docs/stdlib.html'
 COMPILER = ROOT / 'build' / ('qi.exe' if sys.platform.startswith('win') else 'qi')
 SOURCES = ('std/fs/fs.qi', 'std/os/os.qi', 'std/os/os_windows.qi',
            'std/os/os_linux.qi', 'std/flag/flag.qi', 'lib/net/net.qi',
-           'std/encoding/csv/csv.qi', 'std/encoding/base64/base64.qi')
+           'std/encoding/csv/csv.qi', 'std/encoding/base64/base64.qi',
+           'std/encoding/json/json.qi')
 
 
 class Document(HTMLParser):
@@ -83,9 +84,9 @@ def main() -> None:
     doc.feed(source)
     assert not doc.duplicate_ids, doc.duplicate_ids
     assert set(doc.fragment_targets).issubset(doc.ids), set(doc.fragment_targets) - doc.ids
-    for package in ('fs', 'os', 'net', 'flag', 'csv', 'base64'):
+    for package in ('fs', 'os', 'net', 'flag', 'csv', 'base64', 'json'):
         assert package in doc.ids, package
-    print('PASS docs HTML: offline, responsive, 6 packages and valid anchors')
+    print('PASS docs HTML: offline, responsive, 7 packages and valid anchors')
 
     # Check in both directions: newly exported APIs must appear in the docs,
     # and documentation must not retain signatures removed from source.
@@ -118,7 +119,7 @@ def main() -> None:
     # All complete Qi examples must compile with the real self-hosted compiler.
     # net example explicitly targets a file placed at repository root.
     full_examples = [x for x in doc.examples if x.lstrip().startswith('import ')]
-    assert len(full_examples) == 9, len(full_examples)
+    assert len(full_examples) == 11, len(full_examples)
     with tempfile.TemporaryDirectory(dir=ROOT, prefix='qi-docs-',
                                      ignore_cleanup_errors=True) as work_name:
         for i, example in enumerate(full_examples):
@@ -130,7 +131,7 @@ def main() -> None:
             result = subprocess.run([str(COMPILER), 'check', str(file)], cwd=ROOT,
                                     capture_output=True, text=True, timeout=25)
             assert result.returncode == 0, (file, result.stdout, result.stderr)
-    print('PASS docs examples: fs, os, net, flag, csv, base64 checked by actual Qi compiler')
+    print('PASS docs examples: fs, os, net, flag, csv, base64, json checked by actual Qi compiler')
     print('PASS Qi standard library HTML documentation')
 
 

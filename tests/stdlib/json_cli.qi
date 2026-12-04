@@ -1,0 +1,154 @@
+# Real CLI used by tests/stdlib/json_run.py: exercises std/encoding/json through
+# compiled native code, in a length-prefixed machine format so the Python driver
+# can compare Qi against Python's json module byte for byte.
+#
+#   json_cli parse <file>    parse the file's bytes, print the value tree
+#   json_cli rt <file>       parse, stringify, parse again, print both
+#   json_cli pretty <file>   parse, print with two-space indentation
+#
+# Machine format, one node at a time:
+#   n                      null
+#   t / f                  true / false
+#   d<len>\n<len bytes>    number text
+#   s<len>\n<len bytes>    string bytes
+#   a<count>\n             array, then <count> nodes
+#   o<count>\n             object, then <count> (s-node name, node) pairs
+import "std/encoding/json"
+import "std/fs"
+
+fun put_header(buf: list[u8], tag: u8, size: i64): void {
+    push(buf, tag)
+    extend(buf, itoa(size))
+    push(buf, u8(10))
+}
+
+fun encode_value(v: json.Value, buf: list[u8]): void {
+    match v {
+        json.Value.Null => push(buf, u8(110))
+        json.Value.Bool(b) => {
+            if b {
+                push(buf, u8(116))
+            } else {
+                push(buf, u8(102))
+            }
+        }
+        json.Value.Number(text) => {
+            put_header(buf, u8(100), text.len)
+            extend(buf, text)
+        }
+        json.Value.String(text) => {
+            put_header(buf, u8(115), text.len)
+            extend(buf, text)
+        }
+        json.Value.Array(items) => {
+            put_header(buf, u8(97), items.len)
+            for item in items {
+                encode_value(item, buf)
+            }
+        }
+        json.Value.Object(fields) => {
+            put_header(buf, u8(111), fields.len)
+            for name in fields.keys() {
+                put_header(buf, u8(115), name.len)
+                extend(buf, name)
+                encode_value(fields.get(name) ?? json.Value.Null, buf)
+            }
+        }
+    }
+}
+
+fun kind_name(e: json.Error): str {
+    ret match e {
+        json.Error.UnexpectedEnd { offset, line, column } => "UnexpectedEnd"
+        json.Error.UnexpectedChar { offset, line, column, byte } => "UnexpectedChar"
+        json.Error.InvalidLiteral { offset, line, column } => "InvalidLiteral"
+        json.Error.InvalidNumber { offset, line, column } => "InvalidNumber"
+        json.Error.InvalidEscape { offset, line, column, byte } => "InvalidEscape"
+        json.Error.InvalidUnicodeEscape { offset, line, column } => "InvalidUnicodeEscape"
+        json.Error.LoneSurrogate { offset, line, column } => "LoneSurrogate"
+        json.Error.InvalidUtf8 { offset, line, column } => "InvalidUtf8"
+        json.Error.ControlChar { offset, line, column } => "ControlChar"
+        json.Error.TrailingContent { offset, line, column } => "TrailingContent"
+        json.Error.DepthLimit { offset, line, column, limit } => "DepthLimit"
+        json.Error.ByteOrderMark { offset } => "ByteOrderMark"
+        json.Error.InvalidNumberText { text } => "InvalidNumberText"
+        json.Error.InvalidStringText { text } => "InvalidStringText"
+    }
+}
+
+# "ERR <kind> <line> <column> <offset> <message>" on one line.
+fun err_line(e: error): str {
+    match e.as (json.Error) {
+        some(x) => ret "ERR " + kind_name(x) + " " + itoa(x.line()) + " " + itoa(x.column()) + " " + itoa(x.offset()) + " " + x.message() + "\n"
+        none => ret "ERR Other 0 0 -1 " + e.message() + "\n"
+    }
+}
+
+fun parse_mode(text: str): str {
+    match json.parse(text) {
+        ok(v) => {
+            let buf: list[u8] = []
+            encode_value(v, buf)
+            ret str_new(buf.data, buf.len)
+        }
+        err(e) => ret err_line(e)
+    }
+}
+
+fun rt_mode(text: str): str {
+    let v = match json.parse(text) {
+        ok(parsed) => parsed
+        err(e) => ret err_line(e)
+    }
+    let encoded = match json.stringify(v) {
+        ok(out) => out
+        err(e) => ret err_line(e)
+    }
+    let back = match json.parse(encoded) {
+        ok(parsed) => parsed
+        err(e) => ret err_line(e)
+    }
+    let body: list[u8] = []
+    encode_value(back, body)
+    ret "S" + itoa(encoded.len) + "\n" + encoded + "\n" + str_new(body.data, body.len)
+}
+
+fun pretty_mode(text: str): str {
+    let v = match json.parse(text) {
+        ok(parsed) => parsed
+        err(e) => ret err_line(e)
+    }
+    let out = match json.stringify_indented(v, 2) {
+        ok(printed) => printed
+        err(e) => ret err_line(e)
+    }
+    ret "S" + itoa(out.len) + "\n" + out + "\n"
+}
+
+fun main(): void {
+    if argv.len < 3 {
+        eprintln("usage: json_cli parse|rt|pretty <file>")
+        exit(2)
+    }
+    let mode = argv[1]
+    if mode != "parse" && mode != "rt" && mode != "pretty" {
+        eprintln("unknown mode: " + mode)
+        exit(2)
+    }
+    match fs.read(argv[2]) {
+        ok(data) => {
+            let text = str_new(data.data, data.len)
+            if mode == "parse" {
+                print(parse_mode(text))
+            } else if mode == "rt" {
+                print(rt_mode(text))
+            } else {
+                print(pretty_mode(text))
+            }
+        }
+        err(e) => {
+            eprintln(e.message())
+            exit(1)
+        }
+    }
+}

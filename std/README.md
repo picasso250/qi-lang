@@ -1,9 +1,9 @@
 # Qi standard-library source root (M9.1)
 
 `import "std/fs"`, `import "std/os"`, `import "std/flag"`,
-`import "std/encoding/csv"` and `import "std/encoding/base64"` load ordinary Qi
-packages from `std/` next to the compiler installation root (`build/qi.exe` ->
-`../std/`).
+`import "std/encoding/csv"`, `import "std/encoding/base64"` and
+`import "std/encoding/json"` load ordinary Qi packages from `std/` next to the
+compiler installation root (`build/qi.exe` -> `../std/`).
 These APIs remain experimental. M9.3 introduces checked `fs.read` and
 `fs.list_dir` on both targets without changing frozen Stage 1.
 
@@ -157,3 +157,57 @@ files, and automatic whitespace skipping.
 Tests: `python tests/stdlib/base64_run.py` (16 in-process tests, PE/ELF builds,
 18 fixed vectors, 16 error positions, 300 random payloads diffed against
 Python's `base64` module in both directions, 5 pinned divergences).
+
+## M9.7: `std/encoding/json`
+
+`json` is RFC 8259 parsing and printing in plain Qi: `parse(text)` returns
+`!Value`, `stringify(value)` returns `!str`, and a `Value` is one of `Null`,
+`Bool`, `Number`, `String`, `Array` or `Object`. Nothing is streamed, nothing is
+bound to a schema, and no file is opened.
+
+```qi
+import "std/encoding/json"
+
+fun main(): void {
+    let doc = json.parse("{\"a\":[1,2.50e3],\"b\":true}") ?? panic("bad json")
+    println(json.stringify(doc) ?? panic("bad value"))   # {"a":[1,2.50e3],"b":true}
+    match doc.get("a") {
+        some(items) => println(items.kind())              # array
+        none => println("no member a")
+    }
+}
+```
+
+Rules worth remembering:
+
+- Numbers are stored as their original text in `Number(str)`. Nothing goes
+  through `f64`, so `0.1`, `1e400` (Python turns it into `inf`) and
+  `9007199254740993` print exactly as they arrived. Both `parse` and
+  `stringify` validate the text against the RFC 8259 number grammar, so
+  `Number("01")` cannot be parsed *or* printed.
+- `Object` is `map[str, Value]`: member order is not preserved and a duplicate
+  name keeps the last value, as in Go and Python. `stringify` writes names
+  sorted by UTF-8 bytes, so output is canonical.
+- Strings must be valid UTF-8. Raw bytes below 0x20 need escaping, and a
+  `\uD800`-`\uDFFF` escape is only accepted as a complete pair. An unpaired
+  surrogate is an error (Python keeps it, Go turns it into U+FFFD).
+- Any JSON value may be the document root, including a bare number
+  (RFC 8259 section 2). Only space, TAB, LF and CR are whitespace. A leading BOM
+  is rejected rather than skipped.
+- Nesting stops at 512 levels, checked before recursing, so a hostile document
+  cannot exhaust the native stack.
+- `json.Error` has twelve parse variants with 0-based `offset()`, 1-based
+  `line()` and `column()` (counted in code points), plus three printing
+  variants (`InvalidNumberText`, `InvalidStringText`) whose position methods
+  return `-1` / `0`. `e.message()` on the open error is only `Type.Variant`;
+  call `e.as(json.Error)` first for the readable sentence.
+- `stringify_indented(value, 2)` is the same printer with one name per line;
+  `indent` outside 0-8 is a programming error and panics.
+
+Not supported on purpose: streaming, comments, `NaN`/`Infinity`, relaxed
+trailing commas, schema binding, and object member order preservation.
+
+Tests: `python tests/stdlib/json_run.py` (27 in-process tests, PE/ELF builds,
+43 fixed cases, 62 pinned error positions, 29 exact number spellings, 120 random
+documents parsed by Qi and Python in both directions, 149 byte-level fuzz cases,
+5 pinned divergences, 512-deep and 2000-wide round trips).

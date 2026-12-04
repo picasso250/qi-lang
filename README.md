@@ -205,7 +205,8 @@ python tests/linux_vm/run.py --program tests/m10/divzero.qi --expected-exit 1
 
 Browse the [**Qi standard library API documentation**](docs/stdlib.html) — a
 self-contained, Go-style Chinese reference for **`fs`**, **`os`**, **`net`**,
-**`flag`** and **`csv`**, with signatures, usage examples, error handling,
+**`flag`**, **`csv`**, **`base64`** and **`json`**, with signatures, usage
+examples, error handling,
 source links, package search, and offline/mobile support. Open `docs/stdlib.html` directly in
 a browser; no server or dependency is needed. The filesystem and OS packages import from
 `std/`; networking is still an experimental package at `lib/net` (not yet
@@ -401,6 +402,64 @@ Windows PE and Linux ELF, and executes it natively over 18 fixed vectors and 16
 error positions. It diffs 300 random payloads against Python's `base64` module
 in both directions — Qi reads Python's output, Python reads Qi's — and pins the
 5 documented divergences, so neither side can drift silently.
+
+## M9.7: std/encoding/json — RFC 8259 JSON
+
+`std/encoding/json` parses and prints JSON in plain Qi: `parse(text)` returns
+`!Value`, `stringify(value)` returns `!str`, and `Value` is `Null`, `Bool`,
+`Number`, `String`, `Array` or `Object`. Nothing is streamed, nothing is bound
+to a schema, and no file is opened.
+
+```qi
+import "std/encoding/json"
+
+fun main(): void {
+    let doc = json.parse("{\"a\":[1,2.50e3],\"b\":true}") ?? panic("bad json")
+    println(json.stringify(doc) ?? panic("bad value"))
+    # {"a":[1,2.50e3],"b":true}
+}
+```
+
+The central decision is that **numbers are text**. `Number` holds the bytes that
+appeared in the document, so nothing is ever routed through `f64`: `0.1` stays
+`0.1`, `1e400` stays `1e400` (Python turns that into `inf`), and a 40-digit
+integer keeps all 40 digits. Both directions validate the text against the
+RFC 8259 number grammar, so `Number("01")` can neither be parsed *nor* printed;
+`stringify` returns `InvalidNumberText` instead of emitting invalid JSON.
+
+Rules worth remembering:
+
+- `Object` is `map[str, Value]`, so member order is not preserved and a
+  duplicate name keeps the last value — the same choice Go and Python make.
+  `stringify` sorts names by UTF-8 bytes, which makes output canonical: the same
+  value always prints the same bytes, on every platform and every run.
+- Strings must be valid UTF-8. Raw bytes below 0x20 need escaping, and a
+  `\uD800`-`\uDFFF` escape is only accepted as a complete pair. A lone
+  surrogate is `LoneSurrogate`; Python would keep an unencodable character and
+  Go would silently substitute U+FFFD.
+- Any JSON value may be the document root, including a bare number
+  (RFC 8259 section 2). Only space, TAB, LF and CR count as whitespace. A
+  leading BOM is rejected rather than skipped.
+- Nesting stops at 512 levels, checked before recursing, so a hostile document
+  cannot exhaust the native stack.
+- `json.Error` has twelve parse variants carrying 0-based `offset()`, 1-based
+  `line()` and `column()` (counted in code points), plus two printing variants
+  whose position methods return `-1` / `0`. As with `csv` and `base64`, the open
+  error's own `message()` is only the variant name; call `e.as(json.Error)`
+  first for the readable sentence.
+- `stringify_indented(value, 2)` is the same printer with one member per line;
+  `indent` outside 0-8 is a programming error and panics, because printing data
+  never should.
+
+`python tests/stdlib/json_run.py` runs 27 in-process tests, builds the CLI for
+Windows PE and Linux ELF, and executes it natively over 43 fixed documents and
+62 pinned error positions. It diffs Qi against Python's `json` module in both
+directions — the same tree from the same text, Qi's output read back by Python,
+Python's canonical rendering matched byte for byte — keeps 29 exact number
+spellings, parses 120 randomised documents and 149 byte-level fuzz cases, pins
+5 documented divergences, and round-trips 512-deep and 2000-wide values. The
+same assertions also run on a real Linux kernel as part of
+`python tests/linux_vm/run.py`.
 
 ## Direct map iteration: `for k, v in m`
 

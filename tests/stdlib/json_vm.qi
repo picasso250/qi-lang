@@ -1,0 +1,118 @@
+# std/encoding/json on a real Linux kernel: parsing, printing, numbers, Unicode
+# and error positions, in a static ELF with no libc.
+import "std/encoding/json"
+
+fun bytes1(value: i64): str {
+    let buf: list[u8] = [u8(value)]
+    ret str_new(buf.data, buf.len)
+}
+
+fun parse_ok(text: str): json.Value {
+    match json.parse(text) {
+        ok(v) => ret v
+        err(e) => match e.as (json.Error) {
+            some(x) => panic("parse failed: " + x.message())
+            none => panic("parse failed: " + e.message())
+        }
+    }
+}
+
+fun print_ok(v: json.Value): str {
+    match json.stringify(v) {
+        ok(text) => ret text
+        err(e) => panic("print failed: " + e.message())
+    }
+}
+
+fun member(v: json.Value, name: str): json.Value {
+    match v.get(name) {
+        some(x) => ret x
+        none => panic("missing member " + name)
+    }
+}
+
+fun element(v: json.Value, index: i64): json.Value {
+    match v.at(index) {
+        some(x) => ret x
+        none => panic("missing element " + itoa(index))
+    }
+}
+
+fun error_of(text: str): json.Error {
+    match json.parse(text) {
+        ok(_) => panic("expected a parse error")
+        err(e) => match e.as (json.Error) {
+            some(x) => ret x
+            none => panic("error is not json.Error")
+        }
+    }
+}
+
+fun main(): void {
+    # Canonical printing, sorted names, exact numbers.
+    let doc = parse_ok("{\"b\":[1,2.5e3,true,null],\"a\":\"héllo 世界 😀\",\"n\":9007199254740993}")
+    assert(doc.kind() == "object", "object")
+    assert(print_ok(doc) == "{\"a\":\"héllo 世界 😀\",\"b\":[1,2.5e3,true,null],\"n\":9007199254740993}", print_ok(doc))
+    assert(member(doc, "n").as_number_text() == some("9007199254740993"), "text preserved")
+    assert(member(doc, "n").as_i64() == some(9007199254740993), "exact integer")
+    assert(element(member(doc, "b"), 1).as_number_text() == some("2.5e3"), "nested number")
+
+    # Surrogate pairs and escapes decode to real UTF-8.
+    assert(parse_ok("\"\\uD83D\\uDE00\"").as_str() == some("😀"), "surrogate pair")
+    assert(parse_ok("\"\\u4e16\\u754c\"").as_str() == some("世界"), "bmp escapes")
+    assert(parse_ok("\"a\\u0000b\"").as_str() == some("a" + bytes1(0) + "b"), "nul escape")
+
+    # Numbers are never converted to f64 on the way through.
+    let big = "123456789012345678901234567890123456789012345678901234567890"
+    assert(print_ok(parse_ok(big)) == big, "60 digits survive")
+    assert(print_ok(parse_ok("1e400")) == "1e400", "1e400 survives")
+    assert(print_ok(parse_ok("-0.0")) == "-0.0", "negative zero text survives")
+
+    # Errors keep their variant and position on this kernel too.
+    let e = error_of("[1, 02]")
+    assert(e.line() == 1 && e.column() == 5, "number position: " + e.message())
+    assert(e.message() == "invalid number at line 1, column 5", e.message())
+    let quote = error_of("\"a\\q\"")
+    assert(quote.column() == 4, "escape position")
+    let surrogate = error_of("\"\\uD800\"")
+    assert(surrogate.message() == "unpaired surrogate escape at line 1, column 2", surrogate.message())
+    let utf8 = error_of("\"" + bytes1(0xff) + "\"")
+    assert(utf8.message() == "invalid UTF-8 at line 1, column 2", utf8.message())
+    let control = error_of("\"a" + bytes1(9) + "b\"")
+    assert(control.message() == "unescaped control character at line 1, column 3", control.message())
+
+    # The depth cap is enforced before recursion.
+    let deep = ""
+    for _ in 0..513 {
+        deep += "["
+    }
+    let limit = error_of(deep)
+    assert(limit.offset() == 512, "depth offset: " + itoa(limit.offset()))
+    assert(limit.message().contains("nesting deeper than 512 levels"), limit.message())
+
+    # Printing validates what it is given, including hand-built values.
+    match json.stringify(json.Value.Number("01")) {
+        ok(_) => panic("invalid number text printed")
+        err(e) => match e.as (json.Error) {
+            some(x) => assert(x.message() == "invalid JSON number text \"01\"", x.message())
+            none => panic("erased")
+        }
+    }
+
+    # Round trip of a document with every string escape.
+    let tricky = "\"quote\\\" slash\\\\ back\\b form\\f nl\\n cr\\r tab\\t nul\\u0000 high\\u00e9 astral\\uD83D\\uDE00\""
+    let value = parse_ok(tricky)
+    let again = parse_ok(print_ok(value))
+    assert(json.equal(value, again), "escape round trip")
+    assert(print_ok(again) == print_ok(value), "stable printing")
+
+    # Pretty output is still valid JSON.
+    let pretty = match json.stringify_indented(doc, 2) {
+        ok(text) => text
+        err(e) => panic("pretty failed: " + e.message())
+    }
+    assert(json.equal(parse_ok(pretty), doc), "pretty reparses")
+    assert(pretty.contains("\n  \"a\": "), pretty)
+
+    println("QI_JSON_VM_OK")
+}

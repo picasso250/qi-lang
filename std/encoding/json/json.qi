@@ -1,0 +1,1156 @@
+# std/encoding/json: RFC 8259 JSON parsing and serialisation in plain Qi.
+#
+# Scope: text in, `Value` out; `Value` in, text out. No files, no streaming, no
+# schema binding, no external dependency.
+#
+# Format decisions (see docs/stdlib.html for the full contract):
+#   * Numbers are kept as the exact text that appeared in the input, in
+#     `Number(str)`. Nothing is ever routed through `f64`, so 0.1 stays "0.1",
+#     1e400 stays "1e400" (Python turns it into inf) and an integer with 40
+#     digits keeps all 40 digits. Both directions validate the text against the
+#     RFC 8259 number grammar, so `Number("01")` or `Number("1.")` can neither
+#     be produced by `parse` nor be emitted by `stringify`.
+#   * `Object` is `map[str, Value]`. Object member order is therefore not
+#     preserved, and a duplicate name keeps the last value (RFC 8259 leaves
+#     this to the implementation; Go and Python behave the same way).
+#     `stringify` writes names sorted by UTF-8 bytes, so output is canonical
+#     and byte-identical across runs and platforms.
+#   * Any value is allowed at the top level, including a bare number or string
+#     (RFC 8259 section 2). Python's `json.loads` does the same.
+#   * The only whitespace is space, TAB, LF and CR (RFC 8259 section 2). A
+#     non-breaking space or a vertical tab is an error, not whitespace.
+#   * Strings are validated UTF-8. Raw bytes below 0x20 must be escaped, and a
+#     `\uD800`-`\uDFFF` escape is only accepted as a complete surrogate pair.
+#     An unpaired surrogate is an error; Python keeps it as a lone surrogate
+#     in its string type, which cannot be written as UTF-8, and Go silently
+#     turns it into U+FFFD.
+#   * A leading UTF-8 BOM is rejected rather than skipped. RFC 8259 section 8.1
+#     allows either; rejecting keeps offsets meaningful for the caller.
+#   * Nesting is limited to 512 levels so a hostile document cannot exhaust the
+#     native stack. The limit is checked before recursing and reported as
+#     `DepthLimit` with the offending position.
+#   * `stringify` never panics on data: an invalid `Number` or a `String` that
+#     is not valid UTF-8 comes back as an `Error`, so untrusted values are safe
+#     to serialise. A bad `indent` argument is a programming error and panics.
+
+pub enum Error {
+    UnexpectedEnd { offset: i64, line: i64, column: i64 }
+    UnexpectedChar { offset: i64, line: i64, column: i64, byte: i64 }
+    InvalidLiteral { offset: i64, line: i64, column: i64 }
+    InvalidNumber { offset: i64, line: i64, column: i64 }
+    InvalidEscape { offset: i64, line: i64, column: i64, byte: i64 }
+    InvalidUnicodeEscape { offset: i64, line: i64, column: i64 }
+    LoneSurrogate { offset: i64, line: i64, column: i64 }
+    InvalidUtf8 { offset: i64, line: i64, column: i64 }
+    ControlChar { offset: i64, line: i64, column: i64 }
+    TrailingContent { offset: i64, line: i64, column: i64 }
+    DepthLimit { offset: i64, line: i64, column: i64, limit: i64 }
+    ByteOrderMark { offset: i64 }
+    InvalidNumberText { text: str }
+    InvalidStringText { text: str }
+}
+
+# One-line English description. Parse errors include the position; serialisation
+# errors name the offending value instead, because there is no source text.
+pub fun (e: Error) message(): str {
+    ret match e {
+        Error.UnexpectedEnd { offset, line, column } => "unexpected end of input" + at(line, column)
+        Error.UnexpectedChar { offset, line, column, byte } => "unexpected character " + describe_byte(byte) + at(line, column)
+        Error.InvalidLiteral { offset, line, column } => "invalid literal, expected true, false or null" + at(line, column)
+        Error.InvalidNumber { offset, line, column } => "invalid number" + at(line, column)
+        Error.InvalidEscape { offset, line, column, byte } => "invalid escape " + describe_byte(byte) + at(line, column)
+        Error.InvalidUnicodeEscape { offset, line, column } => "invalid \\u escape, expected four hex digits" + at(line, column)
+        Error.LoneSurrogate { offset, line, column } => "unpaired surrogate escape" + at(line, column)
+        Error.InvalidUtf8 { offset, line, column } => "invalid UTF-8" + at(line, column)
+        Error.ControlChar { offset, line, column } => "unescaped control character" + at(line, column)
+        Error.TrailingContent { offset, line, column } => "trailing content after the JSON value" + at(line, column)
+        Error.DepthLimit { offset, line, column, limit } => "nesting deeper than " + itoa(limit) + " levels" + at(line, column)
+        Error.ByteOrderMark { offset } => "byte order mark at offset 0 is not allowed"
+        Error.InvalidNumberText { text } => "invalid JSON number text \"" + text + "\""
+        Error.InvalidStringText { text } => "string value is not valid UTF-8"
+    }
+}
+
+fun at(line: i64, column: i64): str {
+    ret " at line " + itoa(line) + ", column " + itoa(column)
+}
+
+# 0-based byte offset of the offending character, or -1 for an error that is
+# about a value rather than about a position.
+pub fun (e: Error) offset(): i64 {
+    ret match e {
+        Error.UnexpectedEnd { offset } => offset
+        Error.UnexpectedChar { offset } => offset
+        Error.InvalidLiteral { offset } => offset
+        Error.InvalidNumber { offset } => offset
+        Error.InvalidEscape { offset } => offset
+        Error.InvalidUnicodeEscape { offset } => offset
+        Error.LoneSurrogate { offset } => offset
+        Error.InvalidUtf8 { offset } => offset
+        Error.ControlChar { offset } => offset
+        Error.TrailingContent { offset } => offset
+        Error.DepthLimit { offset } => offset
+        Error.ByteOrderMark { offset } => offset
+        Error.InvalidNumberText { text } => -1
+        Error.InvalidStringText { text } => -1
+    }
+}
+
+# 1-based line of the offending character; 0 when the error has no position.
+pub fun (e: Error) line(): i64 {
+    ret match e {
+        Error.UnexpectedEnd { line } => line
+        Error.UnexpectedChar { line } => line
+        Error.InvalidLiteral { line } => line
+        Error.InvalidNumber { line } => line
+        Error.InvalidEscape { line } => line
+        Error.InvalidUnicodeEscape { line } => line
+        Error.LoneSurrogate { line } => line
+        Error.InvalidUtf8 { line } => line
+        Error.ControlChar { line } => line
+        Error.TrailingContent { line } => line
+        Error.DepthLimit { line } => line
+        Error.ByteOrderMark { offset } => 1
+        Error.InvalidNumberText { text } => 0
+        Error.InvalidStringText { text } => 0
+    }
+}
+
+# 1-based column of the offending character, counted in UTF-8 code points so a
+# three-byte character still occupies one column; 0 when there is no position.
+pub fun (e: Error) column(): i64 {
+    ret match e {
+        Error.UnexpectedEnd { column } => column
+        Error.UnexpectedChar { column } => column
+        Error.InvalidLiteral { column } => column
+        Error.InvalidNumber { column } => column
+        Error.InvalidEscape { column } => column
+        Error.InvalidUnicodeEscape { column } => column
+        Error.LoneSurrogate { column } => column
+        Error.InvalidUtf8 { column } => column
+        Error.ControlChar { column } => column
+        Error.TrailingContent { column } => column
+        Error.DepthLimit { column } => column
+        Error.ByteOrderMark { offset } => 1
+        Error.InvalidNumberText { text } => 0
+        Error.InvalidStringText { text } => 0
+    }
+}
+
+# A JSON document node. `Number` holds the original text so no precision is
+# lost; `Object` is a map, so member order is not preserved.
+pub enum Value {
+    Null
+    Bool(bool)
+    Number(str)
+    String(str)
+    Array(list[Value])
+    Object(map[str, Value])
+}
+
+# The variant name as a lowercase word: "null", "bool", "number", "string",
+# "array" or "object". Useful in diagnostics and in `match`-free dispatch.
+pub fun (v: Value) kind(): str {
+    ret match v {
+        Value.Null => "null"
+        Value.Bool(b) => "bool"
+        Value.Number(text) => "number"
+        Value.String(text) => "string"
+        Value.Array(items) => "array"
+        Value.Object(fields) => "object"
+    }
+}
+
+pub fun (v: Value) is_null(): bool {
+    ret match v {
+        Value.Null => true
+        _ => false
+    }
+}
+
+pub fun (v: Value) as_bool(): option[bool] {
+    ret match v {
+        Value.Bool(b) => some(b)
+        _ => none
+    }
+}
+
+# The exact number text, unvalidated and unconverted.
+pub fun (v: Value) as_number_text(): option[str] {
+    ret match v {
+        Value.Number(text) => some(text)
+        _ => none
+    }
+}
+
+pub fun (v: Value) as_str(): option[str] {
+    ret match v {
+        Value.String(text) => some(text)
+        _ => none
+    }
+}
+
+pub fun (v: Value) as_array(): option[list[Value]] {
+    ret match v {
+        Value.Array(items) => some(items)
+        _ => none
+    }
+}
+
+pub fun (v: Value) as_object(): option[map[str, Value]] {
+    ret match v {
+        Value.Object(fields) => some(fields)
+        _ => none
+    }
+}
+
+# Exact integer value of a number written without fraction or exponent, or
+# `none` when it is not an integer, does not fit in `i64`, or is not a number.
+# "1.0" and "1e3" return `none` on purpose: the text is the truth.
+pub fun (v: Value) as_i64(): option[i64] {
+    ret match v {
+        Value.Number(text) => integer_of_text(text)
+        _ => none
+    }
+}
+
+fun integer_of_text(text: str): option[i64] {
+    if !is_integer_text(text) {
+        ret none
+    }
+    ret parse_i64(text)
+}
+
+# Machine value of a number, or `none` when it is not a number or does not fit a
+# finite `f64` (1e400 overflows, 1e-400 underflows to 0.0). Use
+# `as_number_text` when the exact text matters.
+pub fun (v: Value) as_f64(): option[f64] {
+    ret match v {
+        Value.Number(text) => parse_f64(text)
+        _ => none
+    }
+}
+
+# Object member by name, or `none` when the value is not an object or the name
+# is absent. A member whose value is null is `some(Value.Null)`.
+pub fun (v: Value) get(name: str): option[Value] {
+    ret match v {
+        Value.Object(fields) => fields.get(name)
+        _ => none
+    }
+}
+
+# Array element by 0-based index, or `none` when out of range or not an array.
+pub fun (v: Value) at(index: i64): option[Value] {
+    ret match v {
+        Value.Array(items) => element_at(items, index)
+        _ => none
+    }
+}
+
+fun element_at(items: list[Value], index: i64): option[Value] {
+    if index < 0 || index >= items.len {
+        ret none
+    }
+    ret some(items[index])
+}
+
+# Structural equality: same kind, same payload, same members, same element
+# order. Numbers compare as text, so 1 and 1.0 are different values.
+pub fun equal(a: Value, b: Value): bool {
+    ret match a {
+        Value.Null => b.is_null()
+        Value.Bool(x) => match b {
+            Value.Bool(y) => x == y
+            _ => false
+        }
+        Value.Number(x) => match b {
+            Value.Number(y) => x == y
+            _ => false
+        }
+        Value.String(x) => match b {
+            Value.String(y) => x == y
+            _ => false
+        }
+        Value.Array(xs) => match b {
+            Value.Array(ys) => arrays_equal(xs, ys)
+            _ => false
+        }
+        Value.Object(xs) => match b {
+            Value.Object(ys) => objects_equal(xs, ys)
+            _ => false
+        }
+    }
+}
+
+fun arrays_equal(xs: list[Value], ys: list[Value]): bool {
+    if xs.len != ys.len {
+        ret false
+    }
+    for i in 0..xs.len {
+        if !equal(xs[i], ys[i]) {
+            ret false
+        }
+    }
+    ret true
+}
+
+fun objects_equal(xs: map[str, Value], ys: map[str, Value]): bool {
+    if xs.len != ys.len {
+        ret false
+    }
+    for name in xs.keys() {
+        match ys.get(name) {
+            some(other) => {
+                if !equal(xs.get(name) ?? Value.Null, other) {
+                    ret false
+                }
+            }
+            none => {
+                ret false
+            }
+        }
+    }
+    ret true
+}
+
+# --- small shared helpers -----------------------------------------------------
+
+fun describe_byte(b: i64): str {
+    if b >= 32 && b < 127 {
+        ret "'" + str_char(u8(b)) + "'"
+    }
+    ret "0x" + hex2(b)
+}
+
+fun hex2(b: i64): str {
+    let out: list[u8] = []
+    push(out, hex_digit((b >> 4) & 15))
+    push(out, hex_digit(b & 15))
+    ret str_new(out.data, out.len)
+}
+
+fun hex_digit(v: i64): u8 {
+    if v < 10 {
+        ret u8(48 + v)
+    }
+    ret u8(87 + v)
+}
+
+# One-character string from a byte; only used for printable ASCII diagnostics.
+fun str_char(b: u8): str {
+    let tmp: list[u8] = []
+    push(tmp, b)
+    ret str_new(tmp.data, tmp.len)
+}
+
+fun text_of(buf: list[u8]): str {
+    if buf.len == 0 {
+        ret ""
+    }
+    ret str_new(buf.data, buf.len)
+}
+
+# Length in bytes of the UTF-8 sequence starting at `at`, or 0 when the bytes
+# there are not a well-formed, non-overlong, non-surrogate, in-range sequence.
+# This is the single validator behind both parsing and printing.
+fun utf8_len(s: str, at: i64): i64 {
+    let b0 = i64(s[at])
+    if b0 < 128 {
+        ret 1
+    }
+    if b0 >= 194 && b0 <= 223 {
+        if continuation(s, at, 1) < 0 {
+            ret 0
+        }
+        ret 2
+    }
+    if b0 >= 224 && b0 <= 239 {
+        let b1 = continuation(s, at, 1)
+        let b2 = continuation(s, at, 2)
+        if b1 < 0 || b2 < 0 {
+            ret 0
+        }
+        if b0 == 224 && b1 < 160 {
+            ret 0
+        }
+        if b0 == 237 && b1 > 159 {
+            ret 0
+        }
+        ret 3
+    }
+    if b0 >= 240 && b0 <= 244 {
+        let b1 = continuation(s, at, 1)
+        let b2 = continuation(s, at, 2)
+        let b3 = continuation(s, at, 3)
+        if b1 < 0 || b2 < 0 || b3 < 0 {
+            ret 0
+        }
+        if b0 == 240 && b1 < 144 {
+            ret 0
+        }
+        if b0 == 244 && b1 > 143 {
+            ret 0
+        }
+        ret 4
+    }
+    ret 0
+}
+
+fun continuation(s: str, at: i64, step: i64): i64 {
+    if at + step >= s.len {
+        ret -1
+    }
+    let b = i64(s[at + step])
+    if b < 128 || b > 191 {
+        ret -1
+    }
+    ret b
+}
+
+fun utf8_put(dst: list[u8], s: str, at: i64, n: i64): void {
+    for k in 0..n {
+        push(dst, s[at + k])
+    }
+}
+
+# --- numbers -----------------------------------------------------------------
+
+fun is_digit(b: u8): bool {
+    ret b >= 48 && b <= 57
+}
+
+# True when `text` is `-?(0|[1-9][0-9]*)`, i.e. a number with an exact i64
+# spelling and no fraction or exponent.
+fun is_integer_text(text: str): bool {
+    let n = text.len
+    if n == 0 {
+        ret false
+    }
+    let i = 0
+    if text[0] == 45 {
+        i = 1
+        if n == 1 {
+            ret false
+        }
+    }
+    if text[i] == 48 {
+        ret i + 1 == n
+    }
+    if text[i] < 49 || text[i] > 57 {
+        ret false
+    }
+    for i < n {
+        if !is_digit(text[i]) {
+            ret false
+        }
+        i += 1
+    }
+    ret true
+}
+
+# --- parser ------------------------------------------------------------------
+
+# 512 levels is far beyond real documents and still leaves the native stack
+# comfortable. The check happens before recursion, so the limit is exact.
+fun max_depth(): i64 {
+    ret 512
+}
+
+type Cursor {
+    text: str
+    pos: i64
+    line: i64
+    line_start: i64
+    depth: i64
+}
+
+# 1-based column of byte offset `target`, counted in code points so a
+# three-byte character still occupies one column. A malformed sequence counts
+# as one column per byte.
+fun (c: Cursor) column_at(target: i64): i64 {
+    let col = 1
+    let i = c.line_start
+    for i < target {
+        let n = utf8_len(c.text, i)
+        if n == 0 {
+            i += 1
+        } else {
+            i += n
+        }
+        col += 1
+    }
+    ret col
+}
+
+fun (c: Cursor) skip_ws(): void {
+    for c.pos < c.text.len {
+        let b = c.text[c.pos]
+        if b == 32 || b == 9 || b == 13 {
+            c.pos += 1
+            continue
+        }
+        if b == 10 {
+            c.pos += 1
+            c.line += 1
+            c.line_start = c.pos
+            continue
+        }
+        break
+    }
+}
+
+fun err_end(c: Cursor): Error {
+    ret Error.UnexpectedEnd { offset: c.pos, line: c.line, column: c.column_at(c.pos) }
+}
+
+fun err_char(c: Cursor, b: u8): Error {
+    ret Error.UnexpectedChar { offset: c.pos, line: c.line, column: c.column_at(c.pos), byte: i64(b) }
+}
+
+fun err_char_at(c: Cursor, at: i64, b: u8): Error {
+    ret Error.UnexpectedChar { offset: at, line: c.line, column: c.column_at(at), byte: i64(b) }
+}
+
+fun err_literal(c: Cursor, at: i64): Error {
+    ret Error.InvalidLiteral { offset: at, line: c.line, column: c.column_at(at) }
+}
+
+fun err_number(c: Cursor, at: i64): Error {
+    ret Error.InvalidNumber { offset: at, line: c.line, column: c.column_at(at) }
+}
+
+fun err_escape(c: Cursor, at: i64, b: u8): Error {
+    ret Error.InvalidEscape { offset: at, line: c.line, column: c.column_at(at), byte: i64(b) }
+}
+
+fun err_unicode(c: Cursor): Error {
+    ret Error.InvalidUnicodeEscape { offset: c.pos, line: c.line, column: c.column_at(c.pos) }
+}
+
+fun err_surrogate(c: Cursor, at: i64): Error {
+    ret Error.LoneSurrogate { offset: at, line: c.line, column: c.column_at(at) }
+}
+
+fun err_utf8(c: Cursor): Error {
+    ret Error.InvalidUtf8 { offset: c.pos, line: c.line, column: c.column_at(c.pos) }
+}
+
+fun err_control(c: Cursor): Error {
+    ret Error.ControlChar { offset: c.pos, line: c.line, column: c.column_at(c.pos) }
+}
+
+fun err_trailing(c: Cursor): Error {
+    ret Error.TrailingContent { offset: c.pos, line: c.line, column: c.column_at(c.pos) }
+}
+
+fun err_depth(c: Cursor): Error {
+    ret Error.DepthLimit { offset: c.pos, line: c.line, column: c.column_at(c.pos), limit: max_depth() }
+}
+
+# Raisers: `err` needs an enum value, so each context gets one thin helper
+# instead of repeating the enum construction at forty call sites.
+fun raise_value(e: Error): !Value {
+    err e
+}
+
+fun raise_text(e: Error): !str {
+    err e
+}
+
+fun raise_int(e: Error): !i64 {
+    err e
+}
+
+# Parses the base-16 value of the four bytes after `\u`, advancing past them.
+fun (c: Cursor) hex4(): !i64 {
+    let value = 0
+    let k = 0
+    for k < 4 {
+        if c.pos >= c.text.len {
+            ret raise_int(err_unicode(c))
+        }
+        let d = hex_value(c.text[c.pos])
+        if d < 0 {
+            ret raise_int(err_unicode(c))
+        }
+        value = value * 16 + d
+        c.pos += 1
+        k += 1
+    }
+    ret value
+}
+
+fun hex_value(b: u8): i64 {
+    if b >= 48 && b <= 57 {
+        ret i64(b) - 48
+    }
+    if b >= 65 && b <= 70 {
+        ret i64(b) - 55
+    }
+    if b >= 97 && b <= 102 {
+        ret i64(b) - 87
+    }
+    ret -1
+}
+
+# Appends the UTF-8 encoding of a code point that is already known to be a
+# scalar value (no surrogate, at most 0x10FFFF).
+fun put_code_point(buf: list[u8], cp: i64): void {
+    if cp < 128 {
+        push(buf, u8(cp))
+    } else if cp < 2048 {
+        push(buf, u8(192 | (cp >> 6)))
+        push(buf, u8(128 | (cp & 63)))
+    } else if cp < 65536 {
+        push(buf, u8(224 | (cp >> 12)))
+        push(buf, u8(128 | ((cp >> 6) & 63)))
+        push(buf, u8(128 | (cp & 63)))
+    } else {
+        push(buf, u8(240 | (cp >> 18)))
+        push(buf, u8(128 | ((cp >> 12) & 63)))
+        push(buf, u8(128 | ((cp >> 6) & 63)))
+        push(buf, u8(128 | (cp & 63)))
+    }
+}
+
+# Consumes one escape sequence (the backslash is at `c.pos`) into `buf`.
+fun (c: Cursor) escape(buf: list[u8]): !void {
+    let start = c.pos
+    c.pos += 1
+    if c.pos >= c.text.len {
+        ret raise_void(err_end(c))
+    }
+    let e = c.text[c.pos]
+    c.pos += 1
+    if e == 34 {
+        push(buf, u8(34))
+        ret
+    }
+    if e == 92 {
+        push(buf, u8(92))
+        ret
+    }
+    if e == 47 {
+        push(buf, u8(47))
+        ret
+    }
+    if e == 98 {
+        push(buf, u8(8))
+        ret
+    }
+    if e == 102 {
+        push(buf, u8(12))
+        ret
+    }
+    if e == 110 {
+        push(buf, u8(10))
+        ret
+    }
+    if e == 114 {
+        push(buf, u8(13))
+        ret
+    }
+    if e == 116 {
+        push(buf, u8(9))
+        ret
+    }
+    if e != 117 {
+        # Point at the character after the backslash: that is the one a reader
+        # has to change.
+        ret raise_void(err_escape(c, c.pos - 1, e))
+    }
+    let escape_at = start
+    let first = c.hex4()?
+    if first >= 55296 && first <= 56319 {
+        # A high surrogate must be followed by `\uDC00`-`\uDFFF`.
+        if c.pos + 1 >= c.text.len || c.text[c.pos] != 92 || c.text[c.pos + 1] != 117 {
+            ret raise_void(err_surrogate(c, escape_at))
+        }
+        c.pos += 2
+        # Report the start of the second escape, not its first hex digit.
+        let second_at = c.pos - 2
+        let second = c.hex4()?
+        if second < 56320 || second > 57343 {
+            ret raise_void(err_surrogate(c, second_at))
+        }
+        put_code_point(buf, 65536 + ((first - 55296) << 10) + (second - 56320))
+        ret
+    }
+    if first >= 56320 && first <= 57343 {
+        ret raise_void(err_surrogate(c, escape_at))
+    }
+    put_code_point(buf, first)
+    ret
+}
+
+fun raise_void(e: Error): !void {
+    err e
+}
+
+# Parses a quoted string starting at `c.pos` and advances past the closing
+# quote. Bytes are copied verbatim except for escapes, so the result is the
+# decoded value, not a re-serialisation.
+fun (c: Cursor) string(): !str {
+    c.pos += 1
+    let buf: list[u8] = []
+    for true {
+        if c.pos >= c.text.len {
+            ret raise_text(err_end(c))
+        }
+        let b = c.text[c.pos]
+        if b == 34 {
+            c.pos += 1
+            ret text_of(buf)
+        }
+        if b == 92 {
+            c.escape(buf)?
+            continue
+        }
+        if b < 32 {
+            ret raise_text(err_control(c))
+        }
+        if b < 128 {
+            push(buf, b)
+            c.pos += 1
+            continue
+        }
+        let n = utf8_len(c.text, c.pos)
+        if n == 0 {
+            ret raise_text(err_utf8(c))
+        }
+        utf8_put(buf, c.text, c.pos, n)
+        c.pos += n
+    }
+    ret ""
+}
+
+# Scans `-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?` and returns its text.
+# Errors point at the first byte of the number, which is what a reader wants to
+# highlight.
+fun (c: Cursor) number(): !str {
+    let start = c.pos
+    if c.text[c.pos] == 45 {
+        c.pos += 1
+    }
+    if c.pos >= c.text.len {
+        ret raise_text(err_number(c, start))
+    }
+    let lead = c.text[c.pos]
+    if lead == 48 {
+        c.pos += 1
+        if c.pos < c.text.len && is_digit(c.text[c.pos]) {
+            ret raise_text(err_number(c, start))
+        }
+    } else if lead >= 49 && lead <= 57 {
+        c.pos += 1
+        for c.pos < c.text.len {
+            if !is_digit(c.text[c.pos]) {
+                break
+            }
+            c.pos += 1
+        }
+    } else {
+        ret raise_text(err_number(c, start))
+    }
+    if c.pos < c.text.len && c.text[c.pos] == 46 {
+        c.pos += 1
+        let digits = 0
+        for c.pos < c.text.len {
+            if !is_digit(c.text[c.pos]) {
+                break
+            }
+            digits += 1
+            c.pos += 1
+        }
+        if digits == 0 {
+            ret raise_text(err_number(c, start))
+        }
+    }
+    if c.pos < c.text.len && (c.text[c.pos] == 101 || c.text[c.pos] == 69) {
+        c.pos += 1
+        if c.pos < c.text.len && (c.text[c.pos] == 43 || c.text[c.pos] == 45) {
+            c.pos += 1
+        }
+        let digits = 0
+        for c.pos < c.text.len {
+            if !is_digit(c.text[c.pos]) {
+                break
+            }
+            digits += 1
+            c.pos += 1
+        }
+        if digits == 0 {
+            ret raise_text(err_number(c, start))
+        }
+    }
+    ret c.text[start..c.pos]
+}
+
+fun (c: Cursor) literal(word: str, v: Value): !Value {
+    let start = c.pos
+    let n = word.len
+    if c.pos + n > c.text.len {
+        ret raise_value(err_literal(c, start))
+    }
+    let k = 0
+    for k < n {
+        if c.text[c.pos + k] != word[k] {
+            ret raise_value(err_literal(c, start))
+        }
+        k += 1
+    }
+    c.pos += n
+    ret v
+}
+
+fun (c: Cursor) array(): !Value {
+    if c.depth >= max_depth() {
+        ret raise_value(err_depth(c))
+    }
+    c.depth += 1
+    c.pos += 1
+    let items: list[Value] = []
+    c.skip_ws()
+    if c.pos < c.text.len && c.text[c.pos] == 93 {
+        c.pos += 1
+        c.depth -= 1
+        ret Value.Array(items)
+    }
+    for true {
+        c.skip_ws()
+        if c.pos >= c.text.len {
+            ret raise_value(err_end(c))
+        }
+        push(items, c.value()?)
+        c.skip_ws()
+        if c.pos >= c.text.len {
+            ret raise_value(err_end(c))
+        }
+        let b = c.text[c.pos]
+        if b == 44 {
+            c.pos += 1
+            continue
+        }
+        if b == 93 {
+            c.pos += 1
+            break
+        }
+        ret raise_value(err_char(c, b))
+    }
+    c.depth -= 1
+    ret Value.Array(items)
+}
+
+fun (c: Cursor) object(): !Value {
+    if c.depth >= max_depth() {
+        ret raise_value(err_depth(c))
+    }
+    c.depth += 1
+    c.pos += 1
+    let fields: map[str, Value] = {}
+    c.skip_ws()
+    if c.pos < c.text.len && c.text[c.pos] == 125 {
+        c.pos += 1
+        c.depth -= 1
+        ret Value.Object(fields)
+    }
+    for true {
+        c.skip_ws()
+        if c.pos >= c.text.len {
+            ret raise_value(err_end(c))
+        }
+        if c.text[c.pos] != 34 {
+            ret raise_value(err_char(c, c.text[c.pos]))
+        }
+        let name = c.string()?
+        c.skip_ws()
+        if c.pos >= c.text.len {
+            ret raise_value(err_end(c))
+        }
+        if c.text[c.pos] != 58 {
+            ret raise_value(err_char(c, c.text[c.pos]))
+        }
+        c.pos += 1
+        c.skip_ws()
+        if c.pos >= c.text.len {
+            ret raise_value(err_end(c))
+        }
+        fields[name] = c.value()?
+        c.skip_ws()
+        if c.pos >= c.text.len {
+            ret raise_value(err_end(c))
+        }
+        let b = c.text[c.pos]
+        if b == 44 {
+            c.pos += 1
+            continue
+        }
+        if b == 125 {
+            c.pos += 1
+            break
+        }
+        ret raise_value(err_char(c, b))
+    }
+    c.depth -= 1
+    ret Value.Object(fields)
+}
+
+fun (c: Cursor) value(): !Value {
+    if c.pos >= c.text.len {
+        ret raise_value(err_end(c))
+    }
+    let b = c.text[c.pos]
+    if b == 123 {
+        ret c.object()
+    }
+    if b == 91 {
+        ret c.array()
+    }
+    if b == 34 {
+        ret Value.String(c.string()?)
+    }
+    if b == 45 || is_digit(b) {
+        ret Value.Number(c.number()?)
+    }
+    if b == 116 {
+        ret c.literal("true", Value.Bool(true))
+    }
+    if b == 102 {
+        ret c.literal("false", Value.Bool(false))
+    }
+    if b == 110 {
+        ret c.literal("null", Value.Null)
+    }
+    ret raise_value(err_char(c, b))
+}
+
+# Parses one JSON document. Leading and trailing whitespace is allowed; any
+# other byte after the root value is `TrailingContent`.
+pub fun parse(text: str): !Value {
+    if text.len >= 3 && text[0] == 239 && text[1] == 187 && text[2] == 191 {
+        err Error.ByteOrderMark { offset: 0 }
+    }
+    let c = Cursor { text: text, pos: 0, line: 1, line_start: 0, depth: 0 }
+    c.skip_ws()
+    if c.pos >= c.text.len {
+        ret raise_value(err_end(c))
+    }
+    let v = c.value()?
+    c.skip_ws()
+    if c.pos < c.text.len {
+        ret raise_value(err_trailing(c))
+    }
+    ret v
+}
+
+# --- printer -----------------------------------------------------------------
+
+# Name order is not preserved by a map, so the printer sorts names by their
+# UTF-8 bytes. That makes output canonical: the same value always prints the
+# same bytes, on every platform and every run.
+fun key_less(a: str, b: str): bool {
+    let n = a.len
+    if b.len < n {
+        n = b.len
+    }
+    for i in 0..n {
+        if a[i] != b[i] {
+            ret i64(a[i]) < i64(b[i])
+        }
+    }
+    ret a.len < b.len
+}
+
+fun sorted_keys(fields: map[str, Value]): list[str] {
+    let keys = fields.keys()
+    let i = 1
+    for i < keys.len {
+        let key = keys[i]
+        let j = i - 1
+        for j >= 0 {
+            if key_less(key, keys[j]) {
+                keys[j + 1] = keys[j]
+                j -= 1
+            } else {
+                break
+            }
+        }
+        keys[j + 1] = key
+        i += 1
+    }
+    ret keys
+}
+
+# Escapes `"`, `\` and every byte below 0x20, using the short forms where they
+# exist. Everything else is copied as UTF-8, so non-ASCII text stays readable
+# and the output is valid JSON (RFC 8259 section 8.2 allows raw UTF-8).
+fun write_string(out: list[u8], s: str): !void {
+    push(out, u8(34))
+    let i = 0
+    for i < s.len {
+        let b = s[i]
+        if b == 34 {
+            extend(out, "\\\"")
+            i += 1
+        } else if b == 92 {
+            extend(out, "\\\\")
+            i += 1
+        } else if b == 8 {
+            extend(out, "\\b")
+            i += 1
+        } else if b == 12 {
+            extend(out, "\\f")
+            i += 1
+        } else if b == 10 {
+            extend(out, "\\n")
+            i += 1
+        } else if b == 13 {
+            extend(out, "\\r")
+            i += 1
+        } else if b == 9 {
+            extend(out, "\\t")
+            i += 1
+        } else if b < 32 {
+            extend(out, "\\u00")
+            push(out, hex_digit((i64(b) >> 4) & 15))
+            push(out, hex_digit(i64(b) & 15))
+            i += 1
+        } else if b < 128 {
+            push(out, b)
+            i += 1
+        } else {
+            let n = utf8_len(s, i)
+            if n == 0 {
+                err Error.InvalidStringText { text: s }
+            }
+            utf8_put(out, s, i, n)
+            i += n
+        }
+    }
+    push(out, u8(34))
+    ret
+}
+
+fun newline_indent(out: list[u8], indent: i64, level: i64): void {
+    if indent == 0 {
+        ret
+    }
+    push(out, u8(10))
+    let spaces = indent * level
+    for _ in 0..spaces {
+        push(out, u8(32))
+    }
+}
+
+fun emit_array(items: list[Value], out: list[u8], indent: i64, level: i64): !void {
+    if items.len == 0 {
+        extend(out, "[]")
+        ret
+    }
+    extend(out, "[")
+    for i in 0..items.len {
+        if i > 0 {
+            extend(out, ",")
+        }
+        newline_indent(out, indent, level + 1)
+        emit(items[i], out, indent, level + 1)?
+    }
+    newline_indent(out, indent, level)
+    extend(out, "]")
+    ret
+}
+
+fun emit_object(fields: map[str, Value], out: list[u8], indent: i64, level: i64): !void {
+    if fields.len == 0 {
+        extend(out, "{}")
+        ret
+    }
+    let names = sorted_keys(fields)
+    extend(out, "{")
+    for i in 0..names.len {
+        if i > 0 {
+            extend(out, ",")
+        }
+        newline_indent(out, indent, level + 1)
+        write_string(out, names[i])?
+        extend(out, ":")
+        if indent > 0 {
+            push(out, u8(32))
+        }
+        emit(fields.get(names[i]) ?? Value.Null, out, indent, level + 1)?
+    }
+    newline_indent(out, indent, level)
+    extend(out, "}")
+    ret
+}
+
+fun emit(v: Value, out: list[u8], indent: i64, level: i64): !void {
+    match v {
+        Value.Null => extend(out, "null")
+        Value.Bool(b) => {
+            if b {
+                extend(out, "true")
+            } else {
+                extend(out, "false")
+            }
+        }
+        Value.Number(text) => {
+            if !valid_number(text) {
+                err Error.InvalidNumberText { text: text }
+            }
+            extend(out, text)
+        }
+        Value.String(text) => write_string(out, text)?
+        Value.Array(items) => emit_array(items, out, indent, level)?
+        Value.Object(fields) => emit_object(fields, out, indent, level)?
+    }
+    ret
+}
+
+# True when `text` is a complete RFC 8259 number. Public so callers can validate
+# a `Number` payload they built by hand; `stringify` uses the same rule.
+pub fun valid_number(text: str): bool {
+    if text.len == 0 {
+        ret false
+    }
+    let b = text[0]
+    if !(b == 45 || is_digit(b)) {
+        ret false
+    }
+    let c = Cursor { text: text, pos: 0, line: 1, line_start: 0, depth: 0 }
+    match c.number() {
+        ok(scanned) => ret scanned.len == text.len
+        err(e) => ret false
+    }
+}
+
+# Wraps a number's text after validating it, so hand-built values cannot carry
+# illegal text into `stringify`.
+pub fun number(text: str): !Value {
+    if !valid_number(text) {
+        err Error.InvalidNumberText { text: text }
+    }
+    ret Value.Number(text)
+}
+
+# Exact integer as a `Number`.
+pub fun int(n: i64): Value {
+    ret Value.Number(itoa(n))
+}
+
+# Compact output: no spaces, names sorted, no trailing newline.
+pub fun stringify(value: Value): !str {
+    ret stringify_indented(value, 0)
+}
+
+# Pretty output with `indent` spaces per level (0-8). `indent` 0 is compact
+# output, identical to `stringify`.
+pub fun stringify_indented(value: Value, indent: i64): !str {
+    if indent < 0 || indent > 8 {
+        panic("json.stringify_indented: indent must be 0..8, got " + itoa(indent))
+    }
+    let out: list[u8] = []
+    emit(value, out, indent, 0)?
+    ret text_of(out)
+}
