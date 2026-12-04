@@ -3810,7 +3810,16 @@ fun sema_assign_rhs(ctx: SemaCtx, stmt: AstStmt, typ: str): str {
             if typ == "u8" {
                 hint = "use u8(...) explicitly"
             }
-            diag_detail(d, "i64, f32, f64 (or str for +=)", sema_fmt_type(typ), hint)
+            # The expected list must name what THIS operator accepts; a single
+            # hard-coded sentence told 'f64 &= 1.0' that f64 was expected.
+            let expected = "i64"
+            if stmt.op == "+=" || stmt.op == "-=" || stmt.op == "*=" || stmt.op == "/=" {
+                expected = "i64, f32, f64"
+            }
+            if stmt.op == "+=" {
+                expected = "i64, f32, f64, str"
+            }
+            diag_detail(d, expected, sema_fmt_type(typ), hint)
             sema_check_expr(ctx, stmt.value_expr)
             ret "<error>"
         }
