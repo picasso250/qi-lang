@@ -730,6 +730,10 @@ fun collect_expr_strings(e: EmitterState, node: AstExpr): i64 {
     ret 0
 }
 fun collect_stmt_strings(e: EmitterState, node: AstStmt): i64 {
+    if node.op == "/=" || node.op == "%=" {
+        get_string_id(e, runtime_error_expr("RUNTIME ERROR: integer division by zero", node.value_expr))
+        get_string_id(e, runtime_error_expr("RUNTIME ERROR: integer division overflow", node.value_expr))
+    }
     if node.kind == "Return" || node.kind == "ExprStmt" {
         if node.op == "effect_fail" && node.type_name != "error" {
             collect_error_type_strings(e, node.type_name)
@@ -2052,9 +2056,9 @@ fun emit_float_binary(e: EmitterState, typ: str, op: str): i64 {
         inst = "add"
     } else if op == "-" || op == "-=" {
         inst = "sub"
-    } else if op == "*" {
+    } else if op == "*" || op == "*=" {
         inst = "mul"
-    } else if op == "/" {
+    } else if op == "/" || op == "/=" {
         inst = "div"
     }
     if inst != "" {
@@ -3511,6 +3515,58 @@ fun emit_compound_value(e: EmitterState, stmt: AstStmt, typ: TypeInfo): i64 {
         emit_call_inst(e, "_str_cat")
     } else if stmt.op == "+=" {
         emit_inst(e, "add rax, rcx")
+    } else if stmt.op == "*=" {
+        emit_inst(e, "imul rax, rcx")
+    } else if stmt.op == "&=" {
+        emit_inst(e, "and rax, rcx")
+    } else if stmt.op == "^=" {
+        emit_inst(e, "xor rax, rcx")
+    } else if stmt.op == "|=" {
+        emit_inst(e, "or rax, rcx")
+    } else if stmt.op == "<<=" || stmt.op == ">>=" {
+        let rhs = temp_save_rax(e)
+        emit_stack_load(e, "rax", old)
+        emit_stack_load(e, "rcx", rhs)
+        let count_ok = fresh_label(e)
+        let count_bad = fresh_label(e)
+        emit_inst(e, "cmp rcx, 0")
+        emit_jmp_id(e, "jl", "L", count_bad)
+        emit_inst(e, "cmp rcx, 64")
+        emit_jmp_id(e, "jl", "L", count_ok)
+        emit_label_id(e, "L", count_bad)
+        emit_mov(e, "ecx", "1")
+        emit_call_inst(e, "_rt_exit")
+        emit_label_id(e, "L", count_ok)
+        if stmt.op == "<<=" {
+            emit_inst(e, "shl rax, cl")
+        } else {
+            emit_inst(e, "sar rax, cl")
+        }
+    } else if stmt.op == "/=" || stmt.op == "%=" {
+        let rhs = temp_save_rax(e)
+        emit_stack_load(e, "rax", old)
+        emit_stack_load(e, "rcx", rhs)
+        let zero_id = fresh_label(e)
+        let overflow_id = fresh_label(e)
+        let safe_id = fresh_label(e)
+        emit_inst(e, "test rcx, rcx")
+        emit_jmp_id(e, "jz", "L", zero_id)
+        emit_inst(e, "cmp rcx, -1")
+        emit_jmp_id(e, "jne", "L", safe_id)
+        emit_mov(e, "rdx", "0x8000000000000000")
+        emit_inst(e, "cmp rax, rdx")
+        emit_jmp_id(e, "je", "L", overflow_id)
+        emit_jmp_id(e, "jmp", "L", safe_id)
+        emit_label_id(e, "L", zero_id)
+        emit_fail_at(e, "RUNTIME ERROR: integer division by zero", stmt.value_expr)
+        emit_label_id(e, "L", overflow_id)
+        emit_fail_at(e, "RUNTIME ERROR: integer division overflow", stmt.value_expr)
+        emit_label_id(e, "L", safe_id)
+        emit_inst(e, "cqo")
+        emit_inst(e, "idiv rcx")
+        if stmt.op == "%=" {
+            emit_mov(e, "rax", "rdx")
+        }
     } else {
         emit_inst(e, "sub rcx, rax")
         emit_mov(e, "rax", "rcx")
@@ -3815,8 +3871,17 @@ fun emit_continue(e: EmitterState, stmt: AstStmt): i64 {
     emit_jmp_id(e, "jmp", "L", e.loop_starts.data[e.loop_starts.len - 1])
     ret 0
 }
+fun is_compound_assign_op(op: str): i64 {
+    if op == "+=" || op == "-=" || op == "*=" || op == "/=" || op == "%=" {
+        ret 1
+    }
+    if op == "&=" || op == "|=" || op == "^=" || op == "<<=" || op == ">>=" {
+        ret 1
+    }
+    ret 0
+}
 fun emit_stmt(e: EmitterState, stmt: AstStmt): i64 {
-    if stmt.op == "+=" || stmt.op == "-=" {
+    if is_compound_assign_op(stmt.op) == 1 {
         ret emit_compound_assign(e, stmt)
     }
     if stmt.kind == "Return" {

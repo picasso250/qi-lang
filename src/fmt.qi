@@ -76,7 +76,31 @@ fun ft_is_pair(a: i64, b: i64): i64 {
     if a == 45 && b == 61 {
         ret 1
     }
+    if a == 42 && b == 61 {
+        ret 1
+    }
+    if a == 47 && b == 61 {
+        ret 1
+    }
+    if a == 37 && b == 61 {
+        ret 1
+    }
+    if a == 38 && b == 61 {
+        ret 1
+    }
+    if a == 124 && b == 61 {
+        ret 1
+    }
+    if a == 94 && b == 61 {
+        ret 1
+    }
     if a == 63 && b == 63 {
+        ret 1
+    }
+    ret 0
+}
+fun ft_is_triple(a: i64, b: i64, c: i64): i64 {
+    if (a == 60 && b == 60 && c == 61) || (a == 62 && b == 62 && c == 61) {
         ret 1
     }
     ret 0
@@ -224,14 +248,12 @@ fun ft_tokenize(src: str): FTok[] {
         if consumed == 0 {
             let start = i
             let wide = 0
-            if i + 1 < n && ft_is_pair(ch, p[i + 1]) == 1 {
+            if i + 2 < n && ft_is_triple(ch, p[i + 1], p[i + 2]) == 1 {
+                wide = 2
+            } else if i + 1 < n && ft_is_pair(ch, p[i + 1]) == 1 {
                 wide = 1
             }
-            if wide == 1 {
-                i = i + 2
-            } else {
-                i = i + 1
-            }
+            i = i + wide + 1
             push(toks, ft_new(4, str_new(p + start, i - start)))
         }
     }
@@ -258,7 +280,10 @@ fun ft_is_binop(t: FTok, unary: i64): i64 {
     if x == ">" || x == ">=" || x == "&&" || x == "||" || x == "=" || x == "+=" {
         ret 1
     }
-    if x == "-=" || x == "=>" || x == "??" {
+    if x == "-=" || x == "*=" || x == "/=" || x == "%=" || x == "&=" || x == "|=" {
+        ret 1
+    }
+    if x == "^=" || x == "<<=" || x == ">>=" || x == "=>" || x == "??" {
         ret 1
     }
     ret 0

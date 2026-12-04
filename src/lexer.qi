@@ -541,7 +541,11 @@ fun lex_with_diags(src: str, file: str, bag: DiagBag): Token[] {
         }
         if consumed == 0 && ch == 60 {
             let col = pos - line_start + 1
-            if pos + 1 < n && p[pos + 1] == 60 {
+            if pos + 2 < n && p[pos + 1] == 60 && p[pos + 2] == 61 {
+                let tok = push_token_span(tokens, "SHL_ASSIGN", "<<=", line)
+                emit_tok(tokens, tok, col, col + 2)
+                pos = pos + 3
+            } else if pos + 1 < n && p[pos + 1] == 60 {
                 let tok = push_token_span(tokens, "SHL", "<<", line)
                 emit_tok(tokens, tok, col, col + 1)
                 pos = pos + 2
@@ -558,7 +562,11 @@ fun lex_with_diags(src: str, file: str, bag: DiagBag): Token[] {
         }
         if consumed == 0 && ch == 62 {
             let col = pos - line_start + 1
-            if pos + 1 < n && p[pos + 1] == 62 {
+            if pos + 2 < n && p[pos + 1] == 62 && p[pos + 2] == 61 {
+                let tok = push_token_span(tokens, "SHR_ASSIGN", ">>=", line)
+                emit_tok(tokens, tok, col, col + 2)
+                pos = pos + 3
+            } else if pos + 1 < n && p[pos + 1] == 62 {
                 let tok = push_token_span(tokens, "SHR", ">>", line)
                 emit_tok(tokens, tok, col, col + 1)
                 pos = pos + 2
@@ -579,6 +587,10 @@ fun lex_with_diags(src: str, file: str, bag: DiagBag): Token[] {
                 let tok = push_token_span(tokens, "AND", "&&", line)
                 emit_tok(tokens, tok, col, col + 1)
                 pos = pos + 2
+            } else if pos + 1 < n && p[pos + 1] == 61 {
+                let tok = push_token_span(tokens, "AMPERSAND_ASSIGN", "&=", line)
+                emit_tok(tokens, tok, col, col + 1)
+                pos = pos + 2
             } else {
                 let tok = push_token_span(tokens, "AMPERSAND", "&", line)
                 emit_tok(tokens, tok, col, col)
@@ -590,6 +602,10 @@ fun lex_with_diags(src: str, file: str, bag: DiagBag): Token[] {
             let col = pos - line_start + 1
             if pos + 1 < n && p[pos + 1] == 124 {
                 let tok = push_token_span(tokens, "OR", "||", line)
+                emit_tok(tokens, tok, col, col + 1)
+                pos = pos + 2
+            } else if pos + 1 < n && p[pos + 1] == 61 {
+                let tok = push_token_span(tokens, "BIT_OR_ASSIGN", "|=", line)
                 emit_tok(tokens, tok, col, col + 1)
                 pos = pos + 2
             } else {
@@ -619,30 +635,54 @@ fun lex_with_diags(src: str, file: str, bag: DiagBag): Token[] {
         }
         if consumed == 0 && ch == 42  {
             let col = pos - line_start + 1
-            let tok = push_token_span(tokens, "STAR", "*", line)
-            emit_tok(tokens, tok, col, col)
-            pos = pos + 1
+            if pos + 1 < n && p[pos + 1] == 61 {
+                let tok = push_token_span(tokens, "STAR_ASSIGN", "*=", line)
+                emit_tok(tokens, tok, col, col + 1)
+                pos = pos + 2
+            } else {
+                let tok = push_token_span(tokens, "STAR", "*", line)
+                emit_tok(tokens, tok, col, col)
+                pos = pos + 1
+            }
             consumed = 1
         }
         if consumed == 0 && ch == 47  {
             let col = pos - line_start + 1
-            let tok = push_token_span(tokens, "SLASH", "/", line)
-            emit_tok(tokens, tok, col, col)
-            pos = pos + 1
+            if pos + 1 < n && p[pos + 1] == 61 {
+                let tok = push_token_span(tokens, "SLASH_ASSIGN", "/=", line)
+                emit_tok(tokens, tok, col, col + 1)
+                pos = pos + 2
+            } else {
+                let tok = push_token_span(tokens, "SLASH", "/", line)
+                emit_tok(tokens, tok, col, col)
+                pos = pos + 1
+            }
             consumed = 1
         }
         if consumed == 0 && ch == 37  {
             let col = pos - line_start + 1
-            let tok = push_token_span(tokens, "PERCENT", "%", line)
-            emit_tok(tokens, tok, col, col)
-            pos = pos + 1
+            if pos + 1 < n && p[pos + 1] == 61 {
+                let tok = push_token_span(tokens, "PERCENT_ASSIGN", "%=", line)
+                emit_tok(tokens, tok, col, col + 1)
+                pos = pos + 2
+            } else {
+                let tok = push_token_span(tokens, "PERCENT", "%", line)
+                emit_tok(tokens, tok, col, col)
+                pos = pos + 1
+            }
             consumed = 1
         }
         if consumed == 0 && ch == 94  {
             let col = pos - line_start + 1
-            let tok = push_token_span(tokens, "CARET", "^", line)
-            emit_tok(tokens, tok, col, col)
-            pos = pos + 1
+            if pos + 1 < n && p[pos + 1] == 61 {
+                let tok = push_token_span(tokens, "CARET_ASSIGN", "^=", line)
+                emit_tok(tokens, tok, col, col + 1)
+                pos = pos + 2
+            } else {
+                let tok = push_token_span(tokens, "CARET", "^", line)
+                emit_tok(tokens, tok, col, col)
+                pos = pos + 1
+            }
             consumed = 1
         }
         if consumed == 0 && ch == 126 {

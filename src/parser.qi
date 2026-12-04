@@ -1006,6 +1006,21 @@ fun skip_lhs_group(p: Parser, i: i64, close: str): i64 {
     }
     ret i
 }
+fun is_assign_kind(kind: str): i64 {
+    if kind == "ASSIGN" || kind == "PLUS_ASSIGN" || kind == "MINUS_ASSIGN" {
+        ret 1
+    }
+    if kind == "STAR_ASSIGN" || kind == "SLASH_ASSIGN" || kind == "PERCENT_ASSIGN" {
+        ret 1
+    }
+    if kind == "AMPERSAND_ASSIGN" || kind == "BIT_OR_ASSIGN" || kind == "CARET_ASSIGN" {
+        ret 1
+    }
+    if kind == "SHL_ASSIGN" || kind == "SHR_ASSIGN" {
+        ret 1
+    }
+    ret 0
+}
 fun is_assignment(p: Parser): i64 {
     if peek_kind(p, "ID") == 0 {
         ret 0
@@ -1023,7 +1038,7 @@ fun is_assignment(p: Parser): i64 {
         } else if kind == "LPAREN" {
             i = skip_lhs_group(p, i, "RPAREN")
         } else {
-            if kind == "ASSIGN" || kind == "PLUS_ASSIGN" || kind == "MINUS_ASSIGN" {
+            if is_assign_kind(kind) == 1 {
                 ret 1
             }
             ret 0
@@ -1049,7 +1064,7 @@ fun is_error_stmt(p: Parser): i64 {
     }
     if p.pos + 1 < p.tokens.len {
         let next = p.tokens.data[p.pos + 1].kind
-        if next == "LPAREN" || next == "ASSIGN" || next == "PLUS_ASSIGN" || next == "MINUS_ASSIGN" {
+        if next == "LPAREN" || is_assign_kind(next) == 1 {
             ret 0
         }
     }
@@ -1877,7 +1892,7 @@ fun recover_container(p: Parser, start: i64): i64 {
             }
             if j + 1 < p.tokens.len && next == "ID" && p.tokens.data[i - 1].kind != "COMMA" && p.tokens.data[i - 1].kind != "COLON" {
                 let after = p.tokens.data[j + 1].kind
-                if after == "LPAREN" || after == "ASSIGN" || after == "PLUS_ASSIGN" || after == "MINUS_ASSIGN" || after == "FAT_ARROW" {
+                if after == "LPAREN" || is_assign_kind(after) == 1 || after == "FAT_ARROW" {
                     break
                 }
             }

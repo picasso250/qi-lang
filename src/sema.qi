@@ -3793,15 +3793,27 @@ fun sema_report_bad_map_key(d: Diagnostic, bad_key: str): Diagnostic {
     ret d
 }
 fun sema_assign_rhs(ctx: SemaCtx, stmt: AstStmt, typ: str): str {
-    if stmt.op != "=" && typ != "i64" && is_float_type(typ) == 0 && (typ != "str" || stmt.op != "+=") && sema_is_err(typ) == 0 {
-        let d = sema_err_stmt(ctx, "E0304", stmt, "invalid target for '" + stmt.op + "'")
-        let hint = ""
-        if typ == "u8" {
-            hint = "use u8(...) explicitly"
+    if stmt.op != "=" {
+        let allowed = 0
+        if typ == "i64" {
+            allowed = 1
+        } else if is_float_type(typ) == 1 {
+            if stmt.op == "+=" || stmt.op == "-=" || stmt.op == "*=" || stmt.op == "/=" {
+                allowed = 1
+            }
+        } else if typ == "str" && stmt.op == "+=" {
+            allowed = 1
         }
-        diag_detail(d, "i64, f32, f64 (or str for +=)", sema_fmt_type(typ), hint)
-        sema_check_expr(ctx, stmt.value_expr)
-        ret "<error>"
+        if allowed == 0 && sema_is_err(typ) == 0 {
+            let d = sema_err_stmt(ctx, "E0304", stmt, "invalid target for '" + stmt.op + "'")
+            let hint = ""
+            if typ == "u8" {
+                hint = "use u8(...) explicitly"
+            }
+            diag_detail(d, "i64, f32, f64 (or str for +=)", sema_fmt_type(typ), hint)
+            sema_check_expr(ctx, stmt.value_expr)
+            ret "<error>"
+        }
     }
     ret sema_check_expr_expect(ctx, stmt.value_expr, typ)
 }
