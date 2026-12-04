@@ -102,8 +102,42 @@ To test **AI development effort** rather than only code size, use the separate
 [`cold-start agent benchmark`](tests/agent_bench/README.md), which prepares
 three isolated tasks with hidden IO oracles. It grades real submissions and
 allows independently recorded input/output tokens, tool calls, fix iterations
-and elapsed time. No AI quota is consumed by the harness itself; no model
-results are claimed until fresh-agent trials have actually been performed.
+and elapsed time. No AI quota is consumed by the harness itself. Trials of a separate task
+family have already been performed and are recorded in the next section.
+
+## Cold-start agent evidence (performed trials)
+
+Three isolated trials of one task family — a multi-package native JSON parser
+plus a dot-path query CLI — were run outside this repository and are archived
+verbatim in [`tests/agent_bench/reports/`](tests/agent_bench/reports/). Each
+trial started from a clean conversation, could read only `AI_SPEC.md`
+(~1.9k tokens) and a local `qi` binary, and had no access to Qi sources, tests
+or design documents.
+
+| Trial | Model | Delivered | `qi check` rounds | First-round diagnostics | `qi test` |
+| --- | --- | --- | ---: | --- | --- |
+| [r1](tests/agent_bench/reports/r1.md) | not recorded | 5 files, multi-package | 3 (+6 syntax probes) | 37, one root cause | 12/12 |
+| [r2](tests/agent_bench/reports/r2.md) | not recorded | ~460 lines, 5 files | 2 | 1 (`E0005`) | 10/10, first run |
+| [r2-ds](tests/agent_bench/reports/r2-ds.md) | DeepSeek-v4.1-flash | 843 lines, 8 files, 2 packages | 2 | 1 (`E0005`) | 13/13, first run |
+
+All three also produced a Windows PE32+ executable and a statically linked
+Linux ELF64 binary from the same sources.
+
+Round 1's diagnostics are a language-design data point rather than an agent
+failure: a bare `ret` is not an expression, so a `match` arm needs
+`=> { ret x }` rather than `=> ret x`. One unlearned line of syntax produced 37
+cascading errors across five files, and one of the recovery messages pointed at
+the wrong token. That is a diagnostic-quality issue, separable from how
+learnable the language is. Rounds r2 and r2-ds were run with syntax probes
+explicitly forbidden, so their round counts measure the spec alone.
+
+**What these numbers do not show.** All trials used one task family, and JSON
+parsing is among the most frequent tasks in model training data, so the results
+are optimistic relative to less common domains. Three trials are not a
+distribution, and r1 and r2 did not record their model version. They are
+published because they are the measurements that exist; the
+[`cold-start agent benchmark`](tests/agent_bench/README.md) is the way to
+reproduce them with new tasks, pinned specs and recorded model versions.
 
 ## Cross-language compiler-speed baselines
 
