@@ -105,36 +105,29 @@ allows independently recorded input/output tokens, tool calls, fix iterations
 and elapsed time. No AI quota is consumed by the harness itself. Trials of a separate task
 family have already been performed and are recorded in the next section.
 
-## Cold-start agent evidence (performed trials)
+## Cold-start agent evidence (performed trial)
 
-Two isolated trials of one task family — a multi-package native JSON parser
-plus a dot-path query CLI — were run outside this repository and are archived
-verbatim in [`tests/agent_bench/reports/`](tests/agent_bench/reports/). Each
-trial started from a clean conversation, could read only `AI_SPEC.md`
-(~1.9k tokens) and a local `qi` binary, had no access to Qi sources, tests or
-design documents, and was explicitly forbidden from writing syntax probes.
+One isolated trial of a multi-package native JSON parser plus a dot-path query
+CLI was run outside this repository and is archived verbatim in
+[`tests/agent_bench/reports/json-cli.md`](tests/agent_bench/reports/json-cli.md).
+It started from a clean conversation, could read only `AI_SPEC.md` (~1.9k
+tokens) and a local `qi` binary, had no access to Qi sources, tests or design
+documents, and was explicitly forbidden from writing syntax probes.
 
-| Trial | Model | Delivered | `qi check` rounds | First-round diagnostics | `qi test` |
-| --- | --- | --- | ---: | --- | --- |
-| [r2](tests/agent_bench/reports/r2.md) | DeepSeek-v4.1-flash | ~460 lines, 5 files | 2 | 1 (`E0005`) | 10/10, first run |
-| [r2-ds](tests/agent_bench/reports/r2-ds.md) | DeepSeek-v4.1-flash | 843 lines, 8 files, 2 packages | 2 | 1 (`E0005`) | 13/13, first run |
+| Model | Delivered | `qi check` rounds | First-round diagnostics | `qi test` |
+| --- | --- | ---: | --- | --- |
+| DeepSeek-v4.1-flash | 843 lines, 8 files, 2 packages | 2 | 1 | 13/13, first run |
 
-Both also produced a Windows PE32+ executable and a statically linked Linux
-ELF64 binary from the same sources. The single diagnostic in each round was the
-same lexer corner: a literal `9223372036854775808` following unary minus
-exceeds `i64` before folding.
+It also produced a Windows PE32+ executable and a statically linked Linux
+ELF64 binary from the same sources. The one diagnostic was the classic
+`-9223372036854775808` lexer corner, since fixed.
 
-An earlier exploratory trial ([r1](tests/agent_bench/reports/r1.md)) is
-archived but not counted: it ran before the `match`-arm and `if`-expression
-rules had converged, so its round count measures a moving language rather than
-the spec. Its report is kept for the diagnostic-quality findings it records.
-
-**What these numbers do not show.** Both trials used one task family, and JSON
-parsing is among the most frequent tasks in model training data, so the results
-are optimistic relative to less common domains. Two trials are not a
-distribution. They are published because they are the measurements that exist;
-the [`cold-start agent benchmark`](tests/agent_bench/README.md) is the way to
-reproduce them with new tasks, pinned specs and recorded model versions.
+**What this number does not show.** One task family, and JSON parsing is among
+the most frequent tasks in model training data, so the result is optimistic
+relative to less common domains. One trial is not a distribution. It is
+published because it is the measurement that exists; the
+[`cold-start agent benchmark`](tests/agent_bench/README.md) is the way to
+reproduce it with new tasks, pinned specs and recorded model versions.
 
 ## Cross-language compiler-speed baselines
 
