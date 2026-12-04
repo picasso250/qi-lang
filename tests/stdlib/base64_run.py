@@ -81,12 +81,15 @@ ERRORS = (
 )
 
 # Where Python deliberately differs. `ours` is what Qi must do, `theirs` is
-# what Python's base64.b64decode does with validate=False.
+# what Python's base64.b64decode does with validate=False. For malformed
+# text containing an already-padded group, Python versions disagree about
+# whether to stop decoding or continue; both are intentionally accepted here.
 DIVERGENT = (
     ('python ignores a trailing newline', 'Zg==\n', ('error', 'InvalidLength', -1), b'f'),
     ('python accepts non-canonical trailing bits', 'Zh==', ('error', 'NonZeroTrailingBits', 1), b'f'),
     ('python accepts a non-canonical two-bit tail', 'Zm9=', ('error', 'NonZeroTrailingBits', 2), b'fo'),
-    ('python concatenates across inner padding', 'Zg==Zg==', ('error', 'InvalidPadding', 2), b'f\x06`'),
+    ('python accepts inner padding (version-dependent bytes)', 'Zg==Zg==',
+     ('error', 'InvalidPadding', 2), (b'f', bytes((102, 6, 96)))),
     ('python accepts an all-padding string', '====', ('error', 'InvalidPadding', 0), b''),
 )
 
@@ -196,7 +199,11 @@ def main() -> None:
         for name, text, ours, theirs in DIVERGENT:
             outcome = interpret(run_cli(cli, 'decode', text.encode('ascii')))
             assert outcome[:3] == ours, (name, outcome, ours)
-            assert pybase64.b64decode(text, validate=False) == theirs, (name, 'python')
+            python_result = pybase64.b64decode(text, validate=False)
+            if isinstance(theirs, tuple):
+                assert python_result in theirs, (name, 'python', python_result)
+            else:
+                assert python_result == theirs, (name, 'python', python_result)
 
         # 6. Python rejects the same malformed shapes that Qi rejects, so the
         #    strictness claim is not just an internal convention. The one
