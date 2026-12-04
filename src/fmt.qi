@@ -322,7 +322,7 @@ fun ft_unary_pos(toks: FTok[], un: i64[], ci: i64, pi: i64): i64 {
         if pt == "(" || pt == "[" || pt == "{" || pt == "," || pt == ":" {
             ret 1
         }
-        if pt == "=>" || pt == ".." || pt == "!" {
+        if pt == "=>" || pt == ".." || pt == "!" || pt == "~" {
             ret 1
         }
         if pt == "-" && un.data[pi] == 1 {
