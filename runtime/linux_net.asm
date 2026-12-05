@@ -36,9 +36,9 @@ _net_tcp_listen:
     sub rsp, 80
     mov [rbp-8], rcx
     mov [rbp-16], rdx
-    mov eax, 41             ; socket(AF_INET, SOCK_STREAM, 0)
+    mov eax, 41             ; socket(AF_INET, SOCK_STREAM|SOCK_CLOEXEC, 0)
     mov edi, 2
-    mov esi, 1
+    mov esi, 524289         ; SOCK_STREAM=1, SOCK_CLOEXEC=0x80000
     xor edx, edx
     syscall
     test rax, rax
@@ -84,9 +84,9 @@ _net_tcp_connect:
     sub rsp, 80
     mov [rbp-8], rcx
     mov [rbp-16], rdx
-    mov eax, 41
+    mov eax, 41             ; socket(AF_INET, SOCK_STREAM|SOCK_CLOEXEC, 0)
     mov edi, 2
-    mov esi, 1
+    mov esi, 524289
     xor edx, edx
     syscall
     test rax, rax
@@ -122,9 +122,10 @@ _net_tcp_accept:
     push rdi
     push rsi                 ; rsi is callee-saved in Qi's x64 calling convention
     mov rdi, rcx
-    mov eax, 43             ; accept(fd, NULL, NULL)
+    mov eax, 288            ; accept4(fd, NULL, NULL, SOCK_CLOEXEC)
     xor esi, esi
     xor edx, edx
+    mov r10d, 524288        ; accepted socket never survives execve
     syscall
     pop rsi
     pop rdi

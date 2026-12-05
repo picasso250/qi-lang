@@ -55,8 +55,12 @@ currently emits all functions of an imported package, even unreachable ones,
 so importing `std/net` may bring in WinSock even if only `parse_ipv4` is used.
 Programs that never import/call networking do not acquire WinSock imports.
 Linux uses zero-libc raw syscalls and MSG_NOSIGNAL for writes; Windows uses
-lazy WSAStartup + ws2_32.dll. There is no automatic WSACleanup; handles are
-explicitly closed and the system unloads Winsock on process exit.
+lazy WSAStartup + ws2_32.dll. Linux TCP listen/connect sockets use
+SOCK_CLOEXEC and accepted sockets use accept4(SOCK_CLOEXEC), so these
+descriptors do not leak across a child execve. This has been verified by
+a native Linux QEMU test, including checks from inside the executed child.
+There is no automatic WSACleanup; handles are explicitly closed and the
+system unloads Winsock on process exit.
 
 Non-goals: DNS, TLS, IPv6, UDP, async IO, timeouts, socket ownership tracking,
 thread-safety, and HTTP in the TCP layer (the separate pure-Qi `lib/http`

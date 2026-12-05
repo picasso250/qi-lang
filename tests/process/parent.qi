@@ -34,6 +34,16 @@ fun main(): void {
     assert(wait_complete(quoted, 2000) == 42, "args")
     quoted.close() ?? panic("close args")
 
+    # Completion/termination race: a child may exit before kill() is called
+    # even though this Child has not yet observed its exit via try_wait().
+    if os.platform() == "windows" {
+        let naturally_finished = process.spawn(child_path, ["exit7"]) ?? panic("spawn fast child")
+        os.sleep_ms(150) ?? panic("sleep before kill race test")
+        naturally_finished.kill() ?? panic("kill already-exited child")
+        assert(wait_complete(naturally_finished, 2000) == 7, "preserve natural exit status")
+        naturally_finished.close() ?? panic("close already-exited child")
+    }
+
     let delayed = process.spawn(child_path, ["sleep", "350"]) ?? panic("spawn delayed")
     assert((delayed.try_wait() ?? panic("early wait failed")) == none, "unexpected instant completion")
     match delayed.close() {

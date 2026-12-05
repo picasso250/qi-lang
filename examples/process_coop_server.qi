@@ -70,6 +70,20 @@ fun enter_request(c: Client, executable: str): Client {
 
 fun step(c: Client, ready: netpoll.Ready, now: i64, executable: str): Client {
     if ready.error { ret close_client(c) }
+    if c.state == 1 && ready.readable {
+        # While a child runs, look for the client closing its send side or
+        # sending unexpected extra bytes. Both cancel this demo request.
+        # The Child remains attached for the event loop to kill and reap.
+        let probe = list_fill(1, u8(0))
+        let incoming = match netpoll.try_read(c.stream, probe) {
+            ok(result) => result
+            err(e) => ret close_client(c)
+        }
+        match incoming {
+            none => {}
+            some(n) => ret close_client(c)
+        }
+    }
     if c.state == 1 {
         let child = match c.child {
             some(value) => value
@@ -150,16 +164,32 @@ fun main(): void {
     let bound = listener.local_port() ?? panic("port failed")
     println("QI_ASYNC_PROCESS_LISTEN " + itoa(bound))
     let clients: list[Client] = []
+    # Detached children stay owned by this loop until wait/reap/close.
+    let orphans: list[process.Child] = []
+    let orphan_reaped = 0
     let served = 0
     let peak = 0
     for served < 3 {
+        let pending: list[process.Child] = []
+        for orphan in orphans {
+            let result = orphan.try_wait() ?? panic("orphan wait failed")
+            match result {
+                none => push(pending, orphan)
+                some(code) => {
+                    orphan.close() ?? panic("orphan handle close failed")
+                    orphan_reaped += 1
+                    println("QI_PROCESS_ORPHAN_REAPED")
+                }
+            }
+        }
+        orphans = pending
         let watches: list[netpoll.Watch] = [
             netpoll.Watch { fd: listener.fd, read: clients.len < 100, write: false }
         ]
         for c in clients {
             push(watches, netpoll.Watch {
                 fd: c.stream.fd,
-                read: c.state == 0,
+                read: c.state == 0 || c.state == 1,
                 write: c.state == 2
             })
         }
@@ -194,7 +224,17 @@ fun main(): void {
         let live: list[Client] = []
         for i in 0..watches.len - 1 {
             let c = step(clients[i], events[i + 1], now, executable)
-            if c.state == -1 { continue }
+            if c.state == -1 {
+                match c.child {
+                    some(child) => {
+                        # Termination is asynchronous; retain the handle for reap.
+                        child.kill() ?? eprintln("detached child kill failed")
+                        push(orphans, child)
+                    }
+                    none => {}
+                }
+                continue
+            }
             if c.state == 2 && c.sent == c.output.len {
                 close_client(c)
                 served += 1
@@ -209,13 +249,33 @@ fun main(): void {
         close_client(c)
         match c.child {
             some(child) => {
-                child.kill() ?? eprintln("process cleanup kill failed")
-                # No blocking child waits in the event loop; the demo's normal
-                # path has already reaped the slow child before exiting.
+                child.kill() ?? eprintln("shutdown child kill failed")
+                push(orphans, child)
             }
             none => {}
         }
     }
+    # Shutdown only: bounded drain of killed children, never abandon Child.
+    let deadline = (os.unix_ms() ?? panic("clock failed")) + 3000
+    for orphans.len > 0 {
+        let pending: list[process.Child] = []
+        for orphan in orphans {
+            let result = orphan.try_wait() ?? panic("shutdown orphan wait failed")
+            match result {
+                none => push(pending, orphan)
+                some(code) => {
+                    orphan.close() ?? panic("shutdown orphan close failed")
+                    orphan_reaped += 1
+                    println("QI_PROCESS_ORPHAN_REAPED")
+                }
+            }
+        }
+        orphans = pending
+        if orphans.len > 0 {
+            assert((os.unix_ms() ?? panic("clock failed")) < deadline, "child reap timeout")
+            os.sleep_ms(10) ?? panic("shutdown sleep failed")
+        }
+    }
     listener.close() ?? panic("listener close failed")
-    println("QI_ASYNC_PROCESS_DONE served=" + itoa(served) + " peak=" + itoa(peak))
+    println("QI_ASYNC_PROCESS_DONE served=" + itoa(served) + " peak=" + itoa(peak) + " reaped=" + itoa(orphan_reaped))
 }

@@ -40,6 +40,55 @@ def exchange(port: int, path: str):
     return elapsed, int(head.split(b"\r\n", 1)[0].split()[1]), body
 
 
+def cancelled_client_test(server: Path, child: Path):
+    """RST a client during a child job; the child must be killed and reaped promptly."""
+    import struct
+    proc = subprocess.Popen(
+        [str(server), str(child)], cwd=ROOT,
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    lines = Queue()
+    captured = []
+
+    def collect():
+        for raw in iter(proc.stdout.readline, b""):
+            line = raw.decode("utf8", errors="replace").strip()
+            captured.append(line)
+            lines.put(line)
+
+    reader = Thread(target=collect, daemon=True)
+    reader.start()
+    try:
+        ready = lines.get(timeout=5)
+        assert ready.startswith("QI_ASYNC_PROCESS_LISTEN "), (ready, proc.poll())
+        port = int(ready.split()[-1])
+        sock = socket.create_connection(("127.0.0.1", port), timeout=4)
+        sock.sendall(b"GET /slow HTTP/1.1\r\nHost: localhost\r\n\r\n")
+        assert lines.get(timeout=4) == "QI_PROCESS_SPAWNED", captured
+        # RST, not a half-close: explicitly abandon the response.
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("hh", 1, 0))
+        sock.close()
+        found = lines.get(timeout=5)
+        assert found == "QI_PROCESS_ORPHAN_REAPED", (
+            "abandoned child wasn't reaped promptly", found, captured)
+
+        for _ in range(3):
+            elapsed, status, body = exchange(port, "/health")
+            assert status == 200 and body == b"ok\n"
+            assert elapsed < 1.5, elapsed
+
+        _, stderr = proc.communicate(timeout=5)
+        reader.join(timeout=2)
+        assert proc.returncode == 0 and not stderr, (proc.returncode, stderr)
+        assert any("QI_ASYNC_PROCESS_DONE served=3" in l and "reaped=1" in l
+                   for l in captured), captured
+        print("PASS disconnected client: child terminated/reaped; server stayed responsive", flush=True)
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+        proc.communicate(timeout=5)
+        reader.join(timeout=2)
+
+
 def main():
     assert COMPILER.is_file(), f"compiler missing: {COMPILER}"
     with tempfile.TemporaryDirectory(prefix="qi-process-coop-", dir=ROOT / "build",
@@ -126,6 +175,8 @@ def main():
                 proc.kill()
             proc.communicate(timeout=5)
             reader.join(timeout=3)
+
+        cancelled_client_test(server, child)
 
 
 if __name__ == "__main__":

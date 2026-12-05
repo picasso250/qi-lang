@@ -1,0 +1,51 @@
+# Native Linux: all TCP descriptors must be close-on-exec.
+import "std/net"
+import "std/os"
+import "std/process"
+
+fun require_cloexec(fd: i64): void {
+    let flags = syscall(72, fd, 1)
+    assert(flags >= 0 && (flags & 1) == 1, "TCP fd missing FD_CLOEXEC")
+}
+
+fun main(): void {
+    # The minimalist QEMU initramfs boots with loopback down by default.
+    let interface_socket = syscall(41, 2, 2, 0)
+    assert(interface_socket >= 0, "interface socket")
+    let ifreq = list_fill(40, u8(0))
+    ifreq[0] = 'l'
+    ifreq[1] = 'o'
+    assert(syscall(16, interface_socket, 0x8913, ifreq.data) == 0, "get lo flags")
+    ifreq[16] = u8(i64(ifreq[16]) | 1)
+    assert(syscall(16, interface_socket, 0x8914, ifreq.data) == 0, "enable lo")
+    assert(syscall(3, interface_socket) == 0, "close interface socket")
+
+    let listener = net.listen("127.0.0.1", 0) ?? panic("listen")
+    let port = listener.local_port() ?? panic("port")
+    let client = net.connect("127.0.0.1", port) ?? panic("connect")
+    let server = listener.accept() ?? panic("accept")
+
+    require_cloexec(listener.fd)
+    require_cloexec(client.fd)
+    require_cloexec(server.fd)
+
+    let child = process.spawn("/fdprobe", [itoa(listener.fd), itoa(client.fd), itoa(server.fd)]) ?? panic("spawn fd probe")
+    let start = os.unix_ms() ?? panic("clock")
+    for true {
+        let result = child.try_wait() ?? panic("wait")
+        match result {
+            some(code) => {
+                assert(code == 0, "TCP descriptors leaked through execve")
+                child.close() ?? panic("close child")
+                break
+            }
+            none => {}
+        }
+        assert((os.unix_ms() ?? panic("clock")) - start < 3000, "fd probe timeout")
+        os.sleep_ms(10) ?? panic("sleep")
+    }
+    server.close() ?? panic("close server")
+    client.close() ?? panic("close client")
+    listener.close() ?? panic("close listener")
+    println("QI_PROCESS_SOCK_CLOEXEC_OK")
+}

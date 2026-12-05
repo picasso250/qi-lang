@@ -1,0 +1,12 @@
+# Runs after execve: inherited TCP fds must be EBADF (-9).
+import "std/os"
+
+fun main(): void {
+    let args = os.args()
+    assert(args.len == 4, "fdprobe expects 3 fds")
+    for i in 1..4 {
+        let fd = parse_i64(args[i]) ?? panic("invalid fd")
+        assert(syscall(72, fd, 1) == -9, "socket descriptor survived execve")
+    }
+    println("QI_PROCESS_CHILD_NO_SOCKET_OK")
+}

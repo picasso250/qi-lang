@@ -82,7 +82,14 @@ fun platform_try_wait(handle: i64): !option[i64] {
 }
 
 fun platform_kill(handle: i64): !void {
-    if TerminateProcess(handle, 1) == 0 { err Error.Os(-GetLastError()) }
+    if TerminateProcess(handle, 1) == 0 {
+        # The process may finish between the caller's check and termination.
+        # Only suppress the error if it has actually exited; do not mask
+        # a failed termination of a process which is still running.
+        let code = GetLastError()
+        if WaitForSingleObject(handle, 0) == 0 { ret }
+        err Error.Os(-code)
+    }
     ret
 }
 
