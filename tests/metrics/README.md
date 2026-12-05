@@ -96,7 +96,7 @@ binary, and records sizes/hashes in `build/metrics/compile-perf.json`. This
 as `qi-real-compiler-perf` for each pushed commit. Machine/OS load makes
 wall time noisier than LOC, tokens or binary size.
 
-`python build.py --reuse-stage1` is a *different optimization*: it safely
+`python build.py` now uses *verified Stage 1 reuse by default* (also available with `--reuse-stage1`): it safely
 reuses an independently verified, frozen bootstrap compiler while continuing
 to recompile Stage 2 twice. Its timing is recorded separately from a genuine
 cold compile (`mode: reused_frozen_stage1` versus `mode: cold`). See
