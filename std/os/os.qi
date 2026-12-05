@@ -18,10 +18,6 @@ pub fun platform(): str {
     ret host_os()
 }
 
-pub fun args(): list[str] {
-    ret argv
-}
-
 pub fun pid(): i64 {
     ret os_pid()
 }

@@ -1,2 +1,3 @@
 # Windows target-specific implementation.
+# Deprecated: use os.platform(). Kept for existing M9 target-specific packages.
 pub fun build_target(): str { ret "windows" }

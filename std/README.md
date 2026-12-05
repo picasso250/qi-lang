@@ -42,8 +42,8 @@ are linked only if called, preserving the frozen Stage 1 and compiler fixed poin
 
 | API | Result | Notes |
 | --- | --- | --- |
-| `platform()` / `build_target()` | `str` | `windows` or `linux` |
-| `args()` / `pid()` | `list[str]` / `i64` | Current process |
+| `platform()` | `str` | `windows` or `linux`; old `build_target()` is deprecated |
+| `argv` / `pid()` | `list[str]` / `i64` | `argv` is the language-provided argument list |
 | `getenv(name)` | `option[str]` | Returns some("") if OS exposes an empty value |
 | `cwd()` | `!str` | Current working directory |
 | `chdir(path)` | `!void` | Changes current process working directory |
@@ -53,6 +53,16 @@ are linked only if called, preserving the frozen Stage 1 and compiler fixed poin
 | `read_stdin_into(buf)` | `!i64` | Reads at most `buf.len`; zero means EOF |
 | `read_stdin_all()` | `!list[u8]` | Unbounded whole input; avoid for large streams |
 | `run_unchecked(path)` | `i64` | Single executable path only; no argv, env or output capture |
+
+**One preferred API per operation:** use the global `argv` for arguments,
+`os.platform()` and `os.pid()` for process information, and `std/fs` for
+filesystem work. `os.args()` was removed before stabilizing this experimental
+package, since it duplicated `argv`. `os.build_target()` is deprecated but
+still works for compatibility with M9's target-selected package examples.
+The raw `host_os`, `os_pid`, `os_is_dir`, `os_remove`, `os_list_dir`, and
+`os_run` compiler primitives are retained for frozen Stage 1 and legacy
+programs; new application code should use `os` / `fs` wrappers. This is
+**documentation-level deprecation**, not a new compiler warning or syntax.
 
 `os.Error` preserves negative OS codes as `Error.Os(code)`. The implementation
 uses Linux syscalls and Windows Kernel32 `A` APIs (the latter inherit the current

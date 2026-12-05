@@ -3,7 +3,7 @@ import "std/os"
 fun main(): void {
     assert(os.pid() > 0, "pid")
     assert(os.platform() == host_os(), "platform")
-    assert(os.args().len >= 2, "argv")
+    assert(argv.len >= 2, "argv")
     match os.getenv("QI_OS_TEST_SET") {
         some(value) => assert(value == "hello-env", "getenv present")
         none => panic("getenv missing expected variable")

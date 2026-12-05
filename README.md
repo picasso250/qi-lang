@@ -267,7 +267,7 @@ OS, selects files during checking, compilation and testing. For example:
 ```qi
 import "std/os"
 fun main(): void {
-    println(os.build_target())
+    println(os.platform())
 }
 ```
 
