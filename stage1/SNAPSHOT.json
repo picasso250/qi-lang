@@ -21,7 +21,7 @@
     "runtime/gc.asm": "2fbcd992686e960aa4aff8cdd79e8e8841636896f177d8fa7c9223224563c580",
     "runtime/itoa.asm": "d69fb53022d34490a178150f7bb7173bc6bf9c6e5c8549f0140d51508d63f9a0",
     "runtime/linux_net.asm": "67337237ee8fe519516e9a12ac932603de783829a2d72a83492fa47f48bc98bb",
-    "runtime/linux_os.asm": "23b4a5d03d1b76dc4f58b8e3965427c04bb7d2af16bb56aa1ca64040c1ef6fd8",
+    "runtime/linux_os.asm": "7934e010b766b69da396c6e9bab3a6482f848dffaaa6f5833402cfd24838710c",
     "runtime/map.asm": "3ba0ca682312d74fd30b59d132e522b6b97599bb2272ccc05feeaafb602f177e",
     "runtime/parse_i64.asm": "0ca93608da2bf66c504b322ee23caceffaab499950a12a47699276a886fbd84e",
     "runtime/str_alloc.asm": "a3caa4e80371bed0786c782360cbfdfb898c96d71fa77150613a5074b48bf0d9",
@@ -33,5 +33,6 @@
     "runtime/windows_os.asm": "7dfbf36c1caffa48da26c308e732d3e336170d5b31bb8421050d34f2c039cbce",
     "sema.qi": "9c1e2063940e7247097f24d48c0a2faa0be1315795ab3fd6918781ffe3e0dfa8"
   },
-  "migration_note": "Windows GetCommandLineW UTF-8 conversion and CreateFileW Unicode path support; Stage0 and Stage1 PE import maps kept in sync. Frozen sources otherwise unchanged."
+  "migration_note": "Windows GetCommandLineW UTF-8 conversion and CreateFileW Unicode path support; Stage0 and Stage1 PE import maps kept in sync. Frozen sources otherwise unchanged.",
+  "migration_note_linux": "2026-12-05: stage1/runtime/linux_os.asm synchronized with Stage 2 Linux envp pointer initializer/entry point. Gen1 and Gen2 must embed an identical Linux runtime for the byte-identical fixed point."
 }
