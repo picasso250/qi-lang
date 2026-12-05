@@ -1,14 +1,9 @@
 #!/usr/bin/env python3
-"""Build Qi (契) from its frozen bootstrap bridge.
+"""Build Qi from its frozen bootstrap bridge (no verification).
 
-Default (fast development build, no fixed-point verification):
-    stage0 (Python) -> seed -> stage1   (cached when fingerprint/sha256 match)
-    stage1 -> build/gen1/qi.exe        (evolving src)
-    copy gen1 -> build/qi.exe
-
-Verification (--verify-fixed-point, used by verify.py and test.py):
-    gen1 -> build/gen2/qi.exe         (same evolving src)
-    assert gen1 and gen2 are byte-identical; publish gen2 as build/qi.exe
+The frozen Seed and Stage 1 are hash-checked and reused by default.
+Stage 1 compiles the current Stage 2 once; build/qi.exe is that Gen 1 image.
+Run verify.py separately to prove the Gen 1 == Gen 2 fixed point.
 """
 
 from __future__ import annotations
@@ -142,7 +137,7 @@ def compile_self(compiler: Path, output: Path, sources: tuple[str, ...]) -> floa
     return elapsed
 
 
-def bootstrap(clean: bool = False, reuse_stage1: bool = True, verify_fixed_point: bool = False) -> Path:
+def bootstrap(clean: bool = False, reuse_stage1: bool = True) -> Path:
     start_total = time.perf_counter()
     # A failed new build must never leave an old success metrics artifact.
     old_report = BUILD / 'metrics' / 'bootstrap.json'
@@ -158,7 +153,7 @@ def bootstrap(clean: bool = False, reuse_stage1: bool = True, verify_fixed_point
     gen2 = BUILD / "gen2" / f"qi{EXE_EXT}"
     final = BUILD / f"qi{EXE_EXT}"
 
-    total_phases = 4 if verify_fixed_point else 3
+    total_phases = 3
     key = stage1_cache_key()
     cached = reuse_stage1 and not clean and frozen_stage1_cached(seed, stage1, key)
     if cached:
@@ -180,41 +175,26 @@ def bootstrap(clean: bool = False, reuse_stage1: bool = True, verify_fixed_point
     h1 = sha256_file(gen1)
     print(f"gen1: {gen1.stat().st_size} bytes  sha256={h1}  ({t_gen1:.3f} s)\n", flush=True)
 
-    # The frozen Stage 1 emits a working Gen 1 compiler. A normal build does
-    # not prove the self-hosting fixed point; only verification builds do.
-    published = gen1
-    t_gen2 = None
-    if verify_fixed_point:
-        print("=== [4/4] Stage 2 -> Stage 2 (byte-identical fixed-point check) ===", flush=True)
-        t_gen2 = compile_self(gen1, gen2, STAGE2_SOURCES)
-        h2 = sha256_file(gen2)
-        print(f"gen2: {gen2.stat().st_size} bytes  sha256={h2}  ({t_gen2:.3f} s)\n", flush=True)
-        if gen1.read_bytes() != gen2.read_bytes():
-            raise RuntimeError(f"Fixed-point mismatch: gen1={h1} != gen2={h2}")
-        published = gen2
-    elif gen2.exists():
-        # Do not leave an obsolete Gen 2 that could be mistaken for proof of
-        # the current source's fixed point after an ordinary build.
+    # An ordinary build always publishes Gen 1. Any older Gen 2 proof must
+    # not survive a change to the current source.
+    if gen2.exists():
         gen2.unlink()
-
-    shutil.copy2(published, final)
+    shutil.copy2(gen1, final)
     save_stage1_cache(seed, stage1, key)
     stages = [
         ('seed', seed, t_seed),
         ('stage1', stage1, t_stage1),
         ('stage2_gen1', gen1, t_gen1),
+        ('stage2_final', final, 0.0),
     ]
-    if verify_fixed_point:
-        stages.append(('stage2_gen2', gen2, t_gen2))
-    stages.append(('stage2_final', final, 0.0))
     report = {
         'schema': 2,
         'measured_at_utc': datetime.now(timezone.utc).isoformat(),
         'platform': sys.platform,
         'unit_time': 'seconds_wall',
         'unit_size': 'bytes',
-        'fixed_point': True if verify_fixed_point else None,
-        'phase_count': total_phases,
+        'fixed_point': None,
+        'phase_count': 3,
         'mode': 'reused_frozen_stage1' if cached else 'cold',
         'reused_stage1': cached,
         'total_seconds': round(time.perf_counter() - start_total, 6),
@@ -230,14 +210,11 @@ def bootstrap(clean: bool = False, reuse_stage1: bool = True, verify_fixed_point
     }
     output = BUILD / 'metrics' / 'bootstrap.json'
     output.parent.mkdir(parents=True, exist_ok=True)
-    # A failed compile or (when requested) mismatching fixed point never publishes a success report.
+    # A failed compile never publishes a successful build report.
     staging = output.with_suffix('.tmp')
     staging.write_text(json.dumps(report, ensure_ascii=False, indent=2) + chr(10), encoding='utf8')
     staging.replace(output)
-    if verify_fixed_point:
-        print(f"OK: byte-identical fixed point reached -> {final.relative_to(ROOT)}", flush=True)
-    else:
-        print(f"OK: Qi built (fixed point not checked) -> {final.relative_to(ROOT)}", flush=True)
+    print(f"OK: Qi built (run verify.py for fixed-point check) -> {final.relative_to(ROOT)}", flush=True)
     print(f"BOOTSTRAP METRICS: {report['total_seconds']:.3f}s; Stage2={final.stat().st_size} bytes; {output.relative_to(ROOT)}", flush=True)
     return final
 
@@ -245,16 +222,12 @@ def bootstrap(clean: bool = False, reuse_stage1: bool = True, verify_fixed_point
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--clean", action="store_true", help="Remove build/ before bootstrapping")
-    parser.add_argument("--reuse-stage1", dest="reuse_stage1", action="store_true",
-                        help="Reuse verified frozen Seed and Stage 1 (default)")
-    parser.add_argument("--no-reuse-stage1", "--cold", dest="reuse_stage1", action="store_false",
-                        help="Force a cold bootstrap even when the frozen bridge is cached")
-    parser.add_argument("--verify-fixed-point", action="store_true",
-                        help="Compile Stage 2 twice and reject non-identical Gen 1/Gen 2 binaries")
+    parser.add_argument("--cold", "--no-reuse-stage1", dest="reuse_stage1", action="store_false",
+                        help="Rebuild the frozen Seed and Stage 1 instead of reusing the verified cache")
+    parser.add_argument("--reuse-stage1", dest="reuse_stage1", action="store_true", help=argparse.SUPPRESS)
     parser.set_defaults(reuse_stage1=True)
     args = parser.parse_args()
-    bootstrap(clean=args.clean, reuse_stage1=args.reuse_stage1,
-              verify_fixed_point=args.verify_fixed_point)
+    bootstrap(clean=args.clean, reuse_stage1=args.reuse_stage1)
     return 0
 
 

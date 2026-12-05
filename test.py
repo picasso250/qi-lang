@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run all stage-0 tests, bootstrap fixed-point verification, and self-hosted suites."""
+"""Run Qi test suites against an already built compiler (no bootstrap)."""
 
 from __future__ import annotations
 
@@ -23,14 +23,11 @@ def run_step(title: str, command: list[str], env: dict[str, str] | None = None) 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--skip-build", action="store_true",
-                        help="Skip bootstrap build and reuse existing build/qi.exe")
     parser.add_argument("--skip-stage0", action="store_true",
                         help="Skip Python stage-0 unit/e2e tests")
     parser.add_argument("--linux-vm", action="store_true",
-                        help="Also boot Qi floating-point and TCP-loopback tests in QEMU (optional)")
-    parser.add_argument("--no-reuse-stage1", "--cold", action="store_true",
-                        help="Force a cold four-stage bootstrap instead of the default verified Stage 1 reuse")
+                        help="Also run real QEMU Linux integration tests")
+    parser.add_argument("--skip-build", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
 
     failed: list[str] = []
@@ -40,14 +37,6 @@ def main() -> int:
             failed.append("stage0/test_surface")
         if not run_step("stage0 bundled e2e", [sys.executable, str(ROOT / "tests" / "stage0_run.py")]):
             failed.append("tests/stage0_run")
-
-    if not args.skip_build:
-        build_command = [sys.executable, str(ROOT / "build.py"), "--verify-fixed-point"]
-        if args.no_reuse_stage1:
-            build_command.append("--no-reuse-stage1")
-        if not run_step("bootstrap + fixed point", build_command):
-            print("\nBootstrap failed; aborting self-hosted test suites.")
-            return 1
 
     if not COMPILER.is_file():
         print(f"\nMissing compiler: {COMPILER}. Run `python build.py` first.")
@@ -75,8 +64,8 @@ def main() -> int:
         return 1
 
     extra = " + Linux QEMU execution" if args.linux_vm else ""
-    bootstrap_state = "fixed point not rebuilt (--skip-build)" if args.skip_build else "byte-identical fixed point"
-    print("\nALL TESTS PASSED (stage0 + " + bootstrap_state + " + self-hosted suites + Linux VM protocol" + extra + ")")
+    stage0_label = "Stage 0 skipped" if args.skip_stage0 else "Stage 0"
+    print("\nALL TESTS PASSED (" + stage0_label + " + self-hosted suites + Linux VM protocol" + extra + "; no bootstrap performed)")
     return 0
 
 

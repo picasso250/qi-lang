@@ -23,10 +23,10 @@ Stage 2 gen1  ──evolving src/*.qi──> Stage 2 gen2 binary
                                      assert gen1 == gen2, byte for byte
 ```
 
-Use `python build.py` for an ordinary single-generation build; use
-`python verify.py` to check the Gen 1/Gen 2 fixed point and quick behavioral
-tests, or `python verify.py --full` for cold bootstrap, all historical
-tests and real Linux QEMU.
+Use `python build.py` for an ordinary single-generation build,
+`python verify.py` for the Gen 1/Gen 2 fixed-point proof, and `python test.py`
+for language regressions. Add `--cold` to verification to rebuild the bridge;
+add `--linux-vm` to tests for real Linux QEMU.
 The frozen compiler's own embedded native runtime is stored under
 `stage1/runtime/`, so it cannot drift along with Stage 2 runtime updates.
 
@@ -87,7 +87,7 @@ artifacts from equivalent CI runners, not extrapolating from source size.
 
 The `stage2.py` JSON report includes `latest_local_bootstrap` only if a
 validated build record exists; that observation is clearly separate from
-the Git-source history. The full `verify.py --metrics` gate prints both.
+the Git-source history. Run `python tests/metrics/stage2.py --history 20` for source history and `python tests/metrics/measure.py` for cross-language measurements.
 
 ## Source LOC and *real* compiler performance
 
@@ -104,7 +104,7 @@ Benchmark real compilation using the *same* compiler and source inputs:
 
 ```
 python tests/metrics/build_perf.py --runs 5
-python verify.py --perf                 # full check + repeated phase benchmark
+python tests/metrics/build_perf.py     # repeated compiler benchmarks (independent of verify.py)
 ```
 
 `build/metrics/compile-perf.json` records repeated wall time for native
@@ -126,19 +126,20 @@ assembler; later stages are native Qi binaries with their own assembler.
 
 ```
 python build.py                     # default: cached frozen Stage 1 + one Stage 2 compilation
-python build.py --verify-fixed-point  # extra Gen 2 build and byte-identical check
-python build.py --cold              # force fresh seed/Stage 1; no fixed-point check
+python build.py --cold              # force fresh seed/Stage 1; still only compile Gen 1
 python build.py --clean             # remove build/ and force a fresh bootstrap
-python verify.py                    # verified reuse + fixed point + behavioral regressions
-python verify.py --full             # force cold + fixed point + full QEMU validation
+python verify.py                    # compile Gen 1 and Gen 2, check byte-identical fixed point
+python verify.py --cold             # cold bridge + byte-identical fixed point
+python test.py                      # all tests; uses the existing build/qi.exe, never builds
+python test.py --linux-vm           # same tests plus real Linux QEMU
 ```
 
 The default reuse mode (`--reuse-stage1` remains an explicit alias) checks SHA-256 of the frozen Seed and Stage 1 binaries,
 compares a fingerprint of all `stage0/*.py`, the frozen Stage1 snapshot,
 Python runtime/platform, and repository location. A missing/mismatching
 fingerprint falls back to the cold bootstrap. **Stage 2 is compiled only once
-in an ordinary build**; `verify.py`, `test.py`, or `build.py --verify-fixed-point`
-compile it a second time and require byte-identical output. Stage 0 reads its runtime
+in an ordinary build**; only `verify.py` compiles it a second time and
+requires byte-identical output. Stage 0 reads its runtime
 from `stage1/runtime/` rather than mutable `runtime/` so the frozen bridge is
 actually independent of future Stage 2 runtime changes.
 

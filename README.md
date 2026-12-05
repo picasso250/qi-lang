@@ -12,7 +12,8 @@ Prerequisites (initial cold bootstrap only): **Python 3.10+** (standard library 
 
 ```powershell
 python build.py                                           # fast: frozen Stage1 (cached) -> Stage2 gen1
-python test.py                                            # stage0 + fixed point + all self-hosted suites (including f32/f64)
+python verify.py                                          # rebuild and verify byte-identical self-hosting
+python test.py                                            # all language and compiler tests, no implicit build
 .\build\qi.exe check --error-format=json examples\00_hello_world.qi
 .\build\qi.exe build -o hello.exe examples\00_hello_world.qi
 .\build\qi.exe build --target linux -o hello-linux examples\00_hello_world.qi
@@ -93,7 +94,8 @@ and its limitations.
 Successful `python build.py` runs publish `build/metrics/bootstrap.json`:
 individual compiler phases actually run, each output's **byte size** and
 SHA-256, and the end-to-end time. The optional Stage 2 → Stage 2 phase
-appears only when `--verify-fixed-point` is requested by a verification gate. The JSON is validated by the quick test gate and is
+appears only when `python verify.py` successfully proves the fixed point.
+`test.py` validates report fields during regression testing. The JSON is
 published as a GitHub Actions artifact on each push. Historic build times
 must come from actual builds on comparable hardware; they cannot be inferred
 from Git source history. Details: [`docs/STAGE2.md`](docs/STAGE2.md).
@@ -164,11 +166,12 @@ compiler speed separately from development-loop time:
 
 ```
 python build.py                   # fast: verified frozen Stage 1 reuse, compile Gen 1 once
-python build.py --verify-fixed-point  # compile Gen 2, compare against Gen 1
-python build.py --cold            # force a fresh bootstrap (but no fixed-point check)
-python verify.py                  # reuse Stage 1, check fixed point + fast regressions
-python verify.py --full           # cold bootstrap, check fixed point + full tests + QEMU
-python verify.py --perf           # repeated real compiler check/emit/build benchmarks
+python build.py --cold            # force a fresh bootstrap, still compile only once
+python verify.py                  # rebuild Gen 1, then prove Gen 1 == Gen 2
+python verify.py --cold           # same proof from a fresh frozen bridge
+python test.py                    # all tests using current build/qi.exe; does not rebuild
+python test.py --linux-vm         # add actual Linux QEMU execution
+python tests/metrics/build_perf.py  # repeated real compiler benchmarks
 python tests/metrics/stage2.py --history 20  # Git-history LOC + code/spec tokens
 ```
 
@@ -182,10 +185,11 @@ an improvement in real compiler throughput.
 
 ## Design validation: measure, do not guess
 
-Run `python verify.py` for a fast cached-bootstrap + fixed-point + focused
-behavior gate, or `python verify.py --full` for **all** tests including Linux
-QEMU. `python verify.py --metrics` additionally compiles and executes five
-behaviorally checked reference tasks in **Qi, Go, and Rust**, then measures
+Run `python verify.py` for the self-hosting fixed-point proof. Use
+`python test.py` for all language regressions, or `python test.py --linux-vm`
+for actual Linux QEMU execution. `python tests/metrics/measure.py` additionally
+compiles and executes five behaviorally checked reference tasks in
+**Qi, Go, and Rust**, then measures
 source token counts with `cl100k_base` (optional Go/Rust/tiktoken install).
 
 `tests/metrics/cases.json` is the executable oracle: 3 input vectors per task,
