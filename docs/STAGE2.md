@@ -56,8 +56,8 @@ separate Stage 2 assembly/float-runtime tokens, **AI_SPEC tokens**, and per-file
 source counts. All categories use the same fixed `cl100k_base` tokenizer.
 All historical points are computed from actual Git tree objects, not copied
 from current files. Stage 1's frozen source/runtime is tracked in a separate
-bucket to avoid double-counting the compiler implementation. CI runs the
-history measurement for each pushed commit and uploads the JSON report.
+bucket to avoid double-counting the compiler implementation. Token history
+is generated on demand; CI instead checks native Windows and Linux compilers.
 
 A change in tokens is **not proof of a performance improvement**. Compare
 like-for-like behavior, correctness, self-hosting, end-to-end agent tool calls,

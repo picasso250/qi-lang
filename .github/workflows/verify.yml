@@ -30,22 +30,20 @@ jobs:
           name: qi-real-compiler-perf
           path: build/metrics/compile-perf.json
 
-  stage2-tokens:
+  verify-linux:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 30
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Install fixed BPE tokenizer
-        run: python -m pip install tiktoken==0.12.0
-      - name: Compare Stage 2 compiler and AI_SPEC tokens across commits
-        run: python tests/metrics/stage2.py --history 20
-      - name: Save the reproducible per-commit metrics
+      - name: Verify native Linux ELF self-hosting fixed point
+        run: python verify.py
+      - name: Run native Linux language regression tests
+        run: python test.py
+      - name: Publish Linux bootstrap timing and ELF sizes
         uses: actions/upload-artifact@v4
         with:
-          name: stage2-source-token-history
-          path: build/metrics/stage2-history.json
+          name: qi-bootstrap-linux
+          path: build/metrics/bootstrap.json

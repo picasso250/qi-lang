@@ -30,9 +30,9 @@ counts, and measured ratios are written to `build/metrics/latest.json`.
 The baseline is `tests/metrics/baseline.json`, and is not changed except by an
 explicit `--write-baseline` run that successfully verifies all 45 executions.
 The standard Qi-only test requires only the stdlib and the built Qi executable.
-Windows GitHub Actions runs `python verify.py` and `python test.py` as
-separate steps on pushes and pull requests, without requiring Go/Rust/QEMU or a
-tokenization dependency. Run `python tests/metrics/measure.py` separately for
+Windows and Linux GitHub Actions both run `python verify.py` and
+`python test.py` as separate steps on pushes and pull requests, without
+requiring Go/Rust/QEMU or a tokenization dependency. Run `python tests/metrics/measure.py` separately for
 cross-language comparisons.
 
 **What these numbers mean:**
