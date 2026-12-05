@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "base_commit": "bd63b11c6034395e8515d097e3c491f4e671b782",
-  "description": "Frozen Stage 1 source and embedded runtime. Never edit silently.",
+  "description": "Frozen Stage 1 bridge with intentional Windows UTF-8 command-line/path migration (2026-12-05); never edit silently.",
   "files_sha256": {
     "asm.qi": "c21377f318f24f625b62fddeb4f621028c4cc17df7fdd689b52dc601cbcfa3fa",
     "codegen.qi": "fbffcf1b96c4a14280606505643ddd76ae9b431ee70cb1ca39b083c28e9a1267",
@@ -11,7 +11,7 @@
     "fmt.qi": "ffcbc65a5e87d6784af0138e5ea46cbc2ba56d71a37f8cdf7e3760b7d74c7513",
     "lexer.qi": "5339b4354072ea9edd698f6e893cbc5761eb7c3f8c88d6786ad3994c6feb98c9",
     "parser.qi": "954ebd3bc8cd9f66e388fc101bb3931517cccb9d9064009315cbd930322eb04c",
-    "pe.qi": "39e5ccf87bbb3d7979b4bef024c8e3b2404bbc21afef38222982a2a868af6f4d",
+    "pe.qi": "43583ef78b8acb1dc7506450eeffd829cb4897dcc03524b1438caa532b0d740c",
     "qi.qi": "c5ad6824fa463bc456aa5a043555d7d562265af9ff5de17d0cc6e44910845fb8",
     "runtime/arr_push.asm": "fd44ad2f41c044353d719f667c07198e37e33584e6bcb6bf56625a152a18bb74",
     "runtime/bytes.asm": "803d87a8937500ef403463c56574021a149d2accfeddc837c7089d3ccc982229",
@@ -30,7 +30,8 @@
     "runtime/str_methods.asm": "ed7a6313bff72fc2cbe205553f9d2a7132d251e7cf8514f5f05afda607525950",
     "runtime/str_slice.asm": "81e72b0d0b7c093cd8ddbf9f21fa245c70283dc351123b867f00212978cb052e",
     "runtime/windows_net.asm": "137f72e63b9f001259333888d4ca1337eff4cedfc8ea6614434a9bd3e0d6ff03",
-    "runtime/windows_os.asm": "d10dfc823ece57add527ca644968f9b8daaebaa0517ac89187b12e6cd912672b",
+    "runtime/windows_os.asm": "7dfbf36c1caffa48da26c308e732d3e336170d5b31bb8421050d34f2c039cbce",
     "sema.qi": "9c1e2063940e7247097f24d48c0a2faa0be1315795ab3fd6918781ffe3e0dfa8"
-  }
+  },
+  "migration_note": "Windows GetCommandLineW UTF-8 conversion and CreateFileW Unicode path support; Stage0 and Stage1 PE import maps kept in sync. Frozen sources otherwise unchanged."
 }

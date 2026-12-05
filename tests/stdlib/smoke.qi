@@ -8,10 +8,18 @@ fun main(): void {
         assert(fs.exists("lib/fs/fs.qi"), "fs.exists")
     } else {
         assert(fs.is_dir("/"), "fs.is_dir")
-        assert(fs.exists("tests/stdlib/smoke.qi"), "fs.exists")
+        # Host CI has the repository; the tiny standalone Linux VM has /test.
+        if fs.exists("tests/stdlib/smoke.qi") {
+            assert(fs.exists("tests/stdlib/smoke.qi"), "fs.exists host")
+        } else {
+            assert(fs.exists("/test"), "fs.exists VM")
+        }
     }
     assert(!fs.exists("missing-file-qi-test"), "fs.exists missing")
     let file = "build/qi-stdlib-smoke.tmp"
+    if host_os() == "linux" && !fs.exists("tests/stdlib/smoke.qi") {
+        file = "/qi-stdlib-smoke.tmp"
+    }
     let data = bytes("Qi standard library prototype!")
     let written = fs.write(file, data)
     match written {

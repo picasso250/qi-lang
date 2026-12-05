@@ -3,6 +3,9 @@ import "std/fs" as filesystem
 
 fun main(): void {
     let path = "build/m9-2-import.tmp"
+    if host_os() == "linux" && !filesystem.exists("tests/m9_2/cross_pkg.qi") {
+        path = "/m9-2-import.tmp"
+    }
     # The same structural error set regardless of function name or origin order.
     let got = if true { app.first(path) } else { app.second(path) }
     match got {
