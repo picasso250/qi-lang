@@ -157,6 +157,7 @@ fun read_request(stream: net.TcpStream): !Request {
 fun reason(status: i64): str {
     if status == 200 { ret "OK" }
     if status == 201 { ret "Created" }
+    if status == 202 { ret "Accepted" }
     if status == 204 { ret "No Content" }
     if status == 301 { ret "Moved Permanently" }
     if status == 302 { ret "Found" }

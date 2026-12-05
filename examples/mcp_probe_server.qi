@@ -1,0 +1,202 @@
+import "std/os"
+import "std/net"
+import "std/encoding/json"
+import "../lib/http"
+
+# MCP protocol probe, NOT a production MCP server. No tools/call, OAuth or SSE.
+# Only serves loopback, accepts no browser Origin, and advertises zero tools.
+fun reply(status: i64, body: str): http.Response {
+    ret http.Response { status: status, content_type: "application/json", body: body }
+}
+
+fun encode(v: json.Value): str {
+    ret json.stringify(v) ?? panic("JSON serialization failed")
+}
+
+fun response(id: json.Value, result: json.Value): http.Response {
+    let object: map[str, json.Value] = {}
+    object.set("jsonrpc", json.Value.String("2.0"))
+    object.set("id", id)
+    object.set("result", result)
+    ret reply(200, encode(json.Value.Object(object)))
+}
+
+fun rpc_error(id: json.Value, code: i64, message: str, status: i64): http.Response {
+    let error_obj: map[str, json.Value] = {}
+    error_obj.set("code", json.int(code))
+    error_obj.set("message", json.Value.String(message))
+    let object: map[str, json.Value] = {}
+    object.set("jsonrpc", json.Value.String("2.0"))
+    object.set("id", id)
+    object.set("error", json.Value.Object(error_obj))
+    ret reply(status, encode(json.Value.Object(object)))
+}
+
+fun protocol_error(id: json.Value, requested: str): http.Response {
+    let data: map[str, json.Value] = {}
+    data.set("requested", json.Value.String(requested))
+    data.set("supported", json.Value.Array([json.Value.String("2026-07-28"), json.Value.String("2025-11-25")]))
+    let error_obj: map[str, json.Value] = {}
+    error_obj.set("code", json.int(-32022))
+    error_obj.set("message", json.Value.String("Unsupported protocol version"))
+    error_obj.set("data", json.Value.Object(data))
+    let object: map[str, json.Value] = {}
+    object.set("jsonrpc", json.Value.String("2.0"))
+    object.set("id", id)
+    object.set("error", json.Value.Object(error_obj))
+    ret reply(400, encode(json.Value.Object(object)))
+}
+
+fun server_identity(): json.Value {
+    let fields: map[str, json.Value] = {}
+    fields.set("name", json.Value.String("qi-mcp-probe"))
+    fields.set("version", json.Value.String("0.1.0"))
+    ret json.Value.Object(fields)
+}
+
+fun capabilities(): json.Value {
+    let fields: map[str, json.Value] = {}
+    fields.set("tools", json.Value.Object({}))
+    ret json.Value.Object(fields)
+}
+
+fun with_identity(result: map[str, json.Value]): json.Value {
+    let meta: map[str, json.Value] = {}
+    meta.set("io.modelcontextprotocol/serverInfo", server_identity())
+    result.set("_meta", json.Value.Object(meta))
+    ret json.Value.Object(result)
+}
+
+fun initialize(id: json.Value): http.Response {
+    let fields: map[str, json.Value] = {}
+    fields.set("protocolVersion", json.Value.String("2025-11-25"))
+    fields.set("capabilities", capabilities())
+    fields.set("serverInfo", server_identity())
+    ret response(id, json.Value.Object(fields))
+}
+
+fun discover(id: json.Value): http.Response {
+    let fields: map[str, json.Value] = {}
+    fields.set("supportedVersions", json.Value.Array([json.Value.String("2026-07-28"), json.Value.String("2025-11-25")]))
+    fields.set("capabilities", capabilities())
+    ret response(id, with_identity(fields))
+}
+
+fun tools_list(id: json.Value, modern: bool): http.Response {
+    let fields: map[str, json.Value] = {}
+    fields.set("tools", json.Value.Array([]))
+    if modern { ret response(id, with_identity(fields)) }
+    ret response(id, json.Value.Object(fields))
+}
+
+fun local_host(host: str): bool {
+    if host == "localhost" || host == "127.0.0.1" { ret true }
+    let port = ""
+    if host.starts_with("localhost:") { port = host[10..] }
+    if host.starts_with("127.0.0.1:") { port = host[10..] }
+    let n = parse_i64(port) ?? -1
+    ret n > 0 && n <= 65535
+}
+
+fun valid_id(id: json.Value): bool {
+    if id.kind() == "string" { ret true }
+    if id.kind() == "number" { ret id.as_i64() != none }
+    ret false
+}
+
+fun route(request: http.Request): http.Response {
+    if request.target == "/health" && request.method == "GET" {
+        ret http.Response { status: 200, content_type: "text/plain; charset=utf-8", body: "ok\n" }
+    }
+    if request.target != "/mcp" {
+        ret http.Response { status: 404, content_type: "text/plain; charset=utf-8", body: "Not Found\n" }
+    }
+    if !local_host(request.host) || request.headers.has("origin") {
+        ret http.Response { status: 403, content_type: "text/plain; charset=utf-8", body: "Forbidden\n" }
+    }
+    if request.method != "POST" {
+        ret http.Response { status: 405, content_type: "text/plain; charset=utf-8", body: "Method Not Allowed\n" }
+    }
+    if (request.headers.get("content-type") ?? "") != "application/json" {
+        ret rpc_error(json.Value.Null, -32600, "Content-Type must be application/json", 400)
+    }
+    let accept = request.headers.get("accept") ?? ""
+    if !accept.contains("application/json") || !accept.contains("text/event-stream") {
+        ret rpc_error(json.Value.Null, -32600, "Accept must include application/json and text/event-stream", 400)
+    }
+    let raw = str_new(request.body.data, request.body.len)
+    let payload = match json.parse(raw) {
+        ok(v) => v
+        err(e) => ret rpc_error(json.Value.Null, -32700, "Parse error", 400)
+    }
+    if payload.kind() != "object" { ret rpc_error(json.Value.Null, -32600, "Invalid Request", 400) }
+    if ((payload.get("jsonrpc") ?? json.Value.Null).as_str() ?? "") != "2.0" {
+        ret rpc_error(json.Value.Null, -32600, "Invalid Request", 400)
+    }
+    let method = (payload.get("method") ?? json.Value.Null).as_str() ?? ""
+    if method.len == 0 { ret rpc_error(json.Value.Null, -32600, "Invalid Request", 400) }
+    let id = payload.get("id") ?? json.Value.Null
+    let has_id = match payload.get("id") {
+        some(found) => true
+        none => false
+    }
+    if has_id && !valid_id(id) { ret rpc_error(json.Value.Null, -32600, "Invalid Request id", 400) }
+    let version = request.headers.get("mcp-protocol-version") ?? ""
+    if version == "" && method != "initialize" {
+        ret rpc_error(id, -32020, "Missing MCP-Protocol-Version header", 400)
+    }
+    let modern = version == "2026-07-28"
+    if modern {
+        let params = payload.get("params") ?? json.Value.Null
+        let meta = params.get("_meta") ?? json.Value.Null
+        let body_version = (meta.get("io.modelcontextprotocol/protocolVersion") ?? json.Value.Null).as_str() ?? ""
+        if body_version != version || (request.headers.get("mcp-method") ?? "") != method {
+            ret rpc_error(id, -32020, "MCP metadata/header mismatch", 400)
+        }
+        if (meta.get("io.modelcontextprotocol/clientCapabilities") ?? json.Value.Null).kind() != "object" {
+            ret rpc_error(id, -32602, "Missing client capabilities", 400)
+        }
+    } else if version != "" && version != "2025-11-25" {
+        ret protocol_error(id, version)
+    }
+    if !has_id {
+        if !modern && method == "notifications/initialized" {
+            ret reply(202, "")
+        }
+        ret rpc_error(json.Value.Null, -32600, "Unexpected notification", 400)
+    }
+    if method == "initialize" && !modern {
+        let params = payload.get("params") ?? json.Value.Null
+        let good_version = (params.get("protocolVersion") ?? json.Value.Null).kind() == "string"
+        let good_caps = (params.get("capabilities") ?? json.Value.Null).kind() == "object"
+        let good_client = (params.get("clientInfo") ?? json.Value.Null).kind() == "object"
+        if !good_version || !good_caps || !good_client {
+            ret rpc_error(id, -32602, "Invalid initialize params", 200)
+        }
+        ret initialize(id)
+    }
+    if method == "server/discover" && modern { ret discover(id) }
+    if method == "tools/list" && (modern || version == "2025-11-25") {
+        ret tools_list(id, modern)
+    }
+    if modern { ret rpc_error(id, -32601, "Method not found", 404) }
+    ret rpc_error(id, -32601, "Method not found", 200)
+}
+
+fun main(): void {
+    let args = os.args()
+    let port = 0
+    let count = 0
+    if args.len >= 2 { port = parse_i64(args[1]) ?? panic("invalid port") }
+    if args.len >= 3 { count = parse_i64(args[2]) ?? panic("invalid request count") }
+    if count < 0 { panic("negative request count") }
+    let listener = net.listen("127.0.0.1", port) ?? panic("listen failed")
+    let bound = listener.local_port() ?? panic("local_port failed")
+    println("QI_MCP_LISTEN " + itoa(bound))
+    if count == 0 {
+        http.serve(listener, route) ?? panic("serve failed")
+    } else {
+        for i in 0..count { http.serve_one(listener, route) ?? panic("serve_one failed") }
+    }
+    listener.close() ?? panic("listener close failed")
+}
