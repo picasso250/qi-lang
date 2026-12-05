@@ -28,11 +28,10 @@ EXEC_TIMEOUT = 2
 
 def cases() -> list[tuple[str, Path]]:
     found = []
-    for suite, directory in (
-        ("examples", ROOT / "examples"),
-        ("e2e", ROOT / "tests" / "e2e" / "pass"),
-    ):
-        found.extend((suite, path) for path in sorted(directory.glob("*.qi")))
+    # Frozen Stage 0 is a bootstrap bridge, not the judge for modern Qi.
+    # Only the original numbered examples stay within its syntax subset.
+    found.extend(("examples", path) for path in sorted((ROOT / "examples").glob("[0-9][0-9]_*.qi")))
+    found.extend(("e2e", path) for path in sorted((ROOT / "tests" / "e2e" / "pass").glob("*.qi")))
     return found
 
 

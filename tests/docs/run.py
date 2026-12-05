@@ -132,6 +132,19 @@ def main() -> None:
                                     capture_output=True, text=True, timeout=25)
             assert result.returncode == 0, (file, result.stdout, result.stderr)
     print('PASS docs examples: fs, os, net, flag, csv, base64, json checked by actual Qi compiler')
+    # The showcase's principal !T example must not drift into untested pseudocode.
+    showcase = (ROOT / 'docs/showcase.html').read_text(encoding='utf8')
+    demo = ROOT / 'examples/showcase_open_error.qi'
+    assert '01.5 / One Error Pipeline' in showcase and 'examples/showcase_open_error.qi' in showcase
+    assert '03 · !T &amp; ? 开放错误' in showcase
+    for target in ('windows', 'linux'):
+        check = subprocess.run([str(COMPILER), 'check', '--target', target, str(demo)],
+                               cwd=ROOT, capture_output=True, text=True, timeout=25)
+        assert check.returncode == 0 and check.stdout.strip() == 'OK', (target, check.stdout, check.stderr)
+    native = subprocess.run([str(COMPILER), 'test', str(demo)], cwd=ROOT,
+                            capture_output=True, text=True, timeout=25)
+    assert native.returncode == 0 and '1 passed, 0 failed' in native.stdout, (native.stdout, native.stderr)
+    print('PASS showcase !T + ? example: Windows/Linux typecheck + native error-propagation test')
     print('PASS Qi standard library HTML documentation')
 
 

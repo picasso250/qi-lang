@@ -1,0 +1,210 @@
+# Small HTTP/1.1 response-only server atop lib/net (no compiler/runtime changes).
+# One request per connection, explicit Connection: close; GET and HEAD only.
+import "../net"
+
+pub enum Error {
+    BadRequest
+    HeadersTooLarge
+    UnsupportedVersion
+    InvalidResponse
+}
+
+pub fun (e: Error) message(): str {
+    ret match e {
+        Error.BadRequest => "malformed or unsupported HTTP request"
+        Error.HeadersTooLarge => "HTTP header section exceeds 8192 bytes"
+        Error.UnsupportedVersion => "only HTTP/1.1 is supported"
+        Error.InvalidResponse => "invalid HTTP response status or content type"
+    }
+}
+
+pub type Request {
+    method: str
+    target: str
+    host: str
+}
+
+pub type Response {
+    status: i64
+    content_type: str
+    body: str
+}
+
+fun ascii_lower(text: str): str {
+    let result: list[u8] = []
+    for b in bytes(text) {
+        if b >= 'A' && b <= 'Z' {
+            push(result, u8(i64(b) + 32))
+        } else {
+            push(result, b)
+        }
+    }
+    ret str_new(result.data, result.len)
+}
+
+# HTTP token characters (RFC 9110 tchar); field names are case-insensitive.
+fun valid_token(name: str): bool {
+    if name.len == 0 { ret false }
+    for b in bytes(name) {
+        if (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') {
+            continue
+        }
+        if b == u8(33) || b == u8(35) || b == u8(36) || b == u8(37) || b == u8(38) || b == u8(39) || b == u8(42) || b == u8(43) || b == u8(45) || b == u8(46) || b == u8(94) || b == u8(95) || b == u8(96) || b == u8(124) || b == u8(126) {
+            continue
+        }
+        ret false
+    }
+    ret true
+}
+
+# Only the header section is parsed; no request bodies or chunked coding.
+# This deliberately small subset closes the connection after every response.
+pub fun parse_request(raw: str): !Request {
+    if !raw.ends_with("\r\n\r\n") { err Error.BadRequest }
+    if raw.len > 8192 { err Error.HeadersTooLarge }
+    let lines = raw.split("\r\n")
+    if lines.len < 4 { err Error.BadRequest }
+    let parts = lines[0].split(" ")
+    if parts.len != 3 || parts[0].len == 0 || parts[1].len == 0 { err Error.BadRequest }
+    let method = parts[0]
+    if !valid_token(method) { err Error.BadRequest }
+    if !parts[1].starts_with("/") { err Error.BadRequest }
+    for b in bytes(parts[1]) {
+        if b < u8(33) || b == u8(127) { err Error.BadRequest }
+    }
+    if parts[2] != "HTTP/1.1" { err Error.UnsupportedVersion }
+
+    let hosts = 0
+    let host = ""
+    let length_seen = false
+    for i in 1..lines.len {
+        let line = lines[i]
+        if line.len == 0 { break }
+        # Reject bare LF, folded fields, controls and whitespace before ':'.
+        for b in bytes(line) {
+            if (b < u8(32) && b != u8(9)) || b == u8(127) { err Error.BadRequest }
+        }
+        let colon = line.find(":") ?? err Error.BadRequest
+        let name = line[0..colon]
+        if !valid_token(name) { err Error.BadRequest }
+        let value = line[colon + 1..].trim()
+        let key = ascii_lower(name)
+        if key == "host" {
+            hosts += 1
+            if hosts != 1 || value.len == 0 || value.contains(",") { err Error.BadRequest }
+            for b in bytes(value) {
+                if b <= u8(32) || b >= u8(127) { err Error.BadRequest }
+            }
+            host = value
+        }
+        if key == "transfer-encoding" { err Error.BadRequest }
+        if key == "content-length" {
+            if length_seen || value != "0" { err Error.BadRequest }
+            length_seen = true
+        }
+    }
+    if hosts != 1 { err Error.BadRequest }
+    ret Request { method: method, target: parts[1], host: host }
+}
+
+fun read_request(stream: net.TcpStream): !Request {
+    let data: list[u8] = []
+    let buf = list_fill(1024, u8(0))
+    for true {
+        let n = stream.read(buf)?
+        if n == 0 { err Error.BadRequest }
+        for i in 0..n {
+            push(data, buf[i])
+            if data.len > 8192 { err Error.HeadersTooLarge }
+            if data.len >= 4 && data[data.len - 4] == u8(13) && data[data.len - 3] == u8(10) && data[data.len - 2] == u8(13) && data[data.len - 1] == u8(10) {
+                ret parse_request(str_new(data.data, data.len))?
+            }
+        }
+    }
+}
+
+fun reason(status: i64): str {
+    if status == 200 { ret "OK" }
+    if status == 201 { ret "Created" }
+    if status == 204 { ret "No Content" }
+    if status == 301 { ret "Moved Permanently" }
+    if status == 302 { ret "Found" }
+    if status == 400 { ret "Bad Request" }
+    if status == 403 { ret "Forbidden" }
+    if status == 404 { ret "Not Found" }
+    if status == 405 { ret "Method Not Allowed" }
+    if status == 431 { ret "Request Header Fields Too Large" }
+    if status == 500 { ret "Internal Server Error" }
+    if status == 505 { ret "HTTP Version Not Supported" }
+    ret "Status"
+}
+
+fun send_response(stream: net.TcpStream, response: Response, head_only: bool): !void {
+    if response.status < 200 || response.status > 599 { err Error.InvalidResponse }
+    if response.content_type.contains("\r") || response.content_type.contains("\n") { err Error.InvalidResponse }
+    if response.status == 204 && response.body.len != 0 { err Error.InvalidResponse }
+    let header = "HTTP/1.1 " + itoa(response.status) + " " + reason(response.status) + "\r\n"
+    header += "Content-Type: " + response.content_type + "\r\n"
+    if response.status != 204 {
+        header += "Content-Length: " + itoa(response.body.len) + "\r\n"
+    }
+    if response.status == 405 { header += "Allow: GET, HEAD\r\n" }
+    header += "Connection: close\r\n\r\n"
+    let encoded = bytes(header)
+    stream.write_all(encoded[..])?
+    if !head_only && response.body.len > 0 {
+        let content = bytes(response.body)
+        stream.write_all(content[..])?
+    }
+    ret
+}
+
+fun serve_stream(stream: net.TcpStream, handler: fun(Request): Response): !void {
+    match read_request(stream) {
+        ok(request) => {
+            if request.method == "GET" || request.method == "HEAD" {
+                send_response(stream, handler(request), request.method == "HEAD")?
+            } else {
+                send_response(stream, Response { status: 405, content_type: "text/plain; charset=utf-8", body: "Method Not Allowed\n" }, false)?
+            }
+        }
+        err(e) => {
+            match e.as(Error) {
+                some(issue) => {
+                    let status = match issue {
+                        Error.BadRequest => 400
+                        Error.HeadersTooLarge => 431
+                        Error.UnsupportedVersion => 505
+                        Error.InvalidResponse => 500
+                    }
+                    send_response(stream, Response { status: status, content_type: "text/plain; charset=utf-8", body: reason(status) + "\n" }, false)?
+                }
+                none => err e
+            }
+        }
+    }
+    ret
+}
+
+# Accept exactly one connection. Always close the accepted socket, including
+# on read/parse/write errors; the listener stays open for subsequent clients.
+pub fun serve_one(listener: net.TcpListener, handler: fun(Request): Response): !void {
+    let stream = listener.accept()?
+    let outcome = serve_stream(stream, handler)
+    let close_outcome = stream.close()
+    match outcome {
+        ok(_) => {
+            close_outcome?
+            ret
+        }
+        err(e) => {
+            # Never mask the original request/response failure with a close error.
+            err e
+        }
+    }
+}
+
+# Sequential, blocking server; caller owns listener lifetime and shutdown.
+pub fun serve(listener: net.TcpListener, handler: fun(Request): Response): !void {
+    for true { serve_one(listener, handler)? }
+}
