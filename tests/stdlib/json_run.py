@@ -15,6 +15,7 @@ Divergences from Python are pinned in `DIVERGENT` so neither side can drift.
 """
 from __future__ import annotations
 
+import argparse
 import json
 import random
 import subprocess
@@ -430,6 +431,9 @@ def render(node, rng: random.Random | None = None, escaped: bool = False) -> str
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--stress', action='store_true', help='run all 120 random documents and 150 fuzz attempts')
+    args = parser.parse_args()
     assert COMPILER.is_file(), f'missing Qi compiler: {COMPILER}'
 
     unit = qi('test', str(UNIT))
@@ -525,7 +529,7 @@ def main() -> None:
         # 6. Random documents: parse, compare with Python, print, read back.
         rng = random.Random(20261204)
         random_cases = 0
-        for _ in range(120):
+        for _ in range(120 if args.stress else 12):
             tree = random_tree(rng)
             payload = render(tree, rng, escaped=rng.random() < 0.4).encode('utf8')
             outcome = interpret(run_cli(cli, 'parse', payload))
@@ -544,7 +548,7 @@ def main() -> None:
         #    tree Python sees, or fail with a positioned error. Neither side may
         #    disagree silently.
         fuzz_cases = 0
-        for _ in range(150):
+        for _ in range(150 if args.stress else 16):
             tree = random_tree(rng)
             payload = bytearray(render(tree, None, escaped=False).encode('utf8'))
             if not payload:

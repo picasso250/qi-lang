@@ -169,8 +169,10 @@ python build.py                   # fast: verified frozen Stage 1 reuse, compile
 python build.py --cold            # force a fresh bootstrap, still compile only once
 python verify.py                  # rebuild Gen 1, then prove Gen 1 == Gen 2
 python verify.py --cold           # same proof from a fresh frozen bridge
-python test.py                    # all tests using current build/qi.exe; does not rebuild
-python test.py --linux-vm         # add actual Linux QEMU execution
+python test.py                    # default language regression suite (fast randomized sample)
+python test.py --stress           # extended Base64/JSON random and fuzz cases
+python test.py --linux-vm         # also execute real Linux QEMU tests
+python tests/metrics/run.py      # on-demand metrics and backend parity checks
 python tests/metrics/build_perf.py  # repeated real compiler benchmarks
 python tests/metrics/stage2.py --history 20  # Git-history LOC + code/spec tokens
 ```
@@ -454,9 +456,9 @@ readable sentence.
 
 `python tests/stdlib/base64_run.py` runs 16 in-process tests, builds the CLI for
 Windows PE and Linux ELF, and executes it natively over 18 fixed vectors and 16
-error positions. It diffs 300 random payloads against Python's `base64` module
-in both directions — Qi reads Python's output, Python reads Qi's — and pins the
-5 documented divergences, so neither side can drift silently.
+error positions. The default suite diffs 16 seeded random payloads against
+Python's `base64` module in both directions, and `--stress` checks all 300
+payloads. Five documented divergences remain pinned in both modes.
 
 ## M9.7: std/encoding/json — RFC 8259 JSON
 
@@ -511,10 +513,11 @@ Windows PE and Linux ELF, and executes it natively over 43 fixed documents and
 62 pinned error positions. It diffs Qi against Python's `json` module in both
 directions — the same tree from the same text, Qi's output read back by Python,
 Python's canonical rendering matched byte for byte — keeps 29 exact number
-spellings, parses 120 randomised documents and 149 byte-level fuzz cases, pins
-5 documented divergences, and round-trips 512-deep and 2000-wide values. The
-same assertions also run on a real Linux kernel as part of
-`python tests/linux_vm/run.py`.
+spellings, parses 12 seeded random documents and fuzzes up to 16 mutated
+inputs by default. `--stress` restores 120 random documents and 150 mutation
+attempts (149 in the current seeded sample). Both modes pin 5 documented
+divergences and round-trip 512-deep and 2000-wide values. The same Qi
+semantics are exercised on real Linux in `python tests/linux_vm/run.py`.
 
 ## Direct map iteration: `for k, v in m`
 

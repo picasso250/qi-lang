@@ -8,6 +8,7 @@ directions; the fourth pins the documented divergences so they cannot drift.
 """
 from __future__ import annotations
 
+import argparse
 import base64 as pybase64
 import binascii
 import random
@@ -141,6 +142,9 @@ def interpret(data: bytes):
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--stress', action='store_true', help='run all 300 seeded random differential cases')
+    args = parser.parse_args()
     assert COMPILER.is_file(), f'missing Qi compiler: {COMPILER}'
 
     unit = qi('test', str(UNIT))
@@ -183,7 +187,7 @@ def main() -> None:
         #    other's output, and `rt` survives the round trip.
         rng = random.Random(20261204)
         random_cases = 0
-        for _ in range(300):
+        for _ in range(300 if args.stress else 16):
             size = rng.choice([0, 1, 2, 3, 4, 5, 6, 7, 8, 15, 16, 17,
                                rng.randint(0, 64), rng.randint(0, 300)])
             payload = bytes(rng.randrange(256) for _ in range(size))

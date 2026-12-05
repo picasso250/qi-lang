@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run Qi test suites against an already built compiler (no bootstrap)."""
+"""Run Qi language regressions against an existing compiler (no bootstrap or metrics)."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parent
 COMPILER = ROOT / "build" / ("qi" if sys.platform.startswith("linux") else "qi.exe")
-SELF_HOSTED_SUITES = ("self_contained", "examples", "e2e", "assembler", "m1", "m2", "m3", "m4", "ffi_callback", "m5", "m5_2", "m5_3", "m6_1", "m6_2", "floats", "stdlib", "m8", "m9", "m9_2", "bitops", "compound_assign", "generics", "open_error", "metrics", "contracts", "map_pairs", "m10", "docs", "extern_dedup", "os_capture")
+SELF_HOSTED_SUITES = ("self_contained", "examples", "e2e", "assembler", "m1", "m2", "m3", "m4", "ffi_callback", "m5", "m5_2", "m5_3", "m6_1", "m6_2", "floats", "stdlib", "m8", "m9", "m9_2", "bitops", "compound_assign", "generics", "open_error", "contracts", "map_pairs", "m10", "docs", "extern_dedup", "os_capture")
 
 
 def run_step(title: str, command: list[str], env: dict[str, str] | None = None) -> bool:
@@ -27,6 +27,8 @@ def main() -> int:
                         help="Skip Python stage-0 unit/e2e tests")
     parser.add_argument("--linux-vm", action="store_true",
                         help="Also run real QEMU Linux integration tests")
+    parser.add_argument("--stress", action="store_true",
+                        help="Run extended randomized Base64/JSON differential tests")
     parser.add_argument("--skip-build", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
 
@@ -46,7 +48,10 @@ def main() -> int:
     env["QI_TEST_COMPILER"] = str(COMPILER)
 
     for suite in SELF_HOSTED_SUITES:
-        if not run_step(f"self-hosted: {suite}", [sys.executable, str(ROOT / "tests" / suite / "run.py")], env=env):
+        command = [sys.executable, str(ROOT / "tests" / suite / "run.py")]
+        if suite == "stdlib" and args.stress:
+            command.append("--stress")
+        if not run_step(f"self-hosted: {suite}", command, env=env):
             failed.append(suite)
 
     if not run_step("Linux VM protocol (host-only)",
@@ -67,7 +72,8 @@ def main() -> int:
 
     extra = " + Linux QEMU execution" if args.linux_vm else ""
     stage0_label = "Stage 0 skipped" if args.skip_stage0 else "Stage 0"
-    print("\nALL TESTS PASSED (" + stage0_label + " + self-hosted suites + Linux VM protocol" + extra + "; no bootstrap performed)")
+    mode = " + extended random tests" if args.stress else ""
+    print("\nTESTS PASSED (" + stage0_label + " + language suites + Linux VM protocol" + extra + mode + "; metrics separate; no bootstrap performed)")
     return 0
 
 

@@ -15,8 +15,10 @@ Run from the repository root:
 
 ```
 python verify.py                     # cached bridge + byte-identical fixed-point proof
-python test.py                       # all Qi language regressions (requires built compiler)
-python test.py --linux-vm            # same tests plus actual Linux QEMU
+python test.py                       # default Qi language regressions; no metric suite
+python test.py --stress              # full seeded Base64/JSON stress cases
+python test.py --linux-vm            # language regressions plus actual Linux QEMU
+python tests/metrics/run.py          # optional Qi metrics + backend-parity checks
 python tests/metrics/measure.py      # optionally compare Go/Rust/Qi source tokens
 python tests/metrics/measure.py --max-qi-growth 0.15  # optional token growth gate
 python tests/metrics/measure.py --write-baseline       # deliberately reset baseline
@@ -29,7 +31,9 @@ name, tokenizer version, per-case source hashes, nonblank LOC, exact token
 counts, and measured ratios are written to `build/metrics/latest.json`.
 The baseline is `tests/metrics/baseline.json`, and is not changed except by an
 explicit `--write-baseline` run that successfully verifies all 45 executions.
-The standard Qi-only test requires only the stdlib and the built Qi executable.
+The optional Qi metrics runner requires only the stdlib and the built Qi executable,
+and should normally follow `python verify.py` because it checks the bootstrap
+report. It includes backend byte-parity tests, but is not a default CI gate.
 Windows and Linux GitHub Actions both run `python verify.py` and
 `python test.py` as separate steps on pushes and pull requests, without
 requiring Go/Rust/QEMU or a tokenization dependency. Run `python tests/metrics/measure.py` separately for
