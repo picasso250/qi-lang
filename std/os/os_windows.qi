@@ -110,7 +110,16 @@ pub fun capture_command_line(executable: str, command_line: str, max_bytes: i64,
         }
         let available = list_fill(8, u8(0))
         let peek = PeekNamedPipe(read_handle, 0, 0, 0, available.data, 0)
-        if peek != 0 && capture_get_u64(available, 0) > 0 {
+        if peek == 0 {
+            # ERROR_BROKEN_PIPE (109) / ERROR_NO_DATA (232): the child has
+            # closed its stdout. This is normal EOF, including before the
+            # process itself becomes signaled; still wait/check exit below.
+            let peek_error = GetLastError()
+            if peek_error == 109 || peek_error == 232 { break }
+            failure = peek_error
+            break
+        }
+        if capture_get_u64(available, 0) > 0 {
             let wanted = capture_get_u64(available, 0)
             if wanted > 4096 { wanted = 4096 }
             if ReadFile(read_handle, buffer.data, wanted, count_buf.data, 0) == 0 {
@@ -128,12 +137,8 @@ pub fun capture_command_line(executable: str, command_line: str, max_bytes: i64,
             let done = WaitForSingleObject(process, 0)
             if done == 0 {
                 # Check if a terminated process still has pending bytes.
-                if peek == 0 || capture_get_u64(available, 0) == 0 { break }
+                if capture_get_u64(available, 0) == 0 { break }
             } else if done != 258 {  # WAIT_TIMEOUT
-                failure = GetLastError()
-                break
-            }
-            if peek == 0 && done != 0 {
                 failure = GetLastError()
                 break
             }

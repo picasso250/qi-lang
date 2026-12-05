@@ -1,5 +1,8 @@
 # Windows-only: report the untouched UTF-16 command-line as UTF-8.
 # GetCommandLineW is independent of the program's argv parsing convention.
+extern "kernel32.dll" fun GetStdHandle(kind: i64): i64
+extern "kernel32.dll" fun CloseHandle(handle: i64): i64
+extern "kernel32.dll" fun Sleep(ms: i64): void
 extern "kernel32.dll" fun GetCommandLineW(): i64
 extern "kernel32.dll" fun WideCharToMultiByte(code_page: i64, flags: i64, source: i64, source_length: i64, output: i64, output_capacity: i64, default_char: i64, used_default: i64): i64
 
@@ -11,4 +14,9 @@ fun main(): void {
     let converted = WideCharToMultiByte(65001, 0, wide, -1, result.data, needed, 0, 0)
     assert(converted == needed)
     println("RAW=" + str_new(result.data, needed - 1))
+    # Close stdout before process exit, forcing parent to see
+    # ERROR_BROKEN_PIPE (109) while WaitForSingleObject is still WAIT_TIMEOUT.
+    # This is EOF, not an OS capture failure.
+    assert(CloseHandle(GetStdHandle(-11)) != 0)
+    Sleep(150)
 }
