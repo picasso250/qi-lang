@@ -69,10 +69,15 @@ def main() -> None:
     legacy_hash = hashlib.sha256(legacy.read_bytes()).hexdigest()
     if expected != actual or expected != legacy_hash:
         raise RuntimeError('backends differ, or self-hosted compiler is not byte-identical (fixed-point failure)')
-    result = subprocess.run([str(exe), 'check', 'tests/metrics/cases/even_sum/qi.qi'],
+    # The benchmarked compiler lives in build/perf/, not build/. Its default
+    # ../std discovery path therefore differs from the installed compiler.
+    # Keep the input check meaningful by passing the real standard-library root.
+    result = subprocess.run([str(exe), 'check', '--std-root', str(ROOT / 'std'),
+                             'tests/metrics/cases/even_sum/qi.qi'],
                             cwd=ROOT, capture_output=True, timeout=15)
     if result.returncode or result.stdout.strip() != b'OK':
-        raise RuntimeError('benchmarked compiler binary fails ordinary source check')
+        detail = (result.stdout + result.stderr).decode('utf8', errors='replace')[:700]
+        raise RuntimeError('benchmarked compiler fails ordinary source check: ' + detail)
     medians = {name: round(statistics.median(times), 6) for name, times in samples.items()}
     record = {
         'schema': 1, 'platform': sys.platform,

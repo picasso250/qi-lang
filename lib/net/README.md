@@ -26,18 +26,18 @@ fun main(): void {
 
 API:
 
-- `net.parse_ipv4(s): result[i64, net.Error]`: strict dotted decimal IPv4,
+- `net.parse_ipv4(s): !i64`: strict dotted decimal IPv4,
   four 1–3 digit octets, no sign, whitespace or leading zeros (except `0`).
-- `net.listen(ip, port): result[net.TcpListener, net.Error]`, port 0 requests
+- `net.listen(ip, port): !net.TcpListener`, port 0 requests
   an ephemeral port; `listener.local_port()`, `listener.accept()`.
-- `net.connect(ip, port): result[net.TcpStream, net.Error]`.
-- `stream.read(buffer: list[u8]): result[i64, net.Error]` receives **up to**
+- `net.connect(ip, port): !net.TcpStream`.
+- `stream.read(buffer: list[u8]): !i64` receives **up to**
   `buffer.len` bytes, returning 0 for EOF. Empty receive buffers are rejected.
-- `stream.write_some(data: slice[u8]): result[i64, net.Error]` may return fewer
+- `stream.write_some(data: slice[u8]): !i64` may return fewer
   bytes than requested; `stream.write_all(data: slice[u8])` loops to completion
   or returns an error (including zero-progress send). A `list[u8]` becomes a
   slice with `data[..]`.
-- `stream.close()` and `listener.close()` return `result[void, net.Error]`.
+- `stream.close()` and `listener.close()` return `!void`.
   A successful `close()` sets the receiver's handle to `-1`; further operations
   on **that same receiver** return `net.Error.Closed`. This does **not** provide
   exclusive ownership: copied or manually duplicated `TcpStream` / `TcpListener`
@@ -59,7 +59,8 @@ lazy WSAStartup + ws2_32.dll. There is no automatic WSACleanup; handles are
 explicitly closed and the system unloads Winsock on process exit.
 
 Non-goals: DNS, TLS, IPv6, UDP, async IO, timeouts, socket ownership tracking,
-thread-safety, and HTTP. Network operations block until the OS completes or
+thread-safety, and HTTP in the TCP layer (the separate pure-Qi `lib/http`
+package now implements a small HTTP/1.1 GET/HEAD close-after-response server). Network operations block until the OS completes or
 errors. Multi-process tests are externally bounded by a host-side timeout.
 Raw error codes are negative and OS-specific; even categorized errors may
 need platform-specific handling for less-common failures.

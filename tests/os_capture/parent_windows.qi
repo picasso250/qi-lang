@@ -3,7 +3,10 @@ import "std/os"
 fun capture(exe: str, raw_line: str, limit: i64, timeout: i64): os.Captured {
     match os.capture_command_line(exe, raw_line, limit, timeout) {
         ok(result) => ret result
-        err(e) => panic("capture failed: " + e.message())
+        err(e) => match e.as(os.Error) {
+            some(detail) => panic("capture failed: " + detail.message())
+            none => panic("capture failed: " + e.message())
+        }
     }
 }
 

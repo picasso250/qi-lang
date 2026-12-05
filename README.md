@@ -20,6 +20,24 @@ python test.py                                            # all language and com
 .\build\qi.exe test path\to\file_with_tests.qi
 ```
 
+## HTTP/1.1 proof of concept (pure Qi)
+
+A small, blocking, localhost-only HTTP/1.1 GET/HEAD server now runs on the
+existing `lib/net` TCP primitives; no runtime additions or foreign libraries.
+The example returns correct `Content-Length` and `Connection: close`, handles
+malformed headers, and compiles to Windows PE and Linux ELF from one source:
+
+```powershell
+.\build\qi.exe build -o build\http_server.exe examples\http_server.qi
+.\build\http_server.exe 8080
+# Visit http://127.0.0.1:8080/health or use curl -i
+python tests/http/run.py
+```
+
+Full scope and limitations: [`lib/http/README.md`](lib/http/README.md).
+This is not a production internet-facing server (no TLS, concurrency,
+keep-alive, request bodies, or configurable socket timeouts).
+
 ## Map indexing
 
 `map[K,V]` supports `m[key]` as a read-only `option[V]` lookup; missing

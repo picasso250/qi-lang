@@ -82,11 +82,13 @@ pub fun capture_command_line(executable: str, command_line: str, max_bytes: i64,
     capture_put_u64(startup, 96, GetStdHandle(-12))
     let info = list_fill(24, u8(0))
     let spawned = CreateProcessW(app.data, cmd.data, 0, 0, 1, 134217728, 0, 0, startup.data, info.data)
+    # Capture the failing API's error BEFORE CloseHandle can overwrite it.
+    let spawn_error = 0
+    if spawned == 0 { spawn_error = GetLastError() }
     CloseHandle(write_handle)
     if spawned == 0 {
-        let failure = GetLastError()
         CloseHandle(read_handle)
-        err Error.Os(failure)
+        err Error.Os(spawn_error)
     }
     let process = capture_get_u64(info, 0)
     let thread = capture_get_u64(info, 8)

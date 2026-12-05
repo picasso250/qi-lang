@@ -1,0 +1,19 @@
+# Real executable example for docs/showcase.html: heterogeneous open errors.
+import "std/fs"
+import "std/encoding/json"
+
+fun load_config(path: str): !json.Value {
+    let data = fs.read(path)?
+    ret json.parse(str_new(data.data, data.len))?
+}
+
+test "open !T keeps each error's original type" {
+    match json.parse("{") {
+        ok(_) => panic("invalid JSON accepted")
+        err(e) => assert(e.is(json.Error))
+    }
+    match load_config("qi-showcase-this-file-must-not-exist.json") {
+        ok(_) => panic("missing file accepted")
+        err(e) => assert(e.is(fs.Error))
+    }
+}

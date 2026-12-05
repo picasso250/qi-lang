@@ -451,6 +451,15 @@
   .fn { color: var(--syn-fn); }
   .cm { color: var(--syn-com); font-style: italic; }
 
+  /* ── Go / Qi error propagation comparison ── */
+  .error-compare { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+  .error-panel { border-radius: 10px; overflow: hidden; border: 1px solid var(--code-border); background: var(--code-bg); }
+  .error-panel.qi { border-color: var(--jade); }
+  .error-panel-head { padding: 12px 18px; display: flex; justify-content: space-between; gap: 8px; font: 600 13px var(--mono); color: var(--code-fg); background: var(--code-surface); }
+  .error-panel-head span { color: var(--code-muted); font-size: 11px; font-weight: 400; }
+  .error-panel pre { margin: 0; padding: 20px 18px; font: 13px/1.75 var(--mono); color: var(--code-fg); white-space: pre; overflow-x: auto; }
+  .error-footnote { margin-top: 17px; font-size: 13px; color: var(--ink-soft); }
+
   /* ── Orthogonal Type System ── */
   .ortho-grid {
     display: grid;
@@ -776,7 +785,7 @@
   @media (max-width: 900px) {
     .hero-grid, .play-body, .qs-box { grid-template-columns: 1fr; }
     .metrics, .ortho-grid, .kw-groups-4 { grid-template-columns: repeat(2, 1fr); }
-    .cards-3, .road, .kw-groups:not(.kw-groups-4) { grid-template-columns: 1fr; }
+    .cards-3, .road, .error-compare, .kw-groups:not(.kw-groups-4) { grid-template-columns: 1fr; }
     .metric { border-bottom: 1px solid var(--line); }
     .play-code { border-right: none; border-bottom: 1px solid var(--code-border); }
     .nav-links .hide-sm { display: none; }
@@ -907,7 +916,7 @@
           <h3>极致显式，零魔法（Explicit over Magic）</h3>
           <p>
             没有继承链、没有方法重载、没有自由运算符重载、没有宏展开黑箱、没有隐式 <code>try/catch</code> 异常。
-            所有函数显式 <code>ret</code>，所有错误用 <code>result[T, E]</code> + <code>?</code> 显式传播。你或 AI 只看当前 30 行代码，就知道全部真相。
+            所有函数显式 <code>ret</code>；新代码用 <code>!T</code> 表达开放错误，<code>?</code> 原样传播错误。不同库的错误不必先统一塞进某个封闭枚举，减少重复分支而不隐藏失败。
           </p>
           <div class="vs">vs C++ / Rust：砍掉模板体操和生命周期死循环，只留高价值护栏</div>
         </div>
@@ -916,11 +925,46 @@
           <div class="card-num">PRINCIPLE 03</div>
           <h3>小到能一口气读完的原生工具链</h3>
           <p>
-            不是套壳转译 C，也不是 2 GB 的 LLVM 前端。一个 669 KB 单文件二进制搞定 <code>qi check</code>、<code>qi test</code>（自带防 <code>exit(0)</code> 假绿校验）、<code>qi build</code> 与 <code>qi fmt</code>（无损幂等格式化），内置双端保守式 GC 并零依赖直出 Windows PE32+ 与 Linux 静态 ELF64。
+            不是套壳转译 C，也不是 2 GB 的 LLVM 前端。一个约 1 MB 的单文件二进制搞定 <code>qi check</code>、<code>qi test</code>（自带防 <code>exit(0)</code> 假绿校验）、<code>qi build</code> 与 <code>qi fmt</code>（无损幂等格式化），内置双端保守式 GC 并零依赖直出 Windows PE32+ 与 Linux 静态 ELF64。
           </p>
           <div class="vs">vs Go / Rust：比 Go 更严的空值/和类型护栏，比 Rust 快一个量级的反馈环</div>
         </div>
       </div>
+    </div>
+  </section>
+
+  <!-- ── OPEN ERRORS: verified Qi source vs idiomatic Go ── -->
+  <section id="errors">
+    <div class="wrap">
+      <div class="sec-head">
+        <div class="sec-kicker">01.5 / One Error Pipeline</div>
+        <h2>错误不必一层层重新包装</h2>
+        <p class="sec-desc">读取文件、解析 JSON：两种不同来源的失败。Go 与 Qi 都能正确完成任务；Qi 的 <code>!T</code> + <code>?</code> 缩短的是<strong>显式错误传播样板代码</strong>，不是保证 AI 一定比 Go 写得更好。</p>
+      </div>
+      <div class="error-compare">
+        <div class="error-panel">
+          <div class="error-panel-head">Go <span>标准库 · 显式 err 分支</span></div>
+          <pre><code>func loadConfig(path string) (any, error) {
+    data, err := os.ReadFile(path)
+    if err != nil {
+        return nil, err
+    }
+    var value any
+    if err := json.Unmarshal(data, &amp;value); err != nil {
+        return nil, err
+    }
+    return value, nil
+}</code></pre>
+        </div>
+        <div class="error-panel qi">
+          <div class="error-panel-head">Qi <span>开放错误 !T · 原样透传</span></div>
+          <pre><code>fun load_config(path: str): !json.Value {
+    let data = fs.read(path)?
+    ret json.parse(str_new(data.data, data.len))?
+}</code></pre>
+        </div>
+      </div>
+      <p class="error-footnote">Qi 示例需 <code>import "std/fs"</code> 和 <code>import "std/encoding/json"</code>；实际源码在 <code>examples/showcase_open_error.qi</code>，通过 <code>qi check</code> 与 <code>qi test</code> 验证。不同语言的 JSON 数字表示和 API 行为不完全等价，不以这几行代码宣称端到端性能领先。</p>
     </div>
   </section>
 
@@ -939,7 +983,7 @@
         <div class="play-tabs" id="playTabs">
           <button class="play-tab active" data-key="enum">01 · 递归 enum &amp; 结构相等</button>
           <button class="play-tab" data-key="option">02 · 无 null 链表 (option)</button>
-          <button class="play-tab" data-key="result">03 · result &amp; ? 传播</button>
+          <button class="play-tab" data-key="result">03 · !T &amp; ? 开放错误</button>
           <button class="play-tab" data-key="pkgmap">04 · import / pub 包与 map</button>
           <button class="play-tab" data-key="m4">05 · 现代 M5：for..in、容器与方法</button>
           <button class="play-tab" data-key="verifier">06 · AI 裁判多错误实战</button>
@@ -984,9 +1028,9 @@
           <span class="badge badge-done">M2 已实装</span>
         </div>
         <div class="ortho-box">
-          <div class="ortho-sig">result<span>[T, E]</span></div>
-          <p><code>ok(v)</code> / <code>err(e)</code> 配合 <code>?</code> 零分配短路传播。底层用强类型 <code>enum</code>，上层可直接用 <code>result[T, str]</code>。</p>
-          <span class="badge badge-done">M2 已实装</span>
+          <div class="ortho-sig">!<span>T</span> <span style="font-size: 16px">/ result[T, E]</span></div>
+          <p>首选开放错误 <code>!T</code>：<code>ret value</code> 成功，<code>err e</code> 失败，<code>?</code> 逐层原样传播；旧式 <code>result[T,E]</code> 仍兼容。</p>
+          <span class="badge badge-done">开放错误已实装</span>
         </div>
         <div class="ortho-box">
           <div class="ortho-sig">map<span>[K, V]</span></div>
@@ -1029,7 +1073,7 @@
           </div>
         </div>
         <p class="kw-foot">
-          <strong>全是 prelude 类型名而非关键字：</strong> 所有普通类型 100% 非空，只有显式 <code>option[T]</code> 表达缺失；<code>?</code> 与短路回退 <code>??</code> 同时适用于 <code>option[T]</code> 与 <code>result[T, E]</code>；无浮点黑箱与隐式类型转换（<code>u8</code> 可无损宽化为 <code>i64</code>，反之必须显式 <code>u8(x)</code>）。
+          <strong>全是 prelude 类型名而非关键字：</strong> 所有普通类型 100% 非空，只有显式 <code>option[T]</code> 表达缺失；<code>?</code> 与短路回退 <code>??</code> 支持 <code>option[T]</code> 与 <code>!T</code>（也兼容旧式 <code>result[T,E]</code>）；无浮点黑箱与隐式类型转换（<code>u8</code> 可无损宽化为 <code>i64</code>，反之必须显式 <code>u8(x)</code>）。
         </p>
       </div>
 
@@ -1492,37 +1536,32 @@ const EXAMPLES = {
     note: `<strong>看点：</strong> 普通 <code>Node</code> 永远 100% 非空，<code>none</code> 通过字段类型上下文自动双向推导，彻底堵死空指针解引用。`
   },
   result: {
-    cmd: "$ qi test m2_app.qi --filter \"result\"",
+    cmd: "$ qi test examples/showcase_open_error.qi",
     hasFmt: false,
-    code: `<span class="kw">enum</span> <span class="ty">CalcErr</span> {
-    DivByZero
-    Negative(<span class="ty">i64</span>)
+    code: `<span class="kw">import</span> <span class="st">"std/fs"</span>
+<span class="kw">import</span> <span class="st">"std/encoding/json"</span>
+
+<span class="kw">fun</span> <span class="fn">load_config</span>(path: <span class="ty">str</span>): !<span class="ty">json.Value</span> {
+    <span class="kw">let</span> data = <span class="fn">fs.read</span>(path)?
+    <span class="kw">ret</span> <span class="fn">json.parse</span>(<span class="fn">str_new</span>(data.data, data.len))?
 }
 
-<span class="kw">fun</span> <span class="fn">safe_div</span>(a: <span class="ty">i64</span>, b: <span class="ty">i64</span>): <span class="ty">result</span>[<span class="ty">i64</span>, <span class="ty">CalcErr</span>] {
-    <span class="kw">if</span> b == <span class="nu">0</span> { <span class="kw">ret</span> <span class="fn">err</span>(<span class="ty">CalcErr</span>.DivByZero) }
-    <span class="kw">if</span> a &lt; <span class="nu">0</span>  { <span class="kw">ret</span> <span class="fn">err</span>(<span class="ty">CalcErr</span>.Negative(a)) }
-    <span class="kw">ret</span> <span class="fn">ok</span>(a / b)
-}
-
-<span class="kw">fun</span> <span class="fn">pipeline</span>(a: <span class="ty">i64</span>, b: <span class="ty">i64</span>): <span class="ty">result</span>[<span class="ty">i64</span>, <span class="ty">CalcErr</span>] {
-    <span class="kw">let</span> q = <span class="fn">safe_div</span>(a, b)?         <span class="cm"># err 时零分配短路返回</span>
-    <span class="kw">let</span> r = <span class="fn">safe_div</span>(q + <span class="nu">10</span>, <span class="nu">2</span>)?
-    <span class="kw">ret</span> <span class="fn">ok</span>(r)
-}
-
-<span class="kw">test</span> <span class="st">"result[T, E] and ? propagation"</span> {
-    <span class="kw">let</span> want_ok:  <span class="ty">result</span>[<span class="ty">i64</span>, <span class="ty">CalcErr</span>] = <span class="fn">ok</span>(<span class="nu">7</span>)
-    <span class="kw">let</span> want_err: <span class="ty">result</span>[<span class="ty">i64</span>, <span class="ty">CalcErr</span>] = <span class="fn">err</span>(<span class="ty">CalcErr</span>.DivByZero)
-    <span class="fn">assert</span>(<span class="fn">pipeline</span>(<span class="nu">20</span>, <span class="nu">5</span>) == want_ok)
-    <span class="fn">assert</span>(<span class="fn">pipeline</span>(<span class="nu">20</span>, <span class="nu">0</span>) == want_err)
+<span class="kw">test</span> <span class="st">"open !T keeps each error's original type"</span> {
+    <span class="kw">match</span> <span class="fn">json.parse</span>(<span class="st">"{"</span>) {
+        ok(_) =&gt; <span class="fn">panic</span>(<span class="st">"invalid JSON accepted"</span>)
+        err(e) =&gt; <span class="fn">assert</span>(e.is(json.Error))
+    }
+    <span class="kw">match</span> <span class="fn">load_config</span>(<span class="st">"qi-showcase-this-file-must-not-exist.json"</span>) {
+        ok(_) =&gt; <span class="fn">panic</span>(<span class="st">"missing file accepted"</span>)
+        err(e) =&gt; <span class="fn">assert</span>(e.is(fs.Error))
+    }
 }`,
-    out: `  RUN   result[T, E] and ? propagation
-  PASS  result[T, E] and ? propagation
+    out: `  RUN   open !T keeps each error's original type
+  PASS  open !T keeps each error's original type
 
 1 passed, 0 failed
 <span class="t-dim">exit code: 0</span>`,
-    note: `<strong>看点：</strong> 无 <code>try/catch</code> 隐式跳转，也不像 Go 那样可能忘了判 <code>err</code> 就误用返回值；上层脚本也可以直接用轻量的 <code>result[T, str]</code>。`
+    note: `<strong>看点：</strong> <code>fs.read</code> 和 <code>json.parse</code> 返回不同的具体错误类型，<code>!T</code> 不要求合并错误枚举；每个 <code>?</code> 都可以保留原始错误，调用者再按来源判断。`
   },
   pkgmap: {
     cmd: "$ qi test app",
