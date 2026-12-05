@@ -6,6 +6,7 @@ No HTML dependency or external network access required.
 from __future__ import annotations
 
 from collections import Counter
+from html import unescape
 from html.parser import HTMLParser
 from pathlib import Path
 import re
@@ -145,6 +146,49 @@ def main() -> None:
                             capture_output=True, text=True, timeout=25)
     assert native.returncode == 0 and '1 passed, 0 failed' in native.stdout, (native.stdout, native.stderr)
     print('PASS showcase !T + ? example: Windows/Linux typecheck + native error-propagation test')
+
+    # Append-only generation is the showcase's main AI workflow claim.
+    # Verify that its displayed before/after listings are EXACT Qi source and
+    # exact qi fmt output. Both must compile; native behavior must be identical.
+    import_demo = ROOT / 'examples/showcase_tail_import.qi'
+    assert 'id="append-import"' in showcase and 'href="#append-import"' in showcase
+    def shown_code(phase: str) -> str:
+        found = re.search(r'<code data-tail-import="' + phase + r'">(.*?)</code>', showcase, re.S)
+        assert found, phase
+        return unescape(found.group(1)).rstrip('\n') + '\n'
+
+    before = shown_code('before')
+    after = shown_code('after')
+    assert import_demo.read_text(encoding='utf8') == before, 'showcase source drift'
+    fmt = subprocess.run([str(COMPILER), 'fmt', '--stdout', str(import_demo)],
+                         cwd=ROOT, capture_output=True, text=True, timeout=25)
+    assert fmt.returncode == 0 and fmt.stdout == after, (fmt.stdout, fmt.stderr)
+    assert after.startswith('import "std/bytes"\n\n')
+    with tempfile.TemporaryDirectory(dir=ROOT, prefix='qi-docs-import-',
+                                     ignore_cleanup_errors=True) as folder_name:
+        folder = Path(folder_name)
+        formatted = folder / 'formatted.qi'
+        formatted.write_text(after, encoding='utf8', newline='\n')
+        fixed = subprocess.run([str(COMPILER), 'fmt', '--check', str(formatted)],
+                               cwd=ROOT, capture_output=True, text=True, timeout=25)
+        assert fixed.returncode == 0, (fixed.stdout, fixed.stderr)
+        for target in ('windows', 'linux'):
+            for file in (import_demo, formatted):
+                check = subprocess.run([str(COMPILER), 'check', '--target', target, str(file)],
+                                       cwd=ROOT, capture_output=True, text=True, timeout=25)
+                assert check.returncode == 0 and check.stdout.strip() == 'OK', (target, file, check.stdout, check.stderr)
+        suffix = '.exe' if sys.platform.startswith('win') else ''
+        observed = []
+        for label, file in (('before', import_demo), ('after', formatted)):
+            output = folder / (label + suffix)
+            built = subprocess.run([str(COMPILER), 'build', '-o', str(output), str(file)],
+                                   cwd=ROOT, capture_output=True, text=True, timeout=25)
+            assert built.returncode == 0 and output.exists(), (label, built.stdout, built.stderr)
+            run = subprocess.run([str(output)], cwd=ROOT, capture_output=True, text=True, timeout=10)
+            assert run.returncode == 0, (label, run.stdout, run.stderr)
+            observed.append(run.stdout)
+        assert observed == ['Hello, Qi!\n', 'Hello, Qi!\n'], observed
+    print('PASS showcase append-only import: exact source/fmt listings, idempotence, both targets, identical native output')
     print('PASS Qi standard library HTML documentation')
 
 
