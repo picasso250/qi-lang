@@ -25,8 +25,8 @@ PARTIAL = b"GET /health HTTP/1.1\r\nHost: localhost\r\nX-Slow: "
 MAX_RESPONSE_SECONDS = 1.5
 
 
-def compile_for(target: str, output: Path) -> None:
-    command = [str(COMPILER), "build", "--target", target, "-o", str(output), str(SOURCE)]
+def compile_for(target: str, output: Path, source: Path) -> None:
+    command = [str(COMPILER), "build", "--target", target, "-o", str(output), str(source)]
     result = subprocess.run(command, capture_output=True, text=True, cwd=ROOT, timeout=40)
     assert result.returncode == 0 and output.is_file(), (command, result.stdout, result.stderr)
     assert output.read_bytes().startswith(b"MZ" if target == "windows" else b"\x7fELF")
@@ -163,18 +163,19 @@ def test_timeout(exe: Path):
         proc.communicate(timeout=3)
 
 
-def main():
+def main(source: Path = SOURCE):
+    assert source.is_file(), source
     assert COMPILER.is_file(), f"compiler missing: {COMPILER}"
     with tempfile.TemporaryDirectory(dir=ROOT / "build", prefix="qi-netpoll-",
                                      ignore_cleanup_errors=True) as tmp:
         root = Path(tmp)
         for target in ("windows", "linux"):
-            compile_for(target, root / ("server-" + target + (".exe" if target == "windows" else "")))
+            compile_for(target, root / ("server-" + target + (".exe" if target == "windows" else "")), source)
         exe = root / ("server-" + TARGET + (".exe" if TARGET == "windows" else ""))
         test_slow_first(exe)
         test_hundred_slow(exe)
         test_timeout(exe)
-        print(f"PASS Qi native {TARGET} readiness server; PE/ELF built; "
+        print(f"PASS Qi native {TARGET} readiness server ({source.name}); PE/ELF built; "
               f"native binary={exe.stat().st_size} bytes", flush=True)
 
 
