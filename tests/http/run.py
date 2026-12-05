@@ -19,6 +19,15 @@ HOST = 'windows' if os.name == 'nt' else 'linux'
 
 
 # One socket per request: this HTTP/1.1 subset explicitly closes every response.
+BIG_JSON = b'{"text":"' + b'x' * 4096 + b'"}'
+UTF8_JSON = '{"text":"中文"}'.encode('utf-8')
+
+
+def post(body: bytes, headers: bytes = b'Content-Type: application/json\r\n') -> bytes:
+    return (b'POST /echo HTTP/1.1\r\nHost: localhost\r\n' + headers +
+            b'Content-Length: ' + str(len(body)).encode() + b'\r\n\r\n' + body)
+
+
 CASES = (
     ('root', b'GET / HTTP/1.1\r\nHost: localhost\r\n\r\n', 200, b'<h1>Hello from Qi HTTP/1.1</h1>\n', False),
     ('health', b'GET /health HTTP/1.1\r\nHost: localhost\r\n\r\n', 200, b'OK\n', False),
@@ -29,6 +38,22 @@ CASES = (
     ('HEAD', b'HEAD /health HTTP/1.1\r\nHost: localhost\r\n\r\n', 200, b'', False),
     ('not found', b'GET /missing HTTP/1.1\r\nHost: localhost\r\n\r\n', 404, b'Not Found\n', False),
     ('method not allowed', b'POST /health HTTP/1.1\r\nHost: localhost\r\nContent-Length: 0\r\n\r\n', 405, b'Method Not Allowed\n', False),
+    ('JSON echo', post(b'{"x":1}'), 200, b'{"x":1}', False),
+    ('JSON echo split body', post(b'{"x":1}'), 200, b'{"x":1}', True),
+    ('JSON echo large multi-read', post(BIG_JSON), 200, BIG_JSON, False),
+    ('JSON echo UTF-8', post(UTF8_JSON), 200, UTF8_JSON, False),
+    ('JSON echo empty body', post(b''), 400, b'Bad Request\n', False),
+    ('JSON echo invalid data', post(b'not json'), 400, b'Bad Request\n', False),
+    ('JSON echo wrong content type', post(b'{"x":1}', b'Content-Type: text/plain\r\n'), 400, b'Bad Request\n', False),
+    ('POST no length', b'POST /echo HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\n\r\n', 400, b'Bad Request\n', False),
+    ('POST truncated body', b'POST /echo HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: 9\r\n\r\n{"x":1}', 400, b'Bad Request\n', False),
+    ('POST invalid length', b'POST /echo HTTP/1.1\r\nHost: localhost\r\nContent-Length: +7\r\n\r\n', 400, b'Bad Request\n', False),
+    ('POST negative length', b'POST /echo HTTP/1.1\r\nHost: localhost\r\nContent-Length: -1\r\n\r\n', 400, b'Bad Request\n', False),
+    ('POST duplicate length', b'POST /echo HTTP/1.1\r\nHost: localhost\r\nContent-Length: 0\r\ncontent-length: 0\r\n\r\n', 400, b'Bad Request\n', False),
+    ('POST length too large', b'POST /echo HTTP/1.1\r\nHost: localhost\r\nContent-Length: 1048577\r\n\r\n', 413, b'Payload Too Large\n', False),
+    ('POST length overflow', b'POST /echo HTTP/1.1\r\nHost: localhost\r\nContent-Length: 99999999999999999999999999\r\n\r\n', 413, b'Payload Too Large\n', False),
+    ('POST chunked unsupported', b'POST /echo HTTP/1.1\r\nHost: localhost\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n', 400, b'Bad Request\n', False),
+    ('POST expect unsupported', b'POST /echo HTTP/1.1\r\nHost: localhost\r\nExpect: 100-continue\r\nContent-Length: 7\r\n\r\n', 400, b'Bad Request\n', False),
     ('missing host', b'GET / HTTP/1.1\r\nUser-Agent: tests\r\n\r\n', 400, b'Bad Request\n', False),
     ('duplicate Host', b'GET / HTTP/1.1\r\nHost: a\r\nHost: b\r\n\r\n', 400, b'Bad Request\n', False),
     ('invalid Host whitespace', b'GET / HTTP/1.1\r\nHost: a b\r\n\r\n', 400, b'Bad Request\n', False),
@@ -111,6 +136,8 @@ def main() -> None:
                         assert headers.get(b'content-length') == str(expected_len).encode(), (name, headers)
                     if status == 405:
                         assert headers.get(b'allow') == b'GET, HEAD', (name, headers)
+                    if name.startswith('JSON echo') and status == 200:
+                        assert headers.get(b'content-type') == b'application/json', (name, headers)
                 print('PASS HTTP/1.1', name, '=>', status)
             stdout, stderr = server.communicate(timeout=6)
             assert server.returncode == 0, (server.returncode, stdout, stderr)

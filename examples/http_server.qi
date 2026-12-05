@@ -1,8 +1,25 @@
 import "std/os"
 import "std/net"
+import "std/encoding/json"
 import "../lib/http"
 
 fun route(request: http.Request): http.Response {
+    # Demo-only JSON echo endpoint, not an MCP server.
+    if request.method == "POST" {
+        if request.target != "/echo" {
+            ret http.Response { status: 405, content_type: "text/plain; charset=utf-8", body: "Method Not Allowed\n" }
+        }
+        if (request.headers.get("content-type") ?? "") != "application/json" {
+            ret http.Response { status: 400, content_type: "text/plain; charset=utf-8", body: "Bad Request\n" }
+        }
+        let data = str_new(request.body.data, request.body.len)
+        let value = match json.parse(data) {
+            ok(v) => v
+            err(e) => ret http.Response { status: 400, content_type: "text/plain; charset=utf-8", body: "Bad Request\n" }
+        }
+        let encoded = json.stringify(value) ?? panic("JSON stringify failed")
+        ret http.Response { status: 200, content_type: "application/json", body: encoded }
+    }
     if request.target == "/health" {
         ret http.Response { status: 200, content_type: "text/plain; charset=utf-8", body: "OK\n" }
     }
