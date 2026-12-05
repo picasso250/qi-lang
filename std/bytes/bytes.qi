@@ -1,0 +1,49 @@
+# Growable binary buffer implemented entirely in Qi.
+pub type Buffer {
+    data: list[u8]
+}
+
+pub fun new_buffer(): Buffer {
+    ret Buffer { data: [] }
+}
+
+pub fun (b: Buffer) len(): i64 {
+    ret b.data.len
+}
+
+pub fun (b: Buffer) append_byte(value: u8): void {
+    push(b.data, value)
+}
+
+pub fun (b: Buffer) append(chunk: slice[u8]): void {
+    for value in chunk { push(b.data, value) }
+}
+
+pub fun (b: Buffer) append_text(text: str): void {
+    extend(b.data, text)
+}
+
+pub fun (b: Buffer) clear(): void {
+    b.data.len = 0
+}
+
+# Byte-oriented suffix check; binary data need not be valid UTF-8.
+pub fun (b: Buffer) ends_with(suffix: str): bool {
+    if suffix.len > b.data.len { ret false }
+    for i in 0..suffix.len {
+        if b.data[b.data.len - suffix.len + i] != suffix[i] { ret false }
+    }
+    ret true
+}
+
+# Copies bytes into str; callers must validate UTF-8 when appropriate.
+pub fun (b: Buffer) to_text(): str {
+    ret str_new(b.data.data, b.data.len)
+}
+
+# Return independent bytes so callers can mutate without changing b.
+pub fun (b: Buffer) snapshot(): list[u8] {
+    let result: list[u8] = []
+    extend(result, b.data)
+    ret result
+}

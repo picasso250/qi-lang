@@ -20,6 +20,23 @@ python test.py                                            # all language and com
 .\build\qi.exe test path\to\file_with_tests.qi
 ```
 
+## Byte buffers and resource cleanup (experimental)
+
+`import "std/bytes"` provides a pure Qi growable binary buffer (`append`,
+`append_byte`, `ends_with`, `to_text`, `snapshot`). `defer { cleanup() }`
+registers a function-exit cleanup without implicit error suppression:
+
+```qi
+let stream = listener.accept()?
+defer { stream.close() ?? eprintln("socket close failed") }
+serve_stream(stream, handler)?
+```
+
+The first `defer` version is intentionally limited to single `void`
+expressions in the **outer function body**; no loop/branch registration,
+`?` inside cleanup, or panic unwinding. Its block captures values at exit.
+Tests: `python tests/bytes/run.py` and `python tests/defer/run.py`.
+
 ## HTTP/1.1 proof of concept (pure Qi)
 
 A small, blocking, localhost-only HTTP/1.1 GET/HEAD server now runs on the

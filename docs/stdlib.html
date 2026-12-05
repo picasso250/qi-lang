@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Qi（契）标准库文档：fs 文件系统、os 操作系统、net IPv4 TCP 网络 API、flag 命令行参数、csv 读写、base64 编解码、json 解析与生成、类型、错误和示例。">
+  <meta name="description" content="Qi（契）标准库文档：fs 文件系统、os 操作系统、bytes 字节缓冲、net IPv4 TCP 网络 API、flag 命令行参数、csv 读写、base64 编解码、json 解析与生成、类型、错误和示例。">
   <meta name="color-scheme" content="light dark">
   <title>标准库 · Qi Documentation</title>
   <style>
@@ -64,7 +64,7 @@
     .search-results{position:absolute;top:42px;left:0;width:min(460px,88vw);max-height:360px;overflow-y:auto;background:var(--panel);border:1px solid var(--border);border-radius:10px;box-shadow:var(--shadow);padding:7px;z-index:50}.search-results[hidden]{display:none}.search-result{display:block;border-radius:6px;padding:10px 11px;color:var(--ink)}.search-result:hover,.search-result:focus{background:var(--accent-soft);text-decoration:none;outline:0}.search-result strong{font:650 13px var(--mono)}.search-result span{font-size:12px;color:var(--muted);margin-left:11px}.search-empty{padding:15px;color:var(--muted);font-size:12px}
     .footer{color:var(--muted);font-size:12px;padding-top:30px;border-top:1px solid var(--border);margin-top:42px}
     @media(max-width:1180px){.layout{grid-template-columns:220px minmax(0,1fr);gap:34px}.toc{display:none}.sidebar{padding-right:9px}}
-    @media(max-width:760px){.topbar{height:60px}.top-inner{padding:0 17px;gap:12px}.logo-suffix{display:none}.top-links{gap:9px}.top-links a:not(.current){display:none}.search-shell{margin-left:auto;min-width:0;width:40vw}.search-hint{display:none}.layout{display:block;padding:0 20px}.sidebar{position:static;height:auto;padding:14px 0;border-right:0;border-bottom:1px solid var(--border);overflow:visible}.side-label,.side-caption,.side-bottom{display:none}.side-packages{display:flex;gap:6px}.pkg-link{flex:1;padding:8px;margin:0;gap:6px;justify-content:center;align-items:center}.pkg-icon{width:29px;height:29px}.pkg-desc{display:none}.pkg-name{font-size:12px}main{padding:26px 0 85px}.package-title{font-size:45px}.index-grid{grid-template-columns:1fr}.doc-section{margin-top:29px}.lead{font-size:15px}}
+    @media(max-width:760px){.topbar{height:60px}.top-inner{padding:0 17px;gap:12px}.logo-suffix{display:none}.top-links{gap:9px}.top-links a:not(.current){display:none}.search-shell{margin-left:auto;min-width:0;width:40vw}.search-hint{display:none}.layout{display:block;padding:0 20px}.sidebar{position:static;height:auto;padding:14px 0;border-right:0;border-bottom:1px solid var(--border);overflow:visible}.side-label,.side-caption,.side-bottom{display:none}.side-packages{display:flex;gap:6px;flex-wrap:wrap}.pkg-link{flex:1;padding:8px;margin:0;gap:6px;justify-content:center;align-items:center}.pkg-icon{width:29px;height:29px}.pkg-desc{display:none}.pkg-name{font-size:12px}main{padding:26px 0 85px}.package-title{font-size:45px}.index-grid{grid-template-columns:1fr}.doc-section{margin-top:29px}.lead{font-size:15px}}
     @media(max-width:760px){
       html{scroll-padding-top:132px}
       .top-inner{gap:9px;min-width:0;overflow:hidden}
@@ -93,6 +93,7 @@
   <nav class="side-packages" aria-label="选择包">
     <a class="pkg-link active" data-pkg-link="fs" href="#fs"><span class="pkg-icon">fs</span><span class="pkg-info"><span class="pkg-name">fs</span><span class="pkg-desc">文件与目录</span></span></a>
     <a class="pkg-link" data-pkg-link="os" href="#os"><span class="pkg-icon">os</span><span class="pkg-info"><span class="pkg-name">os</span><span class="pkg-desc">进程与平台</span></span></a>
+    <a class="pkg-link" data-pkg-link="bytes" href="#bytes"><span class="pkg-icon">by</span><span class="pkg-info"><span class="pkg-name">bytes</span><span class="pkg-desc">二进制缓冲区</span></span></a>
     <a class="pkg-link" data-pkg-link="net" href="#net"><span class="pkg-icon">net</span><span class="pkg-info"><span class="pkg-name">net</span><span class="pkg-desc">IPv4 / TCP · 实验中</span></span></a>
     <a class="pkg-link" data-pkg-link="flag" href="#flag"><span class="pkg-icon">flag</span><span class="pkg-info"><span class="pkg-name">flag</span><span class="pkg-desc">命令行参数</span></span></a>
     <a class="pkg-link" data-pkg-link="csv" href="#csv"><span class="pkg-icon">csv</span><span class="pkg-info"><span class="pkg-name">csv</span><span class="pkg-desc">CSV 读写</span></span></a>
@@ -233,6 +234,49 @@ fun main(): void {
   </section>
   <p class="footer">Qi · Standard Library / os　 ·　 最小跨平台接口，源码是最终依据。</p>
 </article>
+<article class="page" id="bytes" data-package="bytes">
+<div class="breadcrumbs">qi <span>›</span> standard library <span>›</span> <span>bytes</span></div>
+<div class="page-hero"><div class="eyebrow">PACKAGE REFERENCE</div><h1 class="package-title">bytes <small>二进制缓冲区</small></h1>
+<p class="lead">纯 Qi、无平台依赖的可增长字节缓冲区。适合 TCP 分片接收、协议帧和字节后缀判断。</p>
+<div class="chips"><span class="chip stable">std/bytes</span><span class="chip">1 type · 9 functions/methods</span><span class="chip exp">API 未冻结</span></div>
+<div class="import-line"><span>IMPORT</span><div class="import-code">import "std/bytes"</div></div></div>
+<section class="doc-section" id="bytes-overview"><h2>概览</h2>
+<p><code>Buffer.data</code> 是可变的 <code>list[u8]</code>，追加无需重新生成整段字符串；<code>ends_with</code> 仅比较末尾字节。</p>
+<div class="note warning"><strong>所有权与编码：</strong>复制 <code>Buffer</code> 并不复制底层列表。<code>snapshot()</code> 返回独立副本；<code>to_text()</code> 不验证 UTF-8。</div></section>
+<section class="doc-section" id="bytes-example"><h2>示例：识别 HTTP 请求头结尾</h2>
+<div class="code-wrap"><div class="code-top"><span>example/bytes.qi</span><button class="copy" type="button">复制代码</button></div><pre><code>import "std/bytes"
+
+fun main(): void {
+    let buf = bytes.new_buffer()
+    buf.append_text("GET / HTTP/1.1\r\n")
+    buf.append_text("Host: localhost\r\n\r\n")
+    assert(buf.ends_with("\r\n\r\n"))
+    println(itoa(buf.len()))
+}</code></pre></div>
+<p>真实应用见 <a href="../lib/http/http.qi">lib/http/http.qi</a>。</p></section>
+<section class="doc-section" id="bytes-index"><h2>索引</h2><div class="index-grid"><a class="index-card" href="#bytes-buffer"><strong>Buffer</strong><span>pub type Buffer</span></a>
+<a class="index-card" href="#bytes-new-buffer"><strong>new_buffer</strong><span>pub fun new_buffer(): Buffer</span></a>
+<a class="index-card" href="#bytes-len"><strong>Buffer.len</strong><span>pub fun (b: Buffer) len(): i64</span></a>
+<a class="index-card" href="#bytes-append-byte"><strong>Buffer.append_byte</strong><span>pub fun (b: Buffer) append_byte(value: u8): void</span></a>
+<a class="index-card" href="#bytes-append"><strong>Buffer.append</strong><span>pub fun (b: Buffer) append(chunk: slice[u8]): void</span></a>
+<a class="index-card" href="#bytes-append-text"><strong>Buffer.append_text</strong><span>pub fun (b: Buffer) append_text(text: str): void</span></a>
+<a class="index-card" href="#bytes-clear"><strong>Buffer.clear</strong><span>pub fun (b: Buffer) clear(): void</span></a>
+<a class="index-card" href="#bytes-ends-with"><strong>Buffer.ends_with</strong><span>pub fun (b: Buffer) ends_with(suffix: str): bool</span></a>
+<a class="index-card" href="#bytes-to-text"><strong>Buffer.to_text</strong><span>pub fun (b: Buffer) to_text(): str</span></a>
+<a class="index-card" href="#bytes-snapshot"><strong>Buffer.snapshot</strong><span>pub fun (b: Buffer) snapshot(): list[u8]</span></a>
+</div></section>
+<section class="doc-section" id="bytes-reference"><h2>API 参考</h2><section class="api" id="bytes-buffer"><h3><a href="#bytes-buffer">Buffer</a></h3><div class="signature">pub type Buffer</div><div class="api-description"><p>纯 Qi 的二进制缓冲区操作；详见上方说明与源代码。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/bytes/bytes.qi#L2" target="_blank" rel="noopener">Source · std/bytes/bytes.qi:2</a></section>
+<section class="api" id="bytes-new-buffer"><h3><a href="#bytes-new-buffer">new_buffer</a></h3><div class="signature">pub fun new_buffer(): Buffer</div><div class="api-description"><p>纯 Qi 的二进制缓冲区操作；详见上方说明与源代码。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/bytes/bytes.qi#L6" target="_blank" rel="noopener">Source · std/bytes/bytes.qi:6</a></section>
+<section class="api" id="bytes-len"><h3><a href="#bytes-len">Buffer.len</a></h3><div class="signature">pub fun (b: Buffer) len(): i64</div><div class="api-description"><p>纯 Qi 的二进制缓冲区操作；详见上方说明与源代码。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/bytes/bytes.qi#L10" target="_blank" rel="noopener">Source · std/bytes/bytes.qi:10</a></section>
+<section class="api" id="bytes-append-byte"><h3><a href="#bytes-append-byte">Buffer.append_byte</a></h3><div class="signature">pub fun (b: Buffer) append_byte(value: u8): void</div><div class="api-description"><p>纯 Qi 的二进制缓冲区操作；详见上方说明与源代码。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/bytes/bytes.qi#L14" target="_blank" rel="noopener">Source · std/bytes/bytes.qi:14</a></section>
+<section class="api" id="bytes-append"><h3><a href="#bytes-append">Buffer.append</a></h3><div class="signature">pub fun (b: Buffer) append(chunk: slice[u8]): void</div><div class="api-description"><p>纯 Qi 的二进制缓冲区操作；详见上方说明与源代码。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/bytes/bytes.qi#L18" target="_blank" rel="noopener">Source · std/bytes/bytes.qi:18</a></section>
+<section class="api" id="bytes-append-text"><h3><a href="#bytes-append-text">Buffer.append_text</a></h3><div class="signature">pub fun (b: Buffer) append_text(text: str): void</div><div class="api-description"><p>纯 Qi 的二进制缓冲区操作；详见上方说明与源代码。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/bytes/bytes.qi#L22" target="_blank" rel="noopener">Source · std/bytes/bytes.qi:22</a></section>
+<section class="api" id="bytes-clear"><h3><a href="#bytes-clear">Buffer.clear</a></h3><div class="signature">pub fun (b: Buffer) clear(): void</div><div class="api-description"><p>纯 Qi 的二进制缓冲区操作；详见上方说明与源代码。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/bytes/bytes.qi#L26" target="_blank" rel="noopener">Source · std/bytes/bytes.qi:26</a></section>
+<section class="api" id="bytes-ends-with"><h3><a href="#bytes-ends-with">Buffer.ends_with</a></h3><div class="signature">pub fun (b: Buffer) ends_with(suffix: str): bool</div><div class="api-description"><p>纯 Qi 的二进制缓冲区操作；详见上方说明与源代码。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/bytes/bytes.qi#L31" target="_blank" rel="noopener">Source · std/bytes/bytes.qi:31</a></section>
+<section class="api" id="bytes-to-text"><h3><a href="#bytes-to-text">Buffer.to_text</a></h3><div class="signature">pub fun (b: Buffer) to_text(): str</div><div class="api-description"><p>纯 Qi 的二进制缓冲区操作；详见上方说明与源代码。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/bytes/bytes.qi#L40" target="_blank" rel="noopener">Source · std/bytes/bytes.qi:40</a></section>
+<section class="api" id="bytes-snapshot"><h3><a href="#bytes-snapshot">Buffer.snapshot</a></h3><div class="signature">pub fun (b: Buffer) snapshot(): list[u8]</div><div class="api-description"><p>纯 Qi 的二进制缓冲区操作；详见上方说明与源代码。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/bytes/bytes.qi#L45" target="_blank" rel="noopener">Source · std/bytes/bytes.qi:45</a></section>
+</section>
+<p class="footer">Qi · Standard Library / bytes · <a href="../std/README.md">标准库说明</a></p></article>
 <article class="page" id="net" data-package="net">
   <div class="breadcrumbs">qi <span>›</span> experimental packages <span>›</span> <span>net</span></div>
   <div class="page-hero"><div class="eyebrow">PACKAGE REFERENCE</div><h1 class="package-title">net <small>TCP 网络</small></h1>

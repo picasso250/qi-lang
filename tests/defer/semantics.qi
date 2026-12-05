@@ -1,0 +1,90 @@
+enum Broken {
+    Failed
+}
+
+fun fail(): !i64 {
+    err Broken.Failed
+}
+
+fun normal(events: list[i64]): i64 {
+    defer { push(events, 10) }
+    defer { push(events, 20) }
+    ret 42
+}
+
+fun early(events: list[i64]): void {
+    defer { push(events, 30) }
+    ret
+    defer { push(events, 999) }
+}
+
+fun propagated(events: list[i64]): !i64 {
+    defer { push(events, 40) }
+    let value = fail()?
+    ret value
+}
+
+fun failed(events: list[i64]): !i64 {
+    defer { push(events, 50) }
+    err Broken.Failed
+}
+
+fun fallthrough(events: list[i64]): void {
+    defer { push(events, 60) }
+    push(events, 1)
+}
+
+fun changing(events: list[i64]): void {
+    let value = 1
+    defer { push(events, value) }
+    value = 2
+}
+
+fun post_checked(events: list[i64]): i64
+    post result == 99
+    post events.len == 1
+{
+    defer { push(events, 77) }
+    ret 99
+}
+
+fun check_events(got: list[i64], want: list[i64]): void {
+    assert(got.len == want.len)
+    for i in 0..want.len {
+        assert(got[i] == want[i])
+    }
+}
+
+test "defer LIFO on ret, error, question, and fallthrough" {
+    let events: list[i64] = []
+    assert(normal(events) == 42)
+    check_events(events, [20, 10])
+    early(events)
+    check_events(events, [20, 10, 30])
+    match propagated(events) {
+        ok(_) => panic("? failed to propagate")
+        err(e) => assert(e.is(Broken))
+    }
+    check_events(events, [20, 10, 30, 40])
+    match failed(events) {
+        ok(_) => panic("err failed to propagate")
+        err(e) => assert(e.is(Broken))
+    }
+    check_events(events, [20, 10, 30, 40, 50])
+    fallthrough(events)
+    check_events(events, [20, 10, 30, 40, 50, 1, 60])
+    changing(events)
+    assert(events[events.len - 1] == 2)
+    let post_events: list[i64] = []
+    assert(post_checked(post_events) == 99)
+    check_events(post_events, [77])
+    # Contextual defer syntax does not reserve the variable name.
+    let defer = 14
+    assert(defer == 14)
+}
+
+test "defer inside native test body" {
+    let state = [0]
+    defer { assert(state[0] == 1) }
+    state[0] = 1
+}

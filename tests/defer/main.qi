@@ -1,0 +1,8 @@
+# EXIT: 0
+# STDOUT: BEFORE
+# STDOUT: CLEANUP
+fun main(): void {
+    defer { println("CLEANUP") }
+    println("BEFORE")
+    ret
+}
