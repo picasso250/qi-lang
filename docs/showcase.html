@@ -1011,7 +1011,7 @@ fun main(): void {
         <code>$ qi build -o build/showcase_tail_import.exe examples/showcase_tail_import.qi</code><span>原生 PE 可执行文件</span>
         <code>$ ./build/showcase_tail_import.exe</code><strong>Hello, Qi!</strong>
       </div>
-      <p class="error-footnote"><strong>真实源码：</strong><a href="https://github.com/picasso250/qi-lang/blob/master/examples/showcase_tail_import.qi" target="_blank" rel="noopener">examples/showcase_tail_import.qi</a>。这里的 import 是<strong>文件级声明</strong>，不是在函数内部执行的动态导入；格式化保留原有 import 顺序和注释。该设计降低了追加式生成的编辑负担，但不能单凭这个例子断言 AI 的一次成功率已经提高。</p>
+      <p class="error-footnote"><strong>真实源码：</strong><a href="https://github.com/picasso250/qi-lang/blob/master/examples/showcase_tail_import.qi" target="_blank" rel="noopener">examples/showcase_tail_import.qi</a>。这里的 import 是<strong>文件级声明</strong>，不是函数内部的动态导入；格式化只调整代码布局，不改变依赖和运行结果。该设计减少 AI 生成代码时的回头编辑，但不能单凭这个例子断言一次成功率已经提高。</p>
     </div>
   </section>
 
@@ -1472,7 +1472,7 @@ fun main(): void {
         </div>
         <div class="mile done">
           <div class="mile-head"><span>M5.3 · qi fmt 确定性无损格式化</span><span class="badge badge-done">DONE</span></div>
-          <p><code>qi fmt [--check] [--stdout]</code> 输出唯一标准风格（4 空格缩进、二元运算符两侧单空格、一元 <code>-x</code>/<code>!f</code>、<code>0..n</code>、契约缩进、注释原样、CRLF→LF、空行折叠）；自带轻量扫描器保留原始字节切片，只重排空白不改 token 文本，<code>fmt(fmt(x)) == fmt(x)</code> 恒成立，语法错误一律拒改。</p>
+          <p><code>qi fmt [--check] [--stdout]</code> 输出唯一标准风格（4 空格缩进、二元运算符两侧单空格、一元 <code>-x</code>/<code>!f</code>、<code>0..n</code>、契约缩进、CRLF→LF、空行折叠）；自带轻量扫描器保留原始字节切片，只重排空白不改 token 文本，<code>fmt(fmt(x)) == fmt(x)</code> 恒成立，语法错误一律拒改。</p>
         </div>
         <div class="mile done">
           <div class="mile-head"><span>M6.1 · 统一 ?、短路 ??、输出与 i64 下界</span><span class="badge badge-done">DONE</span></div>
