@@ -1,0 +1,82 @@
+# std/sort: in-place ordering for `list[i64]`.
+#
+# Scope: one list of i64, reordered in place. No stable sort, no comparator
+# over other element types, no key extraction, no allocation, no external
+# dependency. Both entry points return `void` because they mutate the list the
+# caller already owns; there is no copy to return.
+#
+# Why heapsort:
+#   * Worst case is O(n log n), not just the average case. Quicksort is shorter
+#     to write, but on adversarial input (already sorted, reverse sorted, all
+#     equal) it degrades to O(n^2) and O(n) recursion depth. A library sorts
+#     whatever it is handed, so it should not depend on the input being kind.
+#   * It is iterative. There is no recursion, so no input can grow the native
+#     stack: a list of a million elements uses the same frames as a list of
+#     ten. Merge sort would need either O(n) scratch space or log n frames.
+#   * It needs no scratch list, only a few i64 locals, so sorting is allocation
+#     free and cannot fail halfway through.
+#   * The price is that heapsort is not stable. For `sort_i64` equal values are
+#     indistinguishable, and `sort_by` only exposes the comparator's order, so
+#     stability would not be observable anyway.
+#
+# Comparator contract for `sort_by`: `less(a, b)` returns a non-zero i64 when
+# `a` must come before `b`, and 0 otherwise. It must describe a strict weak
+# order (irreflexive, transitive). An inconsistent comparator can return any
+# permutation, but the loops stay bounded, so it cannot read out of bounds or
+# spin forever.
+
+# Sift the value at `root` down a max-heap of `size` elements. "Larger" means
+# "belongs later in the final order", which is exactly `less(a, b) == 0`.
+fun sift_down(xs: list[i64], root: i64, size: i64, less: fun(i64, i64): i64): void {
+    let pos = root
+    for pos < size {
+        let child = pos * 2 + 1
+        if child >= size {
+            ret
+        }
+        if child + 1 < size && less(xs[child], xs[child + 1]) != 0 {
+            child += 1
+        }
+        if less(xs[pos], xs[child]) == 0 {
+            ret
+        }
+        let tmp = xs[pos]
+        xs[pos] = xs[child]
+        xs[child] = tmp
+        pos = child
+    }
+}
+
+# In-place ascending sort of i64 values.
+pub fun sort_i64(xs: list[i64]): void {
+    sort_by(xs, fun(a: i64, b: i64): i64 {
+        if a < b {
+            ret 1
+        }
+        ret 0
+    })
+}
+
+# In-place sort using a caller-supplied comparator. Equal elements may end up
+# in any relative order; see the note on stability above.
+pub fun sort_by(xs: list[i64], less: fun(i64, i64): i64): void {
+    let n = xs.len
+    if n < 2 {
+        ret
+    }
+    # Build a max-heap bottom-up. Leaves (the second half) are already
+    # one-element heaps, so only the parents need sifting.
+    let first_parent = n / 2 - 1
+    for i in 0..(first_parent + 1) {
+        sift_down(xs, first_parent - i, n, less)
+    }
+    # Move the heap maximum to the end, shrink the heap by one, and repair the
+    # root. After n - 1 rounds the list is fully ordered.
+    for i in 0..(n - 1) {
+        let last = n - 1 - i
+        let top = xs[0]
+        xs[0] = xs[last]
+        xs[last] = top
+        sift_down(xs, 0, last, less)
+    }
+}
