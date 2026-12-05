@@ -11,7 +11,7 @@ See [`DESIGN.md`](DESIGN.md) for the full language charter, type system, AI veri
 Prerequisites (initial cold bootstrap only): **Python 3.10+** (standard library only, zero external tools).
 
 ```powershell
-python build.py                                           # Stage0 -> frozen Stage1 -> Stage2 gen1 == gen2
+python build.py                                           # fast: frozen Stage1 (cached) -> Stage2 gen1
 python test.py                                            # stage0 + fixed point + all self-hosted suites (including f32/f64)
 .\build\qi.exe check --error-format=json examples\00_hello_world.qi
 .\build\qi.exe build -o hello.exe examples\00_hello_world.qi
@@ -71,8 +71,8 @@ language. `qi fmt` keeps interpolations intact, including quoted expressions.
 
 ## Stage 2: independent compiler source and Git token history
 
-The compiler now cold-boots **Stage 0 Python → frozen Stage 1 Qi → evolving
-Stage 2 Qi**, then verifies Stage 2's byte-identical self-compilation. All
+The compiler bootstraps **Stage 0 Python → frozen Stage 1 Qi → evolving
+Stage 2 Qi**; verification explicitly checks Stage 2's byte-identical self-compilation. All
 new compiler source work remains under `src/`; `stage1/` is a single frozen
 bootstrapping snapshot with its own pinned runtime and integrity lock.
 **No new language syntax needs to be ported to Python Stage 0** as long as
@@ -90,10 +90,10 @@ and its limitations.
 
 ## Compiler build speed, binary size, and cold-agent benchmark
 
-Successful `python build.py` runs now produce `build/metrics/bootstrap.json`:
-individual Stage 0 → seed, seed → Stage 1, Stage 1 → Stage 2, Stage 2 →
-Stage 2 **wall times**, each output's **byte size** and SHA-256, and the
-end-to-end build time. The JSON is validated by the quick test gate and is
+Successful `python build.py` runs publish `build/metrics/bootstrap.json`:
+individual compiler phases actually run, each output's **byte size** and
+SHA-256, and the end-to-end time. The optional Stage 2 → Stage 2 phase
+appears only when `--verify-fixed-point` is requested by a verification gate. The JSON is validated by the quick test gate and is
 published as a GitHub Actions artifact on each push. Historic build times
 must come from actual builds on comparable hardware; they cannot be inferred
 from Git source history. Details: [`docs/STAGE2.md`](docs/STAGE2.md).
@@ -163,10 +163,11 @@ x86-64 directly; Stage 1 and Stage 2 are native Qi compilers. We track
 compiler speed separately from development-loop time:
 
 ```
-python build.py                   # hash-verified Stage 1 reuse (default), Stage 2 still compiled twice
-python build.py --cold            # force all four stages; --clean also forces cold
-python verify.py                  # fast regression gate, verified reuse by default
-python verify.py --full           # no reuse: cold bootstrap and Linux QEMU
+python build.py                   # fast: verified frozen Stage 1 reuse, compile Gen 1 once
+python build.py --verify-fixed-point  # compile Gen 2, compare against Gen 1
+python build.py --cold            # force a fresh bootstrap (but no fixed-point check)
+python verify.py                  # reuse Stage 1, check fixed point + fast regressions
+python verify.py --full           # cold bootstrap, check fixed point + full tests + QEMU
 python verify.py --perf           # repeated real compiler check/emit/build benchmarks
 python tests/metrics/stage2.py --history 20  # Git-history LOC + code/spec tokens
 ```
@@ -181,7 +182,7 @@ an improvement in real compiler throughput.
 
 ## Design validation: measure, do not guess
 
-Run `python verify.py` for a fast cold-bootstrap + fixed-point + focused
+Run `python verify.py` for a fast cached-bootstrap + fixed-point + focused
 behavior gate, or `python verify.py --full` for **all** tests including Linux
 QEMU. `python verify.py --metrics` additionally compiles and executes five
 behaviorally checked reference tasks in **Qi, Go, and Rust**, then measures

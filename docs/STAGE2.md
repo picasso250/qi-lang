@@ -12,18 +12,21 @@
 - `docs/AI_SPEC.md`: active language reference; not part of the compiler's
   source-token tally, tracked independently to expose prompt-reading cost.
 
-## Four-stage bootstrap
+## Build and verification stages
 
 ```
 Python Stage 0 ──frozen stage1/*.qi──> seed
 seed           ──frozen stage1/*.qi──> Stage 1 binary
 Stage 1 binary ──evolving src/*.qi──> Stage 2 gen1 binary
+Verification only:
 Stage 2 gen1  ──evolving src/*.qi──> Stage 2 gen2 binary
                                      assert gen1 == gen2, byte for byte
 ```
 
-Use `python build.py` or `python verify.py` (automated quick gate), and
-`python verify.py --full` for all historical tests and real Linux QEMU.
+Use `python build.py` for an ordinary single-generation build; use
+`python verify.py` to check the Gen 1/Gen 2 fixed point and quick behavioral
+tests, or `python verify.py --full` for cold bootstrap, all historical
+tests and real Linux QEMU.
 The frozen compiler's own embedded native runtime is stored under
 `stage1/runtime/`, so it cannot drift along with Stage 2 runtime updates.
 
@@ -66,9 +69,11 @@ the implementation while making Qi applications dramatically shorter.
 Every successful `python build.py` also publishes `build/metrics/bootstrap.json`
 with the **platform**, a wall-time observation for each compiler phase,
 exact **binary file sizes in bytes**, and SHA-256 digests for:
-`seed`, `stage1`, `stage2_gen1`, `stage2_gen2`, and `stage2_final`.
-`python tests/metrics/test_bootstrap.py` verifies the recorded sizes and
-hashes against actual binaries and checks the Stage 2 fixed point.
+`seed`, `stage1`, `stage2_gen1`, and `stage2_final`. Only verification builds
+also record `stage2_gen2` and set `fixed_point: true`. Ordinary builds set
+`fixed_point: null` (not checked), have three actual compilation phases on a
+cold cache, and publish Gen 1. `python tests/metrics/test_bootstrap.py`
+validates the recorded files and checks the fixed point when requested.
 A failed or interrupted build cannot leave a stale success measurement.
 
 These numbers are **not reproducible constants**: wall time varies by machine,
@@ -120,23 +125,27 @@ assembler; later stages are native Qi binaries with their own assembler.
 ## Safe development-mode reuse of the frozen bridge
 
 ```
-python build.py                     # default: hash-verified frozen Stage 1 reuse + two Stage 2 compilations
-python build.py --cold              # force all four compilation stages (also --no-reuse-stage1)
-python build.py --clean             # remove build/ and force a cold bootstrap
-python verify.py                    # same default reuse, plus fast behavioral regressions
-python verify.py --full             # force cold + full QEMU release-quality validation
+python build.py                     # default: cached frozen Stage 1 + one Stage 2 compilation
+python build.py --verify-fixed-point  # extra Gen 2 build and byte-identical check
+python build.py --cold              # force fresh seed/Stage 1; no fixed-point check
+python build.py --clean             # remove build/ and force a fresh bootstrap
+python verify.py                    # verified reuse + fixed point + behavioral regressions
+python verify.py --full             # force cold + fixed point + full QEMU validation
 ```
 
 The default reuse mode (`--reuse-stage1` remains an explicit alias) checks SHA-256 of the frozen Seed and Stage 1 binaries,
 compares a fingerprint of all `stage0/*.py`, the frozen Stage1 snapshot,
 Python runtime/platform, and repository location. A missing/mismatching
-fingerprint falls back to the cold bootstrap. **Stage 2 is still compiled
-twice and both outputs must be byte-identical.** Stage 0 now reads its runtime
+fingerprint falls back to the cold bootstrap. **Stage 2 is compiled only once
+in an ordinary build**; `verify.py`, `test.py`, or `build.py --verify-fixed-point`
+compile it a second time and require byte-identical output. Stage 0 reads its runtime
 from `stage1/runtime/` rather than mutable `runtime/` so the frozen bridge is
 actually independent of future Stage 2 runtime changes.
 
 Cached phases appear in `bootstrap.json` with `seconds: null` and
-`cached: true`, plus a top-level `mode` and `reused_stage1` flag. The faster
+`cached: true`, plus a top-level `mode` and `reused_stage1` flag.
+The report schema is 2. A normal build does not claim a verified fixed point;
+`fixed_point` is `null` and `stage2_gen2` is absent. The faster
 warm-developer-loop number must never be presented as a faster compiler.
 Always compare `mode: cold` results separately from cached runs.
 
