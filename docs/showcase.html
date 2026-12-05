@@ -460,6 +460,12 @@
   .error-panel pre { margin: 0; padding: 20px 18px; font: 13px/1.75 var(--mono); color: var(--code-fg); white-space: pre; overflow-x: auto; }
   .error-footnote { margin-top: 17px; font-size: 13px; color: var(--ink-soft); }
 
+  /* ── Append-only import: output of real qi check/fmt/build commands ── */
+  .append-proof { display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr); gap: 9px 22px; padding: 17px 19px; margin-top: 18px; border: 1px solid var(--line); border-radius: 10px; }
+  .append-proof code { font: 12px/1.6 var(--mono); overflow-wrap: anywhere; color: var(--ink); }
+  .append-proof strong { font: 700 12px/1.6 var(--mono); color: var(--jade); }
+  .append-proof span { font-size: 12px; color: var(--ink-soft); }
+
   /* ── Orthogonal Type System ── */
   .ortho-grid {
     display: grid;
@@ -785,7 +791,7 @@
   @media (max-width: 900px) {
     .hero-grid, .play-body, .qs-box { grid-template-columns: 1fr; }
     .metrics, .ortho-grid, .kw-groups-4 { grid-template-columns: repeat(2, 1fr); }
-    .cards-3, .road, .error-compare, .kw-groups:not(.kw-groups-4) { grid-template-columns: 1fr; }
+    .cards-3, .road, .error-compare, .append-proof, .kw-groups:not(.kw-groups-4) { grid-template-columns: 1fr; }
     .metric { border-bottom: 1px solid var(--line); }
     .play-code { border-right: none; border-bottom: 1px solid var(--code-border); }
     .nav-links .hide-sm { display: none; }
@@ -803,6 +809,7 @@
     </a>
     <nav class="nav-links">
       <a class="hide-sm" href="#why">设计哲学</a>
+      <a class="hide-sm" href="#append-import">尾部 import</a>
       <a class="hide-sm" href="#playground">代码实测</a>
       <a class="hide-sm" href="#compare">横向对比</a>
       <a class="hide-sm" href="stdlib.html">标准库</a>
@@ -927,7 +934,7 @@
           <p>
             不是套壳转译 C，也不是 2 GB 的 LLVM 前端。一个约 1 MB 的单文件二进制搞定 <code>qi check</code>、<code>qi test</code>（自带防 <code>exit(0)</code> 假绿校验）、<code>qi build</code> 与 <code>qi fmt</code>（无损幂等格式化），内置双端保守式 GC 并零依赖直出 Windows PE32+ 与 Linux 静态 ELF64。
           </p>
-          <div class="vs">vs Go / Rust：比 Go 更严的空值/和类型护栏，比 Rust 快一个量级的反馈环</div>
+          <div class="vs">AI 可以先输出完整函数，最后追加 <code>import</code>；<code>qi fmt</code> 自动将它移回文件顶部。无需回头改已生成的代码。</div>
         </div>
       </div>
     </div>
@@ -965,6 +972,46 @@
         </div>
       </div>
       <p class="error-footnote">Qi 示例需 <code>import "std/fs"</code> 和 <code>import "std/encoding/json"</code>；实际源码在 <code>examples/showcase_open_error.qi</code>，通过 <code>qi check</code> 与 <code>qi test</code> 验证。不同语言的 JSON 数字表示和 API 行为不完全等价，不以这几行代码宣称端到端性能领先。</p>
+    </div>
+  </section>
+
+  <!-- ── APPEND-ONLY GENERATION: source verified, formatter hoists imports ── -->
+  <section id="append-import">
+    <div class="wrap">
+      <div class="sec-head">
+        <div class="sec-kicker">01.7 / Append-Only Generation</div>
+        <h2>先写完程序，再追加 import。<span class="accent">不用回头改第一行。</span></h2>
+        <p class="sec-desc">AI 流式生成代码时，往往写到一半才确定需要哪个库。Qi 允许 <code>import</code> 出现在文件末尾，<strong>无需先规划依赖或回跳编辑文件头</strong>；<code>qi check</code> 直接接受，<code>qi fmt</code> 再整理成标准布局。</p>
+      </div>
+      <div class="error-compare">
+        <div class="error-panel qi">
+          <div class="error-panel-head">AI 一次向后输出 <span>先主体 → 后依赖 · 可直接编译</span></div>
+          <pre><code data-tail-import="before">fun main(): void {
+    let body = bytes.new_buffer()
+    body.append_text("Hello, Qi!")
+    println(body.to_text())
+}
+
+import "std/bytes"</code></pre>
+        </div>
+        <div class="error-panel">
+          <div class="error-panel-head">qi fmt 自动整理 <span>保留语义 · import 归位</span></div>
+          <pre><code data-tail-import="after">import "std/bytes"
+
+fun main(): void {
+    let body = bytes.new_buffer()
+    body.append_text("Hello, Qi!")
+    println(body.to_text())
+}</code></pre>
+        </div>
+      </div>
+      <div class="append-proof">
+        <code>$ qi check examples/showcase_tail_import.qi</code><strong>OK</strong>
+        <code>$ qi fmt --stdout examples/showcase_tail_import.qi</code><span>import 自动上移；再次 fmt 不变</span>
+        <code>$ qi build -o build/showcase_tail_import.exe examples/showcase_tail_import.qi</code><span>原生 PE 可执行文件</span>
+        <code>$ ./build/showcase_tail_import.exe</code><strong>Hello, Qi!</strong>
+      </div>
+      <p class="error-footnote"><strong>真实源码：</strong><a href="https://github.com/picasso250/qi-lang/blob/master/examples/showcase_tail_import.qi" target="_blank" rel="noopener">examples/showcase_tail_import.qi</a>。这里的 import 是<strong>文件级声明</strong>，不是在函数内部执行的动态导入；格式化保留原有 import 顺序和注释。该设计降低了追加式生成的编辑负担，但不能单凭这个例子断言 AI 的一次成功率已经提高。</p>
     </div>
   </section>
 
