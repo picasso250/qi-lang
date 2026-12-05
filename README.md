@@ -32,7 +32,19 @@ pub asm "./arithmetic.asm"
 
 The assembly file defines `asm_add:` and returns with `ret`. Relative paths are resolved from the declaring `.qi` source; the same file can provide several functions and is linked once. `qi check` validates source and symbol names; `qi build` links it into native PE or ELF. `qi doc` lists public signatures. See `tests/asm_functions` for end-to-end examples.
 
-Only integer parameters (`i64`) and `i64`/`void` results are supported. On both targets, the internal ABI uses `rcx`, `rdx`, `r8`, `r9` for the first four arguments, returns via `rax`, and requires 32-byte shadow space, 16-byte call-site stack alignment, and preservation of nonvolatile registers. The assembler supports a limited x86-64 instruction subset (including `ror reg, cl`), not yet SHA-NI. **This is unsafe native code:** the author is responsible for memory safety, GC pointer lifetimes and CPU feature checks.
+Only integer parameters (`i64`) and `i64`/`void` results are supported. On both targets, the internal ABI uses `rcx`, `rdx`, `r8`, `r9` for the first four arguments, returns via `rax`, and requires 32-byte shadow space, 16-byte call-site stack alignment, and preservation of nonvolatile registers. The assembler supports a limited x86-64 instruction subset (including `ror reg, cl`), not yet SHA-NI. **This is unsafe native code:** the author is responsible for memory safety, GC pointer lifetimes and ensuring the declared ISA requirements cover every instruction used.
+
+For CPU-specific implementations, one `asm` declaration selects the first available backend and falls back to a regular Qi body:
+
+```qi
+asm "./compress_shani.asm" requires("sha")
+    "./compress_avx2.asm" requires("avx2")
+fun compress(state: i64, data: i64, count: i64): void {
+    compress_pure(state, data, count)
+}
+```
+
+Each file must define `compress:` with the same calling convention; Qi gives each candidate an independent internal symbol, even though the source-level function name is shared. At process startup, Qi detects and caches supported CPU features (`sha` and `avx2`) using CPUID, including OSXSAVE/XCR0 checks for AVX2. Each call checks this mask in declaration order. No runtime DLL loading, external toolchain, or variant-specific Qi callsites. The pure Qi body runs only when no candidate matches. Bare single-file `asm "..." fun name(...): i64` remains supported unchanged. See `tests/asm_dispatch/` for forced CPU-mask tests, ABI tests and cross-target builds.
 
 ## SHA-256 (pure Qi)
 

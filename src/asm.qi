@@ -1103,6 +1103,17 @@ fun asm_emit_instruction(image: ExeImage, name: str, a: AsmOperand, b: AsmOperan
         asm_byte(image, 5)
         ret 0
     }
+    if name == "cpuid" && count == 0 {
+        asm_byte(image, 15)
+        asm_byte(image, 162)
+        ret 0
+    }
+    if name == "xgetbv" && count == 0 {
+        asm_byte(image, 15)
+        asm_byte(image, 1)
+        asm_byte(image, 208)
+        ret 0
+    }
     if name == "rep" && count == 1 && a.kind == 4 && a.symbol == "stosd" {
         asm_byte(image, 243)
         asm_byte(image, 171)

@@ -12,7 +12,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parent
 COMPILER = ROOT / "build" / ("qi" if sys.platform.startswith("linux") else "qi.exe")
-SELF_HOSTED_SUITES = ("self_contained", "examples", "e2e", "assembler", "m1", "m2", "m3", "m4", "ffi_callback", "m5", "m5_2", "m5_3", "import_fmt", "m6_1", "m6_2", "floats", "stdlib", "bytes", "sha256", "defer", "m8", "http", "mcp_probe", "netpoll", "coophttp", "http_coop", "process", "mcp_shell", "m9", "m9_2", "deps", "bitops", "compound_assign", "generics", "open_error", "contracts", "map_pairs", "m10", "docs", "doc_cli", "extern_dedup", "asm_functions", "os_capture", "argv_scope")
+SELF_HOSTED_SUITES = ("self_contained", "examples", "e2e", "assembler", "m1", "m2", "m3", "m4", "ffi_callback", "m5", "m5_2", "m5_3", "import_fmt", "m6_1", "m6_2", "floats", "stdlib", "bytes", "sha256", "defer", "m8", "http", "mcp_probe", "netpoll", "coophttp", "http_coop", "process", "mcp_shell", "m9", "m9_2", "deps", "bitops", "compound_assign", "generics", "open_error", "contracts", "map_pairs", "m10", "docs", "doc_cli", "extern_dedup", "asm_functions", "asm_dispatch", "os_capture", "argv_scope")
 
 
 def run_step(title: str, command: list[str], env: dict[str, str] | None = None) -> bool:
