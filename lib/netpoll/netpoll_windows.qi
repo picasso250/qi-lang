@@ -1,0 +1,49 @@
+# Windows x64 WinSock2. SOCKET is 8 bytes, WSAPOLLFD is 16 bytes.
+# WSAStartup is already performed by std/net.listen().
+extern "ws2_32.dll" fun ioctlsocket(fd: i64, command: i64, argument: i64): i64
+extern "ws2_32.dll" fun WSAPoll(pfds: i64, count: i64, timeout: i64): i64
+extern "ws2_32.dll" fun WSAGetLastError(): i64
+
+fun put64(buf: list[u8], offset: i64, value: i64): void {
+    for i in 0..8 { buf[offset + i] = u8((value >> (8 * i)) & 255) }
+}
+
+fun get16(buf: list[u8], offset: i64): i64 {
+    ret i64(buf[offset]) | (i64(buf[offset + 1]) << 8)
+}
+
+fun platform_nonblocking(fd: i64): !void {
+    let flag = list_fill(4, u8(0))
+    flag[0] = u8(1)
+    # FIONBIO = 0x8004667e; unsigned ioctl code, not a signed integer.
+    if ioctlsocket(fd, 2147772030, flag.data) != 0 {
+        err Error.Os(WSAGetLastError())
+    }
+    ret
+}
+
+fun platform_wait(watches: list[Watch], timeout_ms: i64): !list[Ready] {
+    let pfds = list_fill(watches.len * 16, u8(0))
+    for i in 0..watches.len {
+        let offset = 16 * i
+        put64(pfds, offset, watches[i].fd)
+        let flags = 0
+        if watches[i].read { flags = flags | 256 }  # POLLRDNORM
+        if watches[i].write { flags = flags | 16 }  # POLLWRNORM
+        pfds[offset + 8] = u8(flags & 255)
+        pfds[offset + 9] = u8(flags >> 8)
+    }
+    # WSAPoll returns int; the upper half of rax may not be sign extended.
+    let rc = WSAPoll(pfds.data, watches.len, timeout_ms)
+    if (rc & 4294967295) == 4294967295 { err Error.Os(WSAGetLastError()) }
+    let out: list[Ready] = []
+    for i in 0..watches.len {
+        let bits = get16(pfds, i * 16 + 10)
+        push(out, Ready {
+            readable: (bits & 768) != 0 || (bits & 2) != 0,
+            writable: (bits & 48) != 0,
+            error: (bits & 5) != 0
+        })
+    }
+    ret out
+}

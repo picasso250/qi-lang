@@ -1,0 +1,106 @@
+# Experimental single-threaded readiness I/O. No compiler/runtime changes.
+# All watched sockets MUST be set nonblocking before accept/read/write.
+import "std/net"
+
+pub enum Error {
+    InvalidFd
+    InvalidTimeout
+    TooManyWatches
+    Os(i64)
+}
+
+pub fun (e: Error) message(): str {
+    ret match e {
+        Error.InvalidFd => "invalid socket"
+        Error.InvalidTimeout => "timeout must be 0..60000 milliseconds"
+        Error.TooManyWatches => "at most 256 watched sockets"
+        Error.Os(code) => "socket readiness OS error " + itoa(code)
+    }
+}
+
+pub type Watch {
+    fd: i64
+    read: bool
+    write: bool
+}
+
+pub type Ready {
+    readable: bool
+    writable: bool
+    error: bool
+}
+
+pub fun set_nonblocking(fd: i64): !void {
+    if fd < 0 { err Error.InvalidFd }
+    platform_nonblocking(fd)?
+    ret
+}
+
+pub fun wait(watches: list[Watch], timeout_ms: i64): !list[Ready] {
+    if timeout_ms < 0 || timeout_ms > 60000 { err Error.InvalidTimeout }
+    if watches.len == 0 || watches.len > 256 { err Error.TooManyWatches }
+    for item in watches {
+        if item.fd < 0 { err Error.InvalidFd }
+    }
+    ret platform_wait(watches, timeout_ms)?
+}
+
+pub fun try_accept(listener: net.TcpListener): !option[net.TcpStream] {
+    match listener.accept() {
+        ok(client) => ret some(client)
+        err(e) => {
+            match e.as (net.Error) {
+                some(issue) => {
+                    match issue {
+                        net.Error.Os(code) => {
+                            if code == -11 || code == -10035 { ret none }
+                        }
+                        _ => {}
+                    }
+                }
+                _ => {}
+            }
+            err e
+        }
+    }
+}
+
+pub fun try_read(stream: net.TcpStream, buffer: list[u8]): !option[i64] {
+    match stream.read(buffer) {
+        ok(n) => ret some(n)
+        err(e) => {
+            match e.as (net.Error) {
+                some(issue) => {
+                    match issue {
+                        net.Error.Os(code) => {
+                            if code == -11 || code == -10035 { ret none }
+                        }
+                        _ => {}
+                    }
+                }
+                _ => {}
+            }
+            err e
+        }
+    }
+}
+
+pub fun try_write(stream: net.TcpStream, buffer: slice[u8]): !option[i64] {
+    match stream.write_some(buffer) {
+        ok(n) => ret some(n)
+        err(e) => {
+            match e.as (net.Error) {
+                some(issue) => {
+                    match issue {
+                        net.Error.Os(code) => {
+                            if code == -11 || code == -10035 { ret none }
+                        }
+                        _ => {}
+                    }
+                }
+                _ => {}
+            }
+            err e
+        }
+    }
+}

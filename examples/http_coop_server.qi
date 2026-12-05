@@ -1,0 +1,181 @@
+# Single-threaded cooperative HTTP/1.1 proof of concept.
+# Nonblocking sockets + portable readiness. No async syntax, threads or GC changes.
+import "std/os"
+import "std/net"
+import "std/bytes"
+import "../lib/netpoll"
+import "../lib/http"
+
+type Client {
+    stream: net.TcpStream
+    header: bytes.Buffer
+    output: list[u8]
+    sent: i64
+    writing: bool
+    last_ms: i64
+}
+
+fun response(status: i64, message: str, body: str): list[u8] {
+    let prefix = "HTTP/1.1 " + itoa(status) + " " + message + "\r\n"
+    prefix += "Content-Type: text/plain; charset=utf-8\r\n"
+    prefix += "Content-Length: " + itoa(body.len) + "\r\n"
+    prefix += "Connection: close\r\n\r\n" + body
+    ret bytes(prefix)
+}
+
+fun response_for(raw: str): list[u8] {
+    let parsed = match http.parse_request(raw) {
+        ok(value) => value
+        err(e) => ret response(400, "Bad Request", "Bad Request\n")
+    }
+    if parsed.method != "GET" {
+        ret response(405, "Method Not Allowed", "Method Not Allowed\n")
+    }
+    if parsed.target == "/health" {
+        ret response(200, "OK", "OK\n")
+    }
+    ret response(404, "Not Found", "Not Found\n")
+}
+
+# One small read step per client per poll cycle; no client can monopolize the loop.
+fun step_client(client: Client, ready: netpoll.Ready, now: i64): Client {
+    if now - client.last_ms > 3000 || ready.error {
+        client.stream.close() ?? eprintln("close failed")
+        client.sent = -1
+        ret client
+    }
+    if !client.writing && ready.readable {
+        let buf = list_fill(1024, u8(0))
+        let received = match netpoll.try_read(client.stream, buf) {
+            ok(value) => value
+            err(e) => {
+                client.stream.close() ?? eprintln("close failed")
+                client.sent = -1
+                ret client
+            }
+        }
+        match received {
+            none => {}
+            some(n) => {
+                if n == 0 {
+                    client.stream.close() ?? eprintln("close failed")
+                    client.sent = -1
+                    ret client
+                }
+                client.last_ms = now
+                for i in 0..n {
+                    client.header.append_byte(buf[i])
+                    if client.header.len() > 8192 {
+                        client.output = response(431, "Request Header Fields Too Large", "Too Large\n")
+                        client.writing = true
+                        break
+                    }
+                    if client.header.ends_with("\r\n\r\n") {
+                        client.output = response_for(client.header.to_text())
+                        client.writing = true
+                        break
+                    }
+                }
+            }
+        }
+    }
+    if client.writing && ready.writable {
+        if client.sent < client.output.len {
+            let result = match netpoll.try_write(client.stream, client.output[client.sent..]) {
+                ok(value) => value
+                err(e) => {
+                    client.stream.close() ?? eprintln("close failed")
+                    client.sent = -1
+                    ret client
+                }
+            }
+            match result {
+                none => {}
+                some(n) => {
+                    if n == 0 {
+                        client.stream.close() ?? eprintln("close failed")
+                        client.sent = -1
+                        ret client
+                    }
+                    client.sent += n
+                    client.last_ms = now
+                }
+            }
+        }
+    }
+    ret client
+}
+
+fun main(): void {
+    let args = os.args()
+    let port = 0
+    let expected = 0
+    if args.len > 1 { port = parse_i64(args[1]) ?? panic("invalid port") }
+    if args.len > 2 { expected = parse_i64(args[2]) ?? panic("invalid expected count") }
+    if expected < 0 { panic("negative expected count") }
+    let listener = net.listen("127.0.0.1", port) ?? panic("listen failed")
+    netpoll.set_nonblocking(listener.fd) ?? panic("listener nonblocking failed")
+    let bound = listener.local_port() ?? panic("local_port failed")
+    println("QI_COOP_LISTEN " + itoa(bound))
+    let clients: list[Client] = []
+    let served = 0
+    let peak = 0
+    for expected == 0 || served < expected {
+        let watches: list[netpoll.Watch] = [
+            netpoll.Watch { fd: listener.fd, read: clients.len < 180, write: false }
+        ]
+        for c in clients {
+            push(watches, netpoll.Watch {
+                fd: c.stream.fd,
+                read: !c.writing,
+                write: c.writing
+            })
+        }
+        let ready = netpoll.wait(watches, 100) ?? panic("poll failed")
+        let now = os.unix_ms() ?? panic("clock failed")
+        if ready[0].readable {
+            for attempts in 0..32 {
+                let next = netpoll.try_accept(listener) ?? panic("accept failed")
+                match next {
+                    none => break
+                    some(stream) => {
+                        if clients.len >= 180 {
+                            stream.close() ?? eprintln("close failed")
+                            break
+                        }
+                        netpoll.set_nonblocking(stream.fd) ?? panic("stream nonblocking failed")
+                        push(clients, Client {
+                            stream: stream,
+                            header: bytes.new_buffer(),
+                            output: [],
+                            sent: 0,
+                            writing: false,
+                            last_ms: now
+                        })
+                    }
+                }
+            }
+        }
+        if clients.len > peak { peak = clients.len }
+        let live: list[Client] = []
+        # Newly accepted clients wait for the next poll tick.
+        for i in 0..watches.len - 1 {
+            let c = step_client(clients[i], ready[i + 1], now)
+            if c.sent < 0 { continue }
+            if c.writing && c.sent == c.output.len {
+                c.stream.close() ?? eprintln("close failed")
+                served += 1
+                continue
+            }
+            push(live, c)
+        }
+        # Include clients accepted during this iteration.
+        for i in watches.len - 1..clients.len {
+            push(live, clients[i])
+        }
+        clients = live
+    }
+    for c in clients { c.stream.close() ?? eprintln("close failed") }
+    listener.close() ?? panic("listener close failed")
+    println("QI_COOP_DONE served=" + itoa(served) + " peak=" + itoa(peak))
+}
