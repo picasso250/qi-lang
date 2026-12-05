@@ -1,0 +1,32 @@
+import "std/fs"
+import "std/os"
+import "std/hash/sha256_shani"
+
+extern "kernel32.dll" fun QueryPerformanceCounter(ptr: i64): i64
+extern "kernel32.dll" fun QueryPerformanceFrequency(ptr: i64): i64
+
+fun main(): void {
+    let args = os.args()
+    if args.len != 3 { panic("usage <filename> <repetitions>") }
+    let data = fs.read(args[1]) ?? panic("read failed")
+    let n = parse_i64(args[2]) ?? panic("count not integer")
+    let frequency = list_fill(1, 0)
+    let tick_start = list_fill(1, 0)
+    let tick_end = list_fill(1, 0)
+    assert(QueryPerformanceFrequency(frequency.data) != 0, "freq")
+    assert(QueryPerformanceCounter(tick_start.data) != 0, "t0")
+    let out: list[u8] = []
+    for i in 0..n {
+        out = sha256_shani.digest(data)
+    }
+    assert(QueryPerformanceCounter(tick_end.data) != 0, "t1")
+    let elapsed_ns = (tick_end[0] - tick_start[0]) * 1000000000 / frequency[0]
+    let digits = "0123456789abcdef"
+    let s: list[u8] = []
+    for b in out {
+        push(s, digits[i64(b) >> 4])
+        push(s, digits[i64(b) & 15])
+    }
+    println("sha256=" + str_new(s.data,s.len))
+    println("elapsed_ns=" + itoa(elapsed_ns))
+}
