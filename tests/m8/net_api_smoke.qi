@@ -13,9 +13,11 @@ fun enable_loopback(): void {
     # SIOCGIFFLAGS: preserve existing interface flags before setting IFF_UP.
     let read_flags = syscall(16, fd, 0x8913, ifr.data)
     if read_flags < 0 { fail("SIOCGIFFLAGS", read_flags) }
-    ifr[16] = u8(i64(ifr[16]) | 1)
-    let set_flags = syscall(16, fd, 0x8914, ifr.data)
-    if set_flags < 0 { fail("SIOCSIFFLAGS", set_flags) }
+    if (i64(ifr[16]) & 1) == 0 {
+        ifr[16] = u8(i64(ifr[16]) | 1)
+        let set_flags = syscall(16, fd, 0x8914, ifr.data)
+        if set_flags < 0 { fail("SIOCSIFFLAGS", set_flags) }
+    }
     syscall(3, fd)
 }
 
