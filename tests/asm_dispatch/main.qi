@@ -1,0 +1,27 @@
+import "./math"
+
+asm "./force.asm"
+fun force_caps(mask: i64): void
+
+asm "./force.asm"
+fun read_caps(): i64
+
+fun main(): void {
+    let detected = read_caps()
+    assert(detected >= 0 && detected <= 3, "CPU mask detected at startup")
+    force_caps(0)
+    assert(math.pick(19, 23) == 42, "Qi fallback")
+    force_caps(2)
+    assert(math.pick(19, 23) == 142, "AVX2 candidate")
+    force_caps(1)
+    assert(math.pick(19, 23) == 242, "SHA-NI candidate")
+    force_caps(3)
+    assert(math.pick(19, 23) == 242, "first matching candidate wins")
+    force_caps(0)
+    assert(math.pick5(10, 11, 12, 13, 14) == 60, "5th arg fallback")
+    force_caps(2)
+    assert(math.pick5(10, 11, 12, 13, 14) == 114, "5th arg AVX2 ABI")
+    force_caps(1)
+    assert(math.pick5(10, 11, 12, 13, 14) == 214, "5th arg SHA ABI")
+    println("ASM_DISPATCH_OK")
+}

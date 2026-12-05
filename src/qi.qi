@@ -1101,6 +1101,9 @@ fun pkg_tag_ast(ast: AstProgram, pkg_id: str, pkg_sym: str): i64 {
                 f.name = pkg_id + "::" + f.name
             }
         }
+        for j in 0..f.asm_choices.len {
+            f.asm_choices[j].symbol = f.symbol_name + "$asm" + itoa(j)
+        }
         i = i + 1
     }
     i = 0
@@ -1461,6 +1464,7 @@ fun build_test_program(ast: AstProgram, filter: str, status_path: str): TestBuil
             let fn_name = unique_test_fn_name(out, matched_count)
             let tf = AstFunDef {
                 name: fn_name,
+                asm_choices: [],
                 type_params: [],
                 pkg: "",
                 is_pub: 0,
@@ -1494,6 +1498,7 @@ fun build_test_program(ast: AstProgram, filter: str, status_path: str): TestBuil
     }
     let main_fn = AstFunDef {
         name: "main",
+        asm_choices: [],
         type_params: [],
         pkg: "",
         is_pub: 0,
@@ -1607,6 +1612,56 @@ fun asm_check_sources(ast: AstProgram, bag: DiagBag): i64 {
             }
         }
     }
+    # Candidate files are checked even on CPUs which cannot execute them.
+    for fn in ast.funcs {
+        if fn.asm_choices.len == 0 { continue }
+        for decl in ast.externs {
+            if decl.pkg == fn.pkg && decl.name == fn.name {
+                let d = diag_new("E0201", fn.file, fn.line, fn.col)
+                diag_msg(d, fn.end_col, "asm function conflicts with extern declaration: " + fn.name)
+                diag_push(bag, d)
+            }
+        }
+        for i in 0..fn.asm_choices.len {
+            let choice = fn.asm_choices[i]
+            let path = path_join(path_dirname(choice.file), choice.path)
+            let duplicate = false
+            for j in 0..i {
+                let other = fn.asm_choices[j]
+                let earlier = path_join(path_dirname(other.file), other.path)
+                if path_key_eq(path, earlier) == 1 { duplicate = true }
+            }
+            if duplicate {
+                let d = diag_new("E0107", choice.file, choice.line, 1)
+                diag_msg(d, 1, "duplicate assembly candidate path: " + path)
+                diag_push(bag, d)
+                continue
+            }
+            if file_exists(path) == 0 {
+                let d = diag_new("E0502", choice.file, choice.line, 1)
+                diag_msg(d, 1, "assembly source not found: " + path)
+                diag_push(bag, d)
+                continue
+            }
+            let source_bytes = read_file(path)
+            let source = str_new(source_bytes.data, source_bytes.len)
+            let image = asm_image_new(source.len)
+            image.section = 1
+            let start = 0
+            for start < source.len {
+                let end = start
+                for end < source.len && source.data[end] != 10 { end = end + 1 }
+                asm_process_line(image, str_new(source.data + start, end - start))
+                start = end + 1
+            }
+            let index = asm_symbol_find(image, choice.entry)
+            if index < 0 || image.symbols.data[index].defined == 0 || image.symbols.data[index].external == 1 || image.symbols.data[index].section != 1 {
+                let d = diag_new("E0502", choice.file, choice.line, 1)
+                diag_msg(d, 1, "assembly function symbol '" + choice.entry + "' not defined in " + path)
+                diag_push(bag, d)
+            }
+        }
+    }
     ret 0
 }
 
@@ -1689,6 +1744,16 @@ fun doc_run(ast: AstProgram): void {
     for i in 0..ast.funcs.len {
         let f = ast.funcs[i]
         if f.pkg != "" || f.is_pub != 1 { continue }
+        if f.asm_choices.len > 0 {
+            for j in 0..f.asm_choices.len {
+                let ch = f.asm_choices[j]
+                let prefix = "    "
+                if j == 0 { prefix = "pub asm " }
+                let req = ""
+                if ch.feature.len > 0 { req = " requires(\"" + ch.feature + "\")" }
+                print(prefix + "\"" + ch.path + "\"" + req + "\n")
+            }
+        }
         let signature = "pub fun "
         if f.recv_type.len > 0 {
             signature = signature + "(" + f.recv_name + ": " + sema_fmt_type(f.recv_type) + ") "

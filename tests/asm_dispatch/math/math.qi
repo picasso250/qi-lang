@@ -1,0 +1,14 @@
+pub asm "./pick_sha.asm" requires("sha")
+    "./pick_avx2.asm" requires("avx2")
+fun pick(
+    a: i64,
+    b: i64
+): i64 {
+    ret a + b
+}
+
+pub asm "./pick_sha.asm" requires("sha")
+    "./pick_avx2.asm" requires("avx2")
+fun pick5(a: i64, b: i64, c: i64, d: i64, e: i64): i64 {
+    ret a + b + c + d + e
+}

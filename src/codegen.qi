@@ -34,6 +34,7 @@ type EmitterState {
     out_path: str
     target: str
     net_used: i64
+    cpu_dispatch_used: i64
     fs_used: i64
     os_used: i64
     out_buf: u8[]
@@ -261,6 +262,7 @@ fun emit_runtime(e: EmitterState, source: u8[]): i64 {
     ret 0
 }
 fun emit_runtime_helpers(e: EmitterState): i64 {
+    if e.cpu_dispatch_used == 1 { emit_runtime(e, embed("../runtime/cpu_features.asm")) }
     emit_runtime(e, embed("../runtime/gc.asm"))
     emit_runtime(e, embed("../runtime/map.asm"))
     emit_runtime(e, embed("../runtime/str_alloc.asm"))
@@ -312,6 +314,7 @@ fun make_emitter(out_path: str, target: str, structured: i64): EmitterState {
         out_path: out_path,
         target: target,
         net_used: 0,
+        cpu_dispatch_used: 0,
         fs_used: 0,
         os_used: 0,
         out_buf: [],
@@ -4090,6 +4093,32 @@ fun emit_store_param(e: EmitterState, reg_i: i64, slot: i64, is_u8: i64): i64 {
     }
     ret 0
 }
+# The feature mask is measured once in main. Each guarded function checks
+# the cached mask, invokes the first supported variant, or runs the Qi body.
+fun emit_asm_feature_dispatch(e: EmitterState, fn: AstFunDef): i64 {
+    if fn.asm_choices.len == 0 { ret 0 }
+    let slots: list[i64] = []
+    for param in fn.params {
+        push(slots, find_local_slot_bound(e, param.name, param.binding_id))
+    }
+    for choice in fn.asm_choices {
+        let next_id = fresh_label(e)
+        if choice.feature != "" {
+            let bit = 1
+            if choice.feature == "avx2" { bit = 2 }
+            emit_mov(e, "rax", "[_qi_cpu_features]")
+            emit_inst(e, "and rax, " + itoa(bit))
+            emit_inst(e, "cmp rax, 0")
+            emit_jmp_id(e, "je", "L", next_id)
+        }
+        emit_call_with_slots(e, slots, choice.symbol)
+        # An ASM fast path bypasses the fallback body's defer statements.
+        emit_epilogue(e)
+        if choice.feature != "" { emit_label_id(e, "L", next_id) }
+    }
+    ret 0
+}
+
 fun emit_fn_def(e: EmitterState, fn: AstFunDef): i64 {
     reset_locals(e)
     let sym = fn.symbol_name
@@ -4144,6 +4173,7 @@ fun emit_fn_def(e: EmitterState, fn: AstFunDef): i64 {
     emit_prologue(e)
     if sym == "main" {
         emit_call_inst(e, "_rt_init")
+        if e.cpu_dispatch_used == 1 { emit_call_inst(e, "_qi_detect_cpu_features") }
         # Round to nearest/even, mask exceptions, preserve subnormals.
         emit_inst(e, "mov dword [rsp], 0x1f80")
         emit_inst(e, "ldmxcsr dword [rsp]")
@@ -4179,6 +4209,7 @@ fun emit_fn_def(e: EmitterState, fn: AstFunDef): i64 {
         emit_contract_expr(e, r_expr, contract_fail_msg("pre", r_expr, e.current_fn_display))
         i = i + 1
     }
+    emit_asm_feature_dispatch(e, fn)
     emit_block(e, fn.body)
     if sym == "main" {
         if e.defer_stmts.len > 0 {
@@ -4473,8 +4504,43 @@ fun emit_hash_helpers(e: EmitterState): i64 {
     ret 0
 }
 
-# User ASM functions are linked with the same built-in encoder as the runtime.
-# Each file is scoped to its declaring Qi source and included at most once.
+# Internal names keep identically named functions from distinct ASM variants
+# separate. Other labels should be local (.loop) or unique across files.
+fun asm_source_with_variant_names(ast: AstProgram, path: str): u8[] {
+    let source = read_file(path)
+    let out: list[u8] = []
+    let start = 0
+    for start < source.len {
+        let end = start
+        for end < source.len && source[end] != u8(10) {
+            end = end + 1
+        }
+        let line = str_new(source.data + start, end - start)
+        let label = asm_trim(line)
+        let semi = asm_find(label, 59)
+        if semi >= 0 { label = asm_trim(asm_slice(label, 0, semi)) }
+        let entry = ""
+        if label.len > 0 && label.data[label.len - 1] == 58 {
+            entry = asm_trim(asm_slice(label, 0, label.len - 1))
+        }
+        let replaced = false
+        for fn in ast.funcs {
+            for choice in fn.asm_choices {
+                let actual = path_join(path_dirname(choice.file), choice.path)
+                if path_key_eq(actual, path) == 1 && entry == choice.entry {
+                    extend(out, choice.symbol + ":\n")
+                    replaced = true
+                }
+            }
+        }
+        if !replaced {
+            extend(out, line)
+            push(out, u8(10))
+        }
+        start = end + 1
+    }
+    ret out
+}
 fun emit_asm_sources(e: EmitterState, ast: AstProgram): i64 {
     let seen: list[str] = []
     for decl in ast.externs {
@@ -4487,10 +4553,24 @@ fun emit_asm_sources(e: EmitterState, ast: AstProgram): i64 {
         if duplicate { continue }
         push(seen, path)
         out_line(e, "section .text")
-        emit_runtime(e, read_file(path))
+        emit_runtime(e, asm_source_with_variant_names(ast, path))
+    }
+    for fn in ast.funcs {
+        for choice in fn.asm_choices {
+            let path = path_join(path_dirname(choice.file), choice.path)
+            let duplicate = false
+            for earlier in seen {
+                if path_key_eq(path, earlier) == 1 { duplicate = true }
+            }
+            if duplicate { continue }
+            push(seen, path)
+            out_line(e, "section .text")
+            emit_runtime(e, asm_source_with_variant_names(ast, path))
+        }
     }
     ret 0
 }
+
 
 fun emit_program(e: EmitterState, ast: AstProgram): i64 {
     # Avoid repeated capacity doubling for multi-MB compiler assemblies.
@@ -4499,6 +4579,12 @@ fun emit_program(e: EmitterState, ast: AstProgram): i64 {
         let reserve = list_fill(ast.funcs.len * 4096, u8(0))
         reserve.len = 0
         e.out_buf = reserve
+    }
+    e.cpu_dispatch_used = 0
+    for fn in ast.funcs {
+        for ch in fn.asm_choices {
+            if ch.feature.len > 0 { e.cpu_dispatch_used = 1 }
+        }
     }
     e.externs = ast.externs
     e.enums = ast.enums
@@ -4526,6 +4612,10 @@ fun emit_program(e: EmitterState, ast: AstProgram): i64 {
     out_line(e, "section .data")
     out_line(e, "_argv:")
     out_line(e, "    dq 0")
+    if e.cpu_dispatch_used == 1 {
+        out_line(e, "_qi_cpu_features:")
+        out_line(e, "    dq 0")
+    }
     let i = 0
     for i < e.strings.len {
         let lit = e.strings.data[i]
