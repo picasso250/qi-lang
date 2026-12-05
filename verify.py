@@ -37,7 +37,7 @@ def main() -> int:
         if not run('full suite + Linux QEMU', [sys.executable, 'test.py', '--linux-vm', '--no-reuse-stage1']):
             return 1
     else:
-        build_cmd = [sys.executable, 'build.py']
+        build_cmd = [sys.executable, 'build.py', '--verify-fixed-point']
         if args.reuse_stage1:
             build_cmd.append('--reuse-stage1')
         if not run('bootstrap + fixed point', build_cmd):

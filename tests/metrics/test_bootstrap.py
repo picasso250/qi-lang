@@ -17,11 +17,14 @@ ROOT = Path(__file__).resolve().parents[2]
 def main() -> None:
     record = ROOT / 'build' / 'metrics' / 'bootstrap.json'
     data = json.loads(record.read_text('utf8'))
-    assert data['schema'] == 1 and data['fixed_point'] is True
-    assert data['phase_count'] == 4 and data['total_seconds'] > 0
+    assert data['schema'] == 2 and data['fixed_point'] in (None, True)
+    assert data['phase_count'] == (4 if data['fixed_point'] else 3) and data['total_seconds'] > 0
     assert data.get('mode') in ('cold', 'reused_frozen_stage1')
     stages = data['stages']
-    assert set(stages) == {'seed', 'stage1', 'stage2_gen1', 'stage2_gen2', 'stage2_final'}
+    expected = {'seed', 'stage1', 'stage2_gen1', 'stage2_final'}
+    if data['fixed_point'] is True:
+        expected.add('stage2_gen2')
+    assert set(stages) == expected
     for key, value in stages.items():
         path = ROOT / value['binary']
         actual = path.read_bytes()
@@ -32,8 +35,13 @@ def main() -> None:
         elif key != 'stage2_final':
             assert value['seconds'] > 0 and value['seconds'] <= data['total_seconds'], key
     assert (stages['seed']['cached'] and stages['stage1']['cached']) == data['reused_stage1']
-    assert stages['stage2_gen1']['sha256'] == stages['stage2_gen2']['sha256'] == stages['stage2_final']['sha256']
-    assert stages['stage2_gen1']['bytes'] == stages['stage2_gen2']['bytes'] == stages['stage2_final']['bytes']
+    published = 'stage2_gen2' if data['fixed_point'] else 'stage2_gen1'
+    assert stages[published]['sha256'] == stages['stage2_final']['sha256']
+    assert stages[published]['bytes'] == stages['stage2_final']['bytes']
+    if data['fixed_point'] is True:
+        assert stages['stage2_gen1']['sha256'] == stages['stage2_gen2']['sha256']
+    # Plain builds publish Gen 1; verification builds publish Gen 2.
+    # Do not report an unverified ordinary build as having passed the fixed point.
     # Cache reuse is the verified default; tampered or mismatched
     # binaries / input fingerprints must never count as cache hits.
     sys.path.insert(0, str(ROOT))
@@ -50,7 +58,8 @@ def main() -> None:
         with modified.open('ab') as stream:
             stream.write(b'X')
         assert not frozen_stage1_cached(modified, stage1, key)
-    print('PASS bootstrap metrics: real stage sizes/hashes, fixed point; stale or tampered cache refused')
+    proof = 'fixed point verified' if data['fixed_point'] else 'fixed point not requested'
+    print(f'PASS build metrics: real stage sizes/hashes, {proof}; stale or tampered cache refused')
 
 
 if __name__ == '__main__':

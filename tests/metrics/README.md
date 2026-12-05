@@ -14,7 +14,7 @@ subtle platform/overflow differences.
 Run from the repository root:
 
 ```
-python verify.py                     # cold bootstrap + fast Qi behavior gate
+python verify.py                     # cached bootstrap + fixed-point + fast Qi behavior gate
 python verify.py --full              # all regressions and real QEMU Linux
 python verify.py --metrics           # additionally verify 45 Go/Rust/Qi runs
 python tests/metrics/measure.py --max-qi-growth 0.15  # optional token growth gate
@@ -96,9 +96,9 @@ binary, and records sizes/hashes in `build/metrics/compile-perf.json`. This
 as `qi-real-compiler-perf` for each pushed commit. Machine/OS load makes
 wall time noisier than LOC, tokens or binary size.
 
-`python build.py` now uses *verified Stage 1 reuse by default* (also available with `--reuse-stage1`): it safely
-reuses an independently verified, frozen bootstrap compiler while continuing
-to recompile Stage 2 twice. Its timing is recorded separately from a genuine
+`python build.py` reuses the verified frozen Stage 1 by default, but only
+compiles Stage 2 **once**. The extra Gen 2 compilation and fixed-point check
+are reserved for `verify.py`, `test.py` or `build.py --verify-fixed-point`. Its timing is recorded separately from a genuine
 cold compile (`mode: reused_frozen_stage1` versus `mode: cold`). See
 [`docs/STAGE2.md`](../../docs/STAGE2.md) for the integrity contract.
 

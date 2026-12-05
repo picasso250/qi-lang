@@ -42,7 +42,7 @@ def main() -> int:
             failed.append("tests/stage0_run")
 
     if not args.skip_build:
-        build_command = [sys.executable, str(ROOT / "build.py")]
+        build_command = [sys.executable, str(ROOT / "build.py"), "--verify-fixed-point"]
         if args.no_reuse_stage1:
             build_command.append("--no-reuse-stage1")
         if not run_step("bootstrap + fixed point", build_command):
@@ -75,7 +75,8 @@ def main() -> int:
         return 1
 
     extra = " + Linux QEMU execution" if args.linux_vm else ""
-    print("\nALL TESTS PASSED (stage0 + byte-identical fixed point + self-hosted suites + Linux VM protocol" + extra + ")")
+    bootstrap_state = "fixed point not rebuilt (--skip-build)" if args.skip_build else "byte-identical fixed point"
+    print("\nALL TESTS PASSED (stage0 + " + bootstrap_state + " + self-hosted suites + Linux VM protocol" + extra + ")")
     return 0
 
 
