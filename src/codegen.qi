@@ -1022,9 +1022,6 @@ fun add_local(e: EmitterState, name: str, typ: TypeInfo): i64 {
     ret add_local_bound(e, name, typ, 0)
 }
 fun find_local_slot_bound(e: EmitterState, name: str, binding_id: i64): i64 {
-    if name == "argv" {
-        ret 0
-    }
     let i = 0
     if binding_id > 0 {
         for i < e.locals.len {
@@ -1046,9 +1043,6 @@ fun find_local_slot_bound(e: EmitterState, name: str, binding_id: i64): i64 {
     ret 0
 }
 fun find_local_type_bound(e: EmitterState, name: str, binding_id: i64): TypeInfo {
-    if name == "argv" {
-        ret type_array("str")
-    }
     let i = 0
     if binding_id > 0 {
         for i < e.locals.len {
@@ -1148,6 +1142,9 @@ fun expr_type(e: EmitterState, expr: AstExpr): TypeInfo {
         }
         if expr.name == "__os_chdir" || expr.name == "__os_mkdir" || expr.name == "__os_sleep_ms" || expr.name == "__os_unix_ms" || expr.name == "__os_stdin_read" {
             ret type_i64()
+        }
+        if expr.name == "__os_args" {
+            ret type_array("str")
         }
         if expr.name == "host_os" {
             ret type_str()
@@ -1795,6 +1792,11 @@ fun emit_call_expr(e: EmitterState, expr: AstExpr): i64 {
         emit_expr(e, expr.args.data[0])
         emit_mov(e, "rcx", "rax")
         emit_call_inst(e, "_file_exists")
+        ret 0
+    }
+    if name == "__os_args" {
+        if expr.args.len != 0 { codegen_error("__os_args expects no arguments") }
+        emit_mov(e, "rax", "[_argv]")
         ret 0
     }
     if name == "host_os" {
@@ -3380,10 +3382,6 @@ fun emit_expr(e: EmitterState, expr: AstExpr): i64 {
         ret 0
     }
     if expr.kind == "Var" {
-        if expr.name == "argv" {
-            emit_mov(e, "rax", "[_argv]")
-            ret 0
-        }
         if type_is_u8(find_local_type_bound(e, expr.name, expr.binding_id)) == 1 {
             out_s(e, "    movzx rax, byte ")
             emit_slot_ref(e, find_local_slot_bound(e, expr.name, expr.binding_id))
@@ -4189,22 +4187,22 @@ fun emit_eq_one_helper(e: EmitterState, id: i64, typ_str: str, reflexive: i64): 
         emit_inst(e, "cmp rcx, rdx")
         emit_jmp_id(e, "je", "L", true_id)
     } else {
-    # Identity cannot imply equality for a payload containing NaN. Stop a
-    # cycle only after this pair has already been visited on the active path.
-    let scan = fresh_label(e)
-    let next = fresh_label(e)
-    let compare = fresh_label(e)
-    emit_label_id(e, "L", scan)
-    emit_inst(e, "test r8, r8")
-    emit_jmp_id(e, "jz", "L", compare)
-    emit_inst(e, "cmp rcx, [r8-8]")
-    emit_jmp_id(e, "jne", "L", next)
-    emit_inst(e, "cmp rdx, [r8-16]")
-    emit_jmp_id(e, "je", "L", true_id)
-    emit_label_id(e, "L", next)
-    emit_mov(e, "r8", "[r8-24]")
-    emit_jmp_id(e, "jmp", "L", scan)
-    emit_label_id(e, "L", compare)
+        # Identity cannot imply equality for a payload containing NaN. Stop a
+        # cycle only after this pair has already been visited on the active path.
+        let scan = fresh_label(e)
+        let next = fresh_label(e)
+        let compare = fresh_label(e)
+        emit_label_id(e, "L", scan)
+        emit_inst(e, "test r8, r8")
+        emit_jmp_id(e, "jz", "L", compare)
+        emit_inst(e, "cmp rcx, [r8-8]")
+        emit_jmp_id(e, "jne", "L", next)
+        emit_inst(e, "cmp rdx, [r8-16]")
+        emit_jmp_id(e, "je", "L", true_id)
+        emit_label_id(e, "L", next)
+        emit_mov(e, "r8", "[r8-24]")
+        emit_jmp_id(e, "jmp", "L", scan)
+        emit_label_id(e, "L", compare)
     }
     emit_inst(e, "test rcx, rcx")
     emit_jmp_id(e, "jz", "L", false_id)

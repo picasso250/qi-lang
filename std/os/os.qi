@@ -26,6 +26,15 @@ pub fun pid(): i64 {
     ret os_pid()
 }
 
+# Return an independent list snapshot; do not expose the runtime's mutable
+# argv header. Strings are immutable and can be shared by the two lists.
+pub fun args(): list[str] {
+    let original = __os_args()
+    let out: list[str] = []
+    for argument in original { push(out, argument) }
+    ret out
+}
+
 # None means missing; an existing variable set to "" returns some("").
 # Names containing a NUL byte are rejected as missing.
 pub fun getenv(name: str): option[str] {
@@ -99,9 +108,9 @@ pub fun read_stdin_all(): !list[u8] {
 
 # A captured process returns raw stdout bytes and its exit status.
 # It does not capture stderr, change cwd or environment, or invoke a shell.
-# run_capture(executable, argv, max_bytes, timeout_ms) is synchronous.
-# Pass an absolute executable path (no PATH search); args excludes argv[0].
-# A nonzero child exit code is returned, not reported as an OS failure.
+# Linux capture_argv receives complete argv including argv[0]; Windows
+# capture_command_line receives the raw command-line string.
+# Both are synchronous. A nonzero child exit is not an OS failure.
 pub type Captured {
     stdout: list[u8]
     exit_code: i64

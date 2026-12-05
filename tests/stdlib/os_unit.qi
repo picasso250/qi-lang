@@ -1,9 +1,10 @@
 import "std/os"
 
 fun main(): void {
+    let cli_args = os.args()
     assert(os.pid() > 0, "pid")
     assert(os.platform() == host_os(), "platform")
-    assert(argv.len >= 2, "argv")
+    assert(cli_args.len >= 2, "cli_args")
     match os.getenv("QI_OS_TEST_SET") {
         some(value) => assert(value == "hello-env", "getenv present")
         none => panic("getenv missing expected variable")
@@ -29,7 +30,7 @@ fun main(): void {
     os.sleep_ms(2) ?? panic("sleep")
     let after = os.unix_ms() ?? panic("unix_ms after sleep")
     assert(after >= ms, "time monotonic for short test")
-    let dir = argv[1] + "/created"
+    let dir = cli_args[1] + "/created"
     os.mkdir(dir) ?? panic("mkdir")
     match os.mkdir(dir) {
         ok(_) => panic("mkdir duplicate accepted")

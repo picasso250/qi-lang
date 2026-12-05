@@ -8,16 +8,17 @@ fun capture(exe: str, raw_line: str, limit: i64, timeout: i64): os.Captured {
 }
 
 fun main(): void {
-    assert(argv.len >= 3, "parent expects child and raw-child executable")
-    let child = argv[1]
-    let rawchild = argv[2]
-    # The old Qi Windows argv parser supports basic quoted whitespace and
+    let cli_args = os.args()
+    assert(cli_args.len >= 3, "parent expects child and raw-child executable")
+    let child = cli_args[1]
+    let rawchild = cli_args[2]
+    # The old Qi Windows cli_args parser supports basic quoted whitespace and
     # empty fields. Escaped quotes are NOT normalized by this API.
     let simple = "\"" + child + "\" \"hello world\" plain \"\""
     let normal = capture(child, simple, 50000, 10000)
     assert(normal.exit_code == 0)
     let stdout = str_new(normal.stdout.data, normal.stdout.len)
-    assert(stdout == "ARG1=hello world\nARG2=plain\nARG3=\n", "basic child argv mismatch: " + stdout)
+    assert(stdout == "ARG1=hello world\nARG2=plain\nARG3=\n", "basic child cli_args mismatch: " + stdout)
 
     # Critical Windows-only contract: pass opaque raw command-line text as-is.
     # The executable is selected by lpApplicationName, independently of

@@ -345,13 +345,15 @@ positionals:
 
 ```qi
 import "std/flag"
+import "std/os"
 
 fun main(): void {
+    let cli_args = os.args()
     let flags = flag.new_set()
     flags.bool("verbose", false, "verbose output")
     flags.i64("port", 8080, "listening port")
     flags.string("output", "out.txt", "output file")
-    flags.parse_or_exit("app", argv[1..])
+    flags.parse_or_exit("app", cli_args[1..])
     println(itoa(flags.get_i64("port")))
     for name in flags.args() {
         println(name)

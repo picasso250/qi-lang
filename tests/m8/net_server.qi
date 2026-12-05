@@ -1,3 +1,4 @@
+import "std/os"
 import "../../lib/net"
 # Two-process TCP echo server, launched by tests/m8/run.py.
 fun fail(where: str, code: i64): void {
@@ -5,8 +6,9 @@ fun fail(where: str, code: i64): void {
     exit(1)
 }
 fun main(): void {
+    let cli_args = os.args()
     let portfile = "/m8-port"
-    if argv.len >= 2 { portfile = argv[1] }
+    if cli_args.len >= 2 { portfile = cli_args[1] }
     let listener = net.listen("127.0.0.1", 0) ?? panic("listen failed")
     let port = listener.local_port() ?? panic("local port failed")
     # The newline is a completion marker for readers racing file creation.

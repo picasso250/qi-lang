@@ -256,7 +256,8 @@ fun std_import_path_valid(path: str): i64 {
     ret 0
 }
 fun std_default_root(): str {
-    let exe_dir = path_dirname(argv.data[0])
+    let args = __os_args()
+    let exe_dir = path_dirname(args.data[0])
     let parent = path_join(exe_dir, "../std")
     if os_is_dir(parent) == 1 {
         ret parent
@@ -714,6 +715,7 @@ type DriverOptions {
     inputs: str[]
 }
 fun parse_driver_options(): DriverOptions {
+    let args = __os_args()
     let options = DriverOptions {
         mode: "build",
         error_format: "text",
@@ -730,65 +732,65 @@ fun parse_driver_options(): DriverOptions {
         inputs: [],
     }
     let i = 1
-    if argv.len > 1 {
-        let cmd = argv.data[1]
+    if args.len > 1 {
+        let cmd = args.data[1]
         if cmd == "build" || cmd == "check" || cmd == "test" || cmd == "fmt" {
             options.mode = cmd
             i = 2
         }
     }
-    for i < argv.len {
-        let arg = argv.data[i]
+    for i < args.len {
+        let arg = args.data[i]
         if arg == "-o" {
             i = i + 1
-            if i >= argv.len {
+            if i >= args.len {
                 die_driver("-o requires an output path")
             }
-            options.output_path = argv.data[i]
+            options.output_path = args.data[i]
         } else if arg == "--legacy-asm" {
             options.legacy_asm = 1
         } else if arg == "--asm-only" {
             options.asm_only = 1
         } else if arg == "--asm" {
             i = i + 1
-            if i >= argv.len {
+            if i >= args.len {
                 die_driver("--asm requires an output path")
             }
-            options.asm_path = argv.data[i]
+            options.asm_path = args.data[i]
         } else if arg == "--target" {
             i = i + 1
-            if i >= argv.len {
+            if i >= args.len {
                 die_driver("--target requires windows or linux")
             }
-            options.target = argv.data[i]
+            options.target = args.data[i]
             if options.target != "windows" && options.target != "linux" {
                 die_driver("unsupported target (expected windows or linux)")
             }
         } else if arg == "--std-root" {
             i = i + 1
-            if i >= argv.len {
+            if i >= args.len {
                 die_driver("--std-root requires a directory")
             }
-            options.std_root = path_normalize(argv.data[i])
+            options.std_root = path_normalize(args.data[i])
         } else if arg == "--error-format=json" {
             options.error_format = "json"
         } else if arg == "--error-format=text" {
             options.error_format = "text"
         } else if arg == "--error-format" {
             i = i + 1
-            if i >= argv.len {
+            if i >= args.len {
                 die_driver("--error-format requires text or json")
             }
-            options.error_format = argv.data[i]
+            options.error_format = args.data[i]
             if options.error_format != "text" && options.error_format != "json" {
                 die_driver("unsupported error format (expected text or json)")
             }
         } else if arg == "--filter" {
             i = i + 1
-            if i >= argv.len {
+            if i >= args.len {
                 die_driver("--filter requires a substring")
             }
-            options.filter = argv.data[i]
+            options.filter = args.data[i]
         } else if arg == "--emit-only" {
             options.emit_only = 1
         } else if arg == "--check" {

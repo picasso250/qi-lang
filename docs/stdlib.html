@@ -177,7 +177,7 @@ fun main(): void {
     <div class="note warning"><strong>平台边界：</strong>底层 Linux 使用原始 syscall；Windows 使用当前 Runtime 一致的 Kernel32 ANSI API，因此非 ANSI 的 Windows 路径/环境值尚不能保证无损。OS 错误码保留各系统原值（负数）；<code>unix_ms</code> 是墙上时钟，可能受校时影响。</div>
   </section>
   <section class="doc-section" id="os-migration"><h2>唯一推荐写法与兼容接口</h2>
-    <p>获取参数直接使用内置 <code>argv</code>，平台使用 <code>os.platform()</code>，PID 使用 <code>os.pid()</code>，文件相关操作使用 <code>std/fs</code>。不再提供重复的 <code>os.args()</code>。</p>
+    <p>获取启动参数使用 <code>os.args()</code>，它返回独立的列表快照。<code>argv</code> 不再是语言级隐式全局变量，可用作普通局部变量和形参。平台使用 <code>os.platform()</code>，PID 使用 <code>os.pid()</code>，文件操作使用 <code>std/fs</code>。</p>
     <p><code>os.build_target()</code> 已废弃，仅为旧代码保留；请改用 <code>os.platform()</code>。旧内置 <code>host_os()</code>、<code>os_pid()</code>、<code>os_run()</code>、<code>os_is_dir()</code>、<code>os_remove()</code>、<code>os_list_dir()</code> 等属于兼容/底层入口，普通应用请使用对应的 <code>os</code> / <code>fs</code> API；裸 <code>syscall()</code> 与 <code>extern</code> 仍保留作为逃生通道。</p>
   </section>
   <section class="doc-section" id="os-example"><h2>示例：平台、工作目录与进程</h2>
@@ -186,6 +186,8 @@ fun main(): void {
 fun main(): void {
     println("platform: " + os.platform())
     println("pid: " + itoa(os.pid()))
+    let args = os.args()
+    println("program: " + args[0])
     let current = os.cwd() ?? panic("cwd failed")
     println("cwd: " + current)
 }</code></pre></div>
@@ -194,6 +196,7 @@ fun main(): void {
 <a class="index-card" href="#os-platform"><strong>platform</strong><span>返回目标平台标识 windows 或 linu</span></a>
 <a class="index-card" href="#os-build-target"><strong>build_target（废弃）</strong><span>请改用 platform()</span></a>
 <a class="index-card" href="#os-pid"><strong>pid</strong><span>返回当前进程 ID。</span></a>
+<a class="index-card" href="#os-args"><strong>args</strong><span>启动时参数的独立列表快照；无全局 argv。</span></a>
 <a class="index-card" href="#os-getenv"><strong>getenv</strong><span>读取环境变量；不存在时为 none，存在但为空</span></a>
 <a class="index-card" href="#os-cwd"><strong>cwd</strong><span>获取当前工作目录，失败时保留负 OS 错误码。</span></a>
 <a class="index-card" href="#os-chdir"><strong>chdir</strong><span>改变当前进程工作目录，不存在、权限不足等返回开</span></a>
@@ -212,18 +215,19 @@ fun main(): void {
     <section class="api" id="os-platform"><h3><a href="#os-platform">platform</a></h3><div class="signature">pub fun platform(): str</div><div class="api-description"><p>返回目标平台标识 windows 或 linux。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/os/os.qi#L21" target="_blank" rel="noopener">Source · std/os/os.qi:21</a></section>
     <section class="api" id="os-build-target"><h3><a href="#os-build-target">build_target</a></h3><div class="signature">pub fun build_target(): str</div><div class="api-description"><p>已废弃，请改用 os.platform()。旧实现按目标选择 os_windows.qi / os_linux.qi，仅保留源兼容。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/os/os_linux.qi#L162" target="_blank" rel="noopener">Source · std/os/os_linux.qi:162</a></section>
     <section class="api" id="os-pid"><h3><a href="#os-pid">pid</a></h3><div class="signature">pub fun pid(): i64</div><div class="api-description"><p>返回当前进程 ID。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/os/os.qi#L25" target="_blank" rel="noopener">Source · std/os/os.qi:25</a></section>
-    <section class="api" id="os-getenv"><h3><a href="#os-getenv">getenv</a></h3><div class="signature">pub fun getenv(name: str): option[str]</div><div class="api-description"><p>读取环境变量；不存在时为 none，存在但为空时为 some(&quot;&quot;)。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/os/os.qi#L31" target="_blank" rel="noopener">Source · std/os/os.qi:31</a></section>
-    <section class="api" id="os-cwd"><h3><a href="#os-cwd">cwd</a></h3><div class="signature">pub fun cwd(): !str</div><div class="api-description"><p>获取当前工作目录，失败时保留负 OS 错误码。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/os/os.qi#L37" target="_blank" rel="noopener">Source · std/os/os.qi:37</a></section>
-    <section class="api" id="os-chdir"><h3><a href="#os-chdir">chdir</a></h3><div class="signature">pub fun chdir(path: str): !void</div><div class="api-description"><p>改变当前进程工作目录，不存在、权限不足等返回开放错误。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/os/os.qi#L45" target="_blank" rel="noopener">Source · std/os/os.qi:45</a></section>
-    <section class="api" id="os-mkdir"><h3><a href="#os-mkdir">mkdir</a></h3><div class="signature">pub fun mkdir(path: str): !void</div><div class="api-description"><p>创建一级目录；不自动创建父目录，已经存在时返回错误。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/os/os.qi#L51" target="_blank" rel="noopener">Source · std/os/os.qi:51</a></section>
-    <section class="api" id="os-unix-ms"><h3><a href="#os-unix-ms">unix_ms</a></h3><div class="signature">pub fun unix_ms(): !i64</div><div class="api-description"><p>Unix epoch 毫秒时间戳（墙上时钟，非单调时钟）。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/os/os.qi#L58" target="_blank" rel="noopener">Source · std/os/os.qi:58</a></section>
-    <section class="api" id="os-sleep-ms"><h3><a href="#os-sleep-ms">sleep_ms</a></h3><div class="signature">pub fun sleep_ms(ms: i64): !void</div><div class="api-description"><p>等待指定的毫秒数；负数返回 InvalidArgument。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/os/os.qi#L66" target="_blank" rel="noopener">Source · std/os/os.qi:66</a></section>
-    <section class="api" id="os-read-stdin-into"><h3><a href="#os-read-stdin-into">read_stdin_into</a></h3><div class="signature">pub fun read_stdin_into(buffer: list[u8]): !i64</div><div class="api-description"><p>从继承的 stdin 读取至现有缓冲区，最多读取 buffer.len 个字节；返回 0 表示 EOF。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/os/os.qi#L81" target="_blank" rel="noopener">Source · std/os/os.qi:81</a></section>
-    <section class="api" id="os-read-stdin-all"><h3><a href="#os-read-stdin-all">read_stdin_all</a></h3><div class="signature">pub fun read_stdin_all(): !list[u8]</div><div class="api-description"><p>循环读取 stdin 全部数据，适用于小型 CLI 工具；没有长度上限。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/os/os.qi#L89" target="_blank" rel="noopener">Source · std/os/os.qi:89</a></section>
-    <section class="api" id="os-run-unchecked"><h3><a href="#os-run-unchecked">run_unchecked</a></h3><div class="signature">pub fun run_unchecked(path: str): i64</div><div class="api-description"><p>启动一个可执行文件路径并阻塞等待。Windows 创建失败为 -1；Linux 启动失败可能与实际 exit 127 混淆。无参数、管道、环境覆盖或捕获输出。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/os/os.qi#L114" target="_blank" rel="noopener">Source · std/os/os.qi:114</a></section>
+    <section class="api" id="os-args"><h3><a href="#os-args">args</a></h3><div class="signature">pub fun args(): list[str]</div><div class="api-description"><p>返回独立的启动参数列表快照，包括索引 0 的可执行程序名。修改该列表不会影响后续调用的返回值；<code>argv</code> 是普通标识符，不再是隐式全局变量。Windows 的参数来自 Qi 运行时自己的命令行解析规则，Linux 参数来自内核提供的 argv。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/os/os.qi#L31" target="_blank" rel="noopener">Source · std/os/os.qi:31</a></section>
+    <section class="api" id="os-getenv"><h3><a href="#os-getenv">getenv</a></h3><div class="signature">pub fun getenv(name: str): option[str]</div><div class="api-description"><p>读取环境变量；不存在时为 none，存在但为空时为 some(&quot;&quot;)。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/os/os.qi#L40" target="_blank" rel="noopener">Source · std/os/os.qi:40</a></section>
+    <section class="api" id="os-cwd"><h3><a href="#os-cwd">cwd</a></h3><div class="signature">pub fun cwd(): !str</div><div class="api-description"><p>获取当前工作目录，失败时保留负 OS 错误码。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/os/os.qi#L46" target="_blank" rel="noopener">Source · std/os/os.qi:46</a></section>
+    <section class="api" id="os-chdir"><h3><a href="#os-chdir">chdir</a></h3><div class="signature">pub fun chdir(path: str): !void</div><div class="api-description"><p>改变当前进程工作目录，不存在、权限不足等返回开放错误。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/os/os.qi#L54" target="_blank" rel="noopener">Source · std/os/os.qi:54</a></section>
+    <section class="api" id="os-mkdir"><h3><a href="#os-mkdir">mkdir</a></h3><div class="signature">pub fun mkdir(path: str): !void</div><div class="api-description"><p>创建一级目录；不自动创建父目录，已经存在时返回错误。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/os/os.qi#L60" target="_blank" rel="noopener">Source · std/os/os.qi:60</a></section>
+    <section class="api" id="os-unix-ms"><h3><a href="#os-unix-ms">unix_ms</a></h3><div class="signature">pub fun unix_ms(): !i64</div><div class="api-description"><p>Unix epoch 毫秒时间戳（墙上时钟，非单调时钟）。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/os/os.qi#L67" target="_blank" rel="noopener">Source · std/os/os.qi:67</a></section>
+    <section class="api" id="os-sleep-ms"><h3><a href="#os-sleep-ms">sleep_ms</a></h3><div class="signature">pub fun sleep_ms(ms: i64): !void</div><div class="api-description"><p>等待指定的毫秒数；负数返回 InvalidArgument。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/os/os.qi#L75" target="_blank" rel="noopener">Source · std/os/os.qi:75</a></section>
+    <section class="api" id="os-read-stdin-into"><h3><a href="#os-read-stdin-into">read_stdin_into</a></h3><div class="signature">pub fun read_stdin_into(buffer: list[u8]): !i64</div><div class="api-description"><p>从继承的 stdin 读取至现有缓冲区，最多读取 buffer.len 个字节；返回 0 表示 EOF。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/os/os.qi#L90" target="_blank" rel="noopener">Source · std/os/os.qi:90</a></section>
+    <section class="api" id="os-read-stdin-all"><h3><a href="#os-read-stdin-all">read_stdin_all</a></h3><div class="signature">pub fun read_stdin_all(): !list[u8]</div><div class="api-description"><p>循环读取 stdin 全部数据，适用于小型 CLI 工具；没有长度上限。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/os/os.qi#L98" target="_blank" rel="noopener">Source · std/os/os.qi:98</a></section>
+    <section class="api" id="os-run-unchecked"><h3><a href="#os-run-unchecked">run_unchecked</a></h3><div class="signature">pub fun run_unchecked(path: str): i64</div><div class="api-description"><p>启动一个可执行文件路径并阻塞等待。Windows 创建失败为 -1；Linux 启动失败可能与实际 exit 127 混淆。无参数、管道、环境覆盖或捕获输出。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/os/os.qi#L123" target="_blank" rel="noopener">Source · std/os/os.qi:123</a></section>
     <section class="api" id="os-capture-argv"><h3><a href="#os-capture-argv">capture_argv · Linux</a></h3><div class="signature">pub fun capture_argv(executable: str, arguments: list[str], max_bytes: i64, timeout_ms: i64): !Captured</div><div class="api-description"><p>仅 Linux：直接调用 fork/execve。<code>arguments</code> 是完整 argv，包括 argv[0]；保留参数边界，不处理 shell 转义、不通过 PATH 查找程序。同步捕获 stdout 原始字节，stderr 与 stdin 继承；限制输出字节数与超时。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/os/os_linux.qi#L25" target="_blank" rel="noopener">Source · std/os/os_linux.qi:25</a></section>
     <section class="api" id="os-capture-command-line"><h3><a href="#os-capture-command-line">capture_command_line · Windows</a></h3><div class="signature">pub fun capture_command_line(executable: str, command_line: str, max_bytes: i64, timeout_ms: i64): !Captured</div><div class="api-description"><p>仅 Windows：把 Qi 的 UTF-8 路径与原始命令行转换为 UTF-16，并交给 CreateProcessW，不改写引号与参数。Windows 没有内核级 argv 约定；目标程序自行决定如何解析。调用方负责完整命令行，包括程序希望看见的 argv[0]。支持 Unicode 路径、超时和 stdout 字节上限。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/os/os_windows.qi#L53" target="_blank" rel="noopener">Source · std/os/os_windows.qi:53</a></section>
-    <section class="api" id="os-captured"><h3><a href="#os-captured">Captured</a></h3><div class="signature">pub type Captured</div><div class="api-description"><p>字段 <code>stdout: list[u8]</code> 与 <code>exit_code: i64</code>。子程序非零退出码正常返回；启动失败、超时或超出 max_bytes 则返回错误，不会默默截断。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/os/os.qi#L105" target="_blank" rel="noopener">Source · std/os/os.qi:105</a></section>
+    <section class="api" id="os-captured"><h3><a href="#os-captured">Captured</a></h3><div class="signature">pub type Captured</div><div class="api-description"><p>字段 <code>stdout: list[u8]</code> 与 <code>exit_code: i64</code>。子程序非零退出码正常返回；启动失败、超时或超出 max_bytes 则返回错误，不会默默截断。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/os/os.qi#L114" target="_blank" rel="noopener">Source · std/os/os.qi:114</a></section>
     <section class="api" id="os-error-message"><h3><a href="#os-error-message">(e: Error) message</a></h3><div class="signature">pub fun (e: Error) message(): str</div><div class="api-description"><p>将 OS 错误转换为简单描述；如需原始数值，可从 Error.Os(code) 取得。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/os/os.qi#L12" target="_blank" rel="noopener">Source · std/os/os.qi:12</a></section>
     <section class="api" id="os-error"><h3><a href="#os-error">enum Error</a></h3><div class="signature">pub enum Error</div><div class="api-description"><p>InvalidArgument、Os(i64)、OutputTooLarge、ProcessTimeout 四种情况，作为开放 !T 的具体错误类型使用。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/os/os.qi#L5" target="_blank" rel="noopener">Source · std/os/os.qi:5</a></section>
   </section>
@@ -347,17 +351,19 @@ match stream.read(buffer) {
       <li>未知参数、缺少值、类型转换失败都会失败退出，绝不会被忽略。</li>
     </ul>
     <div class="note"><strong>与 Go 的差异：</strong>Qi 的 <code>flag</code> 没有隐藏的 <code>-h</code> 行为，也不支持 <code>-abc</code> 合并或 <code>-n5</code> 粘连写法。需要帮助参数时自己注册 <code>flags.bool("help", false, "show usage")</code>，再打印 <code>usage</code>。</div>
-    <div class="note warning"><strong>命名注意：</strong><code>argv</code> 是 Qi 的内建全局名字。传给 <code>parse</code> 的参数切片请直接写 <code>argv[1..]</code>，不要把自己的局部变量或函数参数也命名为 <code>argv</code>。</div>
+    <div class="note warning"><strong>参数来源：</strong>调用 <code>os.args()</code> 获取进程参数，然后传入去掉程序路径的切片 <code>args[1..]</code>。<code>argv</code> 已是普通变量名，不再被语言特殊处理。</div>
   </section>
   <section class="doc-section" id="flag-example"><h2>示例：真实 CLI</h2>
     <div class="code-wrap"><div class="code-top"><span>example/flag.qi</span><button class="copy" type="button">复制代码</button></div><pre><code>import "std/flag"
+import "std/os"
 
 fun main(): void {
+    let cli_args = os.args()
     let flags = flag.new_set()
     flags.bool("verbose", false, "verbose output")
     flags.i64("port", 8080, "listening port")
     flags.string("output", "out.txt", "output file")
-    flags.parse_or_exit("app", argv[1..])
+    flags.parse_or_exit("app", cli_args[1..])
     let rest = flags.args()
     println("port=" + itoa(flags.get_i64("port")))
     println("output=" + flags.get_str("output"))
@@ -370,11 +376,13 @@ fun main(): void {
   </section>
   <section class="doc-section" id="flag-example-errors"><h2>示例：自己处理解析错误</h2>
     <div class="code-wrap"><div class="code-top"><span>example/flag_errors.qi</span><button class="copy" type="button">复制代码</button></div><pre><code>import "std/flag"
+import "std/os"
 
 fun main(): void {
+    let cli_args = os.args()
     let flags = flag.new_set()
     flags.i64("port", 8080, "listening port")
-    match flags.parse(argv[1..]) {
+    match flags.parse(cli_args[1..]) {
         ok(_) => {}
         err(e) => {
             let text = e.message()
@@ -423,7 +431,7 @@ fun main(): void {
     <section class="api" id="flag-string"><h3><a href="#flag-string">method FlagSet.string</a></h3><div class="signature">pub fun (f: FlagSet) string(name: str, def: str, help: str): void</div>
       <div class="api-description"><p>注册字符串参数。值原样保存，不做引号处理或转义解释。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/flag/flag.qi#L86" target="_blank" rel="noopener">Source · std/flag/flag.qi:86</a></section>
     <section class="api" id="flag-parse"><h3><a href="#flag-parse">method FlagSet.parse</a></h3><div class="signature">pub fun (f: FlagSet) parse(items: slice[str]): !void</div>
-      <div class="api-description"><p>解析参数切片，通常来自 <code>argv[1..]</code>（下标 0 是程序路径）。成功时 <code>!void</code> 直接返回，位置参数通过 <code>args()</code> 获取；失败时返回 <code>flag.Error</code> 之一。</p><p>可重复调用：每次先恢复到注册时的默认值并清空位置参数。注册名不得为空、以连字符开头，或包含空白字符、等号、控制字符；违规则解析时返回 BadSyntax。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/flag/flag.qi#L127" target="_blank" rel="noopener">Source · std/flag/flag.qi:127</a></section>
+      <div class="api-description"><p>解析参数切片，通常来自 <code>os.args()</code> 的 <code>args[1..]</code>（下标 0 是程序路径）。成功时 <code>!void</code> 直接返回，位置参数通过 <code>args()</code> 获取；失败时返回 <code>flag.Error</code> 之一。</p><p>可重复调用：每次先恢复到注册时的默认值并清空位置参数。注册名不得为空、以连字符开头，或包含空白字符、等号、控制字符；违规则解析时返回 BadSyntax。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/flag/flag.qi#L127" target="_blank" rel="noopener">Source · std/flag/flag.qi:127</a></section>
     <section class="api" id="flag-parse-or-exit"><h3><a href="#flag-parse-or-exit">method FlagSet.parse_or_exit</a></h3><div class="signature">pub fun (f: FlagSet) parse_or_exit(prog: str, items: slice[str]): void</div>
       <div class="api-description"><p>解析失败时向 stderr 打印 <code>prog: 原因</code> 与 <code>usage(prog)</code>，然后以退出码 <code>2</code> 结束。成功时行为与 <code>parse</code> 相同。适合不需要自定义错误处理的普通 CLI。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/flag/flag.qi#L209" target="_blank" rel="noopener">Source · std/flag/flag.qi:209</a></section>
     <section class="api" id="flag-get-bool"><h3><a href="#flag-get-bool">method FlagSet.get_bool</a></h3><div class="signature">pub fun (f: FlagSet) get_bool(name: str): bool</div>

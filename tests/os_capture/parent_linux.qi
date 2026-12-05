@@ -1,7 +1,7 @@
 import "std/os"
 
 fun expect_capture(exe: str, args: list[str], expected: str): void {
-    # Linux argv is an array. The OS API does not insert argv[0].
+    # Linux cli_args is an array. The OS API does not insert cli_args[0].
     let result = os.capture_argv(exe, args, 50000, 10000) ?? panic("capture failed")
     assert(result.exit_code == 0, "expected exit 0")
     let stdout = str_new(result.stdout.data, result.stdout.len)
@@ -9,13 +9,14 @@ fun expect_capture(exe: str, args: list[str], expected: str): void {
 }
 
 fun main(): void {
+    let cli_args = os.args()
     # /child is the QEMU initramfs path. Direct native Linux test passes its own.
     let child = "/child"
-    if argv.len >= 2 { child = argv[1] }
+    if cli_args.len >= 2 { child = cli_args[1] }
     let args: list[str] = [child, "hello world", "say\"yes", "trail\\", "x\\\\\"z", "", "plain"]
     expect_capture(child, args, "ARG1=hello world\nARG2=say\"yes\nARG3=trail\\\nARG4=x\\\\\"z\nARG5=\nARG6=plain\n")
-    # Direct execve preserves even a caller-chosen argv[0].
-    expect_capture(child, ["custom-argv-zero", "self"], "ARGV0=custom-argv-zero\n")
+    # Direct execve preserves even a caller-chosen cli_args[0].
+    expect_capture(child, ["custom-cli_args-zero", "self"], "ARGV0=custom-cli_args-zero\n")
     let nonzero = os.capture_argv(child, [child, "status"], 50000, 10000) ?? panic("nonzero process")
     assert(nonzero.exit_code == 7, "nonzero exit code")
     assert(str_new(nonzero.stdout.data, nonzero.stdout.len) == "EXITING", "nonzero stdout")
@@ -37,7 +38,7 @@ fun main(): void {
         err(e) => assert(e.is(os.Error), "wrong argument validation error")
     }
     match os.capture_argv(child, [], 5000, 1000) {
-        ok(_) => panic("empty full argv accepted")
+        ok(_) => panic("empty full cli_args accepted")
         err(e) => assert(e.is(os.Error), "wrong argument validation error")
     }
     println("OS_CAPTURE_LINUX_OK")

@@ -1,0 +1,6 @@
+import "std/os"
+
+fun main(): void {
+    let values = os.args(99)
+    println(itoa(values.len))
+}

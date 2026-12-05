@@ -1,28 +1,29 @@
 import "std/os"
 
 fun main(): void {
-    if argv.len < 2 {
+    let cli_args = os.args()
+    if cli_args.len < 2 {
         println("ARG0=")
         ret
     }
-    if argv[1] == "self" {
-        println("ARGV0=" + argv[0])
+    if cli_args[1] == "self" {
+        println("ARGV0=" + cli_args[0])
         ret
     }
-    if argv[1] == "sleep" {
+    if cli_args[1] == "sleep" {
         os.sleep_ms(1500) ?? panic("sleep failed")
         println("SLEPT")
         ret
     }
-    if argv[1] == "many" {
+    if cli_args[1] == "many" {
         for i in 0..2000 { print("0123456789") }
         ret
     }
-    if argv[1] == "status" {
+    if cli_args[1] == "status" {
         print("EXITING")
         exit(7)
     }
-    for i in 1..argv.len {
-        println("ARG" + itoa(i) + "=" + argv[i])
+    for i in 1..cli_args.len {
+        println("ARG" + itoa(i) + "=" + cli_args[i])
     }
 }

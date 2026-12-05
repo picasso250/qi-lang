@@ -1,3 +1,4 @@
+import "std/os"
 enum ConfigError {
     Missing(str)
     PermissionDenied
@@ -18,15 +19,16 @@ fun load(path: str): !str {
     ret text
 }
 fun main(): void {
-    match load(argv[1]) {
+    let cli_args = os.args()
+    match load(cli_args[1]) {
         ok(text) => println("OK:" + text)
         err(e) => {
-            match e.as(ConfigError) {
+            match e.as (ConfigError) {
                 some(raw) => match raw {
                     ConfigError.Missing(_) => panic("missing should have recovered")
                     ConfigError.PermissionDenied => println("ERR:denied")
                 }
-                none => match e.as(NetworkError) {
+                none => match e.as (NetworkError) {
                     some(raw) => match raw {
                         NetworkError.Offline => println("ERR:offline")
                     }

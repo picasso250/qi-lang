@@ -1,7 +1,9 @@
+import "std/os"
 import "std/fs"
 
 fun main(): void {
-    let root = argv[1]
+    let cli_args = os.args()
+    let root = cli_args[1]
     let empty = root + "/empty.bin"
     let full = root + "/full.bin"
     let missing = root + "/absent.bin"
@@ -26,7 +28,7 @@ fun main(): void {
         ok(_) => panic("missing file became success"),
         err(e) => {
             assert(e.is(fs.Error), "missing error nominal type")
-            match e.as(fs.Error) {
+            match e.as (fs.Error) {
                 some(x) => assert(x == fs.Error.NotFound, "missing file error variant")
                 none => panic("missing file error erased")
             }
@@ -43,7 +45,7 @@ fun main(): void {
     match fs.list_dir(missing) {
         ok(_) => panic("missing dir became success"),
         err(e) => {
-            match e.as(fs.Error) {
+            match e.as (fs.Error) {
                 some(x) => assert(x == fs.Error.NotFound, "missing dir error variant")
                 none => panic("missing dir error erased")
             }
@@ -60,7 +62,7 @@ fun main(): void {
     match fs.read(invalid_path) {
         ok(_) => panic("NUL path became success"),
         err(e) => {
-            match e.as(fs.Error) {
+            match e.as (fs.Error) {
                 some(x) => assert(x == fs.Error.InvalidPath, "NUL path invalid")
                 none => panic("NUL path error erased")
             }
@@ -69,7 +71,7 @@ fun main(): void {
     match fs.list_dir("") {
         ok(_) => panic("empty directory path became success")
         err(e) => {
-            match e.as(fs.Error) {
+            match e.as (fs.Error) {
                 some(x) => assert(x == fs.Error.InvalidPath, "empty path invalid")
                 none => panic("empty path error erased")
             }

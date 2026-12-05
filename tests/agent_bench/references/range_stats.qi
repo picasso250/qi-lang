@@ -1,8 +1,10 @@
+import "std/os"
 fun main(): void {
+    let cli_args = os.args()
     let seen = false
     let lowest = 0
     let highest = 0
-    for item in argv[1].split(",") {
+    for item in cli_args[1].split(",") {
         match parse_i64(item) {
             some(n) => {
                 if !seen {

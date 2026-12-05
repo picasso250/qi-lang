@@ -1,3 +1,4 @@
+import "std/os"
 type Rect {
     width: i64
     height: i64
@@ -5,7 +6,8 @@ type Rect {
 fun area(r: Rect): i64 { ret r.width * r.height }
 fun perimeter(r: Rect): i64 { ret 2 * (r.width + r.height) }
 fun main(): void {
-    let parts = argv[1].split(":")
+    let cli_args = os.args()
+    let parts = cli_args[1].split(":")
     let r = Rect { width: parse_i64(parts[0]) ?? 0, height: parse_i64(parts[1]) ?? 0 }
     println(itoa(area(r)) + ":" + itoa(perimeter(r)))
 }
