@@ -1,0 +1,45 @@
+# Controlled experiment: a synchronous child process blocks a "cooperative" handler.
+# All traffic is loopback and handled by the production-independent Qi prototype.
+import "std/os"
+import "std/net"
+import "../../lib/http"
+
+fun route(request: http.Request, executable: str): http.Response {
+    if request.method != "GET" {
+        ret http.Response { status: 405, content_type: "text/plain", body: "method not allowed\n" }
+    }
+    if request.target == "/health" {
+        ret http.Response { status: 200, content_type: "text/plain", body: "ok\n" }
+    }
+    if request.target == "/slow" {
+        println("QI_SLOW_HANDLER_ENTER")
+        let captured = match invoke_child(executable) {
+            ok(value) => value
+            err(e) => ret http.Response { status: 500, content_type: "text/plain", body: "child failed\n" }
+        }
+        if captured.exit_code != 0 {
+            ret http.Response { status: 500, content_type: "text/plain", body: "child nonzero exit\n" }
+        }
+        let content = str_new(captured.stdout.data, captured.stdout.len)
+        if content != "QI_CHILD_DONE\n" {
+            ret http.Response { status: 500, content_type: "text/plain", body: "child output mismatch\n" }
+        }
+        ret http.Response { status: 200, content_type: "text/plain", body: "slow-done\n" }
+    }
+    ret http.Response { status: 404, content_type: "text/plain", body: "not found\n" }
+}
+
+fun main(): void {
+    let args = os.args()
+    assert(args.len >= 2, "expected child executable path")
+    let child_path = args[1]
+    let listener = net.listen("127.0.0.1", 0) ?? panic("listen failed")
+    let port = listener.local_port() ?? panic("local_port failed")
+    println("QI_BLOCKING_LISTEN " + itoa(port))
+    let handler = fun(request: http.Request): http.Response {
+        ret route(request, child_path)
+    }
+    let stats = http.serve_cooperative(listener, 3, handler) ?? panic("serve failed")
+    listener.close() ?? panic("listener close failed")
+    println("QI_BLOCKING_DONE served=" + itoa(stats.served) + " peak=" + itoa(stats.peak))
+}

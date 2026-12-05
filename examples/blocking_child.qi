@@ -1,0 +1,7 @@
+# Real external process for the handler-blocking experiment.
+import "std/os"
+
+fun main(): void {
+    os.sleep_ms(10000) ?? panic("sleep failed")
+    println("QI_CHILD_DONE")
+}

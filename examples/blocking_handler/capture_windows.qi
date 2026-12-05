@@ -1,0 +1,5 @@
+import "std/os"
+# Native Windows CreateProcessW + synchronous child stdout capture.
+fun invoke_child(executable: str): !os.Captured {
+    ret os.capture_command_line(executable, "\"" + executable + "\"", 1024, 16000)?
+}
