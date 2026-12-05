@@ -1,0 +1,5 @@
+import "../cross_scope/library"
+fun main(): void {
+    let x = library.empty[library.Record]()
+    assert(x == none)
+}

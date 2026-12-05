@@ -584,25 +584,6 @@ fun parse_type_params(p: Parser): str[] {
 }
 # Expression brackets are type args only if the matching ] is followed by
 # a constructor { or call (. Ordinary xs[i] remains a subscript.
-fun generic_suffix_followed_by_call(p: Parser): i64 {
-    if peek_kind(p, "LBRACKET") == 0 { ret 0 }
-    let depth = 0
-    let i = p.pos
-    for i < p.tokens.len {
-        let k = p.tokens.data[i].kind
-        if k == "LBRACKET" { depth = depth + 1 }
-        if k == "RBRACKET" {
-            depth = depth - 1
-            if depth == 0 {
-                if i + 1 < p.tokens.len && p.tokens.data[i + 1].kind == "LPAREN" { ret 1 }
-                ret 0
-            }
-        }
-        if k == "NEWLINE" || k == "EOF" { ret 0 }
-        i = i + 1
-    }
-    ret 0
-}
 fun is_generic_expr_suffix(p: Parser): i64 {
     if peek_kind(p, "LBRACKET") == 0 { ret 0 }
     # A literal or computed index such as xs[0](x) or xs["x"] { ... }
@@ -1745,9 +1726,9 @@ fun parse_postfix(p: Parser, node: AstExpr): AstExpr {
         if check(p, "DOT") == 1 {
             let field = expect(p, "ID")
             let field_name = field.text
-            # A bracket before a block may be an ordinary index (a.data[i] { ... }).
-            # Qualified generic calls are always followed by (...).
-            if is_generic_expr_suffix(p) == 1 && generic_suffix_followed_by_call(p) == 1 {
+            # Qualified generic applications may be calls or struct literals.
+            # A bracket in ordinary indexing remains a subscript.
+            if is_generic_expr_suffix(p) == 1 {
                 field_name = field_name + parse_generic_args(p)
             }
             if check(p, "LPAREN") == 1 {

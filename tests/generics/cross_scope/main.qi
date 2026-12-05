@@ -1,0 +1,39 @@
+import "./library"
+import "./types"
+import "std/sort"
+
+type Record {
+    rank: i64
+    label: str
+}
+type RootBox[T] { payload: T }
+fun foreign_less(a: types.External, b: types.External): i64 {
+    if a.rank < b.rank { ret 1 }
+    ret 0
+}
+fun record_less(a: Record, b: Record): i64 {
+    if a.rank < b.rank { ret 1 }
+    ret 0
+}
+fun main(): void {
+    let rows: list[Record] = [Record { rank: 2, label: "b" }, Record { rank: 1, label: "a" }]
+    sort.sort_generic[Record](rows, record_less)
+    assert(rows[0].rank == 1 && rows[0].label == "a")
+    let copy = library.identity[Record](rows[0])
+    assert(copy.label == "a")
+    let next = library.chain[Record](copy)
+    assert(next.rank == 1)
+    let box = library.Box[Record] { value: next }
+    assert(box.value.label == "a")
+    let made = library.make[Record](copy)
+    assert(made.value.rank == 1)
+    let generic_box = RootBox[Record] { payload: rows[0] }
+    let through_library = library.identity[RootBox[Record]](generic_box)
+    assert(through_library.payload.rank == 1)
+    let foreign: list[types.External] = [types.External { rank: 3, label: "c" }, types.External { rank: 1, label: "a" }]
+    sort.sort_generic[types.External](foreign, foreign_less)
+    assert(foreign[0].rank == 1 && foreign[1].rank == 3)
+    let foreign_box = library.Box[types.External] { value: foreign[0] }
+    assert(foreign_box.value.label == "a")
+    println("QI_CROSS_SCOPE_GENERIC_OK")
+}

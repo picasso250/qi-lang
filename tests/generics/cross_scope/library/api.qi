@@ -1,0 +1,8 @@
+pub type Box[T] { value: T }
+pub fun identity[T](x: T): T { ret x }
+pub fun make[T](x: T): Box[T] { ret Box[T] { value: x } }
+fun helper[T](x: T): T { ret x }
+pub fun chain[T](x: T): T { ret helper[T](x) }
+# Deliberate name collision: generic T must still refer to the caller's Record.
+type Record { unrelated: i64 }
+pub fun empty[T](): option[T] { ret none }
