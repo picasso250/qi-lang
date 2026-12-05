@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
 """Qi development gate: one command, feedback first, reproducibility always.
 
-  python verify.py             # rebuild + 5 task oracle + open error regression (~seconds)
+  python verify.py             # verified Stage 1 reuse + fixed point + quick behavioral gates
   python verify.py --full      # all tests, cold bootstrap, real Linux QEMU
   python verify.py --metrics   # quick gate + Go/Rust/Qi token benchmark
-  python verify.py --reuse-stage1  # reuse verified frozen bootstrap, still check fixed point
   python verify.py --perf      # quick gate + repeated *real compiler* benchmarks
 """
 from __future__ import annotations
@@ -30,12 +29,12 @@ def main() -> int:
     parser.add_argument('--full', action='store_true', help='run full self-hosting suite and real Linux QEMU')
     parser.add_argument('--metrics', action='store_true', help='also verify Go/Rust benchmarks and report token ratios')
     parser.add_argument('--perf', action='store_true', help='also benchmark native check, code emission and full compilation')
-    parser.add_argument('--reuse-stage1', action='store_true', help='reuse hash-checked frozen Stage1 binary; still compile Stage2 twice')
+    parser.add_argument('--reuse-stage1', action='store_true', help='compatibility flag; verified frozen Stage 1 reuse is now the default')
     args = parser.parse_args()
     if args.full and args.reuse_stage1:
         parser.error('--full always performs a cold bootstrap; do not combine with --reuse-stage1')
     if args.full:
-        if not run('full suite + Linux QEMU', [sys.executable, 'test.py', '--linux-vm']):
+        if not run('full suite + Linux QEMU', [sys.executable, 'test.py', '--linux-vm', '--no-reuse-stage1']):
             return 1
     else:
         build_cmd = [sys.executable, 'build.py']

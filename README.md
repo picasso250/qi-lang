@@ -163,9 +163,9 @@ x86-64 directly; Stage 1 and Stage 2 are native Qi compilers. We track
 compiler speed separately from development-loop time:
 
 ```
-python build.py                   # real cold bootstrap + byte-identical fixed point
-python build.py --reuse-stage1    # hash-verified frozen bridge; still rebuilds Stage 2 twice
-python verify.py --reuse-stage1   # fast regression gate with the same verified reuse
+python build.py                   # hash-verified Stage 1 reuse (default), Stage 2 still compiled twice
+python build.py --cold            # force all four stages; --clean also forces cold
+python verify.py                  # fast regression gate, verified reuse by default
 python verify.py --full           # no reuse: cold bootstrap and Linux QEMU
 python verify.py --perf           # repeated real compiler check/emit/build benchmarks
 python tests/metrics/stage2.py --history 20  # Git-history LOC + code/spec tokens

@@ -34,7 +34,7 @@ def main() -> None:
     assert (stages['seed']['cached'] and stages['stage1']['cached']) == data['reused_stage1']
     assert stages['stage2_gen1']['sha256'] == stages['stage2_gen2']['sha256'] == stages['stage2_final']['sha256']
     assert stages['stage2_gen1']['bytes'] == stages['stage2_gen2']['bytes'] == stages['stage2_final']['bytes']
-    # Cache is an explicit, verified optimization; tampered or mismatched
+    # Cache reuse is the verified default; tampered or mismatched
     # binaries / input fingerprints must never count as cache hits.
     sys.path.insert(0, str(ROOT))
     from build import stage1_cache_key, frozen_stage1_cached

@@ -29,6 +29,8 @@ def main() -> int:
                         help="Skip Python stage-0 unit/e2e tests")
     parser.add_argument("--linux-vm", action="store_true",
                         help="Also boot Qi floating-point and TCP-loopback tests in QEMU (optional)")
+    parser.add_argument("--no-reuse-stage1", "--cold", action="store_true",
+                        help="Force a cold four-stage bootstrap instead of the default verified Stage 1 reuse")
     args = parser.parse_args()
 
     failed: list[str] = []
@@ -40,7 +42,10 @@ def main() -> int:
             failed.append("tests/stage0_run")
 
     if not args.skip_build:
-        if not run_step("bootstrap + fixed point", [sys.executable, str(ROOT / "build.py")]):
+        build_command = [sys.executable, str(ROOT / "build.py")]
+        if args.no_reuse_stage1:
+            build_command.append("--no-reuse-stage1")
+        if not run_step("bootstrap + fixed point", build_command):
             print("\nBootstrap failed; aborting self-hosted test suites.")
             return 1
 

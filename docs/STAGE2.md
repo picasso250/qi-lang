@@ -120,13 +120,14 @@ assembler; later stages are native Qi binaries with their own assembler.
 ## Safe development-mode reuse of the frozen bridge
 
 ```
-python build.py                     # always cold, four actual compilations
-python build.py --reuse-stage1      # reuse frozen Stage1 only when verified
-python verify.py --reuse-stage1     # same, plus fast behavioral regressions
-python verify.py --full             # cold + full QEMU release-quality validation
+python build.py                     # default: hash-verified frozen Stage 1 reuse + two Stage 2 compilations
+python build.py --cold              # force all four compilation stages (also --no-reuse-stage1)
+python build.py --clean             # remove build/ and force a cold bootstrap
+python verify.py                    # same default reuse, plus fast behavioral regressions
+python verify.py --full             # force cold + full QEMU release-quality validation
 ```
 
-`--reuse-stage1` checks SHA-256 of the frozen Seed and Stage 1 binaries,
+The default reuse mode (`--reuse-stage1` remains an explicit alias) checks SHA-256 of the frozen Seed and Stage 1 binaries,
 compares a fingerprint of all `stage0/*.py`, the frozen Stage1 snapshot,
 Python runtime/platform, and repository location. A missing/mismatching
 fingerprint falls back to the cold bootstrap. **Stage 2 is still compiled

@@ -140,7 +140,7 @@ def compile_self(compiler: Path, output: Path, sources: tuple[str, ...]) -> floa
     return elapsed
 
 
-def bootstrap(clean: bool = False, reuse_stage1: bool = False) -> Path:
+def bootstrap(clean: bool = False, reuse_stage1: bool = True) -> Path:
     start_total = time.perf_counter()
     # A failed new build must never leave an old success metrics artifact.
     old_report = BUILD / 'metrics' / 'bootstrap.json'
@@ -229,8 +229,11 @@ def bootstrap(clean: bool = False, reuse_stage1: bool = False) -> Path:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--clean", action="store_true", help="Remove build/ before bootstrapping")
-    parser.add_argument("--reuse-stage1", action="store_true",
-                        help="Reuse frozen seed and Stage1 only if all sources, platform and binary SHA-256 hashes match (still compile Stage2 twice)")
+    parser.add_argument("--reuse-stage1", dest="reuse_stage1", action="store_true",
+                        help="Reuse verified frozen Seed and Stage 1 (default; Stage 2 still compiled twice)")
+    parser.add_argument("--no-reuse-stage1", "--cold", dest="reuse_stage1", action="store_false",
+                        help="Force a cold four-stage bootstrap even when the frozen bridge is cached")
+    parser.set_defaults(reuse_stage1=True)
     args = parser.parse_args()
     bootstrap(clean=args.clean, reuse_stage1=args.reuse_stage1)
     return 0
