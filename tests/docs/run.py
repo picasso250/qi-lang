@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[2]
 PAGE = ROOT / 'docs/stdlib.html'
 COMPILER = ROOT / 'build' / ('qi.exe' if sys.platform.startswith('win') else 'qi')
 SOURCES = ('std/fs/fs.qi', 'std/os/os.qi', 'std/os/os_windows.qi',
-           'std/os/os_linux.qi', 'std/bytes/bytes.qi', 'std/flag/flag.qi', 'lib/net/net.qi',
+           'std/os/os_linux.qi', 'std/bytes/bytes.qi', 'std/flag/flag.qi', 'std/net/net.qi',
            'std/encoding/csv/csv.qi', 'std/encoding/base64/base64.qi',
            'std/encoding/json/json.qi')
 
@@ -80,7 +80,7 @@ def main() -> None:
     source = PAGE.read_text(encoding='utf8')
     assert '<script src=' not in source and '<link rel="stylesheet"' not in source
     assert '<meta name="viewport"' in source and '<html lang="zh-CN">' in source
-    assert 'import "std/net"' not in source.replace('还不能写 <code>import "std/net"</code>', '')
+    assert 'import "std/net"' in source
     doc = Document()
     doc.feed(source)
     assert not doc.duplicate_ids, doc.duplicate_ids
@@ -118,16 +118,12 @@ def main() -> None:
     print('PASS docs API: every exported function, method, enum and type matches source; source links valid')
 
     # All complete Qi examples must compile with the real self-hosted compiler.
-    # net example explicitly targets a file placed at repository root.
     full_examples = [x for x in doc.examples if x.lstrip().startswith('import ')]
     assert len(full_examples) == 12, len(full_examples)
     with tempfile.TemporaryDirectory(dir=ROOT, prefix='qi-docs-',
                                      ignore_cleanup_errors=True) as work_name:
         for i, example in enumerate(full_examples):
             file = Path(work_name) / f'example{i}.qi'
-            # In a temporary root subdirectory, net needs one additional ..
-            # path component; preserve the user-visible root-file example.
-            example = example.replace('import "lib/net"', 'import "../lib/net"')
             file.write_text(example, encoding='utf8')
             result = subprocess.run([str(COMPILER), 'check', str(file)], cwd=ROOT,
                                     capture_output=True, text=True, timeout=25)

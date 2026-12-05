@@ -1,5 +1,5 @@
 import "std/os"
-import "../../lib/net"
+import "std/net"
 # Two-process TCP echo server, launched by tests/m8/run.py.
 fun fail(where: str, code: i64): void {
     eprintln("M8_SERVER_FAIL:" + where + ":" + itoa(code))

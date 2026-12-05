@@ -1,4 +1,4 @@
-import "../../lib/net"
+import "std/net"
 fun fail(where: str, code: i64): void {
     panic(where + ":" + itoa(code))
 }

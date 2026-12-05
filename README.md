@@ -13,6 +13,7 @@ Prerequisites (initial cold bootstrap only): **Python 3.10+** (standard library 
 ```powershell
 python build.py                                           # fast: frozen Stage1 (cached) -> Stage2 gen1
 python verify.py                                          # rebuild and verify byte-identical self-hosting
+.\build\qi.exe doc std/net                             # public API only (source is shipped)
 python test.py                                            # all language and compiler tests, no implicit build
 .\build\qi.exe check --error-format=json examples\00_hello_world.qi
 .\build\qi.exe build -o hello.exe examples\00_hello_world.qi
@@ -40,7 +41,7 @@ Tests: `python tests/bytes/run.py` and `python tests/defer/run.py`.
 ## HTTP/1.1 proof of concept (pure Qi)
 
 A small, blocking, localhost-only HTTP/1.1 GET/HEAD server now runs on the
-existing `lib/net` TCP primitives; no runtime additions or foreign libraries.
+standard `std/net` TCP primitives; no runtime additions or foreign libraries.
 The example returns correct `Content-Length` and `Connection: close`, handles
 malformed headers, and compiles to Windows PE and Linux ELF from one source:
 
@@ -275,8 +276,8 @@ self-contained, Go-style Chinese reference for **`fs`**, **`os`**, **`net`**,
 examples, error handling,
 source links, package search, and offline/mobile support. Open `docs/stdlib.html` directly in
 a browser; no server or dependency is needed. The filesystem and OS packages import from
-`std/`; networking is still an experimental package at `lib/net` (not yet
-`std/net`). Documentation accuracy is checked against exported Qi definitions
+`std/`; synchronous IPv4 TCP is available at `std/net`. Documentation accuracy is
+checked against exported Qi definitions
 and compiler-checked examples by `python tests/docs/run.py`.
 
 ## Native floating-point (M7)
@@ -326,7 +327,7 @@ Qi now resolves `import "std/fs"` and `import "std/os"` from the installed
 standard-library directory, not the caller's current directory. By default,
 `build/qi.exe` looks in `../std/` relative to the compiler executable;
 use `--std-root PATH` for another installation layout. These ordinary Qi
-packages are experimental; existing `import "../../lib/net"` paths still work.
+packages have limited APIs; use `import "std/net"` for synchronous IPv4 TCP.
 
 A directory package may contain shared `.qi` files and target-selected
 `*_windows.qi` / `*_linux.qi` implementations. **`--target`**, not the host
@@ -340,7 +341,8 @@ fun main(): void {
 ```
 
 The `std/fs` and `std/os` APIs are a first step, not yet a finalized standard
-library. `std/net` is not installed yet; the active `!T` model is described below.
+library. `std/net` is installed (synchronous IPv4 TCP only); the active `!T`
+model is described below.
 See [`std/README.md`](std/README.md) and run `python tests/m9/run.py` for
 cross-target, import-shadowing and error diagnostics coverage.
 

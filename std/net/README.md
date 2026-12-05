@@ -1,11 +1,11 @@
-# Qi M8: synchronous IPv4 TCP (experimental)
+# Qi std/net: synchronous IPv4 TCP
 
-`lib/net` is an ordinary folder-as-package with no special import privileges.
+`std/net` is shipped with Qi. Import it by its standard-library path.
 A user program can import it using a relative package path. For example, from
 `tests/m8/net_client.qi`:
 
 ```qi
-import "../../lib/net"
+import "std/net"
 
 fun main(): void {
     let stream = net.connect("127.0.0.1", 8080) ?? panic("connect failed")
@@ -52,7 +52,7 @@ The internal `__net_tcp_*` compiler intrinsics are **unstable implementation
 plumbing**, not recommended application APIs. They are included and linked on
 the target OS only if their calls are emitted into the program. This compiler
 currently emits all functions of an imported package, even unreachable ones,
-so importing `lib/net` may bring in WinSock even if only `parse_ipv4` is used.
+so importing `std/net` may bring in WinSock even if only `parse_ipv4` is used.
 Programs that never import/call networking do not acquire WinSock imports.
 Linux uses zero-libc raw syscalls and MSG_NOSIGNAL for writes; Windows uses
 lazy WSAStartup + ws2_32.dll. There is no automatic WSACleanup; handles are
