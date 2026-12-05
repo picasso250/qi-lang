@@ -1228,6 +1228,60 @@ fun sema_check_field_inits(ctx: SemaCtx, owner: str, decl_fields: AstStructField
 fun sema_check_builtin_call(ctx: SemaCtx, expr: AstExpr, expected: str): str {
     let name = expr.name
     let argc = expr.args.len
+    # Address of a top-level Qi function for a native Windows callback.
+    # Unlike a first-class fun value, this is the raw code entry, not a
+    # closure descriptor. Do not evaluate the argument as a function value.
+    if name == "ptr" {
+        if argc != 1 {
+            sema_err_expr(ctx, "E0312", expr, "ptr expects exactly one top-level function name")
+            ret "<error>"
+        }
+        let target = expr.args.data[0]
+        if target.kind == "Var" && sema_resolve_var(ctx, target.name) < 0 {
+            let qname = sema_qualify_name(ctx.current_pkg, target.name)
+            let fidx = sema_find_func(ctx.program, qname)
+            if fidx >= 0 {
+                let fn = ctx.program.funcs.data[fidx]
+                if sema_is_main_fn(fn) == 1 || fn.recv_type.len > 0 {
+                    sema_err_expr(ctx, "E0312", expr, "ptr cannot take main or a method")
+                    ret "<error>"
+                }
+                if fn.type_name != "i64" && fn.type_name != "u8" && fn.type_name != "void" {
+                    sema_err_expr(ctx, "E0312", expr, "ptr callback return must be i64, u8 or void (Win64 integer ABI)")
+                    ret "<error>"
+                }
+                let i = 0
+                for i < fn.params.len {
+                    let typ = fn.params.data[i].type_name
+                    if typ != "i64" && typ != "u8" {
+                        sema_err_expr(ctx, "E0312", expr, "ptr callback parameters must be i64 or u8 (Win64 integer ABI)")
+                        ret "<error>"
+                    }
+                    i = i + 1
+                }
+                expr.kind = "FnAddr"
+                expr.name = fn.symbol_name
+                if expr.name.len == 0 { expr.name = fn.name }
+                expr.args = []
+                ret "i64"
+            }
+            sema_err_expr(ctx, "E0312", expr, "ptr requires a declared top-level Qi function, not a method, builtin or extern")
+            ret "<error>"
+        }
+        # Raw .data pointers may also be converted to i64 for native ABI
+        # structs. The caller must keep the backing allocation alive.
+        let t = sema_check_expr(ctx, target)
+        if sema_is_any_ptr(t) == 1 {
+            expr.kind = "RawPtrAddr"
+            expr_set_right(expr, target)
+            expr.args = []
+            ret "i64"
+        }
+        if sema_is_err(t) == 0 {
+            sema_err_expr(ctx, "E0312", expr, "ptr requires a top-level function or a raw .data pointer, not a closure/value")
+        }
+        ret "<error>"
+    }
     if is_float_text_builtin(name) == 1 {
         let src = "str"
         let dst = "str"
@@ -1873,7 +1927,7 @@ fun sema_is_builtin_value(name: str): i64 {
     if name == "some" || name == "ok" || name == "err" || name == "none" {
         ret 1
     }
-    if name == "panic" {
+    if name == "panic" || name == "ptr" {
         ret 1
     }
     ret 0

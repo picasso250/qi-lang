@@ -1,0 +1,10 @@
+# Windows calls this Qi top-level function through ptr(callback).
+extern "user32.dll" fun EnumWindows(callback: i64, lparam: i64): i64
+fun visit(hwnd: i64, context: i64): i64 {
+    println("QI_ENUM_WINDOWS_CALLBACK_OK")
+    ret 0
+}
+fun main(): void {
+    EnumWindows(ptr(visit), 0)
+    println("QI_ENUM_WINDOWS_EXIT_OK")
+}

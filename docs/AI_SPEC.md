@@ -53,6 +53,7 @@ qi fmt [--check] <file | directory>...
 - Experimental synchronous `lib/net` (relative import, **not** `std/net`): IPv4-only TCP listen/connect/read/write/close; no DNS, TLS, HTTP, or automatic close.
 - Useful builtins: `println(str)`, `print(str)`, `eprintln(str)`, `eprint(str)`, `itoa(i64)`, `parse_i64(str): option[i64]`, `bytes(str): list[u8]`, `str_new(bytes.data, bytes.len)`, `extend(list[u8], str|list[u8])`, `assert(bool[, str])`, `host_os()` (low-level compatibility; prefer `os.platform()` in application code).
 - System escape hatches: Linux `syscall(number, ...): i64`; Windows `extern "kernel32.dll" fun Name(...): i64` for raw pointer/int ABI. No floating-point Windows extern ABI. Use only when ordinary libraries cannot solve the task.
+- Windows callbacks: `ptr(top_level_fun)` returns its raw code entry as `i64` (no closure/wrapper). Only i64/u8 parameters and i64/u8/void return; no methods, main, captured closures, float/aggregate ABI. `ptr(value.data)` converts a live raw data pointer to `i64` for native structs. ABI matching, object lifetime, owner-thread callback and GC safety remain the caller’s responsibility.
 
 ## Less common Qi features
 
