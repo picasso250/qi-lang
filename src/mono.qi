@@ -216,6 +216,65 @@ fun mono_concrete_args(state: MonoState, file: str, raw: str): str[] {
     }
     ret out
 }
+# Specializations keep their public names canonical (Record), while cloned
+# source must retain the *caller's* root-package scope (::Record). Otherwise
+# sema would reinterpret T as library::Record in the template's source file.
+# The :: root marker exists only inside the compiler, never in Qi source.
+fun mono_guard_root_types(program: AstProgram, raw: str): str {
+    let out: list[u8] = []
+    let i = 0
+    for i < raw.len {
+        let c = raw.data[i]
+        if (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c == 95 {
+            let start = i
+            for i < raw.len {
+                let d = raw.data[i]
+                if (d >= 65 && d <= 90) || (d >= 97 && d <= 122) || (d >= 48 && d <= 57) || d == 95 {
+                    i = i + 1
+                } else { break }
+            }
+            let word = str_new(raw.data + start, i - start)
+            # A root-package generic type argument (RootBox[i64]) needs the
+            # same scope protection as an ordinary root-package Record.
+            let candidate = word
+            if i < raw.len && raw.data[i] == 91 {
+                let depth = 0
+                let j = i
+                for j < raw.len {
+                    if raw.data[j] == 91 { depth = depth + 1 }
+                    if raw.data[j] == 93 {
+                        depth = depth - 1
+                        if depth == 0 {
+                            candidate = str_new(raw.data + start, j + 1 - start)
+                            break
+                        }
+                    }
+                    j = j + 1
+                }
+            }
+            let qualified = 0
+            if start > 0 && (raw.data[start - 1] == 46 || raw.data[start - 1] == 58) { qualified = 1 }
+            if qualified == 0 && (sema_find_struct(program, candidate) >= 0 || sema_find_enum(program, candidate) >= 0) {
+                push(out, 58)
+                push(out, 58)
+            }
+            extend(out, word)
+        } else {
+            push(out, c)
+            i = i + 1
+        }
+    }
+    ret str_new(out.data, out.len)
+}
+fun mono_scoped_args(program: AstProgram, args: str[]): str[] {
+    let out: list[str] = []
+    let i = 0
+    for i < args.len {
+        push(out, mono_guard_root_types(program, args.data[i]))
+        i = i + 1
+    }
+    ret out
+}
 fun mono_instantiate_struct(state: MonoState, full: str, args: str[], file: str, line: i64, col: i64): i64 {
     let head = mono_head(full)
     let idx = mono_find_struct(state, head)
@@ -230,12 +289,13 @@ fun mono_instantiate_struct(state: MonoState, full: str, args: str[], file: str,
         ret mono_diagnostic(state, file, line, col, "generic monomorphization exceeds 256 instances")
     }
     state.instances = state.instances + 1
+    let scoped_args = mono_scoped_args(state.program, args)
     let fields: list[AstStructField] = []
     let i = 0
     for i < src.fields.len {
         let f = src.fields.data[i]
         push(fields, AstStructField {
-            name: f.name, type_name: mono_subst(f.type_name, src.type_params, args),
+            name: f.name, type_name: mono_subst(f.type_name, src.type_params, scoped_args),
             file: f.file, line: f.line, col: f.col, end_col: f.end_col,
         })
         i = i + 1
@@ -261,12 +321,13 @@ fun mono_instantiate_fn(state: MonoState, full: str, args: str[], file: str, lin
         ret mono_diagnostic(state, file, line, col, "generic monomorphization exceeds 256 instances")
     }
     state.instances = state.instances + 1
+    let scoped_args = mono_scoped_args(state.program, args)
     let params: list[AstParam] = []
     let i = 0
     for i < src.params.len {
         let p = src.params.data[i]
         push(params, AstParam {
-            name: p.name, type_name: mono_subst(p.type_name, src.type_params, args),
+            name: p.name, type_name: mono_subst(p.type_name, src.type_params, scoped_args),
             binding_id: 0, file: p.file, line: p.line, col: p.col,
             end_col: p.end_col,
         })
@@ -275,21 +336,21 @@ fun mono_instantiate_fn(state: MonoState, full: str, args: str[], file: str, lin
     let pres: list[AstExpr] = []
     i = 0
     for i < src.pre_exprs.len {
-        push(pres, mono_clone_expr(src.pre_exprs.data[i], src.type_params, args))
+        push(pres, mono_clone_expr(src.pre_exprs.data[i], src.type_params, scoped_args))
         i = i + 1
     }
     let posts: list[AstExpr] = []
     i = 0
     for i < src.post_exprs.len {
-        push(posts, mono_clone_expr(src.post_exprs.data[i], src.type_params, args))
+        push(posts, mono_clone_expr(src.post_exprs.data[i], src.type_params, scoped_args))
         i = i + 1
     }
     push(state.program.funcs, AstFunDef {
         name: name, type_params: [], pkg: src.pkg, is_pub: src.is_pub,
-        type_name: mono_subst(src.type_name, src.type_params, args),
+        type_name: mono_subst(src.type_name, src.type_params, scoped_args),
         recv_name: "", recv_type: "", recv_binding_id: 0,
         symbol_name: "$g$" + itoa(state.instances),
-        params: params, body: mono_clone_block(src.body, src.type_params, args),
+        params: params, body: mono_clone_block(src.body, src.type_params, scoped_args),
         pre_exprs: pres, post_exprs: posts,
         result_binding_id: 0, is_ignored_main: 0,
         file: src.file, line: src.line, col: src.col, end_col: src.end_col,
@@ -344,6 +405,12 @@ fun mono_scan_expr(state: MonoState, expr: AstExpr): i64 {
     mono_visit_type(state, expr.file, expr.type_name, expr.line, expr.col)
     if expr.kind == "StructLit" {
         mono_visit_type(state, expr.file, expr.name, expr.line, expr.col)
+    }
+    if expr.kind == "EnumStructLit" && mono_bracket(expr.name) >= 0 {
+        let pkg = sema_find_import_pkg(state.program, expr.file, expr.type_name)
+        if pkg.len > 0 {
+            mono_visit_type(state, expr.file, expr.type_name + "." + expr.name, expr.line, expr.col)
+        }
     }
     if expr.kind == "Call" && mono_bracket(expr.name) >= 0 {
         let full = sema_qualify_name(sema_file_pkg(state.program, expr.file), mono_head(expr.name))

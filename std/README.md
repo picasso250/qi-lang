@@ -267,7 +267,7 @@ need an explicit comparator; Qi does not provide `<` for `str`.
 `sort.sort_i64(xs)` and `sort.sort_by(xs, less)` remain i64-only compatibility
 entry points. Use `sort_generic[T]` for new comparator-based calls; explicit
 type arguments are required because Qi has neither overloading nor inference.
-Currently an imported generic instantiated with a caller-defined struct may
-resolve that type in the library package instead of the caller's package;
-struct sorting works within the defining package but cross-package use is
-blocked by this compiler limitation.
+Caller-defined structs and structs imported from a third package can be
+sorted with `sort.sort_generic[Record](rows, record_less)`: type arguments
+resolve in the caller's scope even when the library defines a same-named type.
+See `tests/generics/cross_scope` for cross-package examples.

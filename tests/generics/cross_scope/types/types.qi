@@ -1,0 +1,4 @@
+pub type External {
+    rank: i64
+    label: str
+}

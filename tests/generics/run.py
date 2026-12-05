@@ -24,6 +24,7 @@ PROGRAMS = (
     ('closure_use.qi', b'QI_GENERIC_CLOSURE_OK'),
     ('shadowing.qi', b'QI_GENERIC_SHADOW_OK'),
     ('portable/main.qi', b'QI_GENERIC_PACKAGE_OK'),
+    ('cross_scope/main.qi', b'QI_CROSS_SCOPE_GENERIC_OK'),
 )
 NEGATIVE = (
     ('type_arity', 'type Box[T] { value: T }\nfun main(): void { let x: Box[i64,str] = Box[i64,str] {value: 3} }\n', 'E0203'),
@@ -67,6 +68,13 @@ def main() -> None:
             codes = [diag['code'] for diag in json.loads(proc.stdout)]
             assert code in codes, (name, code, codes)
         print(f'PASS generic negative diagnostics ({len(NEGATIVE)} cases)', flush=True)
+    private = HERE / 'private_scope/main.qi'
+    result = subprocess.run([str(compiler), 'check', '--error-format=json', str(private)],
+                            cwd=ROOT, capture_output=True, text=True, timeout=25)
+    assert result.returncode == 1, (result.returncode, result.stdout, result.stderr)
+    codes = [d['code'] for d in json.loads(result.stdout)]
+    assert 'E0504' in codes, ('private generic type argument', codes)
+    print('PASS generic private foreign type argument rejected (E0504)', flush=True)
     print('PASS tier-2 explicit monomorphization: no trait, no runtime type dispatch', flush=True)
 
 
