@@ -794,7 +794,7 @@ def main() -> int:
         sym_lib.mkdir(parents=True)
         (sym_lib / "f.qi").write_text("pub fun f(): i64 {\n    ret 7\n}\n", encoding="utf-8", newline="\n")
         (sym_dir / "main.qi").write_text(REGRESS_SYM_MAIN, encoding="utf-8", newline="\n")
-        sym_exe = work / ("symapp" if is_linux else "symapp.exe")
+        sym_exe = work / ("symapp-bin" if is_linux else "symapp.exe")
         res = run_qi(compiler, work, "build", "-o", str(sym_exe), str(sym_dir / "main.qi"))
         if res.returncode != 0:
             print(f"  FAIL  package symbol collided with fun _p1_f:\n{res.stdout}\n{res.stderr}")

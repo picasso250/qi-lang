@@ -8,13 +8,10 @@ fun main(): void {
         assert(fs.exists("lib/fs/fs.qi"), "fs.exists")
     } else {
         assert(fs.is_dir("/"), "fs.is_dir")
-        assert(fs.exists("/test"), "fs.exists")
+        assert(fs.exists("tests/stdlib/smoke.qi"), "fs.exists")
     }
     assert(!fs.exists("missing-file-qi-test"), "fs.exists missing")
     let file = "build/qi-stdlib-smoke.tmp"
-    if host_os() == "linux" {
-        file = "/qi-stdlib-smoke.tmp"
-    }
     let data = bytes("Qi standard library prototype!")
     let written = fs.write(file, data)
     match written {

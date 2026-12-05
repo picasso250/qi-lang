@@ -19,9 +19,6 @@ fun reverse(path: str): !i64 {
 
 fun main(): void {
     let path = "build/m9-2-net.tmp"
-    if host_os() == "linux" {
-        path = "/m9-2-net.tmp"
-    }
     let value = if true { write_then_connect(path) } else { reverse(path) }
     match value {
         ok(_) => panic("network connect must reject invalid IP")

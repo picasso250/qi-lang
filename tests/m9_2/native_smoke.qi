@@ -22,9 +22,6 @@ fun combined(path: str, want_fail: bool): !i64 {
 
 fun main(): void {
     let path = "build/m9-2-native.tmp"
-    if host_os() == "linux" {
-        path = "/m9-2-native.tmp"
-    }
     let result = combined(path, false)
     match result {
         ok(n) => assert(n == 14)
