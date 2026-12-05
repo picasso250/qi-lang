@@ -2,6 +2,7 @@
 """Experimental ordinary Qi fs/os packages, cross-target build and native smoke."""
 from __future__ import annotations
 
+import argparse
 import subprocess
 import sys
 import tempfile
@@ -15,6 +16,9 @@ SRC = Path(__file__).with_name("smoke.qi")
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--stress', action='store_true', help='run full Base64/JSON randomized differential counts')
+    args = parser.parse_args()
     compiler = compiler_path()
     host = "linux" if sys.platform.startswith("linux") else "windows"
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as directory:
@@ -45,11 +49,13 @@ def main() -> None:
                          cwd=ROOT, capture_output=True, text=True, timeout=180)
     assert csv.returncode == 0, (csv.stdout, csv.stderr)
     print(csv.stdout.strip())
-    base64 = subprocess.run([sys.executable, str(Path(__file__).with_name('base64_run.py'))],
+    base64 = subprocess.run([sys.executable, str(Path(__file__).with_name('base64_run.py')),
+                              *(['--stress'] if args.stress else [])],
                             cwd=ROOT, capture_output=True, text=True, timeout=240)
     assert base64.returncode == 0, (base64.stdout, base64.stderr)
     print(base64.stdout.strip())
-    json_suite = subprocess.run([sys.executable, str(Path(__file__).with_name('json_run.py'))],
+    json_suite = subprocess.run([sys.executable, str(Path(__file__).with_name('json_run.py')),
+                              *(['--stress'] if args.stress else [])],
                                 cwd=ROOT, capture_output=True, text=True, timeout=600)
     assert json_suite.returncode == 0, (json_suite.stdout, json_suite.stderr)
     print(json_suite.stdout.strip())

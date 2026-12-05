@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Always-on Qi-only verifier; external language tools are optional."""
+"""On-demand Qi metrics and backend-parity checks; not part of default test.py."""
 from pathlib import Path
 import subprocess
 import sys
