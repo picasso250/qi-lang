@@ -165,6 +165,8 @@ def standard_sources(work: Path) -> list[tuple[str, Path, bytes]]:
         ("m8_2process", ROOT / "tests/m8/net_vm_orchestrator.qi", b"QI_M8_2PROCESS_OK"),
         ("m8_api", ROOT / "tests/m8/net_api_smoke.qi", b"QI_M8_NET_API_SMOKE_OK"),
         ("stdlib_smoke", ROOT / "tests/stdlib/smoke.qi", b"QI_STDLIB_PROTOTYPE_OK"),
+        ("generics_queue", ROOT / "tests/generics/queue.qi", b"QI_GENERIC_QUEUE_OK"),
+        ("generics_nested", ROOT / "tests/generics/nested.qi", b"QI_GENERIC_NESTED_OK"),
         ("os_linux_vm", ROOT / "tests/stdlib/os_linux_vm.qi", b"QI_OS_LINUX_VM_OK"),
         ("fs_checked", ROOT / "tests/stdlib/checked_linux_vm.qi", b"QI_FS_LINUX_CHECKED_OK"),
         ("flag_vm", ROOT / "tests/stdlib/flag_vm.qi", b"QI_FLAG_VM_OK"),

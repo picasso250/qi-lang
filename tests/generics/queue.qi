@@ -1,0 +1,31 @@
+type Queue[T] {
+    items: list[T]
+    head: i64
+}
+fun make_queue[T](): Queue[T] {
+    ret Queue[T] { items: [], head: 0 }
+}
+fun enqueue[T](q: Queue[T], value: T): void {
+    push(q.items, value)
+}
+fun dequeue[T](q: Queue[T]): option[T] {
+    if q.head >= q.items.len { ret none }
+    let value = q.items[q.head]
+    q.head = q.head + 1
+    ret some(value)
+}
+fun main(): void {
+    let ints = make_queue[i64]()
+    enqueue[i64](ints, 42)
+    enqueue[i64](ints, 99)
+    assert((dequeue[i64](ints) ?? 0) == 42, "fifo first")
+    assert((dequeue[i64](ints) ?? 0) == 99, "fifo second")
+    match dequeue[i64](ints) {
+        some(_) => panic("queue was not empty")
+        none => {}
+    }
+    let words = make_queue[str]()
+    enqueue[str](words, "Qi")
+    assert((dequeue[str](words) ?? "") == "Qi", "string queue")
+    println("QI_GENERIC_QUEUE_OK")
+}

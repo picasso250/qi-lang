@@ -39,6 +39,11 @@ qi fmt [--check] <file | directory>...
 - `??` is the null-coalescing / fallback operator on option or result; right side is lazy. No special example needed.
 - **Selective propagation/recovery** is Qi-specific: `operation()? { ErrorType.Missing(x) => fallback }`; any unmatched error propagates unchanged. Other choices: ordinary `match` or bare `?`.
 
+## Tier-2 minimal generics (explicit instantiation)
+
+- Define `type Box[T] { value: T }` and `fun identity[T](x: T): T { ret x }`; use `Box[str] { value: "hi" }` and `identity[i64](42)`. Multiple parameters use `fun pick[A, B]` / `pick[i64, str](...)`. Generic types may appear inside `list`, `option`, `result`, and function parameter types.
+- **Always supply type arguments explicitly.** Each concrete use is compile-time monomorphized and typechecked like ordinary code; no runtime generic dispatch, Trait/bounds, implicit inference, generic methods, or generic enum. A generic function cannot currently create its own closure (but ordinary closures may call generic functions).
+
 ## Packages, OS, and libraries
 
 - Every `.qi` file in a folder shares a package; only `pub` declarations are exported. `import "relative/folder"` and `import "std/fs"`/`"std/os"`/`"std/flag"`; imported names use `package.function`. `--std-root` overrides installed std location. `_windows.qi` and `_linux.qi` files are target-selected.

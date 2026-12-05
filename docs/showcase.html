@@ -1392,8 +1392,8 @@
           <p>新增 <code>syscall(nr [, a1..a6]): i64</code>（Linux 静态 ELF64 直出 <code>syscall</code> 指令，Windows 运行期 trap 保留单码双端构建），与 Windows <code>extern "*.dll"</code> 形成对称系统逃生舱；公开 <code>os_pid</code>/<code>os_run</code>/<code>os_remove</code>/<code>os_is_dir</code>/<code>os_list_dir</code> 并补齐全部 11 种内建类型展示。</p>
         </div>
         <div class="mile next">
-          <div class="mile-head"><span>M6 · 档位 2 极简泛型与真实项目落地</span><span class="badge badge-next">NEXT</span></div>
-          <p>零样本压测已在 M5 完成；下一步按实战刚需评估极简单态化泛型（<code>type Queue[T]</code> / <code>fun swap[T]</code>），并落地首个真实 CLI / 服务项目。</p>
+          <div class="mile-head"><span>M6 · 档位 2 极简泛型与真实项目落地</span><span class="badge">GENERICS V0</span></div>
+          <p>极简显式单态化泛型已于 2026-12-05 落地：<code>type Queue[T]</code>、<code>fun swap[T]</code>，Windows/Linux 目标及 Linux VM 验证通过，不引入 Trait 或动态分发。首个独立实用 CLI / 服务项目仍是下一步。</p>
         </div>
       </div>
     </div>

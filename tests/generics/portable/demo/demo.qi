@@ -1,0 +1,7 @@
+pub type Box[T] {
+    value: T
+}
+pub fun identity[T](value: T): T { ret value }
+pub fun make[T](value: T): Box[T] {
+    ret Box[T] { value: value }
+}

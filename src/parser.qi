@@ -98,6 +98,7 @@ type AstStructField {
 }
 type AstStructDef {
     name: str
+    type_params: str[]
     pkg: str
     is_pub: i64
     fields: AstStructField[]
@@ -129,6 +130,7 @@ type AstEnumDef {
 }
 type AstFunDef {
     name: str
+    type_params: str[]
     pkg: str
     is_pub: i64
     type_name: str
@@ -532,6 +534,102 @@ fun parse_closure(p: Parser): AstExpr {
     n.name = cl.symbol
     ret n
 }
+# User-defined generic applications reuse the built-in name[Args...] syntax.
+# No inference, bounds or extra keywords in tier 2.
+fun parse_generic_args(p: Parser): str {
+    expect(p, "LBRACKET")
+    let text = "["
+    let count = 0
+    for peek_kind(p, "RBRACKET") == 0 && peek_kind(p, "EOF") == 0 {
+        if count > 0 {
+            text = text + ","
+        }
+        text = text + parse_type(p)
+        count = count + 1
+        if check(p, "COMMA") == 0 {
+            break
+        }
+    }
+    expect(p, "RBRACKET")
+    if count == 0 {
+        parser_err_tok(p, "E0103", peek(p), "generic application needs at least one type")
+    }
+    ret text + "]"
+}
+fun parse_type_params(p: Parser): str[] {
+    let out: list[str] = []
+    if check(p, "LBRACKET") == 0 {
+        ret out
+    }
+    for peek_kind(p, "RBRACKET") == 0 && peek_kind(p, "EOF") == 0 {
+        let t = expect(p, "ID")
+        if t.text == "list" || t.text == "map" || t.text == "result" || t.text == "option" || t.text == "slice" || t.text == "void" || t.text == "i64" || t.text == "u8" || t.text == "str" || t.text == "bool" || t.text == "f32" || t.text == "f64" || t.text == "error" {
+            parser_err_tok(p, "E0118", t, "reserved type name cannot be a generic parameter")
+        }
+        let i = 0
+        for i < out.len {
+            if out.data[i] == t.text {
+                parser_err_tok(p, "E0201", t, "duplicate generic type parameter '" + t.text + "'")
+            }
+            i = i + 1
+        }
+        push(out, t.text)
+        if check(p, "COMMA") == 0 { break }
+    }
+    expect(p, "RBRACKET")
+    if out.len == 0 {
+        parser_err_tok(p, "E0103", peek(p), "generic declaration requires a type parameter")
+    }
+    ret out
+}
+# Expression brackets are type args only if the matching ] is followed by
+# a constructor { or call (. Ordinary xs[i] remains a subscript.
+fun generic_suffix_followed_by_call(p: Parser): i64 {
+    if peek_kind(p, "LBRACKET") == 0 { ret 0 }
+    let depth = 0
+    let i = p.pos
+    for i < p.tokens.len {
+        let k = p.tokens.data[i].kind
+        if k == "LBRACKET" { depth = depth + 1 }
+        if k == "RBRACKET" {
+            depth = depth - 1
+            if depth == 0 {
+                if i + 1 < p.tokens.len && p.tokens.data[i + 1].kind == "LPAREN" { ret 1 }
+                ret 0
+            }
+        }
+        if k == "NEWLINE" || k == "EOF" { ret 0 }
+        i = i + 1
+    }
+    ret 0
+}
+fun is_generic_expr_suffix(p: Parser): i64 {
+    if peek_kind(p, "LBRACKET") == 0 { ret 0 }
+    # A literal or computed index such as xs[0](x) or xs["x"] { ... }
+    # cannot be a type argument. Keep ordinary indexing untouched.
+    if p.pos + 1 >= p.tokens.len { ret 0 }
+    let first = p.tokens.data[p.pos + 1].kind
+    if first != "ID" && first != "FUN" && first != "BANG" { ret 0 }
+    let depth = 0
+    let i = p.pos
+    for i < p.tokens.len {
+        let k = p.tokens.data[i].kind
+        if k == "LBRACKET" { depth = depth + 1 }
+        if k == "RBRACKET" {
+            depth = depth - 1
+            if depth == 0 {
+                if i + 1 < p.tokens.len {
+                    if p.tokens.data[i + 1].kind == "LPAREN" { ret 1 }
+                    if p.allow_struct_lit == 1 && p.tokens.data[i + 1].kind == "LBRACE" { ret 1 }
+                }
+                ret 0
+            }
+        }
+        if k == "NEWLINE" || k == "EOF" { ret 0 }
+        i = i + 1
+    }
+    ret 0
+}
 fun parse_type(p: Parser): str {
     if check(p, "BANG") == 1 {
         # Lower at the parser boundary so list[!T], option[!T],
@@ -579,6 +677,11 @@ fun parse_type(p: Parser): str {
         let sub = expect(p, "ID")
         typ = typ + "." + sub.text
     }
+    # A nonempty bracket group is a generic application, not the legacy []
+    # array suffix. Built-in generic types above keep their original rules.
+    if peek_kind(p, "LBRACKET") == 1 && p.pos + 1 < p.tokens.len && p.tokens.data[p.pos + 1].kind != "RBRACKET" {
+        typ = typ + parse_generic_args(p)
+    }
     for check(p, "LBRACKET") == 1 {
         expect(p, "RBRACKET")
         typ = sema_list_type(typ)
@@ -617,8 +720,10 @@ fun parse_params(p: Parser, max_params: i64): AstParam[] {
 fun parse_struct_def(p: Parser): AstStructDef {
     expect(p, "TYPE")
     let name = expect(p, "ID")
+    let type_params = parse_type_params(p)
     let node = AstStructDef {
         name: name.text,
+        type_params: type_params,
         pkg: "",
         is_pub: 0,
         fields: [],
@@ -767,6 +872,7 @@ fun parse_fn_def(p: Parser): AstFunDef {
         expect(p, "RPAREN")
     }
     let name = expect(p, "ID")
+    let type_params = parse_type_params(p)
     expect(p, "LPAREN")
     let params = parse_params(p, 0)
     expect(p, "RPAREN")
@@ -778,6 +884,7 @@ fun parse_fn_def(p: Parser): AstFunDef {
     }
     let node = AstFunDef {
         name: name.text,
+        type_params: type_params,
         pkg: "",
         is_pub: 0,
         type_name: ret_type,
@@ -1637,11 +1744,17 @@ fun parse_postfix(p: Parser, node: AstExpr): AstExpr {
     for done == 0 {
         if check(p, "DOT") == 1 {
             let field = expect(p, "ID")
+            let field_name = field.text
+            # A bracket before a block may be an ordinary index (a.data[i] { ... }).
+            # Qualified generic calls are always followed by (...).
+            if is_generic_expr_suffix(p) == 1 && generic_suffix_followed_by_call(p) == 1 {
+                field_name = field_name + parse_generic_args(p)
+            }
             if check(p, "LPAREN") == 1 {
                 let n = ast_expr("MethodCall")
                 set_expr_span(n, p.source_path, field)
                 expr_set_object(n, current)
-                n.name = field.text
+                n.name = field_name
                 n.args = parse_args(p)
                 expect(p, "RPAREN")
                 current = n
@@ -1649,21 +1762,21 @@ fun parse_postfix(p: Parser, node: AstExpr): AstExpr {
                 let n = ast_expr("EnumStructLit")
                 set_expr_span(n, p.source_path, field)
                 n.type_name = current.name
-                n.name = field.text
+                n.name = field_name
                 n.field_inits = parse_field_inits(p)
                 current = n
             } else if p.allow_struct_lit == 1 && current.kind == "FieldAccess" && expr_object(current).kind == "Var" && peek_kind(p, "LBRACE") == 1 {
                 let n = ast_expr("EnumStructLit")
                 set_expr_span(n, p.source_path, field)
                 n.type_name = expr_object(current).name + "." + current.name
-                n.name = field.text
+                n.name = field_name
                 n.field_inits = parse_field_inits(p)
                 current = n
             } else {
                 let n = ast_expr("FieldAccess")
                 set_expr_span(n, p.source_path, field)
                 expr_set_object(n, current)
-                n.name = field.text
+                n.name = field_name
                 current = n
             }
         } else if peek_kind(p, "LBRACKET") == 1 {
@@ -2136,16 +2249,20 @@ fun parse_primary(p: Parser): AstExpr {
     }
     if peek_kind(p, "ID") == 1 {
         let t = advance(p)
+        let name = t.text
+        if is_generic_expr_suffix(p) == 1 {
+            name = name + parse_generic_args(p)
+        }
         if p.allow_struct_lit == 1 && peek_kind(p, "LBRACE") == 1 {
             let node = ast_expr("StructLit")
             set_expr_span(node, p.source_path, t)
-            node.name = t.text
+            node.name = name
             node.field_inits = parse_field_inits(p)
             ret parse_postfix(p, node)
         }
         let node = ast_expr("Var")
         set_expr_span(node, p.source_path, t)
-        node.name = t.text
+        node.name = name
         if check(p, "LPAREN") == 1 {
             if t.text == "embed" {
                 let path = expect(p, "STRING")

@@ -1,0 +1,8 @@
+fun factorial[T](n: T): T {
+    if n <= 1 { ret 1 }
+    ret n * factorial[T](n - 1)
+}
+fun main(): void {
+    assert(factorial[i64](5) == 120, "recursive mono")
+    println("QI_GENERIC_RECURSION_OK")
+}

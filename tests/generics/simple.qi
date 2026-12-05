@@ -1,0 +1,32 @@
+type Box[T] {
+    value: T
+}
+fun identity[T](x: T): T {
+    ret x
+}
+fun first[T](xs: list[T]): T {
+    ret xs[0]
+}
+fun swap[T](items: list[T], a: i64, b: i64): void {
+    let tmp = items[a]
+    items[a] = items[b]
+    items[b] = tmp
+}
+fun main(): void {
+    let a = identity[i64](42)
+    let b = identity[str]("hello")
+    assert(a == 42, "id i64")
+    assert(b == "hello", "id str")
+    let bx = Box[i64] { value: 13 }
+    let by = Box[str] { value: "Qi" }
+    assert(bx.value == 13, "box i64")
+    assert(by.value == "Qi", "box str")
+    let values: list[i64] = [3, 4]
+    assert(first[i64](values) == 3, "list T")
+    swap[i64](values, 0, 1)
+    assert(values[0] == 4 && values[1] == 3, "swap list i64")
+    let words: list[str] = ["a", "b"]
+    swap[str](words, 0, 1)
+    assert(words[0] == "b" && words[1] == "a", "swap list str")
+    println("QI_GENERIC_SIMPLE_OK")
+}

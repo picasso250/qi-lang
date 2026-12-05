@@ -1189,6 +1189,7 @@ fun build_test_program(ast: AstProgram, filter: str, status_path: str): TestBuil
             let fn_name = unique_test_fn_name(out, matched_count)
             let tf = AstFunDef {
                 name: fn_name,
+                type_params: [],
                 pkg: "",
                 is_pub: 0,
                 type_name: "void",
@@ -1221,6 +1222,7 @@ fun build_test_program(ast: AstProgram, filter: str, status_path: str): TestBuil
     }
     let main_fn = AstFunDef {
         name: "main",
+        type_params: [],
         pkg: "",
         is_pub: 0,
         type_name: "void",

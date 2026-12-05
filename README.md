@@ -252,6 +252,32 @@ fun main(): void {
 
 Floats follow IEEE 754 (including NaN, signed zero and infinities). For AI code generation, the compact [`docs/AI_SPEC.md`](docs/AI_SPEC.md) covers float basics; exact conversion, precision and `extern` boundaries are validated in [`tests/floats/`](tests/floats/).
 
+## 档位 2：极简单态化泛型（2026-12-05）
+
+Qi 支持按需实例化的用户泛型结构体与函数，沿用内置 `list[T]` 等
+`[...]` 语法，没有 Trait、反射、vtable 或泛型运行时：
+
+```qi
+type Box[T] { value: T }
+
+fun identity[T](x: T): T { ret x }
+
+fun main(): void {
+    let n = identity[i64](42)
+    let box = Box[str] { value: "hello" }
+    assert(n == 42 && box.value == "hello")
+}
+```
+
+必须显式写出类型实参，支持多个参数、嵌套 `list`/`option`、跨包引用、
+具体化后的类型检查、递归函数和递归结构体。同一组具体实参只会生成一个实例，
+单次编译最多 256 个实例。当前不做类型推断、泛型方法、泛型枚举或泛型函数体
+内部创建的闭包。普通闭包可以调用已实例化的泛型函数。原有的
+`xs[i](x)` 函数列表调用仍按索引语义解释。
+
+用 `python tests/generics/run.py` 运行 Windows/Linux 双目标编译、宿主机运行
+和诊断测试；`python tests/linux_vm/run.py` 包含真实 Linux 内核执行测试。
+
 ## M9.1: std/ imports and platform-specific Qi sources
 
 Qi now resolves `import "std/fs"` and `import "std/os"` from the installed

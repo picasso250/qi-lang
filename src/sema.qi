@@ -458,6 +458,29 @@ fun sema_resolve_type(program: AstProgram, file: str, raw: str): str {
     if sema_is_map(raw) == 1 {
         ret "map[" + sema_resolve_type(program, file, sema_map_key(raw)) + "," + sema_resolve_type(program, file, sema_map_val(raw)) + "]"
     }
+    # User-defined generic names are represented as Name[ConcreteTypes...].
+    # Resolve arguments in the *caller's* package before specializing.
+    let bracket = mono_bracket(raw)
+    if bracket > 0 && raw.data[raw.len - 1] == 93 {
+        let head = str_new(raw.data, bracket)
+        let parts = mono_args(raw)
+        let name = sema_resolve_type(program, file, head)
+        let text = name + "["
+        let i = 0
+        for i < parts.len {
+            if i > 0 { text = text + "," }
+            text = text + sema_resolve_type(program, file, parts.data[i])
+            i = i + 1
+        }
+        ret text + "]"
+    }
+    let i = 0
+    for i + 1 < raw.len {
+        if raw.data[i] == 58 && raw.data[i + 1] == 58 {
+            ret raw
+        }
+        i = i + 1
+    }
     let dot = sema_find_dot(raw)
     if dot >= 0 {
         let alias = str_new(raw.data, dot)
@@ -2045,6 +2068,33 @@ fun sema_check_call(ctx: SemaCtx, expr: AstExpr, expected: str): str {
         v.resolved_type = loc.typ
         ret sema_check_indirect_call(ctx, expr, v)
     }
+    # A[i](x) remains a call through an indexed function value when A is
+    # a local variable rather than a declared generic function.
+    let ix = mono_args(expr.name)
+    if ix.len == 1 && mono_bracket(ix.data[0]) < 0 && sema_resolve_var(ctx, mono_head(expr.name)) >= 0 {
+        let array = ast_expr("Var")
+        array.name = mono_head(expr.name)
+        array.file = expr.file
+        array.line = expr.line
+        array.col = expr.col
+        array.end_col = expr.end_col
+        let index = ast_expr("Var")
+        index.name = ix.data[0]
+        index.file = expr.file
+        index.line = expr.line
+        index.col = expr.col
+        index.end_col = expr.end_col
+        let sub = ast_expr("Subscript")
+        sub.file = expr.file
+        sub.line = expr.line
+        sub.col = expr.col
+        sub.end_col = expr.end_col
+        expr_set_base(sub, array)
+        expr_set_index(sub, index)
+        ret sema_check_indirect_call(ctx, expr, sub)
+    }
+    # For ambiguous name[type](...) syntax, a local indexed callable wins
+    # over any generic function sharing its base name.
     let builtin_ret = sema_check_builtin_call(ctx, expr, expected)
     if builtin_ret.len > 0 {
         ret builtin_ret
@@ -4603,6 +4653,7 @@ fun sema_check_tests(ctx: SemaCtx): i64 {
     ret 0
 }
 fun sema_check_program(program: AstProgram, bag: DiagBag, require_main: i64): i64 {
+    mono_expand_program(program, bag)
     sema_resolve_all_decl_types(program)
     let ctx = SemaCtx {
         program: program,
@@ -4630,5 +4681,519 @@ fun sema_check_program(program: AstProgram, bag: DiagBag, require_main: i64): i6
     sema_check_enum_decls(ctx)
     sema_check_func_decls_and_bodies(ctx)
     sema_check_tests(ctx)
+    ret 0
+}
+
+# M4 tier-2 user generics: compile-time, explicit, monomorphized only.
+# Templates are removed before sema; each concrete use adds a normal
+# struct/function AST declaration. No dynamic dispatch, constraints or traits.
+type MonoState {
+    program: AstProgram
+    functions: AstFunDef[]
+    structs: AstStructDef[]
+    bag: DiagBag
+    instances: i64
+}
+fun mono_bracket(text: str): i64 {
+    let i = 0
+    for i < text.len {
+        if text.data[i] == 91 { ret i }
+        i = i + 1
+    }
+    ret 0 - 1
+}
+fun mono_head(text: str): str {
+    let b = mono_bracket(text)
+    if b < 0 { ret text }
+    ret str_new(text.data, b)
+}
+fun mono_args(text: str): str[] {
+    let out: list[str] = []
+    let begin = mono_bracket(text)
+    if begin < 0 || text.len < 2 || text.data[text.len - 1] != 93 {
+        ret out
+    }
+    let start = begin + 1
+    let depth = 0
+    let i = start
+    for i < text.len - 1 {
+        let c = text.data[i]
+        if c == 91 || c == 40 { depth = depth + 1 }
+        if c == 93 || c == 41 { depth = depth - 1 }
+        if c == 44 && depth == 0 {
+            push(out, str_new(text.data + start, i - start))
+            start = i + 1
+        }
+        i = i + 1
+    }
+    if start < text.len - 1 {
+        push(out, str_new(text.data + start, text.len - 1 - start))
+    }
+    ret out
+}
+fun mono_suffix(args: str[]): str {
+    let text = "["
+    let i = 0
+    for i < args.len {
+        if i > 0 { text = text + "," }
+        text = text + args.data[i]
+        i = i + 1
+    }
+    ret text + "]"
+}
+fun mono_subst(raw: str, params: str[], args: str[]): str {
+    if raw.len == 0 || params.len == 0 { ret raw }
+    let out: list[u8] = []
+    let i = 0
+    for i < raw.len {
+        let c = raw.data[i]
+        let ident = (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c == 95
+        if ident {
+            let start = i
+            for i < raw.len {
+                let d = raw.data[i]
+                if (d >= 65 && d <= 90) || (d >= 97 && d <= 122) || (d >= 48 && d <= 57) || d == 95 {
+                    i = i + 1
+                } else { break }
+            }
+            let word = str_new(raw.data + start, i - start)
+            let j = 0
+            for j < params.len {
+                if word == params.data[j] { break }
+                j = j + 1
+            }
+            let qualified = 0
+            if start > 0 && (raw.data[start - 1] == 46 || raw.data[start - 1] == 58) {
+                qualified = 1
+            }
+            if j < params.len && qualified == 0 {
+                extend(out, args.data[j])
+            } else { extend(out, word) }
+        } else {
+            push(out, c)
+            i = i + 1
+        }
+    }
+    ret str_new(out.data, out.len)
+}
+fun mono_name(raw: str, params: str[], args: str[]): str {
+    if mono_bracket(raw) < 0 { ret raw }
+    ret mono_subst(raw, params, args)
+}
+fun mono_clone_expr(node: AstExpr, params: str[], args: str[]): AstExpr {
+    if node.kind.len == 0 { ret ast_expr_empty() }
+    let out = ast_expr(node.kind)
+    out.name = mono_name(node.name, params, args)
+    out.type_name = mono_subst(node.type_name, params, args)
+    out.op = node.op
+    if node.kind == "Closure" { out.op = "__mono_closure_unsupported" }
+    out.value = node.value
+    out.file = node.file
+    out.line = node.line
+    out.col = node.col
+    out.end_col = node.end_col
+    let i = 0
+    for i < node.kids.len {
+        push(out.kids, mono_clone_expr(node.kids.data[i], params, args))
+        i = i + 1
+    }
+    i = 0
+    for i < node.args.len {
+        push(out.args, mono_clone_expr(node.args.data[i], params, args))
+        i = i + 1
+    }
+    i = 0
+    for i < node.field_inits.len {
+        let f = node.field_inits.data[i]
+        push(out.field_inits, AstFieldInit {
+            name: f.name, value: mono_clone_expr(f.value, params, args),
+            file: f.file, line: f.line, col: f.col, end_col: f.end_col,
+        })
+        i = i + 1
+    }
+    i = 0
+    for i < node.arms.len {
+        let a = node.arms.data[i]
+        let binds: list[AstMatchBinding] = []
+        let j = 0
+        for j < a.bindings.len {
+            let b = a.bindings.data[j]
+            push(binds, AstMatchBinding {
+                name: b.name, field_name: b.field_name, binding_id: 0,
+                resolved_type: "", file: b.file, line: b.line,
+                col: b.col, end_col: b.end_col,
+            })
+            j = j + 1
+        }
+        push(out.arms, AstMatchArm {
+            pat_kind: a.pat_kind,
+            enum_name: mono_subst(a.enum_name, params, args),
+            variant_name: a.variant_name, bool_val: a.bool_val,
+            bindings: binds, is_block: a.is_block,
+            expr: mono_clone_expr(a.expr, params, args),
+            body: mono_clone_block(a.body, params, args),
+            file: a.file, line: a.line, col: a.col, end_col: a.end_col,
+        })
+        i = i + 1
+    }
+    ret out
+}
+fun mono_clone_stmt(node: AstStmt, params: str[], args: str[]): AstStmt {
+    let out = ast_stmt(node.kind)
+    out.op = node.op
+    out.name = node.name
+    out.name2 = node.name2
+    out.type_name = mono_subst(node.type_name, params, args)
+    out.type_name2 = mono_subst(node.type_name2, params, args)
+    out.expr = mono_clone_expr(node.expr, params, args)
+    out.value_expr = mono_clone_expr(node.value_expr, params, args)
+    out.object = mono_clone_expr(node.object, params, args)
+    out.base = mono_clone_expr(node.base, params, args)
+    out.index = mono_clone_expr(node.index, params, args)
+    out.then_block = mono_clone_block(node.then_block, params, args)
+    out.else_block = mono_clone_block(node.else_block, params, args)
+    out.body = mono_clone_block(node.body, params, args)
+    out.has_init = node.has_init
+    out.file = node.file
+    out.line = node.line
+    out.col = node.col
+    out.end_col = node.end_col
+    ret out
+}
+fun mono_clone_block(node: AstBlock, params: str[], args: str[]): AstBlock {
+    let out = ast_block_empty()
+    out.present = node.present
+    out.parse_errors = node.parse_errors
+    let i = 0
+    for i < node.stmts.len {
+        push(out.stmts, mono_clone_stmt(node.stmts.data[i], params, args))
+        i = i + 1
+    }
+    ret out
+}
+fun mono_diagnostic(state: MonoState, file: str, line: i64, col: i64, message: str): i64 {
+    let d = diag_new("E0203", file, line, col)
+    diag_msg(d, col + 1, message)
+    diag_push(state.bag, d)
+    ret 0
+}
+fun mono_find_struct(state: MonoState, full: str): i64 {
+    let i = 0
+    for i < state.structs.len {
+        if state.structs.data[i].name == full { ret i }
+        i = i + 1
+    }
+    ret 0 - 1
+}
+fun mono_find_fn(state: MonoState, full: str): i64 {
+    let i = 0
+    for i < state.functions.len {
+        if state.functions.data[i].name == full { ret i }
+        i = i + 1
+    }
+    ret 0 - 1
+}
+fun mono_concrete_args(state: MonoState, file: str, raw: str): str[] {
+    let out: list[str] = []
+    let parsed = mono_args(raw)
+    let i = 0
+    for i < parsed.len {
+        push(out, sema_resolve_type(state.program, file, parsed.data[i]))
+        i = i + 1
+    }
+    ret out
+}
+fun mono_instantiate_struct(state: MonoState, full: str, args: str[], file: str, line: i64, col: i64): i64 {
+    let head = mono_head(full)
+    let idx = mono_find_struct(state, head)
+    if idx < 0 { ret 0 }
+    let src = state.structs.data[idx]
+    if args.len != src.type_params.len {
+        ret mono_diagnostic(state, file, line, col, "generic type '" + head + "' expects " + itoa(src.type_params.len) + " type argument(s)")
+    }
+    let name = head + mono_suffix(args)
+    if sema_find_struct(state.program, name) >= 0 { ret 0 }
+    if state.instances >= 256 {
+        ret mono_diagnostic(state, file, line, col, "generic monomorphization exceeds 256 instances")
+    }
+    state.instances = state.instances + 1
+    let fields: list[AstStructField] = []
+    let i = 0
+    for i < src.fields.len {
+        let f = src.fields.data[i]
+        push(fields, AstStructField {
+            name: f.name, type_name: mono_subst(f.type_name, src.type_params, args),
+            file: f.file, line: f.line, col: f.col, end_col: f.end_col,
+        })
+        i = i + 1
+    }
+    push(state.program.structs, AstStructDef {
+        name: name, type_params: [], pkg: src.pkg, is_pub: src.is_pub,
+        fields: fields, file: src.file, line: src.line, col: src.col,
+        end_col: src.end_col,
+    })
+    ret 0
+}
+fun mono_instantiate_fn(state: MonoState, full: str, args: str[], file: str, line: i64, col: i64): i64 {
+    let head = mono_head(full)
+    let idx = mono_find_fn(state, head)
+    if idx < 0 { ret 0 }
+    let src = state.functions.data[idx]
+    if args.len != src.type_params.len {
+        ret mono_diagnostic(state, file, line, col, "generic function '" + head + "' expects " + itoa(src.type_params.len) + " type argument(s)")
+    }
+    let name = head + mono_suffix(args)
+    if sema_find_func(state.program, name) >= 0 { ret 0 }
+    if state.instances >= 256 {
+        ret mono_diagnostic(state, file, line, col, "generic monomorphization exceeds 256 instances")
+    }
+    state.instances = state.instances + 1
+    let params: list[AstParam] = []
+    let i = 0
+    for i < src.params.len {
+        let p = src.params.data[i]
+        push(params, AstParam {
+            name: p.name, type_name: mono_subst(p.type_name, src.type_params, args),
+            binding_id: 0, file: p.file, line: p.line, col: p.col,
+            end_col: p.end_col,
+        })
+        i = i + 1
+    }
+    let pres: list[AstExpr] = []
+    i = 0
+    for i < src.pre_exprs.len {
+        push(pres, mono_clone_expr(src.pre_exprs.data[i], src.type_params, args))
+        i = i + 1
+    }
+    let posts: list[AstExpr] = []
+    i = 0
+    for i < src.post_exprs.len {
+        push(posts, mono_clone_expr(src.post_exprs.data[i], src.type_params, args))
+        i = i + 1
+    }
+    push(state.program.funcs, AstFunDef {
+        name: name, type_params: [], pkg: src.pkg, is_pub: src.is_pub,
+        type_name: mono_subst(src.type_name, src.type_params, args),
+        recv_name: "", recv_type: "", recv_binding_id: 0,
+        symbol_name: "$g$" + itoa(state.instances),
+        params: params, body: mono_clone_block(src.body, src.type_params, args),
+        pre_exprs: pres, post_exprs: posts,
+        result_binding_id: 0, is_ignored_main: 0,
+        file: src.file, line: src.line, col: src.col, end_col: src.end_col,
+    })
+    ret 0
+}
+fun mono_visit_type(state: MonoState, file: str, raw: str, line: i64, col: i64): i64 {
+    if raw.len == 0 || sema_is_err(raw) == 1 { ret 0 }
+    if sema_is_fn(raw) == 1 {
+        let parts = sema_fn_params(raw)
+        let i = 0
+        for i < parts.len {
+            mono_visit_type(state, file, parts.data[i], line, col)
+            i = i + 1
+        }
+        ret mono_visit_type(state, file, sema_fn_ret(raw), line, col)
+    }
+    let b = mono_bracket(raw)
+    if b < 0 { ret 0 }
+    let parts = mono_args(raw)
+    let head = mono_head(raw)
+    let i = 0
+    for i < parts.len {
+        mono_visit_type(state, file, parts.data[i], line, col)
+        i = i + 1
+    }
+    if head == "list" || head == "map" || head == "result" || head == "option" || head == "slice" {
+        ret 0
+    }
+    let full = sema_resolve_type(state.program, file, raw)
+    let args = mono_args(full)
+    ret mono_instantiate_struct(state, full, args, file, line, col)
+}
+fun mono_valid_type_args(state: MonoState, file: str, args: str[], line: i64, col: i64): i64 {
+    let i = 0
+    for i < args.len {
+        mono_visit_type(state, file, args.data[i], line, col)
+        if sema_type_exists(state.program, args.data[i], 0) == 0 {
+            # A[i](x) may mean indexing a local list of callbacks. Do not
+            # specialize a global generic merely because its name matches.
+            ret 0
+        }
+        i = i + 1
+    }
+    ret 1
+}
+fun mono_scan_expr(state: MonoState, expr: AstExpr): i64 {
+    if expr.kind.len == 0 { ret 0 }
+    if expr.kind == "Closure" && expr.op == "__mono_closure_unsupported" {
+        ret mono_diagnostic(state, expr.file, expr.line, expr.col, "generic function bodies with closures are not yet supported")
+    }
+    mono_visit_type(state, expr.file, expr.type_name, expr.line, expr.col)
+    if expr.kind == "StructLit" {
+        mono_visit_type(state, expr.file, expr.name, expr.line, expr.col)
+    }
+    if expr.kind == "Call" && mono_bracket(expr.name) >= 0 {
+        let full = sema_qualify_name(sema_file_pkg(state.program, expr.file), mono_head(expr.name))
+        let args = mono_concrete_args(state, expr.file, expr.name)
+        if mono_valid_type_args(state, expr.file, args, expr.line, expr.col) == 1 {
+            mono_instantiate_fn(state, full, args, expr.file, expr.line, expr.col)
+        }
+    }
+    if expr.kind == "MethodCall" && mono_bracket(expr.name) >= 0 && expr_object(expr).kind == "Var" {
+        let pkg = sema_find_import_pkg(state.program, expr.file, expr_object(expr).name)
+        if pkg.len > 0 {
+            let full = sema_qualify_name(pkg, mono_head(expr.name))
+            let args = mono_concrete_args(state, expr.file, expr.name)
+            if mono_valid_type_args(state, expr.file, args, expr.line, expr.col) == 1 {
+                mono_instantiate_fn(state, full, args, expr.file, expr.line, expr.col)
+            }
+        }
+    }
+    let i = 0
+    for i < expr.kids.len {
+        mono_scan_expr(state, expr.kids.data[i])
+        i = i + 1
+    }
+    i = 0
+    for i < expr.args.len {
+        mono_scan_expr(state, expr.args.data[i])
+        i = i + 1
+    }
+    i = 0
+    for i < expr.field_inits.len {
+        mono_scan_expr(state, expr.field_inits.data[i].value)
+        i = i + 1
+    }
+    i = 0
+    for i < expr.arms.len {
+        let arm = expr.arms.data[i]
+        mono_visit_type(state, expr.file, arm.enum_name, arm.line, arm.col)
+        mono_scan_expr(state, arm.expr)
+        mono_scan_block(state, arm.body)
+        i = i + 1
+    }
+    ret 0
+}
+fun mono_scan_stmt(state: MonoState, node: AstStmt): i64 {
+    mono_visit_type(state, node.file, node.type_name, node.line, node.col)
+    mono_visit_type(state, node.file, node.type_name2, node.line, node.col)
+    mono_scan_expr(state, node.expr)
+    mono_scan_expr(state, node.value_expr)
+    mono_scan_expr(state, node.object)
+    mono_scan_expr(state, node.base)
+    mono_scan_expr(state, node.index)
+    mono_scan_block(state, node.then_block)
+    mono_scan_block(state, node.else_block)
+    mono_scan_block(state, node.body)
+    ret 0
+}
+fun mono_scan_block(state: MonoState, block: AstBlock): i64 {
+    if block.present == 0 { ret 0 }
+    let i = 0
+    for i < block.stmts.len {
+        mono_scan_stmt(state, block.stmts.data[i])
+        i = i + 1
+    }
+    ret 0
+}
+fun mono_expand_program(program: AstProgram, bag: DiagBag): i64 {
+    let state = MonoState {
+        program: program, functions: [], structs: [], bag: bag, instances: 0,
+    }
+    let concrete: list[AstFunDef] = []
+    let i = 0
+    for i < program.funcs.len {
+        let fn = program.funcs.data[i]
+        if fn.type_params.len == 0 {
+            push(concrete, fn)
+        } else {
+            push(state.functions, fn)
+            if fn.recv_type.len > 0 || fn.name == "main" {
+                mono_diagnostic(state, fn.file, fn.line, fn.col, "generic methods and entrypoints are not supported")
+            }
+        }
+        i = i + 1
+    }
+    program.funcs = concrete
+    let types: list[AstStructDef] = []
+    i = 0
+    for i < program.structs.len {
+        let st = program.structs.data[i]
+        if st.type_params.len == 0 {
+            push(types, st)
+        } else { push(state.structs, st) }
+        i = i + 1
+    }
+    program.structs = types
+    i = 0
+    for i < program.enums.len {
+        let en = program.enums.data[i]
+        let j = 0
+        for j < en.variants.len {
+            let v = en.variants.data[j]
+            mono_visit_type(state, en.file, v.payload_type, v.line, v.col)
+            let k = 0
+            for k < v.fields.len {
+                mono_visit_type(state, en.file, v.fields.data[k].type_name, v.line, v.col)
+                k = k + 1
+            }
+            j = j + 1
+        }
+        i = i + 1
+    }
+    # Growth is intentional: a specialization can reference another template.
+    i = 0
+    for i < program.structs.len {
+        let st = program.structs.data[i]
+        let j = 0
+        for j < st.fields.len {
+            mono_visit_type(state, st.file, st.fields.data[j].type_name, st.line, st.col)
+            j = j + 1
+        }
+        i = i + 1
+    }
+    i = 0
+    for i < program.funcs.len {
+        let fn = program.funcs.data[i]
+        mono_visit_type(state, fn.file, fn.type_name, fn.line, fn.col)
+        mono_visit_type(state, fn.file, fn.recv_type, fn.line, fn.col)
+        let j = 0
+        for j < fn.params.len {
+            mono_visit_type(state, fn.file, fn.params.data[j].type_name, fn.line, fn.col)
+            j = j + 1
+        }
+        j = 0
+        for j < fn.pre_exprs.len {
+            mono_scan_expr(state, fn.pre_exprs.data[j])
+            j = j + 1
+        }
+        j = 0
+        for j < fn.post_exprs.len {
+            mono_scan_expr(state, fn.post_exprs.data[j])
+            j = j + 1
+        }
+        mono_scan_block(state, fn.body)
+        i = i + 1
+    }
+    # Closure bodies live in AstProgram.closures rather than in their source
+    # expression nodes. Scan them separately so an ordinary closure can call
+    # a generic function without depending on the containing function.
+    i = 0
+    for i < program.closures.len {
+        let cl = program.closures.data[i]
+        mono_visit_type(state, cl.file, cl.ret_type, cl.line, cl.col)
+        let j = 0
+        for j < cl.params.len {
+            mono_visit_type(state, cl.file, cl.params.data[j].type_name, cl.line, cl.col)
+            j = j + 1
+        }
+        mono_scan_block(state, cl.body)
+        i = i + 1
+    }
+    i = 0
+    for i < program.tests.len {
+        mono_scan_block(state, program.tests.data[i].body)
+        i = i + 1
+    }
     ret 0
 }

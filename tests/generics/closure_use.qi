@@ -1,0 +1,6 @@
+fun id[T](x: T): T { ret x }
+fun main(): void {
+    let f = fun(): i64 { ret id[i64](42) }
+    assert(f() == 42)
+    println("QI_GENERIC_CLOSURE_OK")
+}
