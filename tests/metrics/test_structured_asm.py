@@ -9,9 +9,9 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 QI = ROOT / 'build' / ('qi.exe' if sys.platform.startswith('win') else 'qi')
-COMPILER = tuple(ROOT / 'src' / name for name in (
-    'qi.qi', 'diag.qi', 'fmt.qi', 'lexer.qi', 'decimal.qi',
-    'parser.qi', 'sema.qi', 'codegen.qi', 'asm.qi', 'pe.qi', 'elf.qi'))
+sys.path.insert(0, str(ROOT))
+from build import STAGE2_SOURCES  # the identical source set as fixed-point bootstrap
+COMPILER = tuple(ROOT / name for name in STAGE2_SOURCES)
 SMALL = (
     ROOT / 'tests/metrics/cases/even_sum/qi.qi',
     ROOT / 'tests/metrics/fstring_smoke.qi',
