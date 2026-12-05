@@ -26,6 +26,10 @@ fun platform_wait(watches: list[Watch], timeout_ms: i64): !list[Ready] {
         pfds[offset + 4] = u8(flags)
     }
     let rc = syscall(7, pfds.data, watches.len, timeout_ms)  # poll
+    # Interrupted poll is not a fatal I/O error; caller refreshes deadlines.
+    if rc == -4 {
+        ret list_fill(watches.len, Ready { readable: false, writable: false, error: false })
+    }
     if rc < 0 { err Error.Os(rc) }
     let out: list[Ready] = []
     for i in 0..watches.len {

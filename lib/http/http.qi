@@ -172,7 +172,8 @@ fun reason(status: i64): str {
     ret "Status"
 }
 
-fun send_response(stream: net.TcpStream, response: Response, head_only: bool): !void {
+# Shared blocking/cooperative response encoder: exact same HTTP semantics.
+fun response_bytes(response: Response, head_only: bool): !list[u8] {
     if response.status < 200 || response.status > 599 { err Error.InvalidResponse }
     if response.content_type.contains("\r") || response.content_type.contains("\n") { err Error.InvalidResponse }
     if response.status == 204 && response.body.len != 0 { err Error.InvalidResponse }
@@ -183,12 +184,13 @@ fun send_response(stream: net.TcpStream, response: Response, head_only: bool): !
     }
     if response.status == 405 { header += "Allow: GET, HEAD\r\n" }
     header += "Connection: close\r\n\r\n"
-    let encoded = bytes(header)
+    if !head_only { header += response.body }
+    ret bytes(header)
+}
+
+fun send_response(stream: net.TcpStream, response: Response, head_only: bool): !void {
+    let encoded = response_bytes(response, head_only)?
     stream.write_all(encoded[..])?
-    if !head_only && response.body.len > 0 {
-        let content = bytes(response.body)
-        stream.write_all(content[..])?
-    }
     ret
 }
 
@@ -202,7 +204,7 @@ fun serve_stream(stream: net.TcpStream, handler: fun(Request): Response): !void 
             }
         }
         err(e) => {
-            match e.as(Error) {
+            match e.as (Error) {
                 some(issue) => {
                     let status = match issue {
                         Error.BadRequest => 400

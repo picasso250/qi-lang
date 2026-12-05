@@ -14,6 +14,9 @@ nonblocking. `netpoll.try_accept`, `try_read`, and `try_write` return
 accepts at most 256 `Watch { fd, read, write }` values, a 0..60000 ms
 timeout, and returns corresponding `Ready { readable, writable, error }`
 values. It is a **readiness** API, not an asynchronous I/O API.
+Both platforms expose negative OS error numbers through `Error.Os`.
+Linux `poll` interruption (`EINTR`) returns an all-not-ready snapshot so the
+caller can update its deadline and continue without crashing the server.
 
 ## Demo
 
