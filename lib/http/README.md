@@ -41,6 +41,11 @@ binds **127.0.0.1 only**.
   `CoopStats { served, peak }`. Caller still owns and closes listener.
   The cooperative mode reads exactly `Content-Length` for POST in batches,
   supports up to 180 clients, and closes idle clients after ~3 seconds.
+- `http.serve_cooperative_with_tick(listener, expected, handler, tick: fun(): void): !http.CoopStats`:
+  same event loop, with a small nonblocking callback every poll cycle even
+  when no clients send requests. Intended for observing child processes and
+  task timeouts. The callback **must never block**; normal
+  `serve_cooperative` now delegates to this with a no-op callback.
 
 Each response includes an `HTTP/1.1` status line, `Content-Type`, byte-accurate
 `Content-Length` (except 204), and `Connection: close`. HEAD reports the length

@@ -156,6 +156,13 @@ fun coop_step(c: CoopClient, ready: netpoll.Ready, now: i64, handler: fun(Reques
 # Caller owns listener. A completed response counts towards expected (0 = forever).
 # One slow or malformed client must not prevent another client's progress.
 pub fun serve_cooperative(listener: net.TcpListener, expected: i64, handler: fun(Request): Response): !CoopStats {
+    let noop = fun(): void {}
+    ret serve_cooperative_with_tick(listener, expected, handler, noop)?
+}
+
+# Optional event-loop callback for nonblocking job supervision. Called once per
+# poll cycle, including when no HTTP requests are arriving.
+pub fun serve_cooperative_with_tick(listener: net.TcpListener, expected: i64, handler: fun(Request): Response, tick: fun(): void): !CoopStats {
     if expected < 0 { err Error.BadRequest }
     netpoll.set_nonblocking(listener.fd)?
     let clients: list[CoopClient] = []
@@ -165,6 +172,7 @@ pub fun serve_cooperative(listener: net.TcpListener, expected: i64, handler: fun
     let peak = 0
     let handler_pause_total = 0
     for expected == 0 || served < expected {
+        tick()
         let watches: list[netpoll.Watch] = [
             netpoll.Watch { fd: listener.fd, read: clients.len < 180, write: false }
         ]
