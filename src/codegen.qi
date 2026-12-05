@@ -3397,6 +3397,16 @@ fun emit_expr(e: EmitterState, expr: AstExpr): i64 {
         emit_call_expr(e, expr)
         ret 0
     }
+    if expr.kind == "FnAddr" {
+        # Top-level function: ABI-native entry address, not callable descriptor.
+        out_s(e, "    lea rax, [")
+        out_s(e, expr.name)
+        out_line(e, "]")
+        ret 0
+    }
+    if expr.kind == "RawPtrAddr" {
+        ret emit_expr(e, expr_right(expr))
+    }
     if expr.kind == "Closure" {
         emit_closure_value(e, expr)
         ret 0

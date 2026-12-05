@@ -1,0 +1,78 @@
+# Real Qi callback: no closure descriptor, no C shim, no built-in STATIC WndProc.
+# All native ABI parameters and return values are 64-bit integers.
+extern "user32.dll" fun RegisterClassA(wc: i64): i64
+extern "user32.dll" fun CreateWindowExA(exstyle: i64, class_name: i64, title: i64, style: i64, x: i64, y: i64, width: i64, height: i64, parent: i64, menu: i64, instance: i64, param: i64): i64
+extern "user32.dll" fun ShowWindow(hwnd: i64, command: i64): i64
+extern "user32.dll" fun UpdateWindow(hwnd: i64): i64
+extern "user32.dll" fun DefWindowProcA(hwnd: i64, msg: i64, wparam: i64, lparam: i64): i64
+extern "user32.dll" fun BeginPaint(hwnd: i64, paint: i64): i64
+extern "user32.dll" fun EndPaint(hwnd: i64, paint: i64): i64
+extern "user32.dll" fun GetMessageA(msg: i64, hwnd: i64, first: i64, last: i64): i64
+extern "user32.dll" fun TranslateMessage(msg: i64): i64
+extern "user32.dll" fun DispatchMessageA(msg: i64): i64
+extern "user32.dll" fun PostQuitMessage(code: i64): void
+extern "user32.dll" fun LoadCursorA(instance: i64, name: i64): i64
+extern "user32.dll" fun SetWindowTextA(hwnd: i64, title: i64): i64
+extern "gdi32.dll" fun Ellipse(dc: i64, left: i64, top: i64, right: i64, bottom: i64): i64
+extern "kernel32.dll" fun GetModuleHandleA(module: i64): i64
+extern "kernel32.dll" fun GetLastError(): i64
+
+# Win64 WNDCLASSA: style+padding (8), WndProc (8), extras (8), instance,
+# icon, cursor, background, menu name, class name. Total: 72 bytes.
+fun store_u64(bytes: list[u8], offset: i64, value: i64): void {
+    for i in 0..8 {
+        bytes[offset + i] = u8((value >> (i * 8)) & 255)
+    }
+}
+
+fun wnd_proc(hwnd: i64, message: i64, wparam: i64, lparam: i64): i64 {
+    if message == 15 {  # WM_PAINT
+        let paint = list_fill(80, u8(0))
+        let dc = BeginPaint(hwnd, paint.data)
+        if dc != 0 {
+            Ellipse(dc, 80, 65, 500, 260)
+            EndPaint(hwnd, paint.data)
+            let title = "Qi Win32 WndProc - WM_PAINT OK"
+            SetWindowTextA(hwnd, title.data)
+        }
+        ret 0
+    }
+    if message == 2 {  # WM_DESTROY
+        PostQuitMessage(0)
+        ret 0
+    }
+    ret DefWindowProcA(hwnd, message, wparam, lparam)
+}
+
+fun main(): void {
+    let class_name = "QiNativeWndProcClass"
+    let title = "Qi Win32 WndProc - launching"
+    let wc = list_fill(72, u8(0))
+    wc[0] = u8(3)  # CS_HREDRAW | CS_VREDRAW
+    store_u64(wc, 8, ptr(wnd_proc))
+    let instance = GetModuleHandleA(0)
+    store_u64(wc, 24, instance)
+    store_u64(wc, 40, LoadCursorA(0, 32512))  # IDC_ARROW
+    store_u64(wc, 48, 6)  # COLOR_WINDOW + 1
+    store_u64(wc, 64, ptr(class_name.data))
+    if RegisterClassA(wc.data) == 0 {
+        eprintln("RegisterClassA failed: " + itoa(GetLastError()))
+        exit(1)
+    }
+    let hwnd = CreateWindowExA(0, class_name.data, title.data, 0x00CF0000, 360, 200, 630, 390, 0, 0, instance, 0)
+    if hwnd == 0 {
+        eprintln("CreateWindowExA failed: " + itoa(GetLastError()))
+        exit(2)
+    }
+    ShowWindow(hwnd, 5)
+    UpdateWindow(hwnd)
+    let msg = list_fill(64, u8(0))
+    for true {
+        let status = GetMessageA(msg.data, 0, 0, 0)
+        if status == 0 { break }
+        if status < 0 { exit(3) }
+        TranslateMessage(msg.data)
+        DispatchMessageA(msg.data)
+    }
+    println("QI_WIN32_CALLBACK_OK")
+}

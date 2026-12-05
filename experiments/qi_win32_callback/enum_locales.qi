@@ -1,0 +1,10 @@
+# Guaranteed callback entry without a visible UI window (Windows only).
+extern "kernel32.dll" fun EnumSystemLocalesEx(callback: i64, flags: i64, context: i64, reserved: i64): i64
+fun inspect(locale: i64, flags: i64, context: i64): i64 {
+    println("QI_NATIVE_ABI_CALLBACK_OK")
+    ret 0
+}
+fun main(): void {
+    EnumSystemLocalesEx(ptr(inspect), 0, 0, 0)
+    println("QI_NATIVE_ABI_EXIT_OK")
+}
