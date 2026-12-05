@@ -189,6 +189,18 @@ def main() -> None:
             observed.append(run.stdout)
         assert observed == ['Hello, Qi!\n', 'Hello, Qi!\n'], observed
     print('PASS showcase append-only import: exact source/fmt listings, idempotence, both targets, identical native output')
+    # Keep the compact AI guide aligned with the actual process APIs.
+    ai_spec = (ROOT / 'docs/AI_SPEC.md').read_text(encoding='utf8')
+    os_common = (ROOT / 'std/os/os.qi').read_text(encoding='utf8')
+    os_linux = (ROOT / 'std/os/os_linux.qi').read_text(encoding='utf8')
+    os_windows = (ROOT / 'std/os/os_windows.qi').read_text(encoding='utf8')
+    assert '`argv: list[str]`' not in ai_spec, 'stale implicit argv global in AI_SPEC'
+    assert 'os.args()[1..]' in ai_spec and 'there is no global `argv`' in ai_spec
+    assert 'pub fun args(): list[str]' in os_common and 'args(): list[str]' in ai_spec
+    assert 'pub type Captured {' in os_common and 'stdout: list[u8]' in os_common and 'exit_code: i64' in os_common
+    for code, name in ((os_linux, 'capture_argv'), (os_windows, 'capture_command_line')):
+        assert 'pub fun ' + name + '(' in code and 'os.' + name + '(' in ai_spec, name
+    print('PASS AI_SPEC std/os: explicit args, platform capture APIs and Captured fields')
     print('PASS Qi standard library HTML documentation')
 
 
