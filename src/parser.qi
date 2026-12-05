@@ -451,7 +451,7 @@ fun skip_newlines(p: Parser): i64 {
     ret 0
 }
 fun is_top_level_start(kind: str): i64 {
-    if kind == "FUN" || kind == "TYPE" || kind == "ENUM" || kind == "EXTERN" || kind == "TEST" || kind == "IMPORT" || kind == "PUB" || kind == "EOF" {
+    if kind == "FUN" || kind == "TYPE" || kind == "ENUM" || kind == "EXTERN" || kind == "ASM" || kind == "TEST" || kind == "IMPORT" || kind == "PUB" || kind == "EOF" {
         ret 1
     }
     ret 0
@@ -671,6 +671,7 @@ fun parse_type(p: Parser): str {
 }
 fun parse_params(p: Parser, max_params: i64): AstParam[] {
     let params: list[AstParam] = []
+    skip_newlines(p)
     if peek_kind(p, "ID") == 0 {
         ret params
     }
@@ -692,8 +693,11 @@ fun parse_params(p: Parser, max_params: i64): AstParam[] {
         if max_params > 0 && params.len > max_params {
             parser_err_tok(p, "E0104", pname, "too many parameters")
         }
+        skip_newlines(p)
         if check(p, "COMMA") == 0 {
             done = 1
+        } else {
+            skip_newlines(p)
         }
     }
     ret params
@@ -903,18 +907,21 @@ fun parse_test_def(p: Parser): AstTestDef {
     }
 }
 fun parse_extern_def(p: Parser): AstExternDef {
-    let keyword = expect(p, "EXTERN")
+    let is_asm = peek_kind(p, "ASM") == 1
+    let keyword = advance(p)
     let library = expect(p, "STRING")
+    if is_asm { skip_newlines(p) }
     expect(p, "FUN")
     let name = expect(p, "ID")
     expect(p, "LPAREN")
     let params = parse_params(p, 64)
+    skip_newlines(p)
     expect(p, "RPAREN")
     expect(p, "COLON")
     let ret_type = parse_type(p)
     expect_stmt_end(p)
     if library.text.len == 0 {
-        parser_err_tok(p, "E0105", keyword, "extern DLL name must not be empty")
+        parser_err_tok(p, "E0105", keyword, "extern/asm path must not be empty")
     }
     if ret_type != "i64" && ret_type != "void" {
         parser_err_tok(p, "E0106", keyword, "extern return type must be i64 or void")
@@ -926,8 +933,10 @@ fun parse_extern_def(p: Parser): AstExternDef {
         }
         i = i + 1
     }
+    let source = library.text
+    if is_asm { source = "asm:" + source }
     ret AstExternDef {
-        library: library.text,
+        library: source,
         name: name.text,
         pkg: "",
         is_pub: 0,
@@ -993,7 +1002,7 @@ fun parse_program(p: Parser): AstProgram {
                 fn.pkg = ""
                 fn.is_pub = is_pub
                 push(node.funcs, fn)
-            } else if peek_kind(p, "EXTERN") == 1 {
+            } else if peek_kind(p, "EXTERN") == 1 || peek_kind(p, "ASM") == 1 {
                 let ex = parse_extern_def(p)
                 ex.pkg = ""
                 ex.is_pub = is_pub

@@ -4472,6 +4472,26 @@ fun emit_hash_helpers(e: EmitterState): i64 {
     }
     ret 0
 }
+
+# User ASM functions are linked with the same built-in encoder as the runtime.
+# Each file is scoped to its declaring Qi source and included at most once.
+fun emit_asm_sources(e: EmitterState, ast: AstProgram): i64 {
+    let seen: list[str] = []
+    for decl in ast.externs {
+        if asm_starts(decl.library, "asm:") == 0 { continue }
+        let path = asm_decl_path(decl)
+        let duplicate = false
+        for earlier in seen {
+            if path_key_eq(path, earlier) == 1 { duplicate = true }
+        }
+        if duplicate { continue }
+        push(seen, path)
+        out_line(e, "section .text")
+        emit_runtime(e, read_file(path))
+    }
+    ret 0
+}
+
 fun emit_program(e: EmitterState, ast: AstProgram): i64 {
     # Avoid repeated capacity doubling for multi-MB compiler assemblies.
     # This is only a capacity estimate: normal push/extend still grow safely.
@@ -4496,7 +4516,7 @@ fun emit_program(e: EmitterState, ast: AstProgram): i64 {
                 break
             }
         }
-        if !duplicate {
+        if !duplicate && asm_starts(ast.externs.data[extern_i].library, "asm:") == 0 {
             out_line(e, "extern " + ast.externs.data[extern_i].name)
         }
         extern_i = extern_i + 1
@@ -4539,6 +4559,7 @@ fun emit_program(e: EmitterState, ast: AstProgram): i64 {
     emit_eq_helpers(e, ast)
     emit_hash_helpers(e)
     emit_runtime_helpers(e)
+    emit_asm_sources(e, ast)
     if e.structured == 1 && e.asm_line.len > 0 {
         asm_program_line(e.asm_program, str_new(e.asm_line.data, e.asm_line.len))
         e.asm_line.len = 0

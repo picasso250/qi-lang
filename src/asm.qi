@@ -1037,13 +1037,16 @@ fun asm_emit_instruction(image: ExeImage, name: str, a: AsmOperand, b: AsmOperan
     if asm_setcc_code(name) >= 0 {
         ret asm_emit_setcc(image, name, a)
     }
-    if (name == "shl" || name == "shr" || name == "sar") && count == 2 {
+    if (name == "shl" || name == "shr" || name == "sar" || name == "ror") && count == 2 {
         let ext = 4
         if name == "shr" {
             ext = 5
         }
         if name == "sar" {
             ext = 7
+        }
+        if name == "ror" {
+            ext = 1
         }
         if b.kind != 1 || b.reg != 1 || b.width != 8 {
             asm_die("shift count must be cl")

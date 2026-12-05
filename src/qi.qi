@@ -616,7 +616,15 @@ fun merge_closures(out: AstProgram, ast: AstProgram): i64 {
 # have multiple package-scoped declarations only when they agree on DLL and ABI.
 # Parameter names and visibility do not affect the external calling convention.
 fun extern_abi_equal(a: AstExternDef, b: AstExternDef): bool {
-    if a.library != b.library || a.type_name != b.type_name || a.params.len != b.params.len {
+    let aa = asm_starts(a.library, "asm:") == 1
+    let bb = asm_starts(b.library, "asm:") == 1
+    if aa != bb { ret false }
+    if aa {
+        if path_key_eq(asm_decl_path(a), asm_decl_path(b)) == 0 { ret false }
+    } else if a.library != b.library {
+        ret false
+    }
+    if a.type_name != b.type_name || a.params.len != b.params.len {
         ret false
     }
     for i in 0..a.params.len {
@@ -1550,6 +1558,58 @@ fun link_float_text(ast: AstProgram, bag: DiagBag): i64 {
     }
     ret 0
 }
+
+# ASM declarations use the normal integer-only extern ABI but resolve to
+# checked local source, not a DLL/import. Paths are relative to the .qi file.
+fun asm_decl_path(decl: AstExternDef): str {
+    let source = str_new(decl.library.data + 4, decl.library.len - 4)
+    ret path_join(path_dirname(decl.file), source)
+}
+fun asm_check_sources(ast: AstProgram, bag: DiagBag): i64 {
+    let checked: list[str] = []
+    for decl in ast.externs {
+        if asm_starts(decl.library, "asm:") == 0 { continue }
+        let path = asm_decl_path(decl)
+        if file_exists(path) == 0 {
+            let d = diag_new("E0502", decl.file, decl.line, decl.col)
+            diag_msg(d, decl.end_col, "assembly source not found: " + path)
+            diag_push(bag, d)
+            continue
+        }
+        let seen = false
+        for earlier in checked {
+            if path_key_eq(path, earlier) == 1 { seen = true }
+        }
+        if seen { continue }
+        push(checked, path)
+        let source_bytes = read_file(path)
+        let source = str_new(source_bytes.data, source_bytes.len)
+        let image = asm_image_new(source.len)
+        image.section = 1
+        let start = 0
+        for start < source.len {
+            let end = start
+            for end < source.len && source.data[end] != 10 {
+                end = end + 1
+            }
+            asm_process_line(image, str_new(source.data + start, end - start))
+            start = end + 1
+        }
+        # An assembly file may define multiple declared entry points.
+        for other in ast.externs {
+            if asm_starts(other.library, "asm:") == 0 { continue }
+            if path_key_eq(asm_decl_path(other), path) == 0 { continue }
+            let index = asm_symbol_find(image, other.name)
+            if index < 0 || image.symbols.data[index].defined == 0 || image.symbols.data[index].external == 1 || image.symbols.data[index].section != 1 {
+                let d = diag_new("E0502", other.file, other.line, other.col)
+                diag_msg(d, other.end_col, "assembly function symbol '" + other.name + "' not defined in " + path)
+                diag_push(bag, d)
+            }
+        }
+    }
+    ret 0
+}
+
 fun compile_ast_to_exe(ast: AstProgram, target: str, asm_path: str, output_path: str, asm_only: i64, legacy_asm: i64): i64 {
     let structured = 1
     if asm_path.len > 0 || legacy_asm == 1 {
@@ -1640,7 +1700,11 @@ fun doc_run(ast: AstProgram): void {
     for i in 0..ast.externs.len {
         let e = ast.externs[i]
         if e.pkg != "" || e.is_pub != 1 { continue }
-        print("pub extern \"" + e.library + "\" fun " + e.name + "(" + doc_params(e.params) + "): " + sema_fmt_type(e.type_name) + "\n")
+        if asm_starts(e.library, "asm:") == 1 {
+            print("pub asm \"" + str_new(e.library.data + 4, e.library.len - 4) + "\" fun " + e.name + "(" + doc_params(e.params) + "): " + sema_fmt_type(e.type_name) + "\n")
+        } else {
+            print("pub extern \"" + e.library + "\" fun " + e.name + "(" + doc_params(e.params) + "): " + sema_fmt_type(e.type_name) + "\n")
+        }
     }
 }
 fun main(): void {
@@ -1683,6 +1747,7 @@ fun main(): void {
         require_main = 1
     }
     sema_check_program(ast, bag, require_main)
+    if diag_has_errors(bag) == 0 { asm_check_sources(ast, bag) }
     if diag_has_errors(bag) == 1 {
         print_diags_and_exit(bag, options.error_format)
     }
