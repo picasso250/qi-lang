@@ -85,7 +85,7 @@ python tests/metrics/stage2.py --working-tree
 ```
 
 This tracks **every Git commit's Stage 2 compiler-source tokens**, its native
-runtime, and `AI_SPEC.md` separately; CI publishes the ledger on pushes.
+runtime, and `AI_SPEC.md` separately. Run the history report on demand; CI focuses on native Windows/Linux verification.
 See [Stage 2 bootstrapping and metrics](docs/STAGE2.md) for the exact boundary
 and its limitations.
 
