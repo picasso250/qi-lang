@@ -12,7 +12,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parent
 COMPILER = ROOT / "build" / ("qi" if sys.platform.startswith("linux") else "qi.exe")
-SELF_HOSTED_SUITES = ("self_contained", "examples", "e2e", "assembler", "m1", "m2", "m3", "m4", "ffi_callback", "m5", "m5_2", "m5_3", "m6_1", "m6_2", "floats", "stdlib", "bytes", "defer", "m8", "http", "m9", "m9_2", "bitops", "compound_assign", "generics", "open_error", "contracts", "map_pairs", "m10", "docs", "extern_dedup", "os_capture", "argv_scope")
+SELF_HOSTED_SUITES = ("self_contained", "examples", "e2e", "assembler", "m1", "m2", "m3", "m4", "ffi_callback", "m5", "m5_2", "m5_3", "import_fmt", "m6_1", "m6_2", "floats", "stdlib", "bytes", "defer", "m8", "http", "m9", "m9_2", "bitops", "compound_assign", "generics", "open_error", "contracts", "map_pairs", "m10", "docs", "extern_dedup", "os_capture", "argv_scope")
 
 
 def run_step(title: str, command: list[str], env: dict[str, str] | None = None) -> bool:
