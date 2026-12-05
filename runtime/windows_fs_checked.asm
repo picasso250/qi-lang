@@ -22,17 +22,31 @@ _fsr_scan:
     jmp _fsr_scan
 _fsr_open:
     mov rcx, [rbp-8]
-    mov rcx, [rcx]
+    call _os_utf8_path_wide
+    test rax, rax
+    jz _fsr_bad_path
+    mov [rbp-64], rax
+    mov rcx, rax
     mov edx, 0x80000000
     mov r8d, 1
     xor r9d, r9d
     mov dword [rsp+32], 3
     mov dword [rsp+40], 0x80
     mov qword [rsp+48], 0
-    call CreateFileA
-    cmp rax, -1
-    je _fsr_os_error
+    call CreateFileW
     mov [rbp-16], rax
+    cmp rax, -1
+    jne _fsr_open_handle_ready
+    ; HeapFree can overwrite the thread's GetLastError value. Capture the
+    ; CreateFileW failure *before* releasing our temporary UTF-16 path.
+    call GetLastError
+    mov [rbp-72], rax
+_fsr_open_handle_ready:
+    mov rcx, [rbp-64]
+    call _os_raw_free
+    mov rax, [rbp-16]
+    cmp rax, -1
+    je _fsr_open_saved_error
     mov rcx, rax
     xor edx, edx
     call GetFileSize
@@ -83,8 +97,8 @@ _fsr_close_saved_error:
     call CloseHandle
     mov rax, [rbp-48]
     jmp _fsr_negate
-_fsr_os_error:
-    call GetLastError
+_fsr_open_saved_error:
+    mov rax, [rbp-72]
 _fsr_negate:
     neg rax
     jmp _fsr_error

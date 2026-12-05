@@ -6,7 +6,10 @@ extern CreateFileA
 extern ReadFile
 extern CloseHandle
 extern GetFileSize
-extern GetCommandLineA
+extern GetCommandLineW
+extern WideCharToMultiByte
+extern MultiByteToWideChar
+extern CreateFileW
 extern HeapAlloc
 extern HeapFree
 extern VirtualAlloc
@@ -180,12 +183,55 @@ _rt_syscall:
     mov ecx, 1
     call _rt_exit
 
+; ── _os_utf8_path_wide: length-aware Qi UTF-8 str -> NUL-terminated UTF-16 ──
+; rcx = &str; returns rax = new UTF-16 buffer, or 0 for invalid UTF-8.
+_os_utf8_path_wide:
+    push rbp
+    mov rbp, rsp
+    sub rsp, 96
+    mov [rbp-8], rcx
+    mov qword [rbp-16], 0
+    mov rax, [rcx+8]
+    inc rax
+    mov [rbp-24], rax
+    mov rcx, rax
+    add rcx, rcx
+    call _os_raw_try_alloc
+    test rax, rax
+    jz _os_utf8_path_error
+    mov [rbp-16], rax
+    mov r10, [rbp-8]
+    mov ecx, 65001         ; CP_UTF8
+    mov edx, 8             ; MB_ERR_INVALID_CHARS
+    mov r8, [r10]
+    mov r9, [r10+8]        ; exact byte length, not untrusted trailing NUL
+    mov [rsp+32], rax
+    mov rax, [rbp-24]
+    mov [rsp+40], rax
+    call MultiByteToWideChar
+    test eax, eax
+    jz _os_utf8_path_error
+    mov rdx, [rbp-16]
+    lea r10, [rdx+rax*2]
+    mov byte [r10], 0
+    mov byte [r10+1], 0
+    mov rax, rdx
+    jmp _os_utf8_path_done
+_os_utf8_path_error:
+    mov rcx, [rbp-16]
+    call _os_raw_free
+    xor eax, eax
+_os_utf8_path_done:
+    mov rsp, rbp
+    pop rbp
+    ret
+
 ; ── _file_exists: return 1 if path can be opened for reading, 0 otherwise ──
 ; rcx = &path str
 _file_exists:
     push rbp
     mov rbp, rsp
-    sub rsp, 64
+    sub rsp, 96
     mov [rbp-8], rcx
     mov rdx, [rcx]
     mov r8, [rcx+8]
@@ -199,14 +245,22 @@ _file_exists_scan:
     jmp _file_exists_scan
 _file_exists_open:
     mov rcx, [rbp-8]
-    mov rcx, [rcx]
+    call _os_utf8_path_wide
+    test rax, rax
+    jz _file_exists_no
+    mov [rbp-16], rax
+    mov rcx, rax
     mov edx, 0x80000000
     mov r8d, 1
     xor r9d, r9d
     mov dword [rsp+32], 3
     mov dword [rsp+40], 0x80
     mov qword [rsp+48], 0
-    call CreateFileA
+    call CreateFileW
+    mov [rbp-24], rax
+    mov rcx, [rbp-16]
+    call _os_raw_free
+    mov rax, [rbp-24]
     cmp rax, -1
     je _file_exists_no
     mov rcx, rax
@@ -220,16 +274,46 @@ _file_exists_done:
     pop rbp
     ret
 
-; ── _argv_init: parse GetCommandLineA into argv: str[] ──
+; ── _argv_init: parse UTF-8 conversion of GetCommandLineW into argv: str[] ──
 ; returns: rax = pointer to { data: &&str, len: i64, cap: i64 }
 ; Whitespace separates args; double quotes group one argument.
 _argv_init:
     push rbp
     mov rbp, rsp
-    sub rsp, 64
-    call GetCommandLineA
-    mov [rbp-8], rax        ; cursor
-
+    sub rsp, 96
+    call GetCommandLineW
+    mov [rbp-32], rax       ; UTF-16 command line
+    ; Count WCHARs, including trailing NUL. A UTF-8 encoding needs at most
+    ; 3 bytes per UTF-16 code unit (surrogate pairs need 4 per two units).
+    xor r8, r8
+_argv_utf16_count:
+    mov rdx, [rbp-32]
+    cmp word [rdx+r8*2], 0
+    je _argv_utf16_allocate
+    inc r8
+    jmp _argv_utf16_count
+_argv_utf16_allocate:
+    mov rcx, r8
+    imul rcx, 3
+    inc rcx
+    mov [rbp-40], rcx       ; capacity in UTF-8 bytes
+    call _rt_alloc
+    mov [rbp-8], rax        ; UTF-8 cursor
+    mov ecx, 65001         ; CP_UTF8
+    xor edx, edx
+    mov r8, [rbp-32]
+    mov r9d, -1            ; include final NUL
+    mov [rsp+32], rax      ; lpMultiByteStr
+    mov rax, [rbp-40]
+    mov [rsp+40], rax      ; cbMultiByte
+    mov qword [rsp+48], 0 ; lpDefaultChar
+    mov qword [rsp+56], 0 ; lpUsedDefaultChar
+    call WideCharToMultiByte
+    test eax, eax
+    jnz _argv_utf8_ready
+    mov ecx, 1
+    call _rt_exit
+_argv_utf8_ready:
     mov rcx, 24
     call _rt_alloc
     mov [rbp-16], rax       ; header
@@ -326,19 +410,26 @@ _read_file_path_scan:
     inc r9
     jmp _read_file_path_scan
 _read_file_path_ok:
-    ; CreateFileA(path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL)
+    ; CreateFileW accepts UTF-16, not the system ANSI code page.
     mov rcx, [rbp-8]
-    mov rcx, [rcx]
+    call _os_utf8_path_wide
+    test rax, rax
+    jz _read_file_empty
+    mov [rbp-64], rax
+    mov rcx, rax
     mov edx, 0x80000000
     mov r8d, 1
     xor r9d, r9d
     mov dword [rsp+32], 3
     mov dword [rsp+40], 0x80
     mov qword [rsp+48], 0
-    call CreateFileA
+    call CreateFileW
+    mov [rbp-16], rax      ; handle
+    mov rcx, [rbp-64]
+    call _os_raw_free
+    mov rax, [rbp-16]
     cmp rax, -1
     je _read_file_empty
-    mov [rbp-16], rax      ; handle
     ; size = GetFileSize(handle, NULL)
     mov rcx, rax
     xor edx, edx

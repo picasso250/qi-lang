@@ -435,7 +435,16 @@ def main() -> int:
         if [d["code"] for d in na_diags] != ["E0306"]:
             print(f"  FAIL  non-ASCII path broke strict UTF-8 JSON diagnostics: {res.stdout}")
             return 1
-        print("  PASS  JSON diagnostics preserve NUL losslessly, stay strict UTF-8, and keep exact line numbers")
+        # Astral-plane code points use a UTF-16 surrogate pair on Windows;
+        # neither the argv parser nor file-opening boundary may corrupt them.
+        astral_path = "utf\U0001f680.qi"
+        (work / astral_path).write_text("fun f(): void {\n    let x = bad_sym\n}\n", encoding="utf-8", newline="\n")
+        res = run_qi(compiler, work, "check", "--error-format=json", astral_path)
+        astral_diags = json.loads(res.stdout)
+        if [d["code"] for d in astral_diags] != ["E0306"]:
+            print(f"  FAIL  non-BMP UTF-8 path was not preserved: {res.stdout}")
+            return 1
+        print("  PASS  JSON diagnostics preserve NUL, Unicode paths (BMP/non-BMP), and exact lines")
 
         # 14. `qi build` strips test blocks and compiles native app + cross target
         exe_out = work / ("app" if is_linux else "app.exe")

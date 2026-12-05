@@ -43,6 +43,27 @@ Do not edit `stage1/` to fix a Stage 2 bug. If a new bridge is necessary,
 record the reason, create/review a new Stage 1 snapshot, update its lock,
 and re-run full bootstrap regression.
 
+### Intentional bridge migration: Windows UTF-8 paths (2026-12-05)
+
+A native Windows CI runner with a non-Chinese ANSI code page exposed a real
+Unicode path bug: the frozen Windows runtime read arguments with
+`GetCommandLineA`, turning non-representable filenames into `?`. New Stage 2
+runtime alone cannot fix this: Gen 1 embeds the frozen Stage 1 runtime, so
+Gen 1 and Gen 2 would no longer be byte-identical.
+
+This reviewed migration changes **only** `stage1/runtime/windows_os.asm` and
+the import whitelist in `stage1/pe.qi`, updating their hashes in
+`stage1/SNAPSHOT.json`. The `stage0/pe.py` runtime import whitelist is updated
+as well. All other frozen source files remain pinned. Both frozen and evolving
+Windows runtimes now convert `GetCommandLineW` to UTF-8 and use `CreateFileW`
+for compiler input/existence checks; transient UTF-16 path buffers use raw
+heap allocations with explicit release. Checked filesystem reads also use the
+wide entry point. The behavior remains subject to the full byte-identical
+fixed-point gate, including `python verify.py --cold`.
+
+This is **not** a blanket claim that every Win32 API in Qi accepts Unicode
+paths; other ANSI-based APIs will need separate audits when required.
+
 ## Tokens are a *measurement*, not a target
 
 ```
