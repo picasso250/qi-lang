@@ -1,7 +1,8 @@
 # Qi HTTP/1.1 prototype (pure Qi)
 
 `lib/http/http.qi` is an ordinary Qi package built on `std/net` and `std/bytes`; it adds no
-compiler builtins, C libraries, dependencies, or stage-1 changes. Both the
+compiler builtins, C libraries, dependencies, or stage-1 changes.
+The example also imports `std/encoding/json` for a local POST echo endpoint. Both the
 Windows PE executable and Linux static ELF executable compile from the same
 `examples/http_server.qi` source.
 
@@ -20,23 +21,32 @@ binds **127.0.0.1 only**.
 
 ## API
 
-- `http.Request`: `method`, `target`, `host`.
+- `http.Request`: `method`, `target`, `host`, `headers` (lowercase-name map),
+  `content_length` (`i64`), `body` (`list[u8]`).
 - `http.Response`: `status`, `content_type`, `body` (UTF-8 `str`).
 - `http.parse_request(headers: str): !http.Request`: parses a complete header
-  section terminated by CRLFCRLF. The caller supplies headers only.
+  section terminated by CRLFCRLF; its returned `body` is empty because it does **not**
+  read from the socket. `serve_one` reads the declared body into `Request.body`.
 - `http.serve_one(listener: net.TcpListener, handler: fun(http.Request): http.Response): !void`:
-  accept one client, read its request, invoke the callback on GET/HEAD,
+  accept one client, read its request, invoke the callback on GET/HEAD/POST,
   write a response and **always attempt to close the accepted socket**
   with `defer` (close errors logged without replacing request errors).
 - `http.serve(listener, handler): !void`: loop `serve_one`, sequentially;
   blocks until an error. The caller owns and closes the listener.
 
-Each response includes `HTTP/1.1` status line, `Content-Type`, byte-accurate
+Each response includes an `HTTP/1.1` status line, `Content-Type`, byte-accurate
 `Content-Length` (except 204), and `Connection: close`. HEAD reports the length
 of the GET body but does not transmit the body. Unsupported methods return 405
-with `Allow: GET, HEAD`; malformed or body-bearing requests return 400; missing
-or duplicate Host headers return 400; oversized headers return 431; other
-protocol versions return 505. `bytes.Buffer` accumulates request headers without repeated string conversion.
+with `Allow: GET, HEAD`; malformed requests return 400; missing or duplicate
+Host headers return 400; oversized headers return 431; oversized bodies return
+413; other protocol versions return 505. `bytes.Buffer` accumulates request
+headers and bodies without repeated string conversion. POST accepts decimal
+`Content-Length` and reads exactly that many bytes, including bytes already
+received with the headers. The limit is **1 MiB per request**.
+
+The example handles `POST /echo` with `Content-Type: application/json` and uses
+`std/encoding/json` to parse and stringify its body. It is a test server, not
+an MCP implementation or a production HTTP server.
 `defer` runs the accepted-socket cleanup on both success and `?` propagation.
 `!T` preserves either HTTP errors or underlying
 network errors without a closed union or manual wrapping.
@@ -44,10 +54,12 @@ network errors without a closed union or manual wrapping.
 ## Limits / not a production web server
 
 - HTTP/1.1 **close-after-response** only, no keep-alive or pipelining.
-- GET and HEAD only; no request body, multipart, chunked transfer, trailers,
-  streaming responses, or advanced HTTP method semantics.
-- Up to 8192 bytes of headers. Basic validation only; no authentication,
-  request-timeout / slowloris defense, concurrency, TLS, IPv6, or DNS.
+- GET, HEAD, and POST with fixed `Content-Length` only; no chunked transfer,
+  multipart parsing, trailers, streaming responses, or advanced method semantics.
+- Up to 8192 bytes of headers and 1048576 bytes of request body. Basic validation
+  only; duplicate header fields, `Expect`, and `Transfer-Encoding` are rejected.
+  No authentication, request-timeout / slowloris defense, concurrency, TLS, IPv6,
+  or DNS.
 - Handler must return an appropriate status/content type/body; it is not
   sandboxed, and there is no resource-lifetime ownership checker.
 - Only bind localhost in the example. Do not expose this prototype directly
