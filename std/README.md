@@ -34,6 +34,37 @@ Prefer `foo_windows_test.qi` / `foo_linux_test.qi` for new files, so test
 files consistently end in `_test.qi`. The alternative suffix order is
 accepted for compatibility, not encouraged as a style.
 
+## `std/os`: portable CLI primitives
+
+`os` is a deliberately small wrapper over the existing native escape hatches.
+It is available on Windows PE32+ and static Linux ELF64. New native helpers
+are linked only if called, preserving the frozen Stage 1 and compiler fixed point.
+
+| API | Result | Notes |
+| --- | --- | --- |
+| `platform()` / `build_target()` | `str` | `windows` or `linux` |
+| `args()` / `pid()` | `list[str]` / `i64` | Current process |
+| `getenv(name)` | `option[str]` | Returns some("") if OS exposes an empty value |
+| `cwd()` | `!str` | Current working directory |
+| `chdir(path)` | `!void` | Changes current process working directory |
+| `mkdir(path)` | `!void` | One directory; parents must exist |
+| `unix_ms()` | `!i64` | Wall-clock milliseconds since 1970-01-01 UTC |
+| `sleep_ms(ms)` | `!void` | Negative milliseconds are an error |
+| `read_stdin_into(buf)` | `!i64` | Reads at most `buf.len`; zero means EOF |
+| `read_stdin_all()` | `!list[u8]` | Unbounded whole input; avoid for large streams |
+| `run_unchecked(path)` | `i64` | Single executable path only; no argv, env or output capture |
+
+`os.Error` preserves negative OS codes as `Error.Os(code)`. The implementation
+uses Linux syscalls and Windows Kernel32 `A` APIs (the latter inherit the current
+runtime's ANSI-path limitations; not Unicode-safe for all Windows paths).
+The Windows stdin reader maps broken pipe to EOF. `getenv` handles a missing
+name separately from an existing empty value, but has no environment mutation
+API. The package does **not** shell out, spawn subprocesses with arguments, or
+normalize Windows and Linux error-code values.
+
+Test with `python tests/stdlib/os_run.py`; Linux QEMU coverage lives in
+`tests/stdlib/os_linux_vm.qi` and the normal `--linux-vm` batch.
+
 ## M9.4: `std/flag`
 
 `flag` is a small command-line parser built entirely from ordinary Qi: one

@@ -1,0 +1,55 @@
+import "std/os"
+
+fun main(): void {
+    assert(os.pid() > 0, "pid")
+    assert(os.platform() == host_os(), "platform")
+    assert(os.args().len >= 2, "argv")
+    match os.getenv("QI_OS_TEST_SET") {
+        some(value) => assert(value == "hello-env", "getenv present")
+        none => panic("getenv missing expected variable")
+    }
+    match os.getenv("QI_OS_TEST_EMPTY") {
+        some(value) => assert(value == "", "getenv empty is not missing")
+        # Windows can normalize NAME= away when constructing a process
+        # environment; distinguish only values the OS actually exposes.
+        none => { if os.platform() != "windows" { panic("getenv empty missing") } }
+    }
+    match os.getenv("QI_OS_TEST_UNLIKELY_MISSING_48257") {
+        some(_) => panic("getenv nonexistent")
+        none => {}
+    }
+    let original = os.cwd() ?? panic("getcwd")
+    assert(original.len > 0, "cwd")
+    let ms = os.unix_ms() ?? panic("unix_ms")
+    assert(ms > 1700000000000, "unix_ms plausible")
+    match os.sleep_ms(-1) {
+        ok(_) => panic("negative sleep accepted")
+        err(e) => assert(e.is(os.Error), "typed sleep error")
+    }
+    os.sleep_ms(2) ?? panic("sleep")
+    let after = os.unix_ms() ?? panic("unix_ms after sleep")
+    assert(after >= ms, "time monotonic for short test")
+    let dir = argv[1] + "/created"
+    os.mkdir(dir) ?? panic("mkdir")
+    match os.mkdir(dir) {
+        ok(_) => panic("mkdir duplicate accepted")
+        err(e) => assert(e.is(os.Error), "typed mkdir error")
+    }
+    os.chdir(dir) ?? panic("chdir")
+    let current = os.cwd() ?? panic("cwd after chdir")
+    assert(current.ends_with("created"), "chdir updated cwd")
+    os.chdir(original) ?? panic("restore cwd")
+    match os.chdir(dir + "/nonexistent") {
+        ok(_) => panic("chdir nonexistent accepted")
+        err(e) => assert(e.is(os.Error), "typed chdir error")
+    }
+    let buffer: list[u8] = list_fill(4, u8(0))
+    let first = os.read_stdin_into(buffer) ?? panic("stdin first")
+    assert(first == 4, "stdin read four bytes")
+    assert(buffer[0] == u8(97) && buffer[3] == u8(100), "stdin data abcd")
+    let tail = os.read_stdin_all() ?? panic("stdin rest")
+    assert(str_new(tail.data, tail.len) == "XYZ", "stdin tail")
+    let done = os.read_stdin_into(buffer) ?? panic("stdin EOF")
+    assert(done == 0, "stdin EOF")
+    println("OS_UNIT_OK")
+}

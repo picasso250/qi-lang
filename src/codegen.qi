@@ -35,6 +35,7 @@ type EmitterState {
     target: str
     net_used: i64
     fs_used: i64
+    os_used: i64
     out_buf: u8[]
     structured: i64
     asm_program: AsmProgram
@@ -277,6 +278,16 @@ fun emit_runtime_helpers(e: EmitterState): i64 {
     } else {
         emit_runtime(e, embed("../runtime/windows_os.asm"))
     }
+    # New std/os adapters are opt-in: frozen Stage 1 embeds the original
+    # runtime. Compiler self-bootstrap must not link these extras unused.
+    if e.os_used == 1 {
+        emit_runtime(e, embed("../runtime/os_common.asm"))
+        if e.target == "linux" {
+            emit_runtime(e, embed("../runtime/linux_os_ext.asm"))
+        } else {
+            emit_runtime(e, embed("../runtime/windows_os_ext.asm"))
+        }
+    }
     # Checked filesystem routines are opt-in to preserve the frozen Stage 1 bridge.
     if e.fs_used == 1 {
         if e.target == "linux" {
@@ -301,6 +312,7 @@ fun make_emitter(out_path: str, target: str, structured: i64): EmitterState {
         target: target,
         net_used: 0,
         fs_used: 0,
+        os_used: 0,
         out_buf: [],
         structured: structured,
         asm_program: asm_program_new(),
@@ -1131,6 +1143,12 @@ fun expr_type(e: EmitterState, expr: AstExpr): TypeInfo {
         if expr.name == "os_list_dir" || expr.name == "__fs_list_dir_checked" {
             ret type_array("str")
         }
+        if expr.name == "__os_getenv" || expr.name == "__os_cwd" {
+            ret type_str()
+        }
+        if expr.name == "__os_chdir" || expr.name == "__os_mkdir" || expr.name == "__os_sleep_ms" || expr.name == "__os_unix_ms" || expr.name == "__os_stdin_read" {
+            ret type_i64()
+        }
         if expr.name == "host_os" {
             ret type_str()
         }
@@ -1832,6 +1850,37 @@ fun emit_call_expr(e: EmitterState, expr: AstExpr): i64 {
         } else {
             emit_call_inst(e, "_os_list_dir")
         }
+        ret 0
+    }
+    if name == "__os_getenv" || name == "__os_chdir" || name == "__os_mkdir" {
+        e.os_used = 1
+        emit_expr(e, expr.args.data[0])
+        emit_mov(e, "rcx", "rax")
+        emit_call_inst(e, "_os_" + str_new(name.data + 5, name.len - 5))
+        ret 0
+    }
+    if name == "__os_cwd" || name == "__os_unix_ms" {
+        e.os_used = 1
+        emit_call_inst(e, "_os_" + str_new(name.data + 5, name.len - 5))
+        ret 0
+    }
+    if name == "__os_sleep_ms" {
+        e.os_used = 1
+        emit_expr(e, expr.args.data[0])
+        emit_mov(e, "rcx", "rax")
+        emit_call_inst(e, "_os_sleep_ms")
+        ret 0
+    }
+    if name == "__os_stdin_read" {
+        e.os_used = 1
+        emit_expr(e, expr.args.data[0])
+        let mark = e.temp_count
+        let arr_slot = temp_save_rax(e)
+        emit_stack_load(e, "rax", arr_slot)
+        emit_mov(e, "rcx", "[rax]")
+        emit_mov(e, "rdx", "[rax+8]")
+        emit_call_inst(e, "_os_stdin_read")
+        e.temp_count = mark
         ret 0
     }
     if name == "__net_tcp_listen" || name == "__net_tcp_connect" || name == "__net_tcp_accept" || name == "__net_tcp_local_port" || name == "__net_tcp_recv" || name == "__net_tcp_send" || name == "__net_tcp_close" {

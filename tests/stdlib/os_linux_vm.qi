@@ -1,0 +1,28 @@
+import "std/os"
+
+fun main(): void {
+    assert(os.platform() == "linux", "host")
+    assert(os.pid() > 0, "pid")
+    let start = os.cwd() ?? panic("cwd")
+    assert(start.len > 0, "cwd nonempty")
+    let before = os.unix_ms() ?? panic("unix_ms")
+    assert(before > 1700000000000, "time")
+    os.sleep_ms(3) ?? panic("sleep")
+    assert((os.unix_ms() ?? panic("second unix_ms")) >= before, "clock")
+    match os.getenv("QI_OS_UNLIKELY_MISSING_TEST") {
+        none => {}
+        some(_) => panic("unexpected environment variable")
+    }
+    os.mkdir("/qi-os-created") ?? panic("mkdir")
+    os.chdir("/qi-os-created") ?? panic("chdir")
+    let current = os.cwd() ?? panic("cwd after chdir")
+    assert(current == "/qi-os-created", "cwd after chdir")
+    os.chdir(start) ?? panic("restore cwd")
+    match os.chdir("/qi-os-created/notfound") {
+        err(_) => {}
+        ok(_) => panic("missing chdir succeeded")
+    }
+    let empty: list[u8] = []
+    assert((os.read_stdin_into(empty) ?? panic("empty stdin")) == 0, "empty buffer")
+    println("QI_OS_LINUX_VM_OK")
+}

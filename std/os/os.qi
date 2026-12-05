@@ -1,13 +1,106 @@
-# Experimental standard package: no new global builtins.
+# Minimal, portable OS helpers for CLI programs. No new syntax or globals.
+# Files and directories that hold user data belong in std/fs.
+# Raw escape hatches remain syscall(...) on Linux and extern DLLs on Windows.
+
+pub enum Error {
+    InvalidArgument
+    Os(i64)
+}
+
+pub fun (e: Error) message(): str {
+    ret match e {
+        Error.InvalidArgument => "invalid OS argument"
+        Error.Os(code) => "OS error " + itoa(code)
+    }
+}
+
+pub fun platform(): str {
+    ret host_os()
+}
+
+pub fun args(): list[str] {
+    ret argv
+}
 
 pub fun pid(): i64 {
     ret os_pid()
 }
 
+# None means missing; an existing variable set to "" returns some("").
+# Names containing a NUL byte are rejected as missing.
+pub fun getenv(name: str): option[str] {
+    let value = __os_getenv(name)
+    if value.len < 0 { ret none }
+    ret some(value)
+}
+
+pub fun cwd(): !str {
+    let value = __os_cwd()
+    if value.len < 0 { err Error.Os(value.len) }
+    ret value
+}
+
+# These affect the current process. mkdir creates one directory only;
+# parent directories must exist. Returned codes are negative OS errors.
+pub fun chdir(path: str): !void {
+    let code = __os_chdir(path)
+    if code < 0 { err Error.Os(code) }
+    ret
+}
+
+pub fun mkdir(path: str): !void {
+    let code = __os_mkdir(path)
+    if code < 0 { err Error.Os(code) }
+    ret
+}
+
+# Milliseconds since the Unix epoch (UTC wall clock, not monotonic).
+pub fun unix_ms(): !i64 {
+    let value = __os_unix_ms()
+    if value < 0 { err Error.Os(value) }
+    ret value
+}
+
+# Sleeping for negative duration is an error; zero succeeds immediately.
+# Chunk large durations because Windows Sleep takes a 32-bit DWORD.
+pub fun sleep_ms(ms: i64): !void {
+    if ms < 0 { err Error.InvalidArgument }
+    let remaining = ms
+    for remaining > 0 {
+        let part = remaining
+        if part > 2147483647 { part = 2147483647 }
+        let code = __os_sleep_ms(part)
+        if code < 0 { err Error.Os(code) }
+        remaining = remaining - part
+    }
+    ret
+}
+
+# Read up to buffer.len bytes from the inherited stdin handle/fd.
+# Returns 0 at EOF; does not resize buffer or consume an extra byte.
+pub fun read_stdin_into(buffer: list[u8]): !i64 {
+    let n = __os_stdin_read(buffer)
+    if n < 0 { err Error.Os(n) }
+    ret n
+}
+
+# Convenient whole-stdin reader for small CLI tools. Avoid for untrusted
+# unbounded streams; read_stdin_into allows callers to impose their own cap.
+pub fun read_stdin_all(): !list[u8] {
+    let buffer: list[u8] = list_fill(4096, u8(0))
+    let output: list[u8] = []
+    for true {
+        let count = read_stdin_into(buffer)?
+        if count == 0 { break }
+        for i in 0..count { push(output, buffer[i]) }
+    }
+    ret output
+}
+
 # Preserve raw process-launch semantics. On Linux, a failed execve in the
-# current os_run implementation exits 127, which is indistinguishable from
-# a real program returning 127. On Windows, creation failures return -1.
-# A sound result[i64, Error] API requires distinguishing those outcomes.
+# current os_run implementation exits 127, indistinguishable from a program
+# that actually returned 127. Windows creation failures return -1.
+# No argv array, environment override, shell expansion, or stdout capture.
 pub fun run_unchecked(path: str): i64 {
     ret os_run(path)
 }
