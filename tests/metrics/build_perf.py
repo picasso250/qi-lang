@@ -19,8 +19,8 @@ import time
 ROOT = Path(__file__).resolve().parents[2]
 COMPILER = ROOT / 'build' / ('qi.exe' if sys.platform == 'win32' else 'qi')
 OUTPUT = ROOT / 'build/metrics/compile-perf.json'
-FILES = ('qi.qi', 'diag.qi', 'fmt.qi', 'lexer.qi', 'decimal.qi',
-         'parser.qi', 'sema.qi', 'codegen.qi', 'asm.qi', 'pe.qi', 'elf.qi')
+sys.path.insert(0, str(ROOT))
+from build import STAGE2_SOURCES  # keep measured sources in sync with bootstrap
 
 
 def measure(command: list[str]) -> float:
@@ -39,7 +39,7 @@ def main() -> None:
     args = parser.parse_args()
     if not (2 <= args.runs <= 30):
         parser.error('--runs must be 2..30')
-    source = ['src/' + name for name in FILES]
+    source = list(STAGE2_SOURCES)
     folder = ROOT / 'build/perf'
     folder.mkdir(parents=True, exist_ok=True)
     asm_only = folder / 'only.asm'
