@@ -1,0 +1,35 @@
+import "std/bytes"
+
+test "bytes buffer append and suffix across binary boundaries" {
+    let b = bytes.new_buffer()
+    assert(b.len() == 0)
+    assert(b.ends_with(""))
+    assert(!b.ends_with("\r\n"))
+    b.append_text("GET / HTTP/1.1\r\n")
+    let second = bytes("Host: x\r\n")
+    b.append(second[..])
+    b.append_byte(u8(13))
+    assert(!b.ends_with("\r\n\r\n"))
+    b.append_byte(u8(10))
+    assert(b.ends_with("\r\n\r\n"))
+    assert(b.len() == 27)
+    assert(b.to_text() == "GET / HTTP/1.1\r\nHost: x\r\n\r\n")
+    let saved = b.snapshot()
+    saved[0] = u8(42)
+    assert(b.data[0] == u8(71))
+    b.clear()
+    assert(b.len() == 0)
+    assert(saved.len == 27)
+}
+
+test "bytes buffer preserves NUL and high bytes" {
+    let b = bytes.new_buffer()
+    b.append_byte(u8(0))
+    b.append_byte(u8(255))
+    assert(b.len() == 2)
+    assert(b.data[0] == u8(0))
+    assert(b.data[1] == u8(255))
+    b.clear()
+    b.append_text("x")
+    assert(b.to_text() == "x")
+}

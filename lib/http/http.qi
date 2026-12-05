@@ -1,6 +1,7 @@
 # Small HTTP/1.1 response-only server atop lib/net (no compiler/runtime changes).
 # One request per connection, explicit Connection: close; GET and HEAD only.
 import "../net"
+import "std/bytes"
 
 pub enum Error {
     BadRequest
@@ -108,16 +109,16 @@ pub fun parse_request(raw: str): !Request {
 }
 
 fun read_request(stream: net.TcpStream): !Request {
-    let data: list[u8] = []
+    let data = bytes.new_buffer()
     let buf = list_fill(1024, u8(0))
     for true {
         let n = stream.read(buf)?
         if n == 0 { err Error.BadRequest }
         for i in 0..n {
-            push(data, buf[i])
-            if data.len > 8192 { err Error.HeadersTooLarge }
-            if data.len >= 4 && data[data.len - 4] == u8(13) && data[data.len - 3] == u8(10) && data[data.len - 2] == u8(13) && data[data.len - 1] == u8(10) {
-                ret parse_request(str_new(data.data, data.len))?
+            data.append_byte(buf[i])
+            if data.len() > 8192 { err Error.HeadersTooLarge }
+            if data.ends_with("\r\n\r\n") {
+                ret parse_request(data.to_text())?
             }
         }
     }
@@ -190,18 +191,11 @@ fun serve_stream(stream: net.TcpStream, handler: fun(Request): Response): !void 
 # on read/parse/write errors; the listener stays open for subsequent clients.
 pub fun serve_one(listener: net.TcpListener, handler: fun(Request): Response): !void {
     let stream = listener.accept()?
-    let outcome = serve_stream(stream, handler)
-    let close_outcome = stream.close()
-    match outcome {
-        ok(_) => {
-            close_outcome?
-            ret
-        }
-        err(e) => {
-            # Never mask the original request/response failure with a close error.
-            err e
-        }
-    }
+    # Keep the original request/response error even if shutdown also fails.
+    # A failed close is logged, not used to mask the original result.
+    defer { stream.close() ?? eprintln("HTTP: accepted socket close failed") }
+    serve_stream(stream, handler)?
+    ret
 }
 
 # Sequential, blocking server; caller owns listener lifetime and shutdown.

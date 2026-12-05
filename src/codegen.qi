@@ -67,6 +67,7 @@ type EmitterState {
     result_binding_id: i64
     current_fn_display: str
     ret_save_slot: i64
+    defer_stmts: AstStmt[]
     closures: AstClosure[]
 }
 fun die(msg: str): i64 {
@@ -344,6 +345,7 @@ fun make_emitter(out_path: str, target: str, structured: i64): EmitterState {
         result_binding_id: 0,
         current_fn_display: "",
         ret_save_slot: 0,
+        defer_stmts: [],
         closures: [],
     }
 }
@@ -767,6 +769,8 @@ fun collect_stmt_strings(e: EmitterState, node: AstStmt): i64 {
         collect_expr_strings(e, node.expr)
         collect_block_strings(e, node.then_block)
         collect_block_strings(e, node.else_block)
+    } else if node.kind == "Defer" {
+        collect_block_strings(e, node.body)
     } else if node.kind == "While" {
         collect_expr_strings(e, node.expr)
         collect_block_strings(e, node.body)
@@ -1345,6 +1349,12 @@ fun pre_scan_block(e: EmitterState, block: AstBlock): i64 {
             pre_scan_expr(e, stmt.base)
             pre_scan_expr(e, stmt.index)
             pre_scan_expr(e, stmt.value_expr)
+        } else if stmt.kind == "Defer" {
+            # The semantic checker restricts defers to the outer function block.
+            # Each registration gets one zero-initialized stack flag.
+            stmt.binding_id = add_local(e, "$defer_" + itoa(e.defer_stmts.len), type_i64())
+            push(e.defer_stmts, stmt)
+            pre_scan_block(e, stmt.body)
         } else if stmt.kind == "Return" || stmt.kind == "ExprStmt" {
             pre_scan_expr(e, stmt.expr)
         } else if stmt.kind == "If" {
@@ -1572,6 +1582,7 @@ fun emit_closure_fn(e: EmitterState, cl: AstClosure): i64 {
     e.post_exprs = []
     e.result_binding_id = 0
     e.ret_save_slot = 0
+    e.defer_stmts = []
     add_local(e, "$env", type_i64())
     let i = 0
     for i < cl.params.len {
@@ -1588,6 +1599,9 @@ fun emit_closure_fn(e: EmitterState, cl: AstClosure): i64 {
     let fixed = e.locals.len
     if cl.mode == "body" {
         pre_scan_block(e, cl.body)
+    }
+    if e.defer_stmts.len > 0 && cl.ret_type != "void" {
+        e.ret_save_slot = add_local(e, "$ret_save", e.current_ret_type)
     }
     e.temp_base = e.local_bytes
     emit_label(e, cl.symbol)
@@ -1641,6 +1655,7 @@ fun emit_closure_fn(e: EmitterState, cl: AstClosure): i64 {
         }
     }
     emit_label_id(e, "L", e.current_ep_id)
+    emit_deferred(e)
     emit_epilogue(e)
     e.alloc_size = align16(e.local_bytes + e.temp_peak * 8 + 32)
     patch_hex_u32(e, e.alloc_size_patch, e.alloc_size)
@@ -3497,6 +3512,30 @@ fun emit_post(e: EmitterState): i64 {
     }
     ret 0
 }
+# Run registered cleanups in reverse order at the common function exit.
+# The original return/error result is protected while cleanups call functions.
+fun emit_deferred(e: EmitterState): i64 {
+    if e.defer_stmts.len == 0 { ret 0 }
+    if e.ret_save_slot != 0 {
+        emit_stack_store(e, e.ret_save_slot, "rax")
+    }
+    let i = e.defer_stmts.len - 1
+    for i >= 0 {
+        let stmt = e.defer_stmts.data[i]
+        let skip = fresh_label(e)
+        emit_stack_load(e, "rax", stmt.binding_id)
+        emit_inst(e, "test rax, rax")
+        emit_jmp_id(e, "jz", "L", skip)
+        temp_reset(e)
+        emit_block(e, stmt.body)
+        emit_label_id(e, "L", skip)
+        i = i - 1
+    }
+    if e.ret_save_slot != 0 {
+        emit_stack_load(e, "rax", e.ret_save_slot)
+    }
+    ret 0
+}
 fun emit_return(e: EmitterState, stmt: AstStmt): i64 {
     if stmt.op == "effect_passthrough" {
         emit_expr(e, stmt.expr)
@@ -3521,6 +3560,10 @@ fun emit_return(e: EmitterState, stmt: AstStmt): i64 {
         ret 0
     }
     if e.current_fn == "main" {
+        if e.defer_stmts.len > 0 {
+            emit_jmp_id(e, "jmp", "L", e.current_ep_id)
+            ret 0
+        }
         if stmt.expr.kind == "" {
             emit_post(e)
             emit_mov(e, "ecx", "0")
@@ -3944,6 +3987,11 @@ fun emit_stmt(e: EmitterState, stmt: AstStmt): i64 {
     if stmt.kind == "Return" {
         ret emit_return(e, stmt)
     }
+    if stmt.kind == "Defer" {
+        emit_mov(e, "rax", "1")
+        emit_stack_store(e, stmt.binding_id, "rax")
+        ret 0
+    }
     if stmt.kind == "ExprStmt" {
         ret emit_expr(e, stmt.expr)
     }
@@ -4056,6 +4104,7 @@ fun emit_fn_def(e: EmitterState, fn: AstFunDef): i64 {
     e.post_exprs = fn.post_exprs
     e.result_binding_id = fn.result_binding_id
     e.ret_save_slot = 0
+    e.defer_stmts = []
     let param_count = 0
     if fn.recv_type.len > 0 {
         add_local_bound(e, fn.recv_name, user_type(fn.recv_type), fn.recv_binding_id)
@@ -4082,7 +4131,7 @@ fun emit_fn_def(e: EmitterState, fn: AstFunDef): i64 {
     if fn.result_binding_id > 0 {
         add_local_bound(e, "result", e.current_ret_type, fn.result_binding_id)
     }
-    if fn.post_exprs.len > 0 && fn.type_name != "void" {
+    if (fn.post_exprs.len > 0 || e.defer_stmts.len > 0) && fn.type_name != "void" {
         e.ret_save_slot = add_local_bound(e, "$ret_save", e.current_ret_type, 0)
     }
     e.temp_base = e.local_bytes
@@ -4132,11 +4181,16 @@ fun emit_fn_def(e: EmitterState, fn: AstFunDef): i64 {
     }
     emit_block(e, fn.body)
     if sym == "main" {
+        if e.defer_stmts.len > 0 {
+            emit_label_id(e, "L", e.current_ep_id)
+            emit_deferred(e)
+        }
         emit_post(e)
         emit_mov(e, "ecx", "0")
         emit_call_inst(e, "_rt_exit")
     } else {
         emit_label_id(e, "L", e.current_ep_id)
+        emit_deferred(e)
         emit_post(e)
         emit_epilogue(e)
     }

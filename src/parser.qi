@@ -1383,8 +1383,20 @@ fun parse_arm_stmt(p: Parser): AstStmt {
     }
     ret parse_assign_stmt(p)
 }
+# Contextual `defer { expression }`: no new lexer keyword.
+# A block keeps cleanup visibly distinct from immediate calls.
+fun parse_defer_stmt(p: Parser): AstStmt {
+    let keyword = advance(p)
+    let node = ast_stmt("Defer")
+    set_stmt_span(node, p.source_path, keyword)
+    node.body = parse_block(p)
+    ret node
+}
 fun parse_stmt(p: Parser): AstStmt {
     let t = peek(p)
+    if t.kind == "ID" && t.text == "defer" && peek_at(p, 1).kind == "LBRACE" {
+        ret parse_defer_stmt(p)
+    }
     if is_transfer(t.kind) == 1 || is_error_stmt(p) == 1 || is_assignment(p) == 1 {
         let node = parse_arm_stmt(p)
         expect_stmt_end(p)

@@ -1,6 +1,6 @@
 # Qi standard-library source root (M9.1)
 
-`import "std/fs"`, `import "std/os"`, `import "std/flag"`,
+`import "std/bytes"`, `import "std/fs"`, `import "std/os"`, `import "std/flag"`,
 `import "std/encoding/csv"`, `import "std/encoding/base64"` and
 `import "std/encoding/json"` load ordinary Qi packages from `std/` next to the
 compiler installation root (`build/qi.exe` -> `../std/`).
@@ -303,3 +303,14 @@ Caller-defined structs and structs imported from a third package can be
 sorted with `sort.sort_generic[Record](rows, record_less)`: type arguments
 resolve in the caller's scope even when the library defines a same-named type.
 See `tests/generics/cross_scope` for cross-package examples.
+
+## `std/bytes`: binary accumulation
+
+`bytes.new_buffer(): bytes.Buffer` provides a small, pure Qi growable byte
+buffer, with `append_byte`, `append(slice[u8])`, `append_text`, `ends_with`,
+`to_text`, `snapshot`, `clear`, and `len`. `Buffer.data` is a mutable list;
+copying `Buffer` does **not** transfer ownership. `snapshot()` creates an
+independent byte list. `to_text()` does not validate UTF-8 and is intended
+only where byte content is already known to be textual.
+
+Run `python tests/bytes/run.py` and inspect `docs/stdlib.html#bytes`.
