@@ -71,3 +71,39 @@ The HTTP/1.1 message framing and `Host` checks follow the core requirements of
 small supported subset. Cross-platform regression tests are in
 `tests/http/run.py` and use real socket requests, including split headers,
 malformed input, HTTP status codes, CRLF framing and EOF/close semantics.
+
+## MCP protocol probe (not the production tool-mcp)
+
+A second **pure Qi** example exercises the HTTP JSON-RPC seam with zero tools:
+
+```powershell
+.\build\qi.exe build -o build\mcp_probe.exe examples\mcp_probe_server.qi
+.\build\mcp_probe.exe 0
+python tests/mcp_probe/run.py
+```
+
+The first line printed by the server is `QI_MCP_LISTEN <port>`. To exit after
+N accepted requests, pass `0 N`. The listener binds **127.0.0.1 only**.
+
+- Legacy MCP **2025-11-25**: `initialize`, `notifications/initialized`
+  (HTTP 202, empty body), `tools/list` (empty array).
+- Modern MCP **2026-07-28**: `server/discover`, `tools/list` (empty array),
+  with per-request `_meta` and HTTP protocol/method header validation. The
+  server advertises both revisions and does not mint session IDs.
+- The server preserves JSON-RPC string and integer IDs, returns structured
+  parse/validation/method errors and identifies itself in the version-appropriate
+  response field. Only exact `application/json` POSTs with both MCP Accept
+  media types are accepted.
+- `Host` must identify loopback, and **all** requests containing an `Origin`
+  header are rejected. That is deliberately conservative: no browser clients.
+
+The example intentionally does **not** implement any actual tools, `tools/call`,
+authentication, OAuth, a session state machine, old-version SSE GET, 2026
+subscriptions, concurrency, read deadlines, or production-compliant transport
+error/Allow headers for every case. It is a protocol research probe, **not**
+a drop-in replacement for the real `tool-mcp` service. Never expose it to
+the LAN or Internet, including through tunnels or proxies.
+
+Reference protocol revisions:
+- https://modelcontextprotocol.io/specification/2025-11-25/basic/transports
+- https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http
