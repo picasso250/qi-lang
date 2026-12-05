@@ -5,11 +5,12 @@ pub fun build_target(): str { ret "windows" }
 # Windows exposes the native application path + raw command-line string.
 # Unlike Linux execve, Windows does NOT define universal argv parsing.
 # This function makes no promise about how the target interprets quotes.
-# A process inherits stderr; stdout alone is captured. Paths currently use
-# ANSI CreateProcessA like the existing Qi Windows runtime.
+# A process inherits stderr; stdout alone is captured.
+# Convert Qi UTF-8 text to UTF-16, then call native CreateProcessW.
 extern "kernel32.dll" fun CreatePipe(read_out: i64, write_out: i64, security: i64, size: i64): i64
 extern "kernel32.dll" fun SetHandleInformation(handle: i64, mask: i64, flags: i64): i64
-extern "kernel32.dll" fun CreateProcessA(app: i64, cmd: i64, pa: i64, ta: i64, inherit: i64, flags: i64, env: i64, cwd: i64, startup: i64, info: i64): i64
+extern "kernel32.dll" fun CreateProcessW(app: i64, cmd: i64, pa: i64, ta: i64, inherit: i64, flags: i64, env: i64, cwd: i64, startup: i64, info: i64): i64
+extern "kernel32.dll" fun MultiByteToWideChar(code_page: i64, flags: i64, source: i64, source_length: i64, output: i64, output_capacity: i64): i64
 extern "kernel32.dll" fun GetStdHandle(kind: i64): i64
 extern "kernel32.dll" fun ReadFile(handle: i64, dst: i64, amount: i64, count_out: i64, overlapped: i64): i64
 extern "kernel32.dll" fun PeekNamedPipe(handle: i64, buf: i64, size: i64, count: i64, available: i64, remaining: i64): i64
@@ -31,23 +32,30 @@ fun capture_get_u64(buf: list[u8], offset: i64): i64 {
     ret value
 }
 
-fun capture_cstr(s: str): !list[u8] {
-    let buf = bytes(s)
-    for item in buf {
+# UTF-8 -> UTF-16LE NUL-terminated mutable list[u8].
+# Caller keeps this allocation alive across CreateProcessW.
+fun capture_utf16(s: str): !list[u8] {
+    let raw = bytes(s)
+    for item in raw {
         if item == u8(0) { err Error.InvalidArgument }
     }
-    push(buf, u8(0))
-    ret buf
+    if raw.len == 0 { ret list_fill(2, u8(0)) }
+    let needed = MultiByteToWideChar(65001, 8, raw.data, raw.len, 0, 0)
+    if needed <= 0 { err Error.Os(GetLastError()) }
+    let result = list_fill((needed + 1) * 2, u8(0))
+    let written = MultiByteToWideChar(65001, 8, raw.data, raw.len, result.data, needed)
+    if written != needed { err Error.Os(GetLastError()) }
+    ret result
 }
 
-# Raw Windows CreateProcess command line; no argv synthesis or shell.
+# Raw Windows CreateProcessW command line; no argv synthesis or shell.
 # The caller must choose the target's parsing convention, including argv[0].
 pub fun capture_command_line(executable: str, command_line: str, max_bytes: i64, timeout_ms: i64): !Captured {
     if executable.len == 0 || max_bytes <= 0 || timeout_ms <= 0 {
         err Error.InvalidArgument
     }
-    let app = capture_cstr(executable)?
-    let cmd = capture_cstr(command_line)?
+    let app = capture_utf16(executable)?
+    let cmd = capture_utf16(command_line)?
     let sa = list_fill(24, u8(0))  # Win64 SECURITY_ATTRIBUTES
     sa[0] = u8(24)
     sa[16] = u8(1)  # bInheritHandle
@@ -64,7 +72,7 @@ pub fun capture_command_line(executable: str, command_line: str, max_bytes: i64,
         CloseHandle(write_handle)
         err Error.Os(failure)
     }
-    # STARTUPINFOA 104 bytes and PROCESS_INFORMATION 24 bytes on Win64.
+    # STARTUPINFOW 104 bytes and PROCESS_INFORMATION 24 bytes on Win64.
     let startup = list_fill(104, u8(0))
     startup[0] = u8(104)
     startup[60] = u8(1)  # STARTF_USESTDHANDLES (0x100)
@@ -73,7 +81,7 @@ pub fun capture_command_line(executable: str, command_line: str, max_bytes: i64,
     capture_put_u64(startup, 88, write_handle)
     capture_put_u64(startup, 96, GetStdHandle(-12))
     let info = list_fill(24, u8(0))
-    let spawned = CreateProcessA(app.data, cmd.data, 0, 0, 1, 134217728, 0, 0, startup.data, info.data)
+    let spawned = CreateProcessW(app.data, cmd.data, 0, 0, 1, 134217728, 0, 0, startup.data, info.data)
     CloseHandle(write_handle)
     if spawned == 0 {
         let failure = GetLastError()

@@ -28,8 +28,11 @@ def native_test(temp: Path, target: str) -> None:
     source = SELF / ("parent_windows.qi" if target == "windows" else "parent_linux.qi")
     compile_qi(source, parent, target)
     if target == "windows" and os.name == "nt":
-        raw_child = temp / "raw child.exe"
-        compile_qi(SELF / "raw_child_windows.qi", raw_child, target)
+        raw_compiled = temp / "raw child.exe"
+        compile_qi(SELF / "raw_child_windows.qi", raw_compiled, target)
+        # Test Unicode execution separately from Qi's executable-output naming.
+        raw_child = temp / "raw 🪴 UTF8.exe"
+        shutil.copy2(raw_compiled, raw_child)
         proc = subprocess.run([str(parent), str(child), str(raw_child)], cwd=ROOT,
                               capture_output=True, timeout=20)
         assert proc.returncode == 0, (proc.stdout, proc.stderr)

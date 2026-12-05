@@ -68,8 +68,9 @@ programs; new application code should use `os` / `fs` wrappers. This is
 **documentation-level deprecation**, not a new compiler warning or syntax.
 
 `os.Error` preserves negative OS codes as `Error.Os(code)`. The implementation
-uses Linux syscalls and Windows Kernel32 `A` APIs (the latter inherit the current
-runtime's ANSI-path limitations; not Unicode-safe for all Windows paths).
+uses Linux syscalls and Windows Kernel32 APIs. The new Windows capture API
+uses UTF-8 to UTF-16 conversion and CreateProcessW, while some older Windows
+helpers still use ANSI APIs.
 The Windows stdin reader maps broken pipe to EOF. `getenv` handles a missing
 name separately from an existing empty value, but has no environment mutation
 API. The package does **not** normalize Linux/Windows error-code values.
@@ -81,11 +82,12 @@ capture stdout only; stderr/stdin are inherited. The result is
 normal result, while launch failure, timeout and excessive output are errors.
 `max_bytes` and `timeout_ms` must be positive. No shell, PATH search,
 environment overrides, working-directory overrides, or process-tree cleanup.
-On Windows the command line is passed directly to CreateProcessA and the
-target program chooses how to parse it; Qi executables follow CRT-style
-quoting, but other Windows programs may differ. On Linux the caller supplies
-every argv entry, including argv[0]; elements are passed directly to execve.
-The Windows ANSI-path limitation still applies.
+On Windows the UTF-8 command line is converted to UTF-16 and passed directly
+to CreateProcessW (without re-quoting or normalizing), and the target program
+chooses how to parse it; Qi executables follow CRT-style quoting, but other
+Windows programs may differ. On Linux the caller supplies every argv entry,
+including argv[0]; elements are passed directly to execve. Windows Unicode
+executable paths and command-line characters are supported by this new API.
 
 Linux example (Linux-only source):
 ```qi

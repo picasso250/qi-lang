@@ -22,7 +22,7 @@ fun main(): void {
     # Critical Windows-only contract: pass opaque raw command-line text as-is.
     # The executable is selected by lpApplicationName, independently of
     # command_line, which belongs to the child's chosen parsing convention.
-    let opaque = "\"different argv0\" \"a\\\"b\" \"trail\\\\\" \"x\\\\\\\\\\\"z\""
+    let opaque = "\"different argv0 🪴\" \"a\\\"b\" \"trail\\\\\" \"x\\\\\\\\\\\"z\""
     let seen = capture(rawchild, opaque, 50000, 10000)
     assert(seen.exit_code == 0)
     let raw = str_new(seen.stdout.data, seen.stdout.len)
