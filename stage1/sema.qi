@@ -1533,6 +1533,13 @@ fun sema_check_builtin_call(ctx: SemaCtx, expr: AstExpr, expected: str): str {
         }
         ret "i64"
     }
+    if name == "__os_args" {
+        if argc != 0 {
+            let d = sema_err_expr(ctx, "E0312", expr, "__os_args expects no arguments")
+            diag_detail(d, "()", itoa(argc) + " args", "")
+        }
+        ret "str[]"
+    }
     if name == "host_os" {
         if argc != 0 {
             let d = sema_err_expr(ctx, "E0312", expr, "host_os expects no arguments")
@@ -1768,7 +1775,7 @@ fun sema_is_builtin_value(name: str): i64 {
     if name == "__net_tcp_listen" || name == "__net_tcp_connect" || name == "__net_tcp_accept" || name == "__net_tcp_local_port" || name == "__net_tcp_recv" || name == "__net_tcp_send" || name == "__net_tcp_close" {
         ret 1
     }
-    if name == "host_os" || name == "embed" || name == "os_pid" || name == "os_run" || name == "os_remove" || name == "os_is_dir" || name == "os_list_dir" || name == "syscall" {
+    if name == "__os_args" || name == "host_os" || name == "embed" || name == "os_pid" || name == "os_run" || name == "os_remove" || name == "os_is_dir" || name == "os_list_dir" || name == "syscall" {
         ret 1
     }
     if name == "some" || name == "ok" || name == "err" || name == "none" {

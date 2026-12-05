@@ -1,0 +1,37 @@
+import "std/os"
+
+fun measure(argv: list[str]): i64 {
+    ret argv.len
+}
+
+fun number(argv: i64): i64 {
+    ret argv + 7
+}
+
+fun main(): void {
+    let actual = os.args()
+    assert(actual.len >= 1)
+    let argv: list[str] = ["local", "not-global"]
+    assert(measure(argv) == 2)
+    assert(argv[0] == "local")
+    argv[0] = "changed"
+    assert(argv[0] == "changed")
+    assert(number(35) == 42)
+
+    let result = ""
+    for argv in ["a", "b"] {
+        result = result + argv
+    }
+    assert(result == "ab")
+
+    # Returned lists are independent mutable snapshots.
+    let first = os.args()
+    let saved = first[0]
+    first[0] = "overwritten"
+    push(first, "extra")
+    let second = os.args()
+    assert(second[0] == saved)
+    assert(second.len == actual.len)
+    assert(actual[0] == saved)
+    println("ARGV_SCOPE_OK")
+}

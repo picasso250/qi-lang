@@ -98,6 +98,10 @@ def write_bundle(all_cases: list[tuple[str, Path]]) -> None:
         parts.append("fun ExitProcess(code: i64): void {\n    exit(code)\n}\n")
     for suite, source in all_cases:
         text = rewrite_embeds(source.read_text(encoding="utf-8"), source)
+        # The frozen Stage 0 bridge still has the legacy global argv. Rewrite
+        # ONLY its test bundle; checked-in examples use the modern os.args().
+        text = text.replace('import "std/os"', "")
+        text = text.replace("os.args()", "argv")
 
         def take_extern(match):
             declaration = match.group(0)

@@ -1,5 +1,7 @@
+import "std/os"
 fun main(): void {
-    let text = argv[1]
+    let cli_args = os.args()
+    let text = cli_args[1]
     let output = ""
     let i = 0
     for i < text.len {

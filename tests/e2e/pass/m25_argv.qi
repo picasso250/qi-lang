@@ -1,12 +1,14 @@
+import "std/os"
 # ARGV: hello
 # EXIT: 0
 # STDOUT: hello
 extern "kernel32.dll" fun ExitProcess(code: i64): void
 fun main(): void {
-    if argv.len < 2 {
+    let cli_args = os.args()
+    if cli_args.len < 2 {
         print("missing")
         ExitProcess(1)
     }
-    print(argv.data[1])
+    print(cli_args.data[1])
     ExitProcess(0)
 }

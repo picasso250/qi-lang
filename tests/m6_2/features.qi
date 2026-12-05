@@ -1,7 +1,9 @@
+import "std/os"
 fun main(): void {
+    let cli_args = os.args()
     let pid = os_pid()
     assert(pid > 0, "os_pid positive")
-    let dir = argv[1]
+    let dir = cli_args[1]
     assert(os_is_dir(dir) == 1, "os_is_dir true for directory")
     let fpath = dir + "/probe.txt"
     let payload: list[u8] = bytes("ok")

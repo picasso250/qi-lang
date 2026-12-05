@@ -1,3 +1,4 @@
+import "std/os"
 # Real CLI used by tests/stdlib/json_run.py: exercises std/encoding/json through
 # compiled native code, in a length-prefixed machine format so the Python driver
 # can compare Qi against Python's json module byte for byte.
@@ -126,16 +127,17 @@ fun pretty_mode(text: str): str {
 }
 
 fun main(): void {
-    if argv.len < 3 {
+    let cli_args = os.args()
+    if cli_args.len < 3 {
         eprintln("usage: json_cli parse|rt|pretty <file>")
         exit(2)
     }
-    let mode = argv[1]
+    let mode = cli_args[1]
     if mode != "parse" && mode != "rt" && mode != "pretty" {
         eprintln("unknown mode: " + mode)
         exit(2)
     }
-    match fs.read(argv[2]) {
+    match fs.read(cli_args[2]) {
         ok(data) => {
             let text = str_new(data.data, data.len)
             if mode == "parse" {

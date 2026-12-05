@@ -1,3 +1,4 @@
+import "std/os"
 # Real CLI used by tests/stdlib/csv_run.py: exercises std/encoding/csv through
 # compiled native code, in a machine-readable format so the Python driver can
 # compare Qi against Python's csv module.
@@ -83,21 +84,22 @@ fun rt_mode(text: str): str {
 }
 
 fun main(): void {
-    if argv.len < 2 {
+    let cli_args = os.args()
+    if cli_args.len < 2 {
         eprintln("usage: csv_cli parse|rt|zero [file]")
         exit(2)
     }
-    let mode = argv[1]
+    let mode = cli_args[1]
     if mode == "zero" {
         let rows: list[list[str]] = [[]]
         println(csv.stringify(rows))
         ret
     }
-    if argv.len < 3 {
+    if cli_args.len < 3 {
         eprintln("usage: csv_cli parse|rt <file>")
         exit(2)
     }
-    match fs.read(argv[2]) {
+    match fs.read(cli_args[2]) {
         ok(data) => {
             let text = str_new(data.data, data.len)
             if mode == "parse" {

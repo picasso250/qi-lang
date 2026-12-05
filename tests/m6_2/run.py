@@ -105,8 +105,10 @@ def main() -> None:
         subprocess.run([str(compiler), "build", "-o", str(child_exe), str(child_src)], check=True, timeout=60)
         runner = work / "os_run_test.qi"
         runner.write_text(
+            'import "std/os"\n'
             'fun main(): void {\n'
-            '    let rc = os_run(argv[1])\n'
+            '    let cli_args = os.args()\n'
+            '    let rc = os_run(cli_args[1])\n'
             '    assert(rc == 7, "os_run child exit 7")\n'
             '    println("RUN OK")\n'
             '}\n',

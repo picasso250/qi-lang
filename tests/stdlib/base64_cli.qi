@@ -1,3 +1,4 @@
+import "std/os"
 # Real CLI used by tests/stdlib/base64_run.py: exercises std/encoding/base64
 # through compiled native code, in a machine-readable format so the Python
 # driver can diff Qi against Python's base64 module.
@@ -50,12 +51,13 @@ fun rt_mode(data: list[u8]): str {
 }
 
 fun main(): void {
-    if argv.len < 3 {
+    let cli_args = os.args()
+    if cli_args.len < 3 {
         eprintln("usage: base64_cli encode|decode|rt <file>")
         exit(2)
     }
-    let mode = argv[1]
-    match fs.read(argv[2]) {
+    let mode = cli_args[1]
+    match fs.read(cli_args[2]) {
         ok(raw) => {
             if mode == "encode" {
                 println(base64.encode(raw))

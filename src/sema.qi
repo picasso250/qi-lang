@@ -1744,6 +1744,13 @@ fun sema_check_builtin_call(ctx: SemaCtx, expr: AstExpr, expected: str): str {
         if name == "__os_getenv" { ret "str" }
         ret "i64"
     }
+    if name == "__os_args" {
+        if argc != 0 {
+            let d = sema_err_expr(ctx, "E0312", expr, "__os_args expects no arguments")
+            diag_detail(d, "()", itoa(argc) + " arguments", "")
+        }
+        ret "str[]"
+    }
     if name == "__os_cwd" || name == "__os_unix_ms" || name == "__os_envp" {
         if argc != 0 {
             let d = sema_err_expr(ctx, "E0312", expr, name + " expects no arguments")
@@ -1921,7 +1928,7 @@ fun sema_is_builtin_value(name: str): i64 {
     if name == "__net_tcp_listen" || name == "__net_tcp_connect" || name == "__net_tcp_accept" || name == "__net_tcp_local_port" || name == "__net_tcp_recv" || name == "__net_tcp_send" || name == "__net_tcp_close" {
         ret 1
     }
-    if name == "host_os" || name == "embed" || name == "os_pid" || name == "os_run" || name == "os_remove" || name == "os_is_dir" || name == "os_list_dir" || name == "__fs_list_dir_checked" || name == "syscall" || name == "__os_getenv" || name == "__os_cwd" || name == "__os_chdir" || name == "__os_mkdir" || name == "__os_sleep_ms" || name == "__os_unix_ms" || name == "__os_envp" || name == "__os_stdin_read" {
+    if name == "__os_args" || name == "host_os" || name == "embed" || name == "os_pid" || name == "os_run" || name == "os_remove" || name == "os_is_dir" || name == "os_list_dir" || name == "__fs_list_dir_checked" || name == "syscall" || name == "__os_getenv" || name == "__os_cwd" || name == "__os_chdir" || name == "__os_mkdir" || name == "__os_sleep_ms" || name == "__os_unix_ms" || name == "__os_envp" || name == "__os_stdin_read" {
         ret 1
     }
     if name == "some" || name == "ok" || name == "err" || name == "none" {
@@ -3648,10 +3655,6 @@ fun sema_check_expr_expect_inner(ctx: SemaCtx, expr: AstExpr, expected: str): st
         ret sema_set_type(expr, expected)
     }
     if expr.kind == "Var" {
-        if expr.name == "argv" {
-            expr.binding_id = 0
-            ret sema_set_type(expr, "str[]")
-        }
         let lidx = sema_resolve_var(ctx, expr.name)
         if lidx < 0 && expr.name == "none" {
             if sema_is_err(expected) == 1 {

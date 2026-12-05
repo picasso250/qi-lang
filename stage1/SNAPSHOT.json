@@ -1,10 +1,10 @@
 {
   "schema": 1,
   "base_commit": "bd63b11c6034395e8515d097e3c491f4e671b782",
-  "description": "Frozen Stage 1 bridge with intentional Windows UTF-8 command-line/path migration (2026-12-05); never edit silently.",
+  "description": "Frozen Stage 1 bridge, Windows UTF-8, Linux envp and explicit __os_args bootstrap support (2026-12-05).",
   "files_sha256": {
     "asm.qi": "c21377f318f24f625b62fddeb4f621028c4cc17df7fdd689b52dc601cbcfa3fa",
-    "codegen.qi": "fbffcf1b96c4a14280606505643ddd76ae9b431ee70cb1ca39b083c28e9a1267",
+    "codegen.qi": "b9a90ae7f42e9c1bc092443d34b737b273c1d5a08c3954d3507f675beca681a0",
     "decimal.qi": "d73eadadacc1a31060ab6005fdf85296881ce330792df9286cd189b5166cfd06",
     "diag.qi": "e8b11b9b4f7f499926702f33e431eaf4ef316c44c7aff99abe014712ee4be475",
     "elf.qi": "a8488da186d5591e8aa9ada4f96d0fd5fe36cdd069fa01b0fb1ea879449451d5",
@@ -31,8 +31,9 @@
     "runtime/str_slice.asm": "81e72b0d0b7c093cd8ddbf9f21fa245c70283dc351123b867f00212978cb052e",
     "runtime/windows_net.asm": "137f72e63b9f001259333888d4ca1337eff4cedfc8ea6614434a9bd3e0d6ff03",
     "runtime/windows_os.asm": "7dfbf36c1caffa48da26c308e732d3e336170d5b31bb8421050d34f2c039cbce",
-    "sema.qi": "9c1e2063940e7247097f24d48c0a2faa0be1315795ab3fd6918781ffe3e0dfa8"
+    "sema.qi": "c0617183cf3703701c800dac72a58790c14c1ee59a64cf31711422e0e7ebae60"
   },
   "migration_note": "Windows GetCommandLineW UTF-8 conversion and CreateFileW Unicode path support; Stage0 and Stage1 PE import maps kept in sync. Frozen sources otherwise unchanged.",
-  "migration_note_linux": "2026-12-05: stage1/runtime/linux_os.asm synchronized with Stage 2 Linux envp pointer initializer/entry point. Gen1 and Gen2 must embed an identical Linux runtime for the byte-identical fixed point."
+  "migration_note_linux": "2026-12-05: stage1/runtime/linux_os.asm synchronized with Stage 2 Linux envp pointer initializer/entry point. Gen1 and Gen2 must embed an identical Linux runtime for the byte-identical fixed point.",
+  "migration_note_argv": "Stage 1 retains its historical argv special variable for bootstrapping, and additionally compiles __os_args(); evolving Stage 2 removes the implicit argv global and uses std/os.args()."
 }

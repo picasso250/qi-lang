@@ -1,3 +1,4 @@
+import "std/os"
 enum FetchError {
     NotFound(str)
     PermissionDenied
@@ -9,7 +10,8 @@ fun get(path: str): !str {
 }
 fun load(path: str): !str { ret get(path)? }
 fun main(): void {
-    match load(argv[1]) {
+    let cli_args = os.args()
+    match load(cli_args[1]) {
         ok(value) => println("OK:" + value)
         err(e) => match e.as (FetchError) {
             some(original) => match original {

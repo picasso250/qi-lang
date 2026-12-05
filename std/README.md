@@ -43,7 +43,7 @@ are linked only if called, preserving the frozen Stage 1 and compiler fixed poin
 | API | Result | Notes |
 | --- | --- | --- |
 | `platform()` | `str` | `windows` or `linux`; old `build_target()` is deprecated |
-| `argv` / `pid()` | `list[str]` / `i64` | `argv` is the language-provided argument list |
+| `args()` / `pid()` | `list[str]` / `i64` | `args()` returns a fresh mutable list snapshot; no language-level `argv` global |
 | `getenv(name)` | `option[str]` | Returns some("") if OS exposes an empty value |
 | `cwd()` | `!str` | Current working directory |
 | `chdir(path)` | `!void` | Changes current process working directory |
@@ -57,11 +57,13 @@ are linked only if called, preserving the frozen Stage 1 and compiler fixed poin
 | `capture_command_line(executable, command_line, max_bytes, timeout_ms)` | `!Captured` | **Windows only**: raw CreateProcess command line; target-specific parsing, no synthesized argv |
 | `Captured { stdout, exit_code }` | `list[u8]`, `i64` | stdout bytes and child exit status; failure returns `Error` |
 
-**One preferred API per operation:** use the global `argv` for arguments,
+**One preferred API per operation:** use `os.args()` for startup arguments,
 `os.platform()` and `os.pid()` for process information, and `std/fs` for
-filesystem work. `os.args()` was removed before stabilizing this experimental
-package, since it duplicated `argv`. `os.build_target()` is deprecated but
-still works for compatibility with M9's target-selected package examples.
+filesystem work. `os.args()` returns a separately allocated list; changing its
+contents does not alter later calls or the runtime's saved process arguments.
+`argv` is now an ordinary identifier (no implicit global); users may name
+local variables or function parameters `argv` without special behavior.
+`os.build_target()` is deprecated but remains for M9 compatibility.
 The raw `host_os`, `os_pid`, `os_is_dir`, `os_remove`, `os_list_dir`, and
 `os_run` compiler primitives are retained for frozen Stage 1 and legacy
 programs; new application code should use `os` / `fs` wrappers. This is
@@ -113,13 +115,15 @@ through the open `!T` model.
 
 ```qi
 import "std/flag"
+import "std/os"
 
 fun main(): void {
+    let cli_args = os.args()
     let flags = flag.new_set()
     flags.bool("verbose", false, "verbose output")
     flags.i64("port", 8080, "listening port")
     flags.string("output", "out.txt", "output file")
-    flags.parse_or_exit("app", argv[1..])
+    flags.parse_or_exit("app", cli_args[1..])
     println(itoa(flags.get_i64("port")))
     println(itoa(flags.args().len))
 }

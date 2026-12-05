@@ -40,6 +40,8 @@ def write_bundle(cases: list[Path]) -> None:
         parts.append("fun ExitProcess(code: i64): void {\n    exit(code)\n}\n")
     for source in cases:
         text = source.read_text(encoding="utf-8")
+        # Keep exactly one standard-library import in the combined bundle.
+        text = text.replace('import "std/os"', "")
         def take_extern(match):
             declaration = match.group(0)
             name = declaration.split(" fun ", 1)[1].split("(", 1)[0]
@@ -67,11 +69,11 @@ def write_bundle(cases: list[Path]) -> None:
 
     dispatcher = [
         "fun main(): void {",
-        "    if argv.len < 2 {",
+        "    let cli_args = os.args()",
+        "    if cli_args.len < 2 {",
         "        exit(126)",
         "    }",
-        "    let case_name = argv.data[argv.len - 1]",
-        "    argv.len = argv.len - 1",
+        "    let case_name = cli_args[cli_args.len - 1]",
     ]
     for source in cases:
         dispatcher.extend(
@@ -86,7 +88,7 @@ def write_bundle(cases: list[Path]) -> None:
     parts.append("\n".join(dispatcher) + "\n")
 
     BUNDLE_SOURCE.parent.mkdir(parents=True, exist_ok=True)
-    header = ("\n".join(imports.values()) + "\n") if imports else ""
+    header = 'import "std/os"\n' + (("\n".join(imports.values()) + "\n") if imports else "")
     BUNDLE_SOURCE.write_text(header + "\n".join(parts), encoding="utf-8")
 
 

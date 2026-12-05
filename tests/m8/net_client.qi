@@ -1,3 +1,4 @@
+import "std/os"
 import "../../lib/net"
 # Two-process TCP echo client: 16 * 4096 = 65536 bytes, plus negative probe.
 fun fail(where: str, code: i64): void {
@@ -5,9 +6,10 @@ fun fail(where: str, code: i64): void {
     exit(1)
 }
 fun main(): void {
+    let cli_args = os.args()
     let port_arg = ""
-    if argv.len >= 2 {
-        port_arg = argv[1]
+    if cli_args.len >= 2 {
+        port_arg = cli_args[1]
     } else {
         let raw = read_file("/m8-port")
         assert(raw.len >= 2 && raw[raw.len - 1] == 10, "incomplete port file")
