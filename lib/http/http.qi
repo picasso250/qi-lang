@@ -1,6 +1,6 @@
-# Small HTTP/1.1 response-only server atop lib/net (no compiler/runtime changes).
+# Small HTTP/1.1 response-only server atop std/net (no compiler/runtime changes).
 # One request per connection, explicit Connection: close; GET and HEAD only.
-import "../net"
+import "std/net"
 import "std/bytes"
 
 pub enum Error {

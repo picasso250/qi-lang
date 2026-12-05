@@ -1,5 +1,5 @@
 import "std/fs"
-import "../../lib/net"
+import "std/net"
 
 # Both error types retain their nominal identities inside open !T values.
 # Internal calls can gain new error sources without changing this signature.

@@ -1,5 +1,5 @@
 #
-# Qi self-hosted compiler driver: qi build | qi check | qi test | qi fmt.
+# Qi self-hosted compiler driver: qi build | qi check | qi test | qi fmt | qi doc.
 #
 fun die_driver(msg: str): i64 {
     print("qi: ")
@@ -734,7 +734,7 @@ fun parse_driver_options(): DriverOptions {
     let i = 1
     if args.len > 1 {
         let cmd = args.data[1]
-        if cmd == "build" || cmd == "check" || cmd == "test" || cmd == "fmt" {
+        if cmd == "build" || cmd == "check" || cmd == "test" || cmd == "fmt" || cmd == "doc" {
             options.mode = cmd
             i = 2
         }
@@ -809,7 +809,7 @@ fun parse_driver_options(): DriverOptions {
         die_driver("--asm-only requires build mode and --asm <output-path>")
     }
     if options.inputs.len == 0 {
-        die_driver("usage: qi [build|check|test|fmt] [--target windows|linux] [--std-root dir] [--error-format=text|json] [-o path] <input.qi>...")
+        die_driver("usage: qi [build|check|test|fmt|doc] [--target windows|linux] [--std-root dir] [--error-format=text|json] [-o path] <input.qi>...")
     }
     if options.mode == "build" && options.output_path.len == 0 {
         if options.target == "linux" {
@@ -1060,7 +1060,7 @@ fun load_program_packages(inputs: str[], options: DriverOptions, bag: DiagBag): 
         root_is_dir = 1
         root_dir = path_normalize(inputs.data[0])
         let inc_tests = 1
-        if options.mode == "build" {
+        if options.mode == "build" || options.mode == "doc" {
             inc_tests = 0
         }
         root_files = list_qi_files_in_dir(root_dir, inc_tests, options.target)
@@ -1331,6 +1331,78 @@ fun compile_ast_to_exe(ast: AstProgram, target: str, asm_path: str, output_path:
     }
     ret 0
 }
+# Minimal machine-readable-by-eye public API view, from parsed declarations.
+# Keep generic templates intact: sema_check_program monomorphizes and removes them.
+fun doc_type_params(params: str[]): str {
+    if params.len == 0 { ret "" }
+    let out = "["
+    for i in 0..params.len {
+        if i > 0 { out = out + ", " }
+        out = out + params[i]
+    }
+    ret out + "]"
+}
+fun doc_params(params: AstParam[]): str {
+    let out = ""
+    for i in 0..params.len {
+        if i > 0 { out = out + ", " }
+        let p = params[i]
+        out = out + p.name + ": " + sema_fmt_type(p.type_name)
+    }
+    ret out
+}
+fun doc_run(ast: AstProgram): void {
+    # The package loader has already combined all target-selected files.
+    # Imported declarations carry another pkg and are never exposed here.
+    for i in 0..ast.structs.len {
+        let s = ast.structs[i]
+        if s.pkg != "" || s.is_pub != 1 { continue }
+        print("pub type " + s.name + doc_type_params(s.type_params) + " {\n")
+        for j in 0..s.fields.len {
+            let f = s.fields[j]
+            print("    " + f.name + ": " + sema_fmt_type(f.type_name) + "\n")
+        }
+        print("}\n\n")
+    }
+    for i in 0..ast.enums.len {
+        let e = ast.enums[i]
+        if e.pkg != "" || e.is_pub != 1 { continue }
+        print("pub enum " + e.name + " {\n")
+        for j in 0..e.variants.len {
+            let v = e.variants[j]
+            let line = "    " + v.name
+            if v.kind == "Tuple" {
+                line = line + "(" + sema_fmt_type(v.payload_type) + ")"
+            } else if v.kind == "Struct" {
+                line = line + " { "
+                for k in 0..v.fields.len {
+                    if k > 0 { line = line + ", " }
+                    let f = v.fields[k]
+                    line = line + f.name + ": " + sema_fmt_type(f.type_name)
+                }
+                line = line + " }"
+            }
+            print(line + "\n")
+        }
+        print("}\n\n")
+    }
+    for i in 0..ast.funcs.len {
+        let f = ast.funcs[i]
+        if f.pkg != "" || f.is_pub != 1 { continue }
+        let signature = "pub fun "
+        if f.recv_type.len > 0 {
+            signature = signature + "(" + f.recv_name + ": " + sema_fmt_type(f.recv_type) + ") "
+        }
+        signature = signature + f.name + doc_type_params(f.type_params)
+        signature = signature + "(" + doc_params(f.params) + "): " + sema_fmt_type(f.type_name)
+        print(signature + "\n")
+    }
+    for i in 0..ast.externs.len {
+        let e = ast.externs[i]
+        if e.pkg != "" || e.is_pub != 1 { continue }
+        print("pub extern \"" + e.library + "\" fun " + e.name + "(" + doc_params(e.params) + "): " + sema_fmt_type(e.type_name) + "\n")
+    }
+}
 fun main(): void {
     let options = parse_driver_options()
     if options.mode == "fmt" {
@@ -1341,7 +1413,27 @@ fun main(): void {
     if options.std_root.len == 0 {
         options.std_root = std_default_root()
     }
+    # Resolve standard packages independently of the caller's working directory.
+    if options.mode == "doc" {
+        if options.inputs.len != 1 {
+            die_driver("doc expects exactly one .qi file, directory, or std/<package>")
+        }
+        let path = options.inputs[0]
+        if path.len >= 4 && str_new(path.data, 4) == "std/" {
+            if std_import_path_valid(path) == 0 {
+                die_driver("doc: invalid std package path: " + path)
+            }
+            options.inputs[0] = path_join(options.std_root, str_new(path.data + 4, path.len - 4))
+        }
+    }
     let ast = load_program_packages(options.inputs, options, bag)
+    if options.mode == "doc" {
+        if diag_has_errors(bag) == 1 {
+            print_diags_and_exit(bag, options.error_format)
+        }
+        doc_run(ast)
+        exit(0)
+    }
     let require_main = 0
     if options.mode == "build" {
         require_main = 1

@@ -1,6 +1,6 @@
 # Qi standard-library source root (M9.1)
 
-`import "std/bytes"`, `import "std/fs"`, `import "std/os"`, `import "std/flag"`,
+`import "std/bytes"`, `import "std/fs"`, `import "std/os"`, `import "std/net"`, `import "std/flag"`,
 `import "std/encoding/csv"`, `import "std/encoding/base64"` and
 `import "std/encoding/json"` load ordinary Qi packages from `std/` next to the
 compiler installation root (`build/qi.exe` -> `../std/`).
@@ -20,6 +20,23 @@ operates on source files independently, without target filtering. Explicitly
 named individual root source files are compiled as requested.
 
 Old relative folder imports such as `import "../../lib/fs"` still work.
+
+## `qi doc`: public API signatures
+
+Run `qi doc std/net` or `qi doc --target linux std/os` to list exported
+functions, methods, enums and types from the target-selected package files.
+The output is derived from source declarations (including generic templates),
+not a separate documentation database. Function bodies and private declarations
+are omitted. `qi doc` is a parse-level API view, not a substitute for `qi check`
+or runtime tests. For details, read the shipped `std/` source directly.
+
+## `std/net`: synchronous IPv4 TCP
+
+`import "std/net"` provides `listen`, `connect`, `TcpListener.accept`, and
+`TcpStream.read` / `write_some` / `write_all` / `close` on Windows and Linux.
+It remains intentionally restricted to blocking, numeric IPv4 TCP: no DNS,
+TLS, UDP, IPv6, async I/O or automatic socket ownership management.
+See [`net/README.md`](net/README.md) for precise byte-stream and error semantics.
 
 ## M9.1.1: platform-specific test files
 

@@ -1,5 +1,5 @@
 import "std/os"
-import "../lib/net"
+import "std/net"
 import "../lib/http"
 
 fun route(request: http.Request): http.Response {

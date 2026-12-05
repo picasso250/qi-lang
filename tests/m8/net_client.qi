@@ -1,5 +1,5 @@
 import "std/os"
-import "../../lib/net"
+import "std/net"
 # Two-process TCP echo client: 16 * 4096 = 65536 bytes, plus negative probe.
 fun fail(where: str, code: i64): void {
     eprintln("M8_CLIENT_FAIL:" + where + ":" + itoa(code))

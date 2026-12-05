@@ -1,6 +1,6 @@
 # Qi HTTP/1.1 prototype (pure Qi)
 
-`lib/http/http.qi` is an ordinary Qi package built on `lib/net` and `std/bytes`; it adds no
+`lib/http/http.qi` is an ordinary Qi package built on `std/net` and `std/bytes`; it adds no
 compiler builtins, C libraries, dependencies, or stage-1 changes. Both the
 Windows PE executable and Linux static ELF executable compile from the same
 `examples/http_server.qi` source.
