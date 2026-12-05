@@ -1,7 +1,8 @@
 # Qi HTTP/1.1 prototype (pure Qi)
 
-`lib/http/http.qi` is an ordinary Qi package built on `std/net` and `std/bytes`; it adds no
-compiler builtins, C libraries, dependencies, or stage-1 changes.
+`lib/http` is an ordinary Qi package built on `std/net`, `std/bytes` and (for
+cooperative serving) the experimental `lib/netpoll`; it adds no compiler
+builtins, additional language syntax, or stage-1 changes.
 The example also imports `std/encoding/json` for a local POST echo endpoint. Both the
 Windows PE executable and Linux static ELF executable compile from the same
 `examples/http_server.qi` source.
@@ -33,6 +34,13 @@ binds **127.0.0.1 only**.
   with `defer` (close errors logged without replacing request errors).
 - `http.serve(listener, handler): !void`: loop `serve_one`, sequentially;
   blocks until an error. The caller owns and closes the listener.
+- `http.serve_cooperative(listener, expected: i64, handler: fun(Request): Response): !http.CoopStats`:
+  nonblocking, single-threaded multi-connection mode with the **same**
+  `Request`/`Response` types as `serve`. Returns when `expected` complete
+  responses have been written (`0` means serve indefinitely), returning
+  `CoopStats { served, peak }`. Caller still owns and closes listener.
+  The cooperative mode reads exactly `Content-Length` for POST in batches,
+  supports up to 180 clients, and closes idle clients after ~3 seconds.
 
 Each response includes an `HTTP/1.1` status line, `Content-Type`, byte-accurate
 `Content-Length` (except 204), and `Connection: close`. HEAD reports the length
@@ -58,10 +66,16 @@ network errors without a closed union or manual wrapping.
   multipart parsing, trailers, streaming responses, or advanced method semantics.
 - Up to 8192 bytes of headers and 1048576 bytes of request body. Basic validation
   only; duplicate header fields, `Expect`, and `Transfer-Encoding` are rejected.
-  No authentication, request-timeout / slowloris defense, concurrency, TLS, IPv6,
-  or DNS.
+  No authentication, TLS, IPv6, or DNS. The blocking mode has no read deadline;
+  cooperative mode has only a simple 3-second idle timeout (wall clock).
 - Handler must return an appropriate status/content type/body; it is not
-  sandboxed, and there is no resource-lifetime ownership checker.
+  sandboxed, and there is no resource-lifetime ownership checker. **A blocking
+  or long-running handler stalls the entire cooperative event loop**. This
+  is a readiness-based callback server, not language-level `async/await`.
+- In cooperative mode, isolated client read/write errors close that socket;
+  transient aborted accepts do not crash the listener, while fatal poll/clock
+  errors propagate as `!T`. Active accepted sockets are cleaned up on return.
+  No per-handler cancellation or production backpressure guarantees.
 - Only bind localhost in the example. Do not expose this prototype directly
   to the public internet, even via port-forwarding or reverse proxy, without
   further protocol hardening, limits, and security testing.
@@ -80,10 +94,12 @@ A second **pure Qi** example exercises the HTTP JSON-RPC seam with zero tools:
 .\build\qi.exe build -o build\mcp_probe.exe examples\mcp_probe_server.qi
 .\build\mcp_probe.exe 0
 python tests/mcp_probe/run.py
+python tests/http_coop/run.py   # 100 stalled POST clients + malformed/aborted peers
 ```
 
 The first line printed by the server is `QI_MCP_LISTEN <port>`. To exit after
-N accepted requests, pass `0 N`. The listener binds **127.0.0.1 only**.
+N **completed responses**, pass `0 N`. The listener binds **127.0.0.1 only**.
+This probe now uses `http.serve_cooperative`, not blocking `http.serve`.
 
 - Legacy MCP **2025-11-25**: `initialize`, `notifications/initialized`
   (HTTP 202, empty body), `tools/list` (empty array).
@@ -99,8 +115,8 @@ N accepted requests, pass `0 N`. The listener binds **127.0.0.1 only**.
 
 The example intentionally does **not** implement any actual tools, `tools/call`,
 authentication, OAuth, a session state machine, old-version SSE GET, 2026
-subscriptions, concurrency, read deadlines, or production-compliant transport
-error/Allow headers for every case. It is a protocol research probe, **not**
+subscriptions, general task scheduling, handler suspension, or production-compliant
+transport error/Allow headers for every case. It is a protocol research probe, **not**
 a drop-in replacement for the real `tool-mcp` service. Never expose it to
 the LAN or Internet, including through tunnels or proxies.
 

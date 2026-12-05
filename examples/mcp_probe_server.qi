@@ -193,10 +193,9 @@ fun main(): void {
     let listener = net.listen("127.0.0.1", port) ?? panic("listen failed")
     let bound = listener.local_port() ?? panic("local_port failed")
     println("QI_MCP_LISTEN " + itoa(bound))
-    if count == 0 {
-        http.serve(listener, route) ?? panic("serve failed")
-    } else {
-        for i in 0..count { http.serve_one(listener, route) ?? panic("serve_one failed") }
-    }
+    # Keep the old blocking serve/serve_one API for other callers.
+    # This protocol probe exercises HTTP POST with nonblocking per-client state.
+    let stats = http.serve_cooperative(listener, count, route) ?? panic("cooperative HTTP failed")
     listener.close() ?? panic("listener close failed")
+    if count > 0 { println("QI_MCP_DONE served=" + itoa(stats.served) + " peak=" + itoa(stats.peak)) }
 }

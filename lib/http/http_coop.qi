@@ -1,0 +1,240 @@
+# Single-threaded, nonblocking HTTP/1.1 service.
+# Same Request/Response and framing as serve(); no coroutine syntax/runtime changes.
+import "std/os"
+import "std/net"
+import "std/bytes"
+import "../netpoll"
+
+pub type CoopStats {
+    served: i64
+    peak: i64
+}
+
+type CoopClient {
+    stream: net.TcpStream
+    header: bytes.Buffer
+    body: bytes.Buffer
+    parsed: option[Request]
+    needed: i64
+    output: list[u8]
+    sent: i64
+    state: i64
+    last_ms: i64
+}
+
+fun coop_close(c: CoopClient): CoopClient {
+    if c.state != -1 {
+        c.stream.close() ?? eprintln("HTTP cooperative socket close failed")
+        c.state = -1
+    }
+    ret c
+}
+
+fun coop_close_all(clients: list[CoopClient]): void {
+    for c in clients {
+        if c.state != -1 { c.stream.close() ?? eprintln("HTTP cooperative socket close failed") }
+    }
+}
+
+fun coop_reply(c: CoopClient, response: Response, head_only: bool): CoopClient {
+    let encoded = match response_bytes(response, head_only) {
+        ok(data) => data
+        err(e) => ret coop_close(c)
+    }
+    c.output = encoded
+    c.sent = 0
+    c.state = 2
+    ret c
+}
+
+fun coop_error(c: CoopClient, status: i64): CoopClient {
+    ret coop_reply(c, Response {
+        status: status, content_type: "text/plain; charset=utf-8",
+        body: reason(status) + "\n"
+        }, false)
+}
+
+fun coop_parse_status(error: Error): i64 {
+    ret match error {
+        Error.BadRequest => 400
+        Error.HeadersTooLarge => 431
+        Error.BodyTooLarge => 413
+        Error.UnsupportedVersion => 505
+        Error.InvalidResponse => 500
+    }
+}
+
+fun coop_process(c: CoopClient, handler: fun(Request): Response): CoopClient {
+    let request = match c.parsed {
+        some(value) => value
+        none => ret coop_error(c, 400)
+    }
+    request.body = c.body.snapshot()
+    if request.method != "GET" && request.method != "HEAD" && request.method != "POST" {
+        ret coop_error(c, 405)
+    }
+    ret coop_reply(c, handler(request), request.method == "HEAD")
+}
+
+fun coop_step(c: CoopClient, ready: netpoll.Ready, now: i64, handler: fun(Request): Response): CoopClient {
+    if now - c.last_ms > 3000 || ready.error { ret coop_close(c) }
+    if c.state < 2 && ready.readable {
+        let buf = list_fill(1024, u8(0))
+        let received = match netpoll.try_read(c.stream, buf) {
+            ok(value) => value
+            err(e) => ret coop_close(c)
+        }
+        match received {
+            none => {}
+            some(n) => {
+                if n == 0 { ret coop_error(c, 400) }
+                c.last_ms = now
+                for i in 0..n {
+                    if c.state == 0 {
+                        c.header.append_byte(buf[i])
+                        if c.header.len() > 8192 {
+                            c = coop_error(c, 431)
+                            break
+                        }
+                        if c.header.ends_with("\r\n\r\n") {
+                            let request = match parse_request(c.header.to_text()) {
+                                ok(value) => value
+                                err(e) => {
+                                    match e.as (Error) {
+                                        some(issue) => c = coop_error(c, coop_parse_status(issue))
+                                        none => c = coop_error(c, 400)
+                                    }
+                                    break
+                                }
+                            }
+                            c.needed = request.content_length
+                            c.parsed = some(request)
+                            c.state = 1
+                        }
+                    } else if c.state == 1 {
+                        if c.body.len() >= c.needed {
+                            c = coop_error(c, 400)
+                            break
+                        }
+                        c.body.append_byte(buf[i])
+                    } else {
+                        break
+                    }
+                }
+                if c.state == 1 && c.body.len() == c.needed {
+                    c = coop_process(c, handler)
+                }
+            }
+        }
+    }
+    if c.state == 2 && ready.writable {
+        if c.sent < c.output.len {
+            let result = match netpoll.try_write(c.stream, c.output[c.sent..]) {
+                ok(value) => value
+                err(e) => ret coop_close(c)
+            }
+            match result {
+                none => {}
+                some(n) => {
+                    if n == 0 { ret coop_close(c) }
+                    c.sent += n
+                    c.last_ms = now
+                }
+            }
+        }
+    }
+    ret c
+}
+
+# Caller owns listener. A completed response counts towards expected (0 = forever).
+# One slow or malformed client must not prevent another client's progress.
+pub fun serve_cooperative(listener: net.TcpListener, expected: i64, handler: fun(Request): Response): !CoopStats {
+    if expected < 0 { err Error.BadRequest }
+    netpoll.set_nonblocking(listener.fd)?
+    let clients: list[CoopClient] = []
+    # Clean up all surviving clients, including if poll/clock fails.
+    defer { coop_close_all(clients) }
+    let served = 0
+    let peak = 0
+    for expected == 0 || served < expected {
+        let watches: list[netpoll.Watch] = [
+            netpoll.Watch { fd: listener.fd, read: clients.len < 180, write: false }
+        ]
+        for c in clients {
+            push(watches, netpoll.Watch {
+                fd: c.stream.fd, read: c.state < 2, write: c.state == 2
+            })
+        }
+        let ready = netpoll.wait(watches, 100)?
+        let now = os.unix_ms()?
+        if ready[0].error { err netpoll.Error.InvalidFd }
+        if ready[0].readable {
+            for attempts in 0..32 {
+                let next = match netpoll.try_accept(listener) {
+                    ok(value) => value
+                    err(e) => {
+                        let transient = false
+                        match e.as (net.Error) {
+                            some(issue) => {
+                                match issue {
+                                    net.Error.Reset => transient = true
+                                    net.Error.Os(code) => {
+                                        if code == -103 || code == -10053 || code == -10054 {
+                                            transient = true
+                                        }
+                                    }
+                                    _ => {}
+                                }
+                            }
+                            none => {}
+                        }
+                        if transient { break }
+                        err e
+                    }
+                }
+                match next {
+                    none => break
+                    some(stream) => {
+                        if clients.len >= 180 {
+                            stream.close() ?? eprintln("HTTP cooperative socket close failed")
+                            break
+                        }
+                        match netpoll.set_nonblocking(stream.fd) {
+                            ok(_) => push(clients, CoopClient {
+                                stream: stream,
+                                header: bytes.new_buffer(),
+                                body: bytes.new_buffer(),
+                                parsed: none,
+                                needed: 0,
+                                output: [],
+                                sent: 0,
+                                state: 0,
+                                last_ms: now
+                            })
+                            err(e) => {
+                                eprintln("HTTP cooperative socket nonblocking failed")
+                                stream.close() ?? eprintln("HTTP cooperative socket close failed")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if clients.len > peak { peak = clients.len }
+        let live: list[CoopClient] = []
+        for i in 0..watches.len - 1 {
+            let c = coop_step(clients[i], ready[i + 1], now, handler)
+            if c.state == -1 { continue }
+            if c.state == 2 && c.sent == c.output.len {
+                coop_close(c)
+                served += 1
+                continue
+            }
+            push(live, c)
+        }
+        # Newly accepted sockets become eligible in the next readiness cycle.
+        for i in watches.len - 1..clients.len { push(live, clients[i]) }
+        clients = live
+    }
+    ret CoopStats { served: served, peak: peak }
+}
