@@ -1,5 +1,5 @@
 ; Detect x86-64 SHA and AVX2 once during Qi program initialization.
-; bit 0: SHA extensions (CPUID.7.0:EBX[29]).
+; bit 0: SHA plus SSSE3 and SSE4.1 instructions required by the Qi SHA-NI backend.
 ; bit 1: AVX2, with CPU AVX/OSXSAVE and XCR0 XMM/YMM enabled.
 ; Works with Qi's Windows-style internal ABI on both Windows and Linux.
 _qi_detect_cpu_features:
@@ -15,6 +15,10 @@ _qi_detect_cpu_features:
     mov eax, 7
     xor ecx, ecx
     cpuid
+    mov ecx, r10d
+    and ecx, 524800
+    cmp ecx, 524800
+    jne .sha_done
     mov ecx, ebx
     and ecx, 536870912
     cmp ecx, 0

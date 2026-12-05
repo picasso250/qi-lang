@@ -56,7 +56,7 @@ def main() -> None:
         failed("assembly function symbol 'absent' not defined", "check", missing_symbol)
 
         unsupported = tmp / "unsupported.qi"
-        (tmp / "unsupported.asm").write_text("bad:\n    sha256rnds2 xmm0, xmm1\n    ret\n", encoding="utf-8")
+        (tmp / "unsupported.asm").write_text("bad:\n    sha512rnds2 xmm0, xmm1\n    ret\n", encoding="utf-8")
         unsupported.write_text('asm "./unsupported.asm" fun bad(x: i64): i64\n', encoding="utf-8")
         failed("invalid scalar SSE2 instruction", "check", unsupported)
 

@@ -1,0 +1,24 @@
+import "std/hash/sha256_shani"
+
+asm "./force_caps.asm"
+fun force_caps(mask: i64): void
+
+asm "./force_caps.asm"
+fun read_caps(): i64
+
+fun main(): void {
+    let msg = bytes("abc")
+    let expected = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+    let detected = read_caps()
+    force_caps(0)
+    assert(sha256_shani.hex_digest(msg) == expected, "pure fallback")
+    force_caps(2)
+    assert(sha256_shani.hex_digest(msg) == expected, "no SHA instruction")
+    if (detected & 1) == 1 {
+        force_caps(1)
+        assert(sha256_shani.hex_digest(msg) == expected, "SHA-NI")
+        force_caps(3)
+        assert(sha256_shani.hex_digest(msg) == expected, "both capabilities")
+    }
+    println("SHA_DISPATCH_PASS")
+}

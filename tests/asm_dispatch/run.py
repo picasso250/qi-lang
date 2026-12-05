@@ -71,7 +71,7 @@ def main() -> None:
         case("missing_symbol", 'asm "./wrong.asm" requires("sha")\nfun f(): i64 { ret 0 }\n',
              {"wrong.asm": "other:\n    ret\n"}, "assembly function symbol 'f' not defined")
         case("unsupported_instruction", 'asm "./bad.asm" requires("sha")\nfun f(): i64 { ret 0 }\n',
-             {"bad.asm": "f:\n    sha256rnds2 xmm0, xmm1\n    ret\n"}, "invalid scalar SSE2 instruction")
+             {"bad.asm": "f:\n    sha512rnds2 xmm0, xmm1\n    ret\n"}, "invalid scalar SSE2 instruction")
         case("unknown_feature", 'asm "./one.asm" requires("neon")\nfun f(): i64 { ret 0 }\n',
              {"one.asm": "f:\n    ret\n"}, "unsupported CPU feature")
         case("wrong_arg", 'asm "./one.asm" requires("sha")\nfun f(a: str): i64 { ret 0 }\n',
