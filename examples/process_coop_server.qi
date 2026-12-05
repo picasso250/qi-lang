@@ -1,0 +1,221 @@
+# Standalone proof: schedule a child process and keep accepting HTTP requests.
+# This is a manual per-connection state machine, NOT language async/await.
+import "std/os"
+import "std/net"
+import "std/bytes"
+import "std/process"
+import "../lib/http"
+import "../lib/netpoll"
+
+type Client {
+    stream: net.TcpStream
+    header: bytes.Buffer
+    output: list[u8]
+    sent: i64
+    state: i64
+    started: i64
+    child: option[process.Child]
+    terminated: bool
+}
+
+fun response(status: i64, reason: str, body: str): list[u8] {
+    let text = "HTTP/1.1 " + itoa(status) + " " + reason + "\r\n"
+    text += "Content-Type: text/plain; charset=utf-8\r\n"
+    text += "Content-Length: " + itoa(body.len) + "\r\n"
+    text += "Connection: close\r\n\r\n"
+    text += body
+    ret bytes(text)
+}
+
+fun finish(c: Client, status: i64, reason: str, body: str): Client {
+    c.output = response(status, reason, body)
+    c.sent = 0
+    c.started = os.unix_ms() ?? c.started
+    c.state = 2
+    ret c
+}
+
+fun close_client(c: Client): Client {
+    if c.state != -1 {
+        c.stream.close() ?? eprintln("process demo socket close failed")
+        c.state = -1
+    }
+    ret c
+}
+
+fun enter_request(c: Client, executable: str): Client {
+    let request = match http.parse_request(c.header.to_text()) {
+        ok(value) => value
+        err(e) => ret finish(c, 400, "Bad Request", "bad request\n")
+    }
+    if request.method != "GET" {
+        ret finish(c, 405, "Method Not Allowed", "method not allowed\n")
+    }
+    if request.target == "/health" {
+        ret finish(c, 200, "OK", "ok\n")
+    }
+    if request.target == "/slow" {
+        let child = match process.spawn(executable, []) {
+            ok(value) => value
+            err(e) => ret finish(c, 500, "Internal Server Error", "spawn failed\n")
+        }
+        c.child = some(child)
+        c.started = os.unix_ms() ?? c.started
+        c.state = 1
+        println("QI_PROCESS_SPAWNED")
+        ret c
+    }
+    ret finish(c, 404, "Not Found", "not found\n")
+}
+
+fun step(c: Client, ready: netpoll.Ready, now: i64, executable: str): Client {
+    if ready.error { ret close_client(c) }
+    if c.state == 1 {
+        let child = match c.child {
+            some(value) => value
+            none => ret close_client(c)
+        }
+        # No sleep, no blocking wait: other connections progress each poll.
+        let observed = match child.try_wait() {
+            ok(result) => result
+            err(e) => ret close_client(c)
+        }
+        match observed {
+            some(code) => {
+                child.close() ?? eprintln("process demo handle close failed")
+                c.child = none
+                if code == 0 {
+                    c = finish(c, 200, "OK", "slow-done\n")
+                } else {
+                    c = finish(c, 500, "Internal Server Error", "child nonzero exit\n")
+                }
+            }
+            none => {
+                if now - c.started > 16000 && !c.terminated {
+                    child.kill() ?? eprintln("process demo kill failed")
+                    c.terminated = true
+                }
+            }
+        }
+    }
+    if c.state != 1 && now - c.started > 3000 { ret close_client(c) }
+    if c.state == 0 && ready.readable {
+        let buf = list_fill(1024, u8(0))
+        let observed = match netpoll.try_read(c.stream, buf) {
+            ok(result) => result
+            err(e) => ret close_client(c)
+        }
+        match observed {
+            none => {}
+            some(n) => {
+                if n == 0 { ret close_client(c) }
+                c.started = now
+                for i in 0..n {
+                    c.header.append_byte(buf[i])
+                    if c.header.len() > 8192 {
+                        c = finish(c, 431, "Request Header Fields Too Large", "too large\n")
+                        break
+                    }
+                    if c.header.ends_with("\r\n\r\n") {
+                        c = enter_request(c, executable)
+                        break
+                    }
+                }
+            }
+        }
+    }
+    if c.state == 2 && ready.writable {
+        let count = match netpoll.try_write(c.stream, c.output[c.sent..]) {
+            ok(value) => value
+            err(e) => ret close_client(c)
+        }
+        match count {
+            none => {}
+            some(n) => {
+                if n == 0 { ret close_client(c) }
+                c.sent += n
+                c.started = now
+            }
+        }
+    }
+    ret c
+}
+
+fun main(): void {
+    let args = os.args()
+    assert(args.len >= 2, "expected child executable path")
+    let executable = args[1]
+    let listener = net.listen("127.0.0.1", 0) ?? panic("listen failed")
+    netpoll.set_nonblocking(listener.fd) ?? panic("nonblocking failed")
+    let bound = listener.local_port() ?? panic("port failed")
+    println("QI_ASYNC_PROCESS_LISTEN " + itoa(bound))
+    let clients: list[Client] = []
+    let served = 0
+    let peak = 0
+    for served < 3 {
+        let watches: list[netpoll.Watch] = [
+            netpoll.Watch { fd: listener.fd, read: clients.len < 100, write: false }
+        ]
+        for c in clients {
+            push(watches, netpoll.Watch {
+                fd: c.stream.fd,
+                read: c.state == 0,
+                write: c.state == 2
+            })
+        }
+        let events = netpoll.wait(watches, 20) ?? panic("poll failed")
+        let now = os.unix_ms() ?? panic("clock failed")
+        if events[0].readable {
+            for attempts in 0..16 {
+                let offered = netpoll.try_accept(listener) ?? panic("accept failed")
+                match offered {
+                    none => break
+                    some(stream) => {
+                        if clients.len >= 100 {
+                            stream.close() ?? eprintln("client close failed")
+                            break
+                        }
+                        netpoll.set_nonblocking(stream.fd) ?? panic("socket mode failed")
+                        push(clients, Client {
+                            stream: stream,
+                            header: bytes.new_buffer(),
+                            output: [],
+                            sent: 0,
+                            state: 0,
+                            started: now,
+                            child: none,
+                            terminated: false
+                        })
+                    }
+                }
+            }
+        }
+        if clients.len > peak { peak = clients.len }
+        let live: list[Client] = []
+        for i in 0..watches.len - 1 {
+            let c = step(clients[i], events[i + 1], now, executable)
+            if c.state == -1 { continue }
+            if c.state == 2 && c.sent == c.output.len {
+                close_client(c)
+                served += 1
+                continue
+            }
+            push(live, c)
+        }
+        for i in watches.len - 1..clients.len { push(live, clients[i]) }
+        clients = live
+    }
+    for c in clients {
+        close_client(c)
+        match c.child {
+            some(child) => {
+                child.kill() ?? eprintln("process cleanup kill failed")
+                # No blocking child waits in the event loop; the demo's normal
+                # path has already reaped the slow child before exiting.
+            }
+            none => {}
+        }
+    }
+    listener.close() ?? panic("listener close failed")
+    println("QI_ASYNC_PROCESS_DONE served=" + itoa(served) + " peak=" + itoa(peak))
+}

@@ -1,6 +1,6 @@
 # Qi standard-library source root (M9.1)
 
-`import "std/bytes"`, `import "std/fs"`, `import "std/os"`, `import "std/net"`, `import "std/flag"`,
+`import "std/bytes"`, `import "std/fs"`, `import "std/os"`, `import "std/process"`, `import "std/net"`, `import "std/flag"`,
 `import "std/encoding/csv"`, `import "std/encoding/base64"` and
 `import "std/encoding/json"` load ordinary Qi packages from `std/` next to the
 compiler installation root (`build/qi.exe` -> `../std/`).
@@ -29,6 +29,15 @@ The output is derived from source declarations (including generic templates),
 not a separate documentation database. Function bodies and private declarations
 are omitted. `qi doc` is a parse-level API view, not a substitute for `qi check`
 or runtime tests. For details, read the shipped `std/` source directly.
+
+## `std/process`: nonblocking child lifetime
+
+`import "std/process"` provides `spawn(executable, args)`,
+`Child.try_wait(): !option[i64]`, `Child.kill()` and `Child.close()`.
+A child must be reaped before it can be closed. This is a minimal pollable
+process handle, **not** asynchronous stdout capture, a job scheduler, or a
+process-tree manager. Windows and QEMU Linux native tests are available;
+see [`process/README.md`](process/README.md).
 
 ## `std/net`: synchronous IPv4 TCP
 

@@ -1,0 +1,60 @@
+# Linux x86-64: fork/execve and wait4(WNOHANG); no libc.
+# Failed execve exits 127; this initial minimal API does NOT distinguish
+# it from an application that itself exits with status 127.
+fun cstring(s: str): list[u8] {
+    let buf = bytes(s)
+    push(buf, u8(0))
+    ret buf
+}
+
+fun put_u64(buf: list[u8], at: i64, value: i64): void {
+    for i in 0..8 { buf[at + i] = u8((value >> (i * 8)) & 255) }
+}
+
+fun get_u32(buf: list[u8], at: i64): i64 {
+    let value = 0
+    for i in 0..4 { value = value | (i64(buf[at + i]) << (i * 8)) }
+    ret value
+}
+
+fun platform_spawn(executable: str, args: list[str]): !i64 {
+    # Keep all C strings and pointer array live until fork / execve.
+    let keep: list[list[u8]] = []
+    let exe = cstring(executable)
+    push(keep, exe)
+    let pointers = list_fill((args.len + 2) * 8, u8(0))
+    put_u64(pointers, 0, ptr(exe.data))
+    for i in 0..args.len {
+        let value = cstring(args[i])
+        push(keep, value)
+        put_u64(pointers, (i + 1) * 8, ptr(value.data))
+    }
+    let pid = syscall(57)
+    if pid < 0 { err Error.Os(pid) }
+    if pid == 0 {
+        syscall(59, exe.data, pointers.data, __os_envp())
+        syscall(231, 127)  # _exit(127)
+        exit(127)
+    }
+    ret pid
+}
+
+fun platform_try_wait(pid: i64): !option[i64] {
+    let raw = list_fill(8, u8(0))
+    let rc = syscall(61, pid, raw.data, 1, 0)  # wait4(..., WNOHANG)
+    if rc == 0 || rc == -4 { ret none }  # still running or EINTR
+    if rc < 0 { err Error.Os(rc) }
+    let status = get_u32(raw, 0)
+    let signal = status & 127
+    if signal != 0 { ret some(128 + signal) }
+    ret some((status >> 8) & 255)
+}
+
+fun platform_kill(pid: i64): !void {
+    let rc = syscall(62, pid, 9)  # SIGKILL
+    if rc < 0 { err Error.Os(rc) }
+    ret
+}
+
+# wait4 already reaped the child. No OS handle remains.
+fun platform_close(pid: i64): !void { ret }

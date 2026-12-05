@@ -43,10 +43,14 @@ The test starts the server on an ephemeral port on `127.0.0.1` and runs:
 | A GET /slow, 10-second Qi child | 10.132 s | 10.048 s | Peer closed without response |
 | B GET /health while A runs | 10.132 s | 10.048 s | HTTP 200 |
 
-A's drop is a **second bug** in the current prototype: the 3-second
-`last_ms` client idle timeout includes time spent executing its handler;
-after the 10-second synchronous child returns, A is classified as idle
-before its response can be written.
+**After idle-clock fix:** A 10.057 s / HTTP 200; B 10.057 s / HTTP 200.
+
+The initial trials exposed a **second bug**: the 3-second inactivity timeout
+also counted time spent executing a handler and closed A without a response.
+The cooperative server now subtracts handler execution time from its logical
+idle clock. A subsequent Windows native run returned **HTTP 200 for A** after
+10.057 s; B still waited **10.057 s**. Thus the timeout issue is fixed,
+but the synchronous handler remains a blocking counterexample.
 
 **Conclusion:** nonblocking socket readiness alone does not make blocking
 handlers concurrent. `serve_cooperative` calls the handler directly inside

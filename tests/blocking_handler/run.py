@@ -115,19 +115,13 @@ def main():
             assert not isinstance(slow, Exception), slow
             a_elapsed, a_status, a_body = slow
             assert a_elapsed >= 8.0, f"real external child did not wait ten seconds: {a_elapsed:.3f}s"
-            if isinstance(a_status, int):
-                assert a_status == 200 and a_body == b"slow-done\n", (a_status, a_body)
-            else:
-                assert a_status == "peer closed without response", a_status
+            assert a_status == 200 and a_body == b"slow-done\n", (a_status, a_body)
             assert proc.poll() is None, "experimental server crashed"
 
             print(f"EXPERIMENT /slow (A): {a_elapsed:.3f}s; outcome={a_status}", flush=True)
             print(f"EXPERIMENT /health (B, sent while A runs): {b_elapsed:.3f}s, HTTP {b_status}", flush=True)
             print("PASS: synchronous external process blocks all cooperative HTTP handlers", flush=True)
-            if not isinstance(a_status, int):
-                print("FINDING: slow handler's own response was dropped after exceeding idle timeout", flush=True)
-            else:
-                print("FINDING: slow handler completed, but unrelated B still waited for it", flush=True)
+            print("FINDING: A now completes (idle-clock fixed), but unrelated B still waited", flush=True)
             print("Both Windows PE and Linux ELF built; only native host was executed", flush=True)
         finally:
             if proc.poll() is None:

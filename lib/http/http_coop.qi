@@ -20,6 +20,7 @@ type CoopClient {
     sent: i64
     state: i64
     last_ms: i64
+    handler_pause_ms: i64
 }
 
 fun coop_close(c: CoopClient): CoopClient {
@@ -73,7 +74,13 @@ fun coop_process(c: CoopClient, handler: fun(Request): Response): CoopClient {
     if request.method != "GET" && request.method != "HEAD" && request.method != "POST" {
         ret coop_error(c, 405)
     }
-    ret coop_reply(c, handler(request), request.method == "HEAD")
+    # A synchronous handler blocks the event loop. Do not count its own
+    # execution duration as client inactivity when processing resumes.
+    let started = os.unix_ms() ?? 0
+    let answer = handler(request)
+    let ended = os.unix_ms() ?? started
+    if ended > started { c.handler_pause_ms += ended - started }
+    ret coop_reply(c, answer, request.method == "HEAD")
 }
 
 fun coop_step(c: CoopClient, ready: netpoll.Ready, now: i64, handler: fun(Request): Response): CoopClient {
@@ -156,6 +163,7 @@ pub fun serve_cooperative(listener: net.TcpListener, expected: i64, handler: fun
     defer { coop_close_all(clients) }
     let served = 0
     let peak = 0
+    let handler_pause_total = 0
     for expected == 0 || served < expected {
         let watches: list[netpoll.Watch] = [
             netpoll.Watch { fd: listener.fd, read: clients.len < 180, write: false }
@@ -166,7 +174,9 @@ pub fun serve_cooperative(listener: net.TcpListener, expected: i64, handler: fun
             })
         }
         let ready = netpoll.wait(watches, 100)?
-        let now = os.unix_ms()?
+        # Logical idle clock excludes time spent inside synchronous callbacks.
+        # Without this, a long handler incorrectly times out all other sockets.
+        let now = os.unix_ms()? - handler_pause_total
         if ready[0].error { err netpoll.Error.InvalidFd }
         if ready[0].readable {
             for attempts in 0..32 {
@@ -209,7 +219,8 @@ pub fun serve_cooperative(listener: net.TcpListener, expected: i64, handler: fun
                                 output: [],
                                 sent: 0,
                                 state: 0,
-                                last_ms: now
+                                last_ms: now,
+                                handler_pause_ms: 0
                             })
                             err(e) => {
                                 eprintln("HTTP cooperative socket nonblocking failed")
@@ -224,6 +235,8 @@ pub fun serve_cooperative(listener: net.TcpListener, expected: i64, handler: fun
         let live: list[CoopClient] = []
         for i in 0..watches.len - 1 {
             let c = coop_step(clients[i], ready[i + 1], now, handler)
+            handler_pause_total += c.handler_pause_ms
+            c.handler_pause_ms = 0
             if c.state == -1 { continue }
             if c.state == 2 && c.sent == c.output.len {
                 coop_close(c)
