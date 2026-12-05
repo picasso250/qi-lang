@@ -1,0 +1,40 @@
+# Linux x86-64 raw fcntl and poll syscalls. struct pollfd is 8 bytes.
+fun put32(buf: list[u8], offset: i64, value: i64): void {
+    for i in 0..4 { buf[offset + i] = u8((value >> (8 * i)) & 255) }
+}
+
+fun get16(buf: list[u8], offset: i64): i64 {
+    ret i64(buf[offset]) | (i64(buf[offset + 1]) << 8)
+}
+
+fun platform_nonblocking(fd: i64): !void {
+    let flags = syscall(72, fd, 3)  # fcntl(F_GETFL)
+    if flags < 0 { err Error.Os(flags) }
+    let rc = syscall(72, fd, 4, flags | 2048)  # fcntl(F_SETFL, O_NONBLOCK)
+    if rc < 0 { err Error.Os(rc) }
+    ret
+}
+
+fun platform_wait(watches: list[Watch], timeout_ms: i64): !list[Ready] {
+    let pfds = list_fill(watches.len * 8, u8(0))
+    for i in 0..watches.len {
+        let offset = i * 8
+        put32(pfds, offset, watches[i].fd)
+        let flags = 0
+        if watches[i].read { flags = flags | 1 }  # POLLIN
+        if watches[i].write { flags = flags | 4 }  # POLLOUT
+        pfds[offset + 4] = u8(flags)
+    }
+    let rc = syscall(7, pfds.data, watches.len, timeout_ms)  # poll
+    if rc < 0 { err Error.Os(rc) }
+    let out: list[Ready] = []
+    for i in 0..watches.len {
+        let bits = get16(pfds, i * 8 + 6)
+        push(out, Ready {
+            readable: (bits & 1) != 0 || (bits & 16) != 0 || (bits & 8192) != 0,
+            writable: (bits & 4) != 0,
+            error: (bits & 40) != 0
+        })
+    }
+    ret out
+}
