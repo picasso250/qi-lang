@@ -1,0 +1,2 @@
+extern "kernel32.dll" fun GetCurrentProcessId(): i64
+fun main(): void { println(itoa(GetCurrentProcessId())) }

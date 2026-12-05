@@ -1,0 +1,10 @@
+import "pkg_a"
+import "pkg_b"
+extern "kernel32.dll" fun GetCurrentProcessId(): i64
+fun main(): void {
+    let a = pkg_a.pid_a()
+    let b = pkg_b.pid_b()
+    let own = GetCurrentProcessId()
+    assert(a > 0 && a == b && own == a)
+    println("EXTERN_DEDUP_OK")
+}

@@ -6,6 +6,9 @@ _host_os_bytes:
 _host_os_obj:
     dq _host_os_bytes
     dq 5
+; Kernel-provided envp vector on the original initial stack.
+_os_envp_ptr:
+    dq 0
 
 section .text
 
@@ -16,6 +19,9 @@ _rt_init:
     mov rbp, rsp
     sub rsp, 32
     mov [rbp-8], rcx
+    mov rdx, [rcx]                   ; argc
+    lea r8, [rcx+rdx*8+16]          ; address of envp[0] after argv NULL
+    mov [_os_envp_ptr], r8
     and rcx, -8
     mov [_gc_stack_high], rcx
     call _gc_init
@@ -120,6 +126,10 @@ _os_arena_commit_fail:
     ret
 
 ; ── _rt_exit: terminate process with exit code in rcx ──
+_os_envp:
+    mov rax, [_os_envp_ptr]
+    ret
+
 _rt_exit:
     mov rdi, rcx
     mov eax, 231            ; sys_exit_group

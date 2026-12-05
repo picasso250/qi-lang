@@ -611,6 +611,18 @@ fun merge_closures(out: AstProgram, ast: AstProgram): i64 {
     }
     ret 0
 }
+# Different packages may import the same ABI symbol. A single PE/ELF symbol can
+# have multiple package-scoped declarations only when they agree on DLL and ABI.
+# Parameter names and visibility do not affect the external calling convention.
+fun extern_abi_equal(a: AstExternDef, b: AstExternDef): bool {
+    if a.library != b.library || a.type_name != b.type_name || a.params.len != b.params.len {
+        ret false
+    }
+    for i in 0..a.params.len {
+        if a.params[i].type_name != b.params[i].type_name { ret false }
+    }
+    ret true
+}
 fun merge_one_diags(out: AstProgram, ast: AstProgram, is_main_file: i64, bag: DiagBag): i64 {
     let i = 0
     for i < ast.externs.len {
@@ -624,15 +636,25 @@ fun merge_one_diags(out: AstProgram, ast: AstProgram, is_main_file: i64, bag: Di
         }
         let j = 0
         for j < out.externs.len {
-            if out.externs.data[j].name == decl.name {
-                let d = diag_new("E0201", decl.file, decl.line, decl.col)
-                diag_msg(d, decl.end_col, "duplicate extern function '" + decl.name + "'")
-                diag_push(bag, d)
-                dup = 1
+            let existing = out.externs.data[j]
+            if existing.name == decl.name {
+                if existing.pkg == decl.pkg {
+                    let d = diag_new("E0201", decl.file, decl.line, decl.col)
+                    diag_msg(d, decl.end_col, "duplicate extern function '" + decl.name + "' in package '" + decl.pkg + "'")
+                    diag_push(bag, d)
+                    dup = 1
+                } else if !extern_abi_equal(existing, decl) {
+                    let d = diag_new("E0201", decl.file, decl.line, decl.col)
+                    diag_msg(d, decl.end_col, "conflicting extern ABI for '" + decl.name + "': DLL, return type or parameters differ")
+                    diag_push(bag, d)
+                    dup = 1
+                }
             }
             j = j + 1
         }
         if dup == 0 {
+            # Keep one declaration per package for correct package-local name
+            # resolution. PE imports and emitted extern directives dedup by name.
             push(out.externs, decl)
         }
         i = i + 1

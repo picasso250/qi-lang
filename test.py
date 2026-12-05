@@ -12,7 +12,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parent
 COMPILER = ROOT / "build" / ("qi" if sys.platform.startswith("linux") else "qi.exe")
-SELF_HOSTED_SUITES = ("self_contained", "examples", "e2e", "assembler", "m1", "m2", "m3", "m4", "ffi_callback", "m5", "m5_2", "m5_3", "m6_1", "m6_2", "floats", "stdlib", "m8", "m9", "m9_2", "bitops", "compound_assign", "generics", "open_error", "metrics", "contracts", "map_pairs", "m10", "docs")
+SELF_HOSTED_SUITES = ("self_contained", "examples", "e2e", "assembler", "m1", "m2", "m3", "m4", "ffi_callback", "m5", "m5_2", "m5_3", "m6_1", "m6_2", "floats", "stdlib", "m8", "m9", "m9_2", "bitops", "compound_assign", "generics", "open_error", "metrics", "contracts", "map_pairs", "m10", "docs", "extern_dedup", "os_capture")
 
 
 def run_step(title: str, command: list[str], env: dict[str, str] | None = None) -> bool:
@@ -54,6 +54,8 @@ def main() -> int:
         failed.append("linux_vm/protocol")
 
     if args.linux_vm:
+        if not run_step("Linux VM subprocess capture (QEMU)", [sys.executable, str(ROOT / "tests/os_capture/run.py"), "--linux-vm"], env=env):
+            failed.append("os_capture/linux_vm")
         if not run_step("Linux VM integration (QEMU, clean poweroff)",
                         [sys.executable, str(ROOT / "tests/linux_vm/run.py"),
                          "--compiler", str(COMPILER)]):

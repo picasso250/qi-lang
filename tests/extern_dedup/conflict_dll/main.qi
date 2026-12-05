@@ -1,0 +1,3 @@
+import "../pkg_a"
+extern "not-a-real.dll" fun GetCurrentProcessId(): i64
+fun main(): void { println(itoa(pkg_a.pid_a())) }
