@@ -12,6 +12,7 @@ qi fmt [--check] <file | directory>...
 qi doc [--target windows|linux] std/<package>  # public API signatures only
 ```
 
+- Optional `qi.json` at the project root: `{"deps":{"http":{"repo":"github.com/example/qi-http","rev":"<40-hex-commit>"}}}`. Bare `import "http"` resolves a pinned cached dependency; if a same-named local directory exists, import is ambiguous (E0505). `import "./http"` selects local. Compiler never fetches; default cache `<project>/.qi/pkg/`, override with `--pkg-cache PATH`. External sources have their own qi.json scopes; exact-revision conflicts fail. `qi fetch` is not yet implemented.
 - `qi check` exits 0 with `OK` or gives line/column/type/hint diagnostics; `--error-format=json` is available. `qi build` needs `fun main(): void`; `qi test` runs `test "description" { ... }`, including `*_test.qi` in packages. For cross-target tests, use `--emit-only`. `qi fmt` rewrites files (`--check` only checks).
 - Fix the *first meaningful diagnostic*, then check again. Test real behavior, including failures. No JavaScript/Python runtime dependency: Qi generates native Windows PE or static Linux ELF; Stage 1 is frozen.
 

@@ -5,3 +5,6 @@ __pycache__/
 *.obj
 a.asm
 qi-docs-*/
+
+# Offline external Qi package source cache (never commit downloaded repositories)
+.qi/pkg/
