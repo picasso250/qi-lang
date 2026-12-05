@@ -268,6 +268,28 @@ python test.py --linux-vm
 python tests/linux_vm/run.py --program tests/m10/divzero.qi --expected-exit 1
 ```
 
+## Optional pinned external Qi source dependencies (offline)
+
+Put a `qi.json` next to your root sources:
+
+```json
+{"deps":{"http":{"repo":"github.com/example/qi-http","rev":"0123456789abcdef0123456789abcdef01234567"}}}
+```
+
+Qi source then uses `import "http"` or `import "http/router"`; build/check/test
+resolve the *exact* source revision from `<project>/.qi/pkg/<repo>@<rev>/`
+(or `--pkg-cache PATH`). To use a shared cache, pass the same `--pkg-cache`
+path for all projects. **The compiler never downloads anything or invokes
+Git.** An explicit `qi fetch` helper is not implemented yet; populate the
+cache yourself with the pinned commit, and verify its content before use.
+
+Bare `import "util"` remains a local import if `util` is not in that scope's
+`qi.json`. When both a local directory and declared external alias exist, Qi
+reports E0505 rather than choosing silently. Use `import "./util"` to make a
+local import explicit. Dependency repositories have their own aliases and
+transitive pinned manifests; conflicting revisions of the same repository
+are rejected. See [DESIGN.md](DESIGN.md) for the exact namespace contract.
+
 ## Standard library reference
 
 Browse the [**Qi standard library API documentation**](docs/stdlib.html) — a

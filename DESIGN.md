@@ -180,6 +180,19 @@ fun describe(e: Expr): str {
   }
   ```
 
+#### 第三方源码包：`qi.json`（M11，离线解析已实现）
+
+- `import "std/net"` 始终是随附标准库；`import "./local"` / `import "../lib"` 是显式本地路径。
+- 其他裸路径保持已有本地目录导入语义；**仅在该作用域的 `qi.json` 中有相同短名登记**时才解析为外部依赖。若本地目录也存在，报 `E0505`，不设静默覆盖优先级。明确使用 `./local` 可选择本地。
+- 项目根 `qi.json` 是严格 JSON，只允许 `deps` 映射，每项仅允许 `repo` 与 `rev`：
+  ```json
+  {"deps":{"http":{"repo":"github.com/example/qi-http","rev":"0123456789abcdef0123456789abcdef01234567"}}}
+  ```
+- `repo` 是不含 `..`、反斜杠与特殊字符的域名路径；`rev` 是完整小写 40 位十六进制 Git commit。源码写 `import "http"` 或 `import "http/router"`；仓库来源与版本**只写在配置里**，不写进 `.qi` 文件。
+- 读取缓存默认 `<项目根>/.qi/pkg/<repo>@<rev>/`；可通过 `--pkg-cache PATH` 指定共享缓存根。`qi check/build/test/doc` **只读本地源码，永不调用 Git 或联网**；缓存缺失报可执行的诊断。`qi fetch` 仍未实现，当前需自行将指定 commit 放入缓存。缓存目录名称不是哈希校验：使用者需确保其内容确实对应登记的 commit。
+- 被导入的外部仓库有自己的 `qi.json` 作用域；其中裸包名不继承调用者别名。本地目录只在对应仓库内解析。传递依赖精确到 commit；同一 `repo` 遇不同 `rev` 时明确报冲突，不自动选择或求解 SemVer。
+- 包与可见性机制保持不变；这不是新的语言关键字或构建脚本机制。不执行任何第三方安装钩子。
+
 ### 3.7 一等测试与轻量契约
 
 - **一等测试块**：直接写在源码或 `*_test.qi` 中，由 `qi test` 毫秒级编译并执行，常规 `qi build` 自动剥离：
