@@ -1,0 +1,11 @@
+import "./math"
+
+fun main(): void {
+    assert(math.asm_add(19, 23) == 42, "ASM addition")
+    assert(math.asm_twice(21) == 42, "ASM second function from same file")
+    assert(math.asm_ror32(0x12345678, 8) == 0x78123456, "x64 ror")
+    assert(math.asm_ror32(0x80000000, 1) == 0x40000000, "x64 ror high bit")
+    assert(math.asm_add3(10, 20, 12) == 42, "third register r8")
+    math.asm_void3(10, 20, 12)
+    println("ASM_OK")
+}

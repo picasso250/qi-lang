@@ -21,6 +21,19 @@ python test.py                                            # all language and com
 .\build\qi.exe test path\to\file_with_tests.qi
 ```
 
+## Native assembly functions
+
+Qi supports typed declarations backed by a local x86-64 assembly file:
+
+```qi
+pub asm "./arithmetic.asm"
+    fun asm_add(a: i64, b: i64): i64
+```
+
+The assembly file defines `asm_add:` and returns with `ret`. Relative paths are resolved from the declaring `.qi` source; the same file can provide several functions and is linked once. `qi check` validates source and symbol names; `qi build` links it into native PE or ELF. `qi doc` lists public signatures. See `tests/asm_functions` for end-to-end examples.
+
+Only integer parameters (`i64`) and `i64`/`void` results are supported. On both targets, the internal ABI uses `rcx`, `rdx`, `r8`, `r9` for the first four arguments, returns via `rax`, and requires 32-byte shadow space, 16-byte call-site stack alignment, and preservation of nonvolatile registers. The assembler supports a limited x86-64 instruction subset (including `ror reg, cl`), not yet SHA-NI. **This is unsafe native code:** the author is responsible for memory safety, GC pointer lifetimes and CPU feature checks.
+
 ## SHA-256 (pure Qi)
 
 `import "std/hash/sha256"` provides `digest(list[u8]): list[u8]` (32 bytes),

@@ -289,7 +289,7 @@ fun ft_is_binop(t: FTok, unary: i64): i64 {
     ret 0
 }
 fun ft_space_keyword(x: str): i64 {
-    if x == "import" || x == "pub" || x == "type" || x == "enum" || x == "extern" {
+    if x == "import" || x == "pub" || x == "type" || x == "enum" || x == "extern" || x == "asm" {
         ret 1
     }
     if x == "test" || x == "let" || x == "if" || x == "else" || x == "for" {

@@ -1,0 +1,14 @@
+pub asm "./arithmetic.asm"
+fun asm_add(a: i64, b: i64): i64
+
+pub asm "./arithmetic.asm"
+fun asm_twice(a: i64): i64
+
+pub asm "./arithmetic.asm"
+fun asm_ror32(value: i64, count: i64): i64
+
+pub asm "./arithmetic.asm"
+fun asm_add3(a: i64, b: i64, c: i64): i64
+
+pub asm "./arithmetic.asm"
+fun asm_void3(a: i64, b: i64, c: i64): void
