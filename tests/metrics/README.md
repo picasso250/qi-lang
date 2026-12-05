@@ -14,9 +14,10 @@ subtle platform/overflow differences.
 Run from the repository root:
 
 ```
-python verify.py                     # cached bootstrap + fixed-point + fast Qi behavior gate
-python verify.py --full              # all regressions and real QEMU Linux
-python verify.py --metrics           # additionally verify 45 Go/Rust/Qi runs
+python verify.py                     # cached bridge + byte-identical fixed-point proof
+python test.py                       # all Qi language regressions (requires built compiler)
+python test.py --linux-vm            # same tests plus actual Linux QEMU
+python tests/metrics/measure.py      # optionally compare Go/Rust/Qi source tokens
 python tests/metrics/measure.py --max-qi-growth 0.15  # optional token growth gate
 python tests/metrics/measure.py --write-baseline       # deliberately reset baseline
 ```
@@ -29,9 +30,10 @@ counts, and measured ratios are written to `build/metrics/latest.json`.
 The baseline is `tests/metrics/baseline.json`, and is not changed except by an
 explicit `--write-baseline` run that successfully verifies all 45 executions.
 The standard Qi-only test requires only the stdlib and the built Qi executable.
-A Windows GitHub Actions job runs `python verify.py` automatically on pushes and
-pull requests; it does not require Go/Rust/QEMU or a tokenization dependency.
-Run `--full --metrics` locally when comparing language changes.
+Windows GitHub Actions runs `python verify.py` and `python test.py` as
+separate steps on pushes and pull requests, without requiring Go/Rust/QEMU or a
+tokenization dependency. Run `python tests/metrics/measure.py` separately for
+cross-language comparisons.
 
 **What these numbers mean:**
 
@@ -98,7 +100,8 @@ wall time noisier than LOC, tokens or binary size.
 
 `python build.py` reuses the verified frozen Stage 1 by default, but only
 compiles Stage 2 **once**. The extra Gen 2 compilation and fixed-point check
-are reserved for `verify.py`, `test.py` or `build.py --verify-fixed-point`. Its timing is recorded separately from a genuine
+are reserved for `verify.py`. `test.py` only tests the currently built
+compiler. Cached timing is recorded separately from a genuine
 cold compile (`mode: reused_frozen_stage1` versus `mode: cold`). See
 [`docs/STAGE2.md`](../../docs/STAGE2.md) for the integrity contract.
 

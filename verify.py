@@ -1,64 +1,63 @@
 #!/usr/bin/env python3
-"""Qi development gate: one command, feedback first, reproducibility always.
+"""Verify Qi self-hosting: rebuild Gen 1 and prove Gen 1 == Gen 2.
 
-  python verify.py             # verified Stage 1 reuse + fixed point + quick behavioral gates
-  python verify.py --full      # all tests, cold bootstrap, real Linux QEMU
-  python verify.py --metrics   # quick gate + Go/Rust/Qi token benchmark
-  python verify.py --perf      # quick gate + repeated *real compiler* benchmarks
+Run test.py separately for behavioral tests. --cold rebuilds Stage 0/1.
 """
 from __future__ import annotations
 import argparse
-from pathlib import Path
+from datetime import datetime, timezone
+import json
 import subprocess
 import sys
 import time
 
-ROOT = Path(__file__).resolve().parent
-
-
-def run(name: str, command: list[str]) -> bool:
-    print(f'\n=== VERIFY: {name} ===', flush=True)
-    start = time.perf_counter()
-    result = subprocess.run(command, cwd=ROOT)
-    print(f'{"PASS" if result.returncode == 0 else "FAIL"} {name}: {time.perf_counter()-start:.2f}s', flush=True)
-    return result.returncode == 0
+from build import BUILD, ROOT, STAGE2_SOURCES, EXE_EXT, compile_self, sha256_file
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--full', action='store_true', help='run full self-hosting suite and real Linux QEMU')
-    parser.add_argument('--metrics', action='store_true', help='also verify Go/Rust benchmarks and report token ratios')
-    parser.add_argument('--perf', action='store_true', help='also benchmark native check, code emission and full compilation')
-    parser.add_argument('--reuse-stage1', action='store_true', help='compatibility flag; verified frozen Stage 1 reuse is now the default')
+    parser.add_argument('--cold', action='store_true', help='rebuild the frozen seed and Stage 1 before verifying')
     args = parser.parse_args()
-    if args.full and args.reuse_stage1:
-        parser.error('--full always performs a cold bootstrap; do not combine with --reuse-stage1')
-    if args.full:
-        if not run('full suite + Linux QEMU', [sys.executable, 'test.py', '--linux-vm', '--no-reuse-stage1']):
-            return 1
-    else:
-        build_cmd = [sys.executable, 'build.py', '--verify-fixed-point']
-        if args.reuse_stage1:
-            build_cmd.append('--reuse-stage1')
-        if not run('bootstrap + fixed point', build_cmd):
-            return 1
-        if not run('first-class errors', [sys.executable, 'tests/open_error/run.py']):
-            return 1
-        if not run('language-design behavioral oracle', [sys.executable, 'tests/metrics/run.py']):
-            return 1
-        if not run('cross-package error compatibility', [sys.executable, 'tests/m9_2/run.py']):
-            return 1
-    if args.metrics:
-        if not run('cross-language token density', [sys.executable, 'tests/metrics/measure.py']):
-            return 1
-        if not run('Stage 2 compiler source + AI_SPEC Git token history',
-                   [sys.executable, 'tests/metrics/stage2.py', '--history', '10', '--working-tree']):
-            return 1
-    if args.perf:
-        if not run('real native compiler benchmark (no cache)',
-                   [sys.executable, 'tests/metrics/build_perf.py']):
-            return 1
-    print('\nVERIFIED: all requested gates passed', flush=True)
+    start = time.perf_counter()
+    command = [sys.executable, str(ROOT / 'build.py')]
+    if args.cold:
+        command.append('--cold')
+    print('=== VERIFY: build current Gen 1 ===', flush=True)
+    subprocess.run(command, cwd=ROOT, check=True)
+
+    gen1 = BUILD / 'gen1' / f'qi{EXE_EXT}'
+    gen2 = BUILD / 'gen2' / f'qi{EXE_EXT}'
+    final = BUILD / f'qi{EXE_EXT}'
+    print('=== VERIFY: Gen 1 compiles the same Stage 2 sources ===', flush=True)
+    seconds = compile_self(gen1, gen2, STAGE2_SOURCES)
+    if gen1.read_bytes() != gen2.read_bytes():
+        raise RuntimeError(f'Fixed-point mismatch: gen1={sha256_file(gen1)}, gen2={sha256_file(gen2)}')
+
+    # Publish a verification record only *after* byte comparison succeeds.
+    # Ordinary build.py always records fixed_point: null.
+    report_path = BUILD / 'metrics' / 'bootstrap.json'
+    report = json.loads(report_path.read_text('utf8'))
+    if report.get('schema') != 2 or report.get('fixed_point') is not None:
+        raise RuntimeError('Unexpected build report: expected an unverified schema-2 build')
+    report['fixed_point'] = True
+    report['phase_count'] = 4
+    report['total_seconds'] = round(time.perf_counter() - start, 6)
+    report['measured_at_utc'] = datetime.now(timezone.utc).isoformat()
+    report['stages']['stage2_gen2'] = {
+        'binary': gen2.relative_to(ROOT).as_posix(),
+        'seconds': round(seconds, 6),
+        'cached': False,
+        'bytes': gen2.stat().st_size,
+        'sha256': sha256_file(gen2),
+    }
+    # Gen 2 is byte-identical to the already published Gen 1; no need to
+    # replace the compiler used by subsequent tests.
+    if sha256_file(final) != sha256_file(gen2):
+        raise RuntimeError('Published compiler does not match verified Gen 2')
+    temp = report_path.with_suffix('.tmp')
+    temp.write_text(json.dumps(report, indent=2, ensure_ascii=False) + '\n', encoding='utf8')
+    temp.replace(report_path)
+    print(f'VERIFIED: byte-identical fixed point; {gen2.stat().st_size:,} bytes; {report["total_seconds"]:.3f}s', flush=True)
     return 0
 
 

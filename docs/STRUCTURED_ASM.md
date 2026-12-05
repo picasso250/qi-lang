@@ -59,7 +59,9 @@ format is a possible follow-up, **not implemented in this experiment**.
 python build.py --reuse-stage1
 python tests/metrics/test_structured_asm.py
 python tests/metrics/build_perf.py --runs 5
-python verify.py --full --metrics
+python verify.py --cold
+python test.py --linux-vm
+python tests/metrics/measure.py
 ```
 
 `test_structured_asm.py` compiles five source cases (even sum, interpolated strings, selective errors,
