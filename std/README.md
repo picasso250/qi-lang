@@ -252,3 +252,22 @@ Tests: `python tests/stdlib/json_run.py` (27 in-process tests, PE/ELF builds,
 43 fixed cases, 62 pinned error positions, 29 exact number spellings, 120 random
 documents parsed by Qi and Python in both directions, 149 byte-level fuzz cases,
 5 pinned divergences, 512-deep and 2000-wide round trips).
+
+## `std/sort`: in-place heapsort
+
+Use `sort.sort_generic[i64](xs, less)` with explicit type arguments and a
+`fun(i64, i64): i64` comparator; `str` and other supported element types use
+the same API. `less(a, b)` returns any nonzero value if `a` precedes `b`, and
+zero otherwise, and must define a strict weak order (including transitive
+equivalence). The sort mutates the list, is unstable, takes O(n log n) worst
+case time and O(1) auxiliary space, and the algorithm allocates no scratch
+list. Comparators can have their own side effects or allocations. Strings
+need an explicit comparator; Qi does not provide `<` for `str`.
+
+`sort.sort_i64(xs)` and `sort.sort_by(xs, less)` remain i64-only compatibility
+entry points. Use `sort_generic[T]` for new comparator-based calls; explicit
+type arguments are required because Qi has neither overloading nor inference.
+Currently an imported generic instantiated with a caller-defined struct may
+resolve that type in the library package instead of the caller's package;
+struct sorting works within the defining package but cross-package use is
+blocked by this compiler limitation.

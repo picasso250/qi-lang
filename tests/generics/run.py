@@ -16,6 +16,7 @@ ROOT = Path(__file__).resolve().parents[2]
 HERE = Path(__file__).resolve().parent
 PROGRAMS = (
     ('simple.qi', b'QI_GENERIC_SIMPLE_OK'),
+    ('sort.qi', b'QI_GENERIC_SORT_OK'),
     ('queue.qi', b'QI_GENERIC_QUEUE_OK'),
     ('nested.qi', b'QI_GENERIC_NESTED_OK'),
     ('recursion.qi', b'QI_GENERIC_RECURSION_OK'),

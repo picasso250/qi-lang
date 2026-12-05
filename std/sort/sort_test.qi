@@ -132,3 +132,64 @@ test "comparator receives both arguments in heap order" {
     assert(xs[1] == -1)
     assert(xs[5] == -9)
 }
+
+type SortRecord {
+    key: i64
+    label: str
+}
+
+fun less_int(a: i64, b: i64): i64 {
+    if a < b { ret -1 }
+    ret 0
+}
+
+# UTF-8 byte order, including the prefix case.
+fun less_text(a: str, b: str): i64 {
+    let n = a.len
+    if b.len < n { n = b.len }
+    for i in 0..n {
+        if a[i] < b[i] { ret 1 }
+        if a[i] > b[i] { ret 0 }
+    }
+    if a.len < b.len { ret 1 }
+    ret 0
+}
+
+fun less_record(a: SortRecord, b: SortRecord): i64 {
+    if a.key < b.key { ret 1 }
+    ret 0
+}
+
+test "generic empty and singleton" {
+    let empty: list[i64] = []
+    sort_generic[i64](empty, less_int)
+    assert(empty.len == 0)
+    let one: list[str] = ["only"]
+    sort_generic[str](one, less_text)
+    assert(one.len == 1 && one[0] == "only")
+}
+
+test "generic integers reverse and duplicates" {
+    let xs: list[i64] = [5, 4, 4, 3, 2, 1, 1]
+    sort_generic[i64](xs, less_int)
+    assert(xs.len == 7)
+    assert(xs[0] == 1 && xs[1] == 1 && xs[2] == 2 && xs[3] == 3)
+    assert(xs[4] == 4 && xs[5] == 4 && xs[6] == 5)
+}
+
+test "generic strings in byte order" {
+    let xs: list[str] = ["z", "ab", "a", "", "ab"]
+    sort_generic[str](xs, less_text)
+    assert(xs.len == 5)
+    assert(xs[0] == "" && xs[1] == "a" && xs[2] == "ab")
+    assert(xs[3] == "ab" && xs[4] == "z")
+}
+
+test "generic user records preserve values" {
+    let xs: list[SortRecord] = [SortRecord { key: 3, label: "c" }, SortRecord { key: 1, label: "a" }, SortRecord { key: 2, label: "b" }]
+    sort_generic[SortRecord](xs, less_record)
+    assert(xs.len == 3)
+    assert(xs[0].key == 1 && xs[0].label == "a")
+    assert(xs[1].key == 2 && xs[1].label == "b")
+    assert(xs[2].key == 3 && xs[2].label == "c")
+}

@@ -1,0 +1,31 @@
+import "std/sort"
+
+fun text_less(a: str, b: str): i64 {
+    let n = a.len
+    if b.len < n { n = b.len }
+    for i in 0..n {
+        if a[i] < b[i] { ret 1 }
+        if a[i] > b[i] { ret 0 }
+    }
+    if a.len < b.len { ret 1 }
+    ret 0
+}
+
+fun main(): void {
+    let nums: list[i64] = [3, 1, 2, 1]
+    sort.sort_generic[i64](nums, fun(a: i64, b: i64): i64 {
+        if a < b { ret -1 }
+        ret 0
+    })
+    assert(nums[0] == 1 && nums[1] == 1 && nums[2] == 2 && nums[3] == 3)
+    let words: list[str] = ["z", "aa", "a", ""]
+    sort.sort_generic[str](words, text_less)
+    assert(words[0] == "" && words[1] == "a" && words[2] == "aa" && words[3] == "z")
+    sort.sort_i64(nums)
+    sort.sort_by(nums, fun(a: i64, b: i64): i64 {
+        if a > b { ret 1 }
+        ret 0
+    })
+    assert(nums[0] == 3 && nums[3] == 1)
+    println("QI_GENERIC_SORT_OK")
+}
