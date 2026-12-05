@@ -1,0 +1,56 @@
+# std/hash/crc32: CRC-32/ISO-HDLC (the IEEE 802.3 / zlib polynomial) in plain Qi.
+#
+# Scope: bytes in, one 32-bit checksum out as i64 in 0..4294967295. No files,
+# no streaming object, no table generation at run time, no external dependency.
+#
+# Why i64 instead of u32:
+#   * Qi has no u32, so the register is carried in i64. Every value stored back
+#     into `c` stays in 0..4294967295: the right shift of a non-negative i64 is
+#     the same bits as a u32 logical shift, and XOR with the reflected
+#     polynomial 0xEDB88320 (3988292384) also stays below 2^32.
+#   * `i64(b)` zero-extends a u8, so no sign extension can ever enter the
+#     register. The only 64-bit value that would differ from a u32 machine is
+#     the intermediate shift, and it cannot go negative.
+#   * The final XOR with 0xFFFFFFFF is a plain bit flip in range, so the result
+#     is exactly what a u32 implementation returns, just widened to i64.
+#
+# The polynomial is the reflected form 0xEDB88320, which is what zlib, PNG and
+# Ethernet use. The bit-at-a-time loop is deliberately used instead of a
+# 256-entry table: the table would have to be built or spelled out as 256
+# literals, and the simple loop keeps the source short enough to audit. Speed
+# is about eight shifts per byte, which is fine for a checksum in this library.
+#
+# `update` is exposed because callers reading a file or a network stream in
+# chunks should not have to concatenate everything into one list first. It
+# follows the zlib convention: pass the previous checksum (0 to start) and the
+# next chunk; `checksum(xs)` is exactly `update(0, xs)`.
+
+# Incremental form: folds `data` into `crc`, which is a checksum returned by an
+# earlier call, or 0 for a fresh run. Chaining is order-preserving and equals
+# hashing the concatenation: update(update(0, a), b) == update(0, a ++ b).
+pub fun update(crc: i64, data: list[u8]): i64 {
+    let c = crc ^ 4294967295
+    for b in data {
+        c = c ^ i64(b)
+        for k in 0..8 {
+            if (c & 1) != 0 {
+                c = (c >> 1) ^ 3988292384
+            } else {
+                c = c >> 1
+            }
+        }
+    }
+    ret c ^ 4294967295
+}
+
+# CRC-32 of a byte string. Empty input is 0, as in zlib.
+pub fun checksum(data: list[u8]): i64 {
+    ret update(0, data)
+}
+
+# CRC-32 of the UTF-8 bytes of `s`. This hashes bytes, not code points, so the
+# result matches a CRC over the same text encoded as UTF-8. It is not the same
+# as hashing each character's code point.
+pub fun checksum_str(s: str): i64 {
+    ret update(0, bytes(s))
+}
