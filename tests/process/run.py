@@ -47,6 +47,15 @@ def linux_vm_test(work: Path):
     assert b"PROCESS_NATIVE_OK" in log, log[-3500:]
     print("PASS std/process native Linux QEMU: fork/execve, wait4(WNOHANG), kill, reaping, argv", flush=True)
 
+    fd_code, fd_log = vm.boot_case(
+        "socket_cloexec", SUITE / "net_cloexec_linux.qi", COMPILER, init_elf,
+        token, qemu, kernel, 70, work,
+        extra_sources=[("fdprobe", SUITE / "net_cloexec_child_linux.qi")])
+    assert fd_code == 0, fd_log[-3500:]
+    assert b"QI_PROCESS_SOCK_CLOEXEC_OK" in fd_log, fd_log[-3500:]
+    assert b"QI_PROCESS_CHILD_NO_SOCKET_OK" in fd_log, fd_log[-3500:]
+    print("PASS Linux QEMU TCP socket/listener/accepted fd CLOEXEC across execve", flush=True)
+
 
 def main():
     assert COMPILER.exists(), f"compiler missing: {COMPILER}"

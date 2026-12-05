@@ -11,9 +11,9 @@ Only one owner should operate on and close each Child; this API has no implicit 
 
 ### Platforms
 
-Windows x64 uses CreateProcessW, WaitForSingleObject(0), GetExitCodeProcess, TerminateProcess and CloseHandle. It uses UTF-16 executable paths, conventional CRT argv quoting, CREATE_NO_WINDOW, and non-inherited handles. Windows processes can define their own argument parser; Qi's current Windows `os.args()` only guarantees basic quoted arguments, not all embedded escaped quotes.
+Windows x64 uses CreateProcessW, WaitForSingleObject(0), GetExitCodeProcess, TerminateProcess and CloseHandle. It uses UTF-16 executable paths, conventional CRT argv quoting, CREATE_NO_WINDOW, and non-inherited handles. After a failed TerminateProcess, kill checks whether the process has already exited to avoid reporting a false termination error. Windows processes can define their own argument parser; Qi's current Windows `os.args()` only guarantees basic quoted arguments, not all embedded escaped quotes. Do not assume the argv encoding applies to cmd.exe, .bat files, or custom parsers.
 
-Linux x86-64 uses fork/execve, wait4(WNOHANG), and kill(SIGKILL). Inherited environment, current directory and stdio. **Failed execve exits 127**, which currently cannot be distinguished from a program that returns 127 itself.
+Linux x86-64 uses fork/execve, wait4(WNOHANG), and kill(SIGKILL). Inherited environment, current directory and stdio. Qi TCP sockets are now created and accepted with close-on-exec, so they are **not** inherited by the executed child program (other unrelated file descriptors may still be inherited). **Failed execve exits 127**, which currently cannot be distinguished from a program that returns 127 itself.
 
 Neither target captures stdout/stderr, exposes pipes, supports cwd/env overrides, automatically kills descendants, or sets timeouts. `std/os` blocking capture remains available separately. Windows native tested; Linux tested natively in a QEMU virtual machine with the real Linux kernel.
 
@@ -23,12 +23,12 @@ Run from Qi root after `python build.py`:
 
 ```powershell
 python tests/process/run.py
-python tests/process/run.py --linux-vm  # native Linux under QEMU
-python tests/process_coop/run.py
+python tests/process/run.py --linux-vm  # native Linux + TCP close-on-exec under QEMU
+python tests/process_coop/run.py     # also tests cancel/disconnect/child reap
 python tests/blocking_handler/run.py
 ```
 
-The last two run independent 10-second child processes on loopback and compare different scheduling strategies. `examples/process_coop_server.qi` is an explicit manual state machine, **not a generic asynchronous HTTP framework**. It is intentionally not production-ready: it lacks process-tree cleanup, stdout capture, client disconnect cancellation, TLS, and a general deferred Handler API.
+The last two run independent 10-second child processes on loopback and compare different scheduling strategies. `examples/process_coop_server.qi` is an explicit manual state machine, **not a generic asynchronous HTTP framework**. It now detects client cancellation during process execution, asynchronously kills the child, retains its handle until wait/reap/close, and drains remaining children at shutdown. This is exercised with a TCP RST regression. It is intentionally not production-ready: it lacks process-tree cleanup, stdout capture, TLS, and a general deferred Handler API. It treats a read-side EOF during an active child as cancellation, even if the peer only half-closed its send side.
 
 First Windows observations on 2026-12-05:
 
