@@ -1,0 +1,158 @@
+# Qi Step 4: retain last successful ai-quota JSON snapshot and decode in Qi.
+# CLI is read-only and does NOT send model prompts. WorkBuddy has credits, not %.
+import "std/encoding/json"
+import "std/fs"
+import "std/os"
+import "../proc"
+
+pub type Snapshot {
+    agy: i64  # minimum usable weekly AGY bucket, or -1
+    codex: i64  # weekly snapshot, or -1
+    gemini: i64  # weekly browser snapshot, or -1
+    workbuddy_credits: str  # exact numeric text, not a percentage
+    agy_source: str
+    codex_note: str
+    gemini_source: str
+    workbuddy_source: str
+    generated: str
+}
+
+fun json_field(value: json.Value, name: str): json.Value {
+    ret value.get(name) ?? json.Value.Null
+}
+
+fun text_field(value: json.Value, name: str): str {
+    ret json_field(value, name).as_str() ?? ""
+}
+
+fun num_field(value: json.Value, name: str): i64 {
+    let node = json_field(value, name)
+    match node.as_f64() {
+        some(value) => {
+            let percent = i64(value)
+            if percent < 0 { ret 0 }
+            if percent > 100 { ret 100 }
+            ret percent
+        }
+        none => ret -1
+    }
+}
+
+fun weekly_percent(service: json.Value): i64 {
+    let windows = json_field(service, "windows").as_array() ?? []
+    for w in windows {
+        if text_field(w, "window") == "weekly" {
+            ret num_field(w, "remaining_percent")
+        }
+    }
+    ret -1
+}
+
+fun minimum_agy_weekly(service: json.Value): i64 {
+    let groups = json_field(service, "groups").as_array() ?? []
+    let lowest = -1
+    for group in groups {
+        let windows = json_field(group, "windows").as_array() ?? []
+        for w in windows {
+            if text_field(w, "window") == "weekly" {
+                let pct = num_field(w, "remaining_percent")
+                if pct >= 0 && (lowest < 0 || pct < lowest) { lowest = pct }
+            }
+        }
+    }
+    ret lowest
+}
+
+pub fun decode(text: str): !Snapshot {
+    let root = json.parse(text)?
+    if root.kind() != "object" {
+        err json.Error.InvalidLiteral { offset: 0, line: 1, column: 1 }
+    }
+    let agy = json_field(root, "agy")
+    let codex = json_field(root, "codex")
+    let gemini = json_field(root, "gemini")
+    let wb = json_field(root, "workbuddy")
+    let credits = json_field(wb, "remaining_credits").as_number_text() ?? ""
+    ret Snapshot {
+        agy: minimum_agy_weekly(agy),
+        codex: weekly_percent(codex),
+        gemini: weekly_percent(gemini),
+        workbuddy_credits: credits,
+        agy_source: text_field(agy, "source"),
+        codex_note: text_field(codex, "note"),
+        gemini_source: text_field(gemini, "source"),
+        workbuddy_source: text_field(wb, "source"),
+        generated: text_field(root, "generated_at")
+    }
+}
+
+fun unknown(): Snapshot {
+    ret Snapshot {
+        agy: -1,
+        codex: -1,
+        gemini: -1,
+        workbuddy_credits: "",
+        agy_source: "",
+        codex_note: "",
+        gemini_source: "",
+        workbuddy_source: "",
+        generated: ""
+    }
+}
+
+pub fun snapshot_path(): str {
+    let test_override = os.getenv("QI_GUI_QUOTA_SNAPSHOT") ?? ""
+    if test_override.len > 0 { ret test_override }
+    let dir = os.getenv("LOCALAPPDATA") ?? ""
+    if dir.len == 0 { ret "qi-quota-snapshot.json" }
+    ret dir + "\\ai-quota\\qi-gui-snapshot.json"
+}
+
+pub fun read(): Snapshot {
+    match fs.read(snapshot_path()) {
+        ok(bytes) => {
+            let raw = str_new(bytes.data, bytes.len)
+            match decode(raw) {
+                ok(s) => ret s
+                err(_) => {}
+            }
+        }
+        err(_) => {}
+    }
+    ret unknown()
+}
+
+# Returns false on subprocess/JSON/disk failure; keep last successful snapshot.
+# Running the CLI may take several seconds, and this synchronous call blocks UI.
+pub fun refresh(): bool {
+    let home = os.getenv("USERPROFILE") ?? ""
+    let programs = os.getenv("ProgramFiles") ?? ""
+    if home.len == 0 || programs.len == 0 {
+        eprintln("quota.refresh: missing Windows environment")
+        ret false
+    }
+    let exe = programs + "\\nodejs\\node.exe"
+    let script = home + "\\projects\\ai-quota\\cli.js"
+    match proc.capture(exe, script) {
+        ok(raw) => {
+            match decode(raw) {
+                ok(s) => {
+                    if s.generated.len < 10 {
+                        eprintln("quota.refresh: missing generated_at")
+                        ret false
+                    }
+                    match fs.write(snapshot_path(), bytes(raw)) {
+                        ok(n) => {
+                            if n == raw.len { ret true }
+                            eprintln("quota.refresh: partial snapshot write")
+                        }
+                        err(e) => eprintln("quota.refresh: write " + e.message())
+                    }
+                }
+                err(e) => eprintln("quota.refresh: bad JSON " + e.message())
+            }
+        }
+        err(e) => eprintln("quota.refresh: subprocess " + e.message())
+    }
+    ret false
+}

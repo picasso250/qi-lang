@@ -1,0 +1,137 @@
+# Qi Step 4 experiment: native Win64 subprocess stdout capture.
+# This is NOT a new std/os API, just an experiment to measure its absence.
+# Uses anonymous pipes + CreateProcessA; no PowerShell/Node helper for capture.
+import "std/ffi"
+
+extern "kernel32.dll" fun CreatePipe(read_out: i64, write_out: i64, security: i64, size: i64): i64
+extern "kernel32.dll" fun SetHandleInformation(handle: i64, mask: i64, flags: i64): i64
+extern "kernel32.dll" fun CreateProcessA(application: i64, command_line: i64, process_attrs: i64, thread_attrs: i64, inherit: i64, flags: i64, environment: i64, current_dir: i64, startup: i64, process_info: i64): i64
+extern "kernel32.dll" fun GetStdHandle(kind: i64): i64
+extern "kernel32.dll" fun ReadFile(handle: i64, data: i64, limit: i64, count_out: i64, overlapped: i64): i64
+extern "kernel32.dll" fun WaitForSingleObject(handle: i64, timeout: i64): i64
+extern "kernel32.dll" fun GetExitCodeProcess(handle: i64, exit_out: i64): i64
+extern "kernel32.dll" fun TerminateProcess(handle: i64, exitcode: i64): i64
+extern "kernel32.dll" fun CloseHandle(handle: i64): i64
+extern "kernel32.dll" fun GetLastError(): i64
+
+pub fun last_error(): i64 { ret GetLastError() }
+
+pub enum Error {
+    InvalidCommand
+    PipeFailed(i64)
+    SpawnFailed(i64)
+    ReadFailed(i64)
+    TooLarge
+    ProcessFailed(i64)
+}
+
+pub fun (e: Error) message(): str {
+    ret match e {
+        Error.InvalidCommand => "command contains quote or invalid value"
+        Error.PipeFailed(code) => "pipe error " + itoa(code)
+        Error.SpawnFailed(code) => "process creation error " + itoa(code)
+        Error.ReadFailed(code) => "pipe read error " + itoa(code)
+        Error.TooLarge => "output too large"
+        Error.ProcessFailed(code) => "child exit status " + itoa(code)
+    }
+}
+
+fun put64(data: list[u8], at: i64, n: i64): void {
+    for i in 0..8 {
+        data[at + i] = u8((n >> (8 * i)) & 255)
+    }
+}
+
+fun get64(data: list[u8], at: i64): i64 {
+    let out = 0
+    for i in 0..8 {
+        out = out | (i64(data[at + i]) << (8 * i))
+    }
+    ret out
+}
+
+# Caller holds the two inputs. Full cmdline includes quoted exe and script.
+pub fun capture(exe: str, script: str): !str {
+    if exe.contains("\"") || script.contains("\"") {
+        err Error.InvalidCommand
+    }
+    let sa = list_fill(24, u8(0))
+    sa[0] = u8(24)  # SECURITY_ATTRIBUTES.nLength
+    sa[16] = u8(1)  # bInheritHandle = TRUE
+    let read_cell = list_fill(8, u8(0))
+    let write_cell = list_fill(8, u8(0))
+    if CreatePipe(read_cell.data, write_cell.data, sa.data, 0) == 0 {
+        err Error.PipeFailed(GetLastError())
+    }
+    let read_handle = get64(read_cell, 0)
+    let write_handle = get64(write_cell, 0)
+    # Child inherits the write-end only, preventing read() deadlock.
+    if SetHandleInformation(read_handle, 1, 0) == 0 {
+        let e = GetLastError()
+        CloseHandle(read_handle)
+        CloseHandle(write_handle)
+        err Error.PipeFailed(e)
+    }
+
+    let startup = list_fill(104, u8(0))
+    startup[0] = u8(104)
+    startup[60] = u8(1)  # STARTF_USESTDHANDLES: 0x00000100
+    startup[61] = u8(1)
+    put64(startup, 80, GetStdHandle(-10))  # STD_INPUT_HANDLE
+    put64(startup, 88, write_handle)  # stdout to pipe
+    put64(startup, 96, GetStdHandle(-12))  # inherited stderr
+    let pi = list_fill(24, u8(0))
+    let executable = ffi.cstr(exe)?
+    let command = ffi.cstr("\"" + exe + "\" \"" + script + "\" json")?
+    # CREATE_NO_WINDOW; execute the known node.exe directly, no shell interpolation.
+    let ok = CreateProcessA(executable.data, command.data, 0, 0, 1, 134217728, 0, 0, startup.data, pi.data)
+    CloseHandle(write_handle)
+    if ok == 0 {
+        let e = GetLastError()
+        CloseHandle(read_handle)
+        err Error.SpawnFailed(e)
+    }
+
+    let process_handle = get64(pi, 0)
+    let thread_handle = get64(pi, 8)
+    CloseHandle(thread_handle)
+    let out: list[u8] = []
+    let buffer = list_fill(4096, u8(0))
+    let count_cell = list_fill(8, u8(0))
+    let read_error = 0
+    let too_large = false
+    for true {
+        let status = ReadFile(read_handle, buffer.data, 4096, count_cell.data, 0)
+        if status == 0 {
+            let code = GetLastError()
+            if code != 109 && code != 0 { read_error = code }
+            break
+        }
+        let n = get64(count_cell, 0)
+        if n <= 0 { break }
+        if out.len + n > 262144 {
+            too_large = true
+            TerminateProcess(process_handle, 1)
+            break
+        }
+        for i in 0..n {
+            push(out, buffer[i])
+        }
+    }
+    CloseHandle(read_handle)
+    let wait_result = WaitForSingleObject(process_handle, 20000)
+    if wait_result != 0 {
+        TerminateProcess(process_handle, 1)
+        CloseHandle(process_handle)
+        err Error.ProcessFailed(-1)
+    }
+    let exit_cell = list_fill(8, u8(0))
+    let got_code = GetExitCodeProcess(process_handle, exit_cell.data)
+    CloseHandle(process_handle)
+    if too_large { err Error.TooLarge }
+    if read_error != 0 { err Error.ReadFailed(read_error) }
+    if got_code == 0 { err Error.ProcessFailed(-1) }
+    let exit_code = get64(exit_cell, 0)
+    if exit_code != 0 { err Error.ProcessFailed(exit_code) }
+    ret str_new(out.data, out.len)
+}

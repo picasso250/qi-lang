@@ -1,0 +1,38 @@
+# Qi native Win32 GUI experiment: Step 1 only.
+# Windows owns the existing STATIC window procedure; Qi owns the message pump.
+# We deliberately avoid a C/PowerShell helper and do not modify compiler/runtime.
+extern "user32.dll" fun CreateWindowExA(exstyle: i64, class_name: i64, title: i64, style: i64, x: i64, y: i64, width: i64, height: i64, parent: i64, menu: i64, instance: i64, param: i64): i64
+extern "user32.dll" fun ShowWindow(hwnd: i64, command: i64): i64
+extern "user32.dll" fun UpdateWindow(hwnd: i64): i64
+extern "user32.dll" fun PeekMessageA(message: i64, hwnd: i64, first: i64, last: i64, remove: i64): i64
+extern "user32.dll" fun TranslateMessage(message: i64): i64
+extern "user32.dll" fun DispatchMessageA(message: i64): i64
+extern "user32.dll" fun IsWindow(hwnd: i64): i64
+extern "kernel32.dll" fun GetModuleHandleA(module: i64): i64
+extern "kernel32.dll" fun GetLastError(): i64
+extern "kernel32.dll" fun Sleep(ms: i64): void
+
+fun main(): void {
+    let class_name = "STATIC"
+    let title = "AI Quota - Qi Step 1"
+    # WS_OVERLAPPEDWINDOW = 0x00CF0000; WS_VISIBLE is applied via ShowWindow.
+    let style = 0x00CF0000
+    let module = GetModuleHandleA(0)
+    let hwnd = CreateWindowExA(0, class_name.data, title.data, style, 300, 180, 600, 350, 0, 0, module, 0)
+    if hwnd == 0 {
+        eprintln("CreateWindowExA failed, GetLastError=" + itoa(GetLastError()))
+        exit(1)
+    }
+    ShowWindow(hwnd, 5)
+    UpdateWindow(hwnd)
+    # sizeof(MSG)=48 bytes on Win64. A 64-byte u8 buffer leaves margin.
+    let msg: list[u8] = list_fill(64, u8(0))
+    for IsWindow(hwnd) != 0 {
+        for PeekMessageA(msg.data, 0, 0, 0, 1) != 0 {
+            TranslateMessage(msg.data)
+            DispatchMessageA(msg.data)
+        }
+        Sleep(16)
+    }
+    println("Step 1: window closed, Qi process exiting")
+}

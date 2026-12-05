@@ -1,0 +1,25 @@
+# std/ffi: explicit C-string boundary.
+#
+# A Qi str is a byte view, not a NUL-terminated C string. Make a separate
+# mutable allocation and append exactly one trailing zero.
+# Keep the returned list alive across any native call using buffer.data.
+# This does NOT pin memory or permit the foreign API to retain the pointer.
+
+pub enum Error {
+    InteriorNul(i64)
+}
+
+pub fun (e: Error) message(): str {
+    ret match e {
+        Error.InteriorNul(at) => "C string contains NUL at byte " + itoa(at)
+    }
+}
+
+pub fun cstr(text: str): !list[u8] {
+    let data = bytes(text)
+    for i in 0..data.len {
+        if data[i] == u8(0) { err Error.InteriorNul(i) }
+    }
+    push(data, u8(0))
+    ret data
+}

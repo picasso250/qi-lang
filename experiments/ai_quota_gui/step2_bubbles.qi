@@ -1,0 +1,144 @@
+# Qi GUI ergonomics experiment: Step 2 static GDI four-vessel layout.
+import "std/ffi"
+# AGY is deliberately larger. No data ingestion, animation or C/Python GUI shim.
+
+extern "user32.dll" fun RegisterClassA(wc: i64): i64
+extern "user32.dll" fun CreateWindowExA(exstyle: i64, class_name: i64, title: i64, style: i64, x: i64, y: i64, width: i64, height: i64, parent: i64, menu: i64, instance: i64, param: i64): i64
+extern "user32.dll" fun ShowWindow(hwnd: i64, command: i64): i64
+extern "user32.dll" fun UpdateWindow(hwnd: i64): i64
+extern "user32.dll" fun DefWindowProcA(hwnd: i64, message: i64, wparam: i64, lparam: i64): i64
+extern "user32.dll" fun DestroyWindow(hwnd: i64): i64
+extern "user32.dll" fun PostQuitMessage(code: i64): void
+extern "user32.dll" fun GetMessageA(msg: i64, hwnd: i64, first: i64, last: i64): i64
+extern "user32.dll" fun TranslateMessage(msg: i64): i64
+extern "user32.dll" fun DispatchMessageA(msg: i64): i64
+extern "user32.dll" fun LoadCursorA(instance: i64, name: i64): i64
+extern "user32.dll" fun BeginPaint(hwnd: i64, paint: i64): i64
+extern "user32.dll" fun EndPaint(hwnd: i64, paint: i64): i64
+extern "gdi32.dll" fun CreateSolidBrush(color: i64): i64
+extern "gdi32.dll" fun CreatePen(style: i64, width: i64, color: i64): i64
+extern "gdi32.dll" fun SelectObject(dc: i64, obj: i64): i64
+extern "gdi32.dll" fun DeleteObject(obj: i64): i64
+extern "gdi32.dll" fun Ellipse(dc: i64, x1: i64, y1: i64, x2: i64, y2: i64): i64
+extern "gdi32.dll" fun SetBkMode(dc: i64, mode: i64): i64
+extern "gdi32.dll" fun SetTextColor(dc: i64, color: i64): i64
+extern "gdi32.dll" fun TextOutA(dc: i64, x: i64, y: i64, text: i64, length: i64): i64
+extern "gdi32.dll" fun CreateFontA(height: i64, width: i64, escape: i64, orientation: i64, weight: i64, italic: i64, underline: i64, strike: i64, charset: i64, out_precision: i64, clip_precision: i64, quality: i64, pitch: i64, face: i64): i64
+extern "kernel32.dll" fun GetModuleHandleA(name: i64): i64
+extern "kernel32.dll" fun GetLastError(): i64
+
+# Windows COLORREF is BGR: red is least significant byte.
+fun rgb(r: i64, g: i64, b: i64): i64 {
+    ret r | (g << 8) | (b << 16)
+}
+
+# An ABI-layout helper, not a Qi struct: Windows expects a 72-byte WNDCLASSA.
+fun write_u64(bytes: list[u8], at: i64, value: i64): void {
+    for i in 0..8 {
+        bytes[at + i] = u8((value >> (i * 8)) & 255)
+    }
+}
+
+# Draw one painted ellipse; always restore the original GDI brush/pen before deletion.
+fun bubble(dc: i64, x1: i64, y1: i64, x2: i64, y2: i64, fill: i64, stroke: i64): void {
+    let brush = CreateSolidBrush(fill)
+    let pen = CreatePen(0, 3, stroke)
+    if brush == 0 || pen == 0 {
+        if brush != 0 { DeleteObject(brush) }
+        if pen != 0 { DeleteObject(pen) }
+        ret
+    }
+    let old_brush = SelectObject(dc, brush)
+    let old_pen = SelectObject(dc, pen)
+    Ellipse(dc, x1, y1, x2, y2)
+    SelectObject(dc, old_pen)
+    SelectObject(dc, old_brush)
+    DeleteObject(pen)
+    DeleteObject(brush)
+}
+
+fun label(dc: i64, x: i64, y: i64, value: str, text_color: i64): void {
+    SetTextColor(dc, text_color)
+    TextOutA(dc, x, y, value.data, value.len)
+}
+
+fun paint_bubbles(dc: i64): void {
+    SetBkMode(dc, 1)  # TRANSPARENT
+    let font_name = ffi.cstr("Segoe UI") ?? panic("font contains NUL")
+    let font = CreateFontA(27, 0, 0, 0, 650, 0, 0, 0, 0, 0, 0, 5, 0, font_name.data)
+    let original_font = 0
+    if font != 0 { original_font = SelectObject(dc, font) }
+
+    # Center-left: AGY, the deliberately dominant vessel.
+    bubble(dc, 125, 75, 480, 430, rgb(53, 170, 112), rgb(25, 111, 79))
+    # Smaller satellite vessels.
+    bubble(dc, 20, 310, 220, 493, rgb(101, 171, 219), rgb(44, 110, 172))
+    bubble(dc, 485, 70, 716, 271, rgb(133, 201, 155), rgb(67, 139, 95))
+    bubble(dc, 485, 293, 704, 484, rgb(181, 199, 126), rgb(99, 125, 55))
+
+    label(dc, 266, 238, "AGY", rgb(250, 255, 245))
+    label(dc, 70, 387, "CODEX", rgb(20, 58, 88))
+    label(dc, 538, 158, "GEMINI", rgb(25, 65, 44))
+    label(dc, 518, 380, "WORKBUDDY", rgb(62, 73, 34))
+    if font != 0 {
+        SelectObject(dc, original_font)
+        DeleteObject(font)
+    }
+}
+
+fun wnd_proc(hwnd: i64, message: i64, wparam: i64, lparam: i64): i64 {
+    if message == 15 {  # WM_PAINT
+        let ps = list_fill(80, u8(0))  # PAINTSTRUCT on Win64: 72 bytes.
+        let dc = BeginPaint(hwnd, ps.data)
+        if dc != 0 {
+            paint_bubbles(dc)
+            EndPaint(hwnd, ps.data)
+        }
+        ret 0
+    }
+    if message == 16 {  # WM_CLOSE
+        DestroyWindow(hwnd)
+        ret 0
+    }
+    if message == 2 {  # WM_DESTROY
+        PostQuitMessage(0)
+        ret 0
+    }
+    ret DefWindowProcA(hwnd, message, wparam, lparam)
+}
+
+fun main(): void {
+    let class_name = ffi.cstr("AIQuotaQiGDI") ?? panic("class name contains NUL")
+    let title = ffi.cstr("AI Quota - Qi Step 2 (static bubbles)") ?? panic("window title contains NUL")
+    let instance = GetModuleHandleA(0)
+
+    let wc = list_fill(72, u8(0))
+    wc[0] = u8(3)
+    write_u64(wc, 8, ptr(wnd_proc))
+    write_u64(wc, 24, instance)
+    write_u64(wc, 40, LoadCursorA(0, 32512))
+    write_u64(wc, 48, 6)
+    write_u64(wc, 64, ptr(class_name.data))
+    if RegisterClassA(wc.data) == 0 {
+        eprintln("register failed: " + itoa(GetLastError()))
+        exit(1)
+    }
+
+    let hwnd = CreateWindowExA(0, class_name.data, title.data, 0x00CF0000, 280, 130, 760, 565, 0, 0, instance, 0)
+    if hwnd == 0 {
+        eprintln("create failed: " + itoa(GetLastError()))
+        exit(2)
+    }
+    ShowWindow(hwnd, 5)
+    UpdateWindow(hwnd)
+
+    let msg = list_fill(64, u8(0))  # MSG
+    for true {
+        let status = GetMessageA(msg.data, 0, 0, 0)
+        if status == 0 { break }
+        if status < 0 { exit(3) }
+        TranslateMessage(msg.data)
+        DispatchMessageA(msg.data)
+    }
+    println("QI_STEP2_CLOSED")
+}

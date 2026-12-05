@@ -1,0 +1,31 @@
+import "std/ffi"
+
+test "cstr allocates a NUL-terminated independent copy" {
+    let source = "Hello"
+    let out = ffi.cstr(source) ?? panic("unexpected cstr error")
+    assert(out.len == source.len + 1)
+    for i in 0..source.len {
+        assert(out[i] == source[i])
+    }
+    assert(out[out.len - 1] == u8(0))
+    out[0] = u8(74)
+    assert(source == "Hello")
+}
+
+test "empty text gets one NUL byte" {
+    let out = ffi.cstr("") ?? panic("empty cstr failure")
+    assert(out.len == 1)
+    assert(out[0] == u8(0))
+}
+
+test "interior NUL is rejected, not silently truncated" {
+    let raw: list[u8] = [u8(65), u8(0), u8(66)]
+    let embedded = str_new(raw.data, raw.len)
+    match ffi.cstr(embedded) {
+        ok(_) => panic("accepted embedded NUL")
+        err(e) => match e.as (ffi.Error) {
+            some(value) => assert(value.message() == "C string contains NUL at byte 1")
+            none => panic("wrong error type")
+        }
+    }
+}
