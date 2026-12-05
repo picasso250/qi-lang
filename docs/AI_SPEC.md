@@ -17,7 +17,7 @@ qi fmt [--check] <file | directory>...
 ## Core syntax
 
 - One statement per line; **no semicolons**. `#` comments. Use `fun`, `let`, `ret` (**not** `return`), `type`, `enum`, `if/else`, `for`, `match`, `import`, `pub`, `test`, `pre`, `post`, `break`, `continue`. There is **no `while`** and no ternary `?:`.
-- Typed functions: `fun f(x: i64): i64 { ret x + 1 }`; methods: `fun (x: Point) size(): i64 { ret x.n }`. A non-`void` function must explicitly return. Inner `let` shadows rather than updating an outer variable; use assignment to update.
+- Typed functions: `fun f(x: i64): i64 { ret x + 1 }`; methods: `fun (x: Point) size(): i64 { ret x.n }`. A non-`void` function must explicitly return; a `void` function may `ret` early to leave. Inner `let` shadows rather than updating an outer variable; use assignment to update.
 - Strict boolean conditions; no truthiness. `if` expressions need `else`. `for condition { ... }`, `for i in 0..n { ... }` (half-open), `for x in values { ... }`, `for k, v in map { ... }`. No tuple destructuring for map iteration. `argv: list[str]`, with executable at index 0.
 - Primitives: `i64`, `u8`, `bool`, `str`, `f32`, `f64`, `void`. Numeric casts are explicit, especially int/float and `f32`/`f64`; `u8(x)` keeps the low byte. `panic(msg)` exits; bounds/division errors also terminate with source location.
 - String: immutable, byte-indexed UTF-8 `str`; `s.len`, `s[i]: u8`, `s[a..b]`, concatenation with `+`; methods `contains`, `starts_with`, `ends_with`, `find` (returns option), `trim`, `split`. `'x'` is a byte character. `f"Hello {name}"` interpolates `str`/numeric/bool; no format specifiers or automatic formatting of objects.
@@ -30,7 +30,7 @@ qi fmt [--check] <file | directory>...
 - `map[K,V]`: `{}`, `m.get(key): option[V]`, `m.set(key, value)`, `m.has(key)`, `m.del(key)`, `m.keys()`, `m[key]: option[V]`, `m[key] = value`. Iteration order is unspecified. Keys must be hashable immutable values. Literal type context may be required for empty `[]`, `{}`, `none`.
 - Structs: `type Person { ... }` with one field per line (`name: str`), no semicolons. Construct with `Person { name: "A", age: 1 }` (all fields required).
 - Enums: `enum Error { ... }` with **one variant per line, no commas**; variants may have tuple or struct-like payloads and be recursive. `match` over enums/options/booleans is exhaustive; branch syntax `Enum.Variant(x) => expression` or `=> { statements }`. `option[T]` uses `some(v)`/`none`.
-- `fun(A): R` function values and capturing closures are supported; captured variables cannot be reassigned. No inheritance, reflection, concurrency, or automatic destructors.
+- `fun(A): R` function values and capturing closures are supported, and a function value is called exactly like a function: `less(a, b)`. Captured variables cannot be reassigned. No inheritance, reflection, concurrency, or automatic destructors.
 
 ## Errors
 
