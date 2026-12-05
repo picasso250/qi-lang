@@ -143,13 +143,13 @@ print("Relocations: ",rel.stdout.strip()[:900])
 subprocess.run(["objcopy","-O","binary","-j",".text",str(obj),str(binary)],check=True)
 code=binary.read_bytes()
 assert len(code)>800
-qi=root/"std/hash/sha256_shani/sha256_shani.asm"
+qi=root/"tests/sha256_asm/reference_db.asm"
 qi.write_text(
     "; SHA-NI compressor (experimental; packed little-endian u32[8] state, padded byte blocks).\n"
     "; The following opcodes were assembled from tests/sha256_asm/shani_core.S.\n"
     "; SHA-NI instruction sequence adapted from Go crypto/internal/fips140/sha256/sha256block_amd64.s (BSD-3-Clause).\n"
     "; Qi build needs no external assembler: all bytes are encoded by Qi's native assembler.\n"
-    "compress:\n" +
+    "reference_sha256_compress:\n" +
     "".join("    db "+", ".join(str(b) for b in code[i:i+24])+"\n" for i in range(0,len(code),24))
 )
 print("Generated core: ",len(code),"bytes; ",len(out),"GAS instructions and directives",roundOps)

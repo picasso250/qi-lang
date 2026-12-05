@@ -1,70 +1,231 @@
-; SHA-NI compressor (experimental; packed little-endian u32[8] state, padded byte blocks).
-; The following opcodes were assembled from tests/sha256_asm/shani_core.S.
-; SHA-NI instruction sequence adapted from Go crypto/internal/fips140/sha256/sha256block_amd64.s (BSD-3-Clause).
-; Qi build needs no external assembler: all bytes are encoded by Qi's native assembler.
+; Qi-native x86-64 SHA-NI compressor: readable instructions, no opcode blobs.
+; SHA-NI sequence adapted from Go crypto/internal/fips140/sha256/sha256block_amd64.s (BSD-3-Clause).
+; See tests/sha256_asm/GO_LICENSE.txt. Requires CPU SHA, SSSE3 and SSE4.1.
 compress:
-    db 72, 131, 236, 104, 243, 15, 127, 52, 36, 243, 15, 127, 124, 36, 16, 243, 68, 15, 127, 68, 36, 32, 243, 68
-    db 15, 127, 76, 36, 48, 243, 68, 15, 127, 84, 36, 64, 243, 68, 15, 127, 92, 36, 80, 73, 137, 202, 73, 137
-    db 209, 77, 133, 192, 15, 132, 149, 3, 0, 0, 243, 65, 15, 111, 10, 243, 65, 15, 111, 82, 16, 102, 15, 112
-    db 201, 177, 102, 15, 112, 210, 27, 102, 15, 111, 249, 102, 15, 58, 15, 202, 8, 102, 15, 58, 14, 215, 240, 243
-    db 68, 15, 111, 5, 152, 3, 0, 0, 76, 141, 29, 161, 3, 0, 0, 102, 68, 15, 111, 201, 102, 68, 15, 111
-    db 210, 243, 65, 15, 111, 1, 102, 65, 15, 56, 0, 192, 102, 15, 111, 216, 243, 69, 15, 111, 27, 102, 65, 15
-    db 254, 195, 15, 56, 203, 209, 102, 15, 112, 192, 14, 15, 56, 203, 202, 243, 65, 15, 111, 65, 16, 102, 65, 15
-    db 56, 0, 192, 102, 15, 111, 224, 243, 69, 15, 111, 91, 32, 102, 65, 15, 254, 195, 15, 56, 203, 209, 102, 15
-    db 112, 192, 14, 15, 56, 203, 202, 15, 56, 204, 220, 243, 65, 15, 111, 65, 32, 102, 65, 15, 56, 0, 192, 102
-    db 15, 111, 232, 243, 69, 15, 111, 91, 64, 102, 65, 15, 254, 195, 15, 56, 203, 209, 102, 15, 112, 192, 14, 15
-    db 56, 203, 202, 15, 56, 204, 229, 243, 65, 15, 111, 65, 48, 102, 65, 15, 56, 0, 192, 102, 15, 111, 240, 243
-    db 69, 15, 111, 91, 96, 102, 65, 15, 254, 195, 15, 56, 203, 209, 102, 15, 111, 254, 102, 15, 58, 15, 253, 4
-    db 102, 15, 254, 223, 15, 56, 205, 222, 102, 15, 112, 192, 14, 15, 56, 203, 202, 15, 56, 204, 238, 102, 15, 111
-    db 195, 243, 69, 15, 111, 155, 128, 0, 0, 0, 102, 65, 15, 254, 195, 15, 56, 203, 209, 102, 15, 111, 251, 102
-    db 15, 58, 15, 254, 4, 102, 15, 254, 231, 15, 56, 205, 227, 102, 15, 112, 192, 14, 15, 56, 203, 202, 15, 56
-    db 204, 243, 102, 15, 111, 196, 243, 69, 15, 111, 155, 160, 0, 0, 0, 102, 65, 15, 254, 195, 15, 56, 203, 209
-    db 102, 15, 111, 252, 102, 15, 58, 15, 251, 4, 102, 15, 254, 239, 15, 56, 205, 236, 102, 15, 112, 192, 14, 15
-    db 56, 203, 202, 15, 56, 204, 220, 102, 15, 111, 197, 243, 69, 15, 111, 155, 192, 0, 0, 0, 102, 65, 15, 254
-    db 195, 15, 56, 203, 209, 102, 15, 111, 253, 102, 15, 58, 15, 252, 4, 102, 15, 254, 247, 15, 56, 205, 245, 102
-    db 15, 112, 192, 14, 15, 56, 203, 202, 15, 56, 204, 229, 102, 15, 111, 198, 243, 69, 15, 111, 155, 224, 0, 0
-    db 0, 102, 65, 15, 254, 195, 15, 56, 203, 209, 102, 15, 111, 254, 102, 15, 58, 15, 253, 4, 102, 15, 254, 223
-    db 15, 56, 205, 222, 102, 15, 112, 192, 14, 15, 56, 203, 202, 15, 56, 204, 238, 102, 15, 111, 195, 243, 69, 15
-    db 111, 155, 0, 1, 0, 0, 102, 65, 15, 254, 195, 15, 56, 203, 209, 102, 15, 111, 251, 102, 15, 58, 15, 254
-    db 4, 102, 15, 254, 231, 15, 56, 205, 227, 102, 15, 112, 192, 14, 15, 56, 203, 202, 15, 56, 204, 243, 102, 15
-    db 111, 196, 243, 69, 15, 111, 155, 32, 1, 0, 0, 102, 65, 15, 254, 195, 15, 56, 203, 209, 102, 15, 111, 252
-    db 102, 15, 58, 15, 251, 4, 102, 15, 254, 239, 15, 56, 205, 236, 102, 15, 112, 192, 14, 15, 56, 203, 202, 15
-    db 56, 204, 220, 102, 15, 111, 197, 243, 69, 15, 111, 155, 64, 1, 0, 0, 102, 65, 15, 254, 195, 15, 56, 203
-    db 209, 102, 15, 111, 253, 102, 15, 58, 15, 252, 4, 102, 15, 254, 247, 15, 56, 205, 245, 102, 15, 112, 192, 14
-    db 15, 56, 203, 202, 15, 56, 204, 229, 102, 15, 111, 198, 243, 69, 15, 111, 155, 96, 1, 0, 0, 102, 65, 15
-    db 254, 195, 15, 56, 203, 209, 102, 15, 111, 254, 102, 15, 58, 15, 253, 4, 102, 15, 254, 223, 15, 56, 205, 222
-    db 102, 15, 112, 192, 14, 15, 56, 203, 202, 15, 56, 204, 238, 102, 15, 111, 195, 243, 69, 15, 111, 155, 128, 1
-    db 0, 0, 102, 65, 15, 254, 195, 15, 56, 203, 209, 102, 15, 111, 251, 102, 15, 58, 15, 254, 4, 102, 15, 254
-    db 231, 15, 56, 205, 227, 102, 15, 112, 192, 14, 15, 56, 203, 202, 15, 56, 204, 243, 102, 15, 111, 196, 243, 69
-    db 15, 111, 155, 160, 1, 0, 0, 102, 65, 15, 254, 195, 15, 56, 203, 209, 102, 15, 111, 252, 102, 15, 58, 15
-    db 251, 4, 102, 15, 254, 239, 15, 56, 205, 236, 102, 15, 112, 192, 14, 15, 56, 203, 202, 102, 15, 111, 197, 243
-    db 69, 15, 111, 155, 192, 1, 0, 0, 102, 65, 15, 254, 195, 15, 56, 203, 209, 102, 15, 111, 253, 102, 15, 58
-    db 15, 252, 4, 102, 15, 254, 247, 15, 56, 205, 245, 102, 15, 112, 192, 14, 15, 56, 203, 202, 102, 15, 111, 198
-    db 243, 69, 15, 111, 155, 224, 1, 0, 0, 102, 65, 15, 254, 195, 15, 56, 203, 209, 102, 15, 112, 192, 14, 15
-    db 56, 203, 202, 102, 65, 15, 254, 201, 102, 65, 15, 254, 210, 73, 131, 193, 64, 73, 255, 200, 15, 133, 197, 252
-    db 255, 255, 102, 15, 112, 201, 27, 102, 15, 112, 210, 177, 102, 15, 111, 249, 102, 15, 58, 14, 202, 240, 102, 15
-    db 58, 15, 215, 8, 243, 65, 15, 127, 10, 243, 65, 15, 127, 82, 16, 243, 68, 15, 111, 92, 36, 80, 243, 68
-    db 15, 111, 84, 36, 64, 243, 68, 15, 111, 76, 36, 48, 243, 68, 15, 111, 68, 36, 32, 243, 15, 111, 124, 36
-    db 16, 243, 15, 111, 52, 36, 72, 131, 196, 104, 195, 15, 31, 68, 0, 0, 3, 2, 1, 0, 7, 6, 5, 4
-    db 11, 10, 9, 8, 15, 14, 13, 12, 152, 47, 138, 66, 145, 68, 55, 113, 207, 251, 192, 181, 165, 219, 181, 233
-    db 152, 47, 138, 66, 145, 68, 55, 113, 207, 251, 192, 181, 165, 219, 181, 233, 91, 194, 86, 57, 241, 17, 241, 89
-    db 164, 130, 63, 146, 213, 94, 28, 171, 91, 194, 86, 57, 241, 17, 241, 89, 164, 130, 63, 146, 213, 94, 28, 171
-    db 152, 170, 7, 216, 1, 91, 131, 18, 190, 133, 49, 36, 195, 125, 12, 85, 152, 170, 7, 216, 1, 91, 131, 18
-    db 190, 133, 49, 36, 195, 125, 12, 85, 116, 93, 190, 114, 254, 177, 222, 128, 167, 6, 220, 155, 116, 241, 155, 193
-    db 116, 93, 190, 114, 254, 177, 222, 128, 167, 6, 220, 155, 116, 241, 155, 193, 193, 105, 155, 228, 134, 71, 190, 239
-    db 198, 157, 193, 15, 204, 161, 12, 36, 193, 105, 155, 228, 134, 71, 190, 239, 198, 157, 193, 15, 204, 161, 12, 36
-    db 111, 44, 233, 45, 170, 132, 116, 74, 220, 169, 176, 92, 218, 136, 249, 118, 111, 44, 233, 45, 170, 132, 116, 74
-    db 220, 169, 176, 92, 218, 136, 249, 118, 82, 81, 62, 152, 109, 198, 49, 168, 200, 39, 3, 176, 199, 127, 89, 191
-    db 82, 81, 62, 152, 109, 198, 49, 168, 200, 39, 3, 176, 199, 127, 89, 191, 243, 11, 224, 198, 71, 145, 167, 213
-    db 81, 99, 202, 6, 103, 41, 41, 20, 243, 11, 224, 198, 71, 145, 167, 213, 81, 99, 202, 6, 103, 41, 41, 20
-    db 133, 10, 183, 39, 56, 33, 27, 46, 252, 109, 44, 77, 19, 13, 56, 83, 133, 10, 183, 39, 56, 33, 27, 46
-    db 252, 109, 44, 77, 19, 13, 56, 83, 84, 115, 10, 101, 187, 10, 106, 118, 46, 201, 194, 129, 133, 44, 114, 146
-    db 84, 115, 10, 101, 187, 10, 106, 118, 46, 201, 194, 129, 133, 44, 114, 146, 161, 232, 191, 162, 75, 102, 26, 168
-    db 112, 139, 75, 194, 163, 81, 108, 199, 161, 232, 191, 162, 75, 102, 26, 168, 112, 139, 75, 194, 163, 81, 108, 199
-    db 25, 232, 146, 209, 36, 6, 153, 214, 133, 53, 14, 244, 112, 160, 106, 16, 25, 232, 146, 209, 36, 6, 153, 214
-    db 133, 53, 14, 244, 112, 160, 106, 16, 22, 193, 164, 25, 8, 108, 55, 30, 76, 119, 72, 39, 181, 188, 176, 52
-    db 22, 193, 164, 25, 8, 108, 55, 30, 76, 119, 72, 39, 181, 188, 176, 52, 179, 12, 28, 57, 74, 170, 216, 78
-    db 79, 202, 156, 91, 243, 111, 46, 104, 179, 12, 28, 57, 74, 170, 216, 78, 79, 202, 156, 91, 243, 111, 46, 104
-    db 238, 130, 143, 116, 111, 99, 165, 120, 20, 120, 200, 132, 8, 2, 199, 140, 238, 130, 143, 116, 111, 99, 165, 120
-    db 20, 120, 200, 132, 8, 2, 199, 140, 250, 255, 190, 144, 235, 108, 80, 164, 247, 163, 249, 190, 242, 120, 113, 198
-    db 250, 255, 190, 144, 235, 108, 80, 164, 247, 163, 249, 190, 242, 120, 113, 198
+sub rsp, 104
+movdqu [rsp+0], xmm6
+movdqu [rsp+16], xmm7
+movdqu [rsp+32], xmm8
+movdqu [rsp+48], xmm9
+movdqu [rsp+64], xmm10
+movdqu [rsp+80], xmm11
+mov r10, rcx
+mov r9, rdx
+test r8, r8
+jz .done
+movdqu xmm1, [r10]
+movdqu xmm2, [r10+16]
+pshufd xmm1, xmm1, 0xb1
+pshufd xmm2, xmm2, 0x1b
+movdqa xmm7, xmm1
+palignr xmm1, xmm2, 0x08
+pblendw xmm2, xmm7, 0xf0
+movdqu xmm8, [rel .flip_mask]
+lea r11, [rel .K256]
+.round_loop:
+movdqa xmm9, xmm1
+movdqa xmm10, xmm2
+movdqu xmm0, [r9]
+pshufb xmm0, xmm8
+movdqa xmm3, xmm0
+movdqu xmm11, [r11]
+paddd xmm0, xmm11
+sha256rnds2 xmm2, xmm1
+pshufd xmm0, xmm0, 0x0e
+sha256rnds2 xmm1, xmm2
+movdqu xmm0, [r9+16]
+pshufb xmm0, xmm8
+movdqa xmm4, xmm0
+movdqu xmm11, [r11+32]
+paddd xmm0, xmm11
+sha256rnds2 xmm2, xmm1
+pshufd xmm0, xmm0, 0x0e
+sha256rnds2 xmm1, xmm2
+sha256msg1 xmm3, xmm4
+movdqu xmm0, [r9+32]
+pshufb xmm0, xmm8
+movdqa xmm5, xmm0
+movdqu xmm11, [r11+64]
+paddd xmm0, xmm11
+sha256rnds2 xmm2, xmm1
+pshufd xmm0, xmm0, 0x0e
+sha256rnds2 xmm1, xmm2
+sha256msg1 xmm4, xmm5
+movdqu xmm0, [r9+48]
+pshufb xmm0, xmm8
+movdqa xmm6, xmm0
+movdqu xmm11, [r11+96]
+paddd xmm0, xmm11
+sha256rnds2 xmm2, xmm1
+movdqa xmm7, xmm6
+palignr xmm7, xmm5, 0x04
+paddd xmm3, xmm7
+sha256msg2 xmm3, xmm6
+pshufd xmm0, xmm0, 0x0e
+sha256rnds2 xmm1, xmm2
+sha256msg1 xmm5, xmm6
+movdqa xmm0, xmm3
+movdqu xmm11, [r11+128]
+paddd xmm0, xmm11
+sha256rnds2 xmm2, xmm1
+movdqa xmm7, xmm3
+palignr xmm7, xmm6, 0x04
+paddd xmm4, xmm7
+sha256msg2 xmm4, xmm3
+pshufd xmm0, xmm0, 0x0e
+sha256rnds2 xmm1, xmm2
+sha256msg1 xmm6, xmm3
+movdqa xmm0, xmm4
+movdqu xmm11, [r11+160]
+paddd xmm0, xmm11
+sha256rnds2 xmm2, xmm1
+movdqa xmm7, xmm4
+palignr xmm7, xmm3, 0x04
+paddd xmm5, xmm7
+sha256msg2 xmm5, xmm4
+pshufd xmm0, xmm0, 0x0e
+sha256rnds2 xmm1, xmm2
+sha256msg1 xmm3, xmm4
+movdqa xmm0, xmm5
+movdqu xmm11, [r11+192]
+paddd xmm0, xmm11
+sha256rnds2 xmm2, xmm1
+movdqa xmm7, xmm5
+palignr xmm7, xmm4, 0x04
+paddd xmm6, xmm7
+sha256msg2 xmm6, xmm5
+pshufd xmm0, xmm0, 0x0e
+sha256rnds2 xmm1, xmm2
+sha256msg1 xmm4, xmm5
+movdqa xmm0, xmm6
+movdqu xmm11, [r11+224]
+paddd xmm0, xmm11
+sha256rnds2 xmm2, xmm1
+movdqa xmm7, xmm6
+palignr xmm7, xmm5, 0x04
+paddd xmm3, xmm7
+sha256msg2 xmm3, xmm6
+pshufd xmm0, xmm0, 0x0e
+sha256rnds2 xmm1, xmm2
+sha256msg1 xmm5, xmm6
+movdqa xmm0, xmm3
+movdqu xmm11, [r11+256]
+paddd xmm0, xmm11
+sha256rnds2 xmm2, xmm1
+movdqa xmm7, xmm3
+palignr xmm7, xmm6, 0x04
+paddd xmm4, xmm7
+sha256msg2 xmm4, xmm3
+pshufd xmm0, xmm0, 0x0e
+sha256rnds2 xmm1, xmm2
+sha256msg1 xmm6, xmm3
+movdqa xmm0, xmm4
+movdqu xmm11, [r11+288]
+paddd xmm0, xmm11
+sha256rnds2 xmm2, xmm1
+movdqa xmm7, xmm4
+palignr xmm7, xmm3, 0x04
+paddd xmm5, xmm7
+sha256msg2 xmm5, xmm4
+pshufd xmm0, xmm0, 0x0e
+sha256rnds2 xmm1, xmm2
+sha256msg1 xmm3, xmm4
+movdqa xmm0, xmm5
+movdqu xmm11, [r11+320]
+paddd xmm0, xmm11
+sha256rnds2 xmm2, xmm1
+movdqa xmm7, xmm5
+palignr xmm7, xmm4, 0x04
+paddd xmm6, xmm7
+sha256msg2 xmm6, xmm5
+pshufd xmm0, xmm0, 0x0e
+sha256rnds2 xmm1, xmm2
+sha256msg1 xmm4, xmm5
+movdqa xmm0, xmm6
+movdqu xmm11, [r11+352]
+paddd xmm0, xmm11
+sha256rnds2 xmm2, xmm1
+movdqa xmm7, xmm6
+palignr xmm7, xmm5, 0x04
+paddd xmm3, xmm7
+sha256msg2 xmm3, xmm6
+pshufd xmm0, xmm0, 0x0e
+sha256rnds2 xmm1, xmm2
+sha256msg1 xmm5, xmm6
+movdqa xmm0, xmm3
+movdqu xmm11, [r11+384]
+paddd xmm0, xmm11
+sha256rnds2 xmm2, xmm1
+movdqa xmm7, xmm3
+palignr xmm7, xmm6, 0x04
+paddd xmm4, xmm7
+sha256msg2 xmm4, xmm3
+pshufd xmm0, xmm0, 0x0e
+sha256rnds2 xmm1, xmm2
+sha256msg1 xmm6, xmm3
+movdqa xmm0, xmm4
+movdqu xmm11, [r11+416]
+paddd xmm0, xmm11
+sha256rnds2 xmm2, xmm1
+movdqa xmm7, xmm4
+palignr xmm7, xmm3, 0x04
+paddd xmm5, xmm7
+sha256msg2 xmm5, xmm4
+pshufd xmm0, xmm0, 0x0e
+sha256rnds2 xmm1, xmm2
+movdqa xmm0, xmm5
+movdqu xmm11, [r11+448]
+paddd xmm0, xmm11
+sha256rnds2 xmm2, xmm1
+movdqa xmm7, xmm5
+palignr xmm7, xmm4, 0x04
+paddd xmm6, xmm7
+sha256msg2 xmm6, xmm5
+pshufd xmm0, xmm0, 0x0e
+sha256rnds2 xmm1, xmm2
+movdqa xmm0, xmm6
+movdqu xmm11, [r11+480]
+paddd xmm0, xmm11
+sha256rnds2 xmm2, xmm1
+pshufd xmm0, xmm0, 0x0e
+sha256rnds2 xmm1, xmm2
+paddd xmm1, xmm9
+paddd xmm2, xmm10
+add r9, 64
+dec r8
+jnz .round_loop
+pshufd xmm1, xmm1, 0x1b
+pshufd xmm2, xmm2, 0xb1
+movdqa xmm7, xmm1
+pblendw xmm1, xmm2, 0xf0
+palignr xmm2, xmm7, 0x08
+movdqu [r10], xmm1
+movdqu [r10+16], xmm2
+.done:
+movdqu xmm11, [rsp+80]
+movdqu xmm10, [rsp+64]
+movdqu xmm9, [rsp+48]
+movdqu xmm8, [rsp+32]
+movdqu xmm7, [rsp+16]
+movdqu xmm6, [rsp+0]
+add rsp, 104
+ret
+.flip_mask:
+dq 0x0405060700010203, 0x0c0d0e0f08090a0b
+.K256:
+dd 0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5
+dd 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5
+dd 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3
+dd 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174
+dd 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc
+dd 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da
+dd 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7
+dd 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967
+dd 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13
+dd 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85
+dd 0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3
+dd 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070
+dd 0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5
+dd 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3
+dd 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208
+dd 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2

@@ -1,0 +1,6 @@
+asm "./encoding.asm"
+fun probe(): void
+
+fun main(): void {
+    println("ENCODING_OK")
+}

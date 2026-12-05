@@ -299,10 +299,16 @@ fun asm_parse_operand(image: ExeImage, raw: str, allow_xmm: i64): AsmOperand {
         ret asm_parse_mem(image, text, width)
     }
     let op = asm_operand_empty()
-    if allow_xmm == 1 && text.len == 4 && text.data[0] == 120 && text.data[1] == 109 && text.data[2] == 109 && text.data[3] >= 48 && text.data[3] <= 55 {
-        op.kind = 5
-        op.reg = text.data[3] - 48
-        ret op
+    if allow_xmm == 1 && asm_starts(text, "xmm") == 1 && text.len >= 4 && text.len <= 5 {
+        let suffix = asm_slice(text, 3, text.len)
+        if asm_is_number(suffix) == 1 {
+            let n = asm_number(suffix)
+            if n >= 0 && n < 16 {
+                op.kind = 5
+                op.reg = n
+                ret op
+            }
+        }
     }
     let r = asm_reg(text)
     if r >= 0 {
@@ -911,6 +917,96 @@ fun asm_emit_setcc(image: ExeImage, name: str, target: AsmOperand): i64 {
 }
 # Register-only scalar SSE2 subset. reg_field is the XMM operand except
 # CVTT*, where it selects the integer destination. Prefix precedes REX.W.
+# Packed SSE/SSSE3/SSE4.1 and SHA extensions; mandatory prefixes are emitted
+# before REX. XMM0 is the architecturally implicit third operand for RNDS2.
+fun asm_emit_simd(image: ExeImage, name: str, a: AsmOperand, b: AsmOperand): i64 {
+    let prefix = 102
+    let map = 0
+    let opcode = 0
+    if name == "movdqu" {
+        prefix = 243
+        opcode = 111
+    } else if name == "movdqa" {
+        opcode = 111
+    } else if name == "paddd" {
+        opcode = 254
+    } else if name == "pshufb" {
+        map = 56
+        opcode = 0
+    } else if name == "sha256rnds2" {
+        prefix = 0
+        map = 56
+        opcode = 203
+    } else if name == "sha256msg1" {
+        prefix = 0
+        map = 56
+        opcode = 204
+    } else if name == "sha256msg2" {
+        prefix = 0
+        map = 56
+        opcode = 205
+    } else {
+        asm_die("unsupported SIMD instruction: " + name)
+    }
+    let reg = a.reg
+    let rm = b
+    if a.kind == 3 && b.kind == 5 && (name == "movdqa" || name == "movdqu") {
+        reg = b.reg
+        rm = a
+        opcode = 127
+    } else if a.kind != 5 || (b.kind != 5 && b.kind != 3) {
+        asm_die("invalid SIMD operands: " + name)
+    }
+    if rm.kind == 5 { rm.kind = 1 }
+    let base = rm.reg
+    let index = 0 - 1
+    if rm.kind == 3 {
+        base = rm.base
+        index = rm.index
+    }
+    if prefix != 0 { asm_byte(image, prefix) }
+    asm_rex(image, asm_rex_bits(32, reg, index, base), 0)
+    asm_byte(image, 15)
+    if map != 0 { asm_byte(image, map) }
+    asm_byte(image, opcode)
+    asm_emit_rm(image, reg, rm)
+    ret 0
+}
+fun asm_emit_simd_imm(image: ExeImage, name: str, a: AsmOperand, b: AsmOperand, imm: AsmOperand): i64 {
+    if a.kind != 5 || (b.kind != 5 && b.kind != 3) || imm.kind != 2 || imm.imm < 0 || imm.imm > 255 {
+        asm_die("invalid SIMD immediate operands: " + name)
+    }
+    let map = 0
+    let opcode = 0
+    if name == "pshufd" {
+        opcode = 112
+    } else if name == "palignr" {
+        map = 58
+        opcode = 15
+    } else if name == "pblendw" {
+        map = 58
+        opcode = 14
+    } else {
+        asm_die("unsupported SIMD immediate instruction: " + name)
+    }
+    let rm = b
+    if rm.kind == 5 { rm.kind = 1 }
+    let base = rm.reg
+    let index = 0 - 1
+    if rm.kind == 3 {
+        base = rm.base
+        index = rm.index
+    }
+    asm_byte(image, 102)
+    asm_rex(image, asm_rex_bits(32, a.reg, index, base), 0)
+    asm_byte(image, 15)
+    if map != 0 { asm_byte(image, map) }
+    asm_byte(image, opcode)
+    asm_emit_rm(image, a.reg, rm)
+    asm_byte(image, imm.imm)
+    ret 0
+}
+
 fun asm_emit_sse(image: ExeImage, name: str, a: AsmOperand, b: AsmOperand): i64 {
     let prefix = 0
     let opcode = 0
@@ -985,6 +1081,9 @@ fun asm_emit_instruction(image: ExeImage, name: str, a: AsmOperand, b: AsmOperan
         asm_byte(image, 15)
         asm_byte(image, 174)
         ret asm_emit_rm(image, 2, a)
+    }
+    if name == "movdqu" || name == "movdqa" || name == "paddd" || name == "pshufb" || name == "sha256rnds2" || name == "sha256msg1" || name == "sha256msg2" {
+        ret asm_emit_simd(image, name, a, b)
     }
     if a.kind == 5 || b.kind == 5 {
         ret asm_emit_sse(image, name, a, b)
@@ -1219,6 +1318,17 @@ fun asm_parse_inst_line(image: ExeImage, line: str): i64 {
         name = asm_slice(line, 0, space)
         args = asm_trim(asm_slice(line, space + 1, line.len))
     }
+    if name == "pshufd" || name == "palignr" || name == "pblendw" {
+        let first = asm_find(args, 44)
+        if first < 0 { asm_die("expected three SIMD operands: " + name) }
+        let rest = asm_slice(args, first + 1, args.len)
+        let second = asm_find(rest, 44)
+        if second < 0 { asm_die("expected three SIMD operands: " + name) }
+        let dst = asm_parse_operand(image, asm_slice(args, 0, first), 1)
+        let src = asm_parse_operand(image, asm_slice(rest, 0, second), 1)
+        let imm = asm_parse_operand(image, asm_slice(rest, second + 1, rest.len), 1)
+        ret asm_emit_simd_imm(image, name, dst, src, imm)
+    }
     let a = asm_operand_empty()
     let b = asm_operand_empty()
     let count = 0
@@ -1354,6 +1464,11 @@ fun asm_program_line(program: AsmProgram, raw: str): i64 {
     if space >= 0 {
         name = asm_slice(line, 0, space)
         args = asm_trim(asm_slice(line, space + 1, line.len))
+    }
+    if name == "pshufd" || name == "palignr" || name == "pblendw" {
+        # The specialized parser handles a third, immediate operand.
+        push(program.items, item)
+        ret 0
     }
     item.kind = 1
     item.name = name

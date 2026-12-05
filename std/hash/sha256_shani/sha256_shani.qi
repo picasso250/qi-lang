@@ -1,5 +1,5 @@
-# SHA-NI backend experiment (Qi-native PE/ELF packaging, x86-64 block core).
-# Source core is encoded as db instructions in ./sha256_shani.asm.
+# SHA-256 with Qi-native SHA-NI assembler and a pure Qi CPU fallback.
+# The block core uses readable SIMD mnemonics in ./sha256_shani.asm.
 import "std/hash/sha256"
 
 asm "./shani_available.asm" requires("sha")
