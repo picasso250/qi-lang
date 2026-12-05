@@ -1,0 +1,20 @@
+import "std/os"
+
+fun main(): void {
+    let args = os.args()
+    if args.len <= 1 { exit(2) }
+    if args[1] == "exit7" { exit(7) }
+    if args[1] == "args" {
+        assert(args.len == 5, "argument count")
+        assert(args[2] == "hello world", "space quoting")
+        assert(args[3] == "another value", "second spaced argument")
+        assert(args[4] == "", "empty argument")
+        exit(42)
+    }
+    if args[1] == "sleep" {
+        let duration = parse_i64(args[2]) ?? panic("invalid duration")
+        os.sleep_ms(duration) ?? exit(4)
+        exit(0)
+    }
+    exit(5)
+}

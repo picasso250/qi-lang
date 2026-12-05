@@ -1,0 +1,92 @@
+# Windows x64: CreateProcessW + WaitForSingleObject(0).
+extern "kernel32.dll" fun CreateProcessW(app: i64, cmd: i64, pa: i64, ta: i64, inherit: i64, flags: i64, env: i64, cwd: i64, startup: i64, info: i64): i64
+extern "kernel32.dll" fun MultiByteToWideChar(code_page: i64, flags: i64, source: i64, source_length: i64, output: i64, output_capacity: i64): i64
+extern "kernel32.dll" fun WaitForSingleObject(handle: i64, timeout: i64): i64
+extern "kernel32.dll" fun GetExitCodeProcess(handle: i64, exit_out: i64): i64
+extern "kernel32.dll" fun TerminateProcess(handle: i64, code: i64): i64
+extern "kernel32.dll" fun CloseHandle(handle: i64): i64
+extern "kernel32.dll" fun GetLastError(): i64
+
+fun get_u64(buf: list[u8], at: i64): i64 {
+    let value = 0
+    for i in 0..8 { value = value | (i64(buf[at + i]) << (8 * i)) }
+    ret value
+}
+
+fun get_u32(buf: list[u8], at: i64): i64 {
+    let value = 0
+    for i in 0..4 { value = value | (i64(buf[at + i]) << (8 * i)) }
+    ret value
+}
+
+fun utf16(s: str): !list[u8] {
+    let source = bytes(s)
+    let needed = MultiByteToWideChar(65001, 8, source.data, source.len, 0, 0)
+    if needed <= 0 { err Error.Os(-GetLastError()) }
+    let encoded = list_fill((needed + 1) * 2, u8(0))
+    let written = MultiByteToWideChar(65001, 8, source.data, source.len, encoded.data, needed)
+    if written != needed { err Error.Os(-GetLastError()) }
+    ret encoded
+}
+
+# Encode one argument according to the ordinary Windows CRT argv convention.
+# This does not promise arbitrary applications parse the command line identically.
+fun quoted(s: str): str {
+    let out: list[u8] = [u8(34)]
+    let slashes = 0
+    for c in bytes(s) {
+        if c == u8(92) {
+            slashes += 1
+            continue
+        }
+        if c == u8(34) {
+            for i in 0..slashes * 2 + 1 { push(out, u8(92)) }
+            push(out, u8(34))
+            slashes = 0
+            continue
+        }
+        for i in 0..slashes { push(out, u8(92)) }
+        slashes = 0
+        push(out, c)
+    }
+    for i in 0..slashes * 2 { push(out, u8(92)) }
+    push(out, u8(34))
+    ret str_new(out.data, out.len)
+}
+
+fun platform_spawn(executable: str, args: list[str]): !i64 {
+    let command = quoted(executable)
+    for arg in args { command += " " + quoted(arg) }
+    let app = utf16(executable)?
+    let line = utf16(command)?
+    let startup = list_fill(104, u8(0))
+    startup[0] = u8(104)
+    let info = list_fill(24, u8(0))
+    # CREATE_NO_WINDOW=0x08000000: avoid opening a console for each child.
+    # bInheritHandles=0: do not leak server socket handles into child.
+    if CreateProcessW(app.data, line.data, 0, 0, 0, 134217728, 0, 0, startup.data, info.data) == 0 {
+        err Error.Os(-GetLastError())
+    }
+    let thread = get_u64(info, 8)
+    CloseHandle(thread)
+    ret get_u64(info, 0)
+}
+
+fun platform_try_wait(handle: i64): !option[i64] {
+    let result = WaitForSingleObject(handle, 0)
+    if result == 258 { ret none }  # WAIT_TIMEOUT
+    if result != 0 { err Error.Os(-GetLastError()) }
+    let code = list_fill(8, u8(0))
+    if GetExitCodeProcess(handle, code.data) == 0 { err Error.Os(-GetLastError()) }
+    ret some(get_u32(code, 0))
+}
+
+fun platform_kill(handle: i64): !void {
+    if TerminateProcess(handle, 1) == 0 { err Error.Os(-GetLastError()) }
+    ret
+}
+
+fun platform_close(handle: i64): !void {
+    if CloseHandle(handle) == 0 { err Error.Os(-GetLastError()) }
+    ret
+}

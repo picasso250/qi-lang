@@ -1,0 +1,73 @@
+# Minimal nonblocking child-process observation, one owner per Child.
+# No shell, PATH lookup, pipes, process group, asynchronous callbacks, or threads.
+pub enum Error {
+    InvalidArgument
+    Closed
+    Running
+    Os(i64)
+}
+
+pub fun (e: Error) message(): str {
+    ret match e {
+        Error.InvalidArgument => "invalid process argument"
+        Error.Closed => "process handle already closed"
+        Error.Running => "process still running: wait or kill then reap before close"
+        Error.Os(code) => "process OS error " + itoa(code)
+    }
+}
+
+pub type Child {
+    raw: i64
+    finished: bool
+    exit_code: i64
+    closed: bool
+}
+
+# Executable must be an explicit path. args does NOT include argv[0].
+# The child inherits the current working directory and environment.
+# stdout, stderr, stdin are not captured.
+pub fun spawn(executable: str, args: list[str]): !Child {
+    if executable.len == 0 { err Error.InvalidArgument }
+    for b in bytes(executable) { if b == u8(0) { err Error.InvalidArgument } }
+    for arg in args {
+        for b in bytes(arg) { if b == u8(0) { err Error.InvalidArgument } }
+    }
+    let raw = platform_spawn(executable, args)?
+    ret Child { raw: raw, finished: false, exit_code: 0, closed: false }
+}
+
+# None = still running. Some(status) = finished (also cached on subsequent calls).
+# On Unix the first successful wait reaps the child. No spin or blocking wait.
+pub fun (child: Child) try_wait(): !option[i64] {
+    if child.closed { err Error.Closed }
+    if child.finished { ret some(child.exit_code) }
+    let observed = platform_try_wait(child.raw)?
+    match observed {
+        none => ret none
+        some(code) => {
+            child.finished = true
+            child.exit_code = code
+            ret some(code)
+        }
+    }
+}
+
+# Sends termination but does not wait. Call try_wait until finished, then close.
+pub fun (child: Child) kill(): !void {
+    if child.closed { err Error.Closed }
+    if child.finished { ret }
+    # A process might exit between this check and termination. The caller
+    # can use try_wait to observe completion on either outcome.
+    platform_kill(child.raw)?
+    ret
+}
+
+# Require a completed process to prevent unobserved zombies (Linux) and
+# explicit lifetime confusion (Windows). No implicit blocking waits.
+pub fun (child: Child) close(): !void {
+    if child.closed { err Error.Closed }
+    if !child.finished { err Error.Running }
+    platform_close(child.raw)?
+    child.closed = true
+    ret
+}
