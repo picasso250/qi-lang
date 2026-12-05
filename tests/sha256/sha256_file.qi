@@ -1,0 +1,13 @@
+import "std/fs"
+import "std/os"
+import "std/hash/sha256"
+
+fun main(): void {
+    let args = os.args()
+    if args.len != 2 {
+        eprintln("usage: sha256_file <path>")
+        ret
+    }
+    let data = fs.read(args[1]) ?? panic("cannot read input")
+    println(sha256.hex_digest(data))
+}

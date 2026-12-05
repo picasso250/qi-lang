@@ -21,6 +21,18 @@ python test.py                                            # all language and com
 .\build\qi.exe test path\to\file_with_tests.qi
 ```
 
+## SHA-256 (pure Qi)
+
+`import "std/hash/sha256"` provides `digest(list[u8]): list[u8]` (32 bytes),
+`hex_digest(list[u8]): str`, and `hex_digest_str(str): str`. All 32-bit rounds
+use the existing `i64` operations with explicit masks; no `u32`, extern calls,
+or new runtime primitives. `qi doc std/hash/sha256` lists the public API.
+
+Run `python tests/sha256/run.py` to check standard vectors and randomized binary
+inputs against Python `hashlib`, including multi-block and padding boundaries.
+This is an unaudited educational implementation, not a hardened cryptography
+library for protecting keys or production secrets.
+
 ## Byte buffers and resource cleanup (experimental)
 
 `import "std/bytes"` provides a pure Qi growable binary buffer (`append`,
