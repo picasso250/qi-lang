@@ -5,12 +5,16 @@
 pub enum Error {
     InvalidArgument
     Os(i64)
+    OutputTooLarge
+    ProcessTimeout
 }
 
 pub fun (e: Error) message(): str {
     ret match e {
         Error.InvalidArgument => "invalid OS argument"
         Error.Os(code) => "OS error " + itoa(code)
+        Error.OutputTooLarge => "subprocess stdout exceeds max_bytes"
+        Error.ProcessTimeout => "subprocess exceeded timeout_ms"
     }
 }
 
@@ -91,6 +95,16 @@ pub fun read_stdin_all(): !list[u8] {
         for i in 0..count { push(output, buffer[i]) }
     }
     ret output
+}
+
+# A captured process returns raw stdout bytes and its exit status.
+# It does not capture stderr, change cwd or environment, or invoke a shell.
+# run_capture(executable, argv, max_bytes, timeout_ms) is synchronous.
+# Pass an absolute executable path (no PATH search); args excludes argv[0].
+# A nonzero child exit code is returned, not reported as an OS failure.
+pub type Captured {
+    stdout: list[u8]
+    exit_code: i64
 }
 
 # Preserve raw process-launch semantics. On Linux, a failed execve in the

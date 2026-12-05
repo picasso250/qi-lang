@@ -1,0 +1,1 @@
+extern "kernel32.dll" fun GetCurrentProcessId(): i64

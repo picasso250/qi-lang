@@ -1,0 +1,2 @@
+extern "kernel32.dll" fun GetCurrentProcessId(): i64
+pub fun pid_a(): i64 { ret GetCurrentProcessId() }

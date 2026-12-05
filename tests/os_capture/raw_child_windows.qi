@@ -1,0 +1,9 @@
+# Windows-only contract test: report the raw command line, without Qi argv.
+extern "kernel32.dll" fun GetCommandLineA(): i64
+extern "kernel32.dll" fun lstrlenA(text: i64): i64
+
+fun main(): void {
+    let p = GetCommandLineA()
+    let length = lstrlenA(p)
+    println("RAW=" + str_new(p, length))
+}

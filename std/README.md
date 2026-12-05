@@ -52,7 +52,10 @@ are linked only if called, preserving the frozen Stage 1 and compiler fixed poin
 | `sleep_ms(ms)` | `!void` | Negative milliseconds are an error |
 | `read_stdin_into(buf)` | `!i64` | Reads at most `buf.len`; zero means EOF |
 | `read_stdin_all()` | `!list[u8]` | Unbounded whole input; avoid for large streams |
-| `run_unchecked(path)` | `i64` | Single executable path only; no argv, env or output capture |
+| `run_unchecked(path)` | `i64` | Legacy single-path execution; no argv or capture |
+| `capture_argv(executable, arguments, max_bytes, timeout_ms)` | `!Captured` | **Linux only**: explicit complete `execve` argv (includes argv[0]); no shell or PATH lookup |
+| `capture_command_line(executable, command_line, max_bytes, timeout_ms)` | `!Captured` | **Windows only**: raw CreateProcess command line; target-specific parsing, no synthesized argv |
+| `Captured { stdout, exit_code }` | `list[u8]`, `i64` | stdout bytes and child exit status; failure returns `Error` |
 
 **One preferred API per operation:** use the global `argv` for arguments,
 `os.platform()` and `os.pid()` for process information, and `std/fs` for
@@ -69,11 +72,34 @@ uses Linux syscalls and Windows Kernel32 `A` APIs (the latter inherit the curren
 runtime's ANSI-path limitations; not Unicode-safe for all Windows paths).
 The Windows stdin reader maps broken pipe to EOF. `getenv` handles a missing
 name separately from an existing empty value, but has no environment mutation
-API. The package does **not** shell out, spawn subprocesses with arguments, or
-normalize Windows and Linux error-code values.
+API. The package does **not** normalize Linux/Windows error-code values.
 
-Test with `python tests/stdlib/os_run.py`; Linux QEMU coverage lives in
-`tests/stdlib/os_linux_vm.qi` and the normal `--linux-vm` batch.
+**Native subprocess capture:** platform APIs are intentionally distinct instead
+of pretending that Windows has a kernel-level argv. Both are synchronous and
+capture stdout only; stderr/stdin are inherited. The result is
+`Captured { stdout: list[u8], exit_code: i64 }`; a nonzero exit code is a
+normal result, while launch failure, timeout and excessive output are errors.
+`max_bytes` and `timeout_ms` must be positive. No shell, PATH search,
+environment overrides, working-directory overrides, or process-tree cleanup.
+On Windows the command line is passed directly to CreateProcessA and the
+target program chooses how to parse it; Qi executables follow CRT-style
+quoting, but other Windows programs may differ. On Linux the caller supplies
+every argv entry, including argv[0]; elements are passed directly to execve.
+The Windows ANSI-path limitation still applies.
+
+Linux example (Linux-only source):
+```qi
+let result = os.capture_argv("/usr/bin/node", ["/usr/bin/node", "cli.js", "json"], 65536, 5000)?
+```
+
+Windows example (Windows-only source):
+```qi
+let result = os.capture_command_line("C:\\Program Files\\nodejs\\node.exe", "\"node.exe\" \"cli.js\" json", 65536, 5000)?
+```
+
+Test with `python tests/stdlib/os_run.py` and
+`python tests/os_capture/run.py` (add `--linux-vm` for QEMU execution),
+plus `python tests/extern_dedup/run.py`.
 
 ## M9.4: `std/flag`
 

@@ -1859,7 +1859,7 @@ fun emit_call_expr(e: EmitterState, expr: AstExpr): i64 {
         emit_call_inst(e, "_os_" + str_new(name.data + 5, name.len - 5))
         ret 0
     }
-    if name == "__os_cwd" || name == "__os_unix_ms" {
+    if name == "__os_cwd" || name == "__os_unix_ms" || name == "__os_envp" {
         e.os_used = 1
         emit_call_inst(e, "_os_" + str_new(name.data + 5, name.len - 5))
         ret 0
@@ -4437,7 +4437,16 @@ fun emit_program(e: EmitterState, ast: AstProgram): i64 {
     out_line(e, "global _start")
     let extern_i = 0
     for extern_i < ast.externs.len {
-        out_line(e, "extern " + ast.externs.data[extern_i].name)
+        let duplicate = false
+        for earlier in 0..extern_i {
+            if ast.externs.data[earlier].name == ast.externs.data[extern_i].name {
+                duplicate = true
+                break
+            }
+        }
+        if !duplicate {
+            out_line(e, "extern " + ast.externs.data[extern_i].name)
+        }
         extern_i = extern_i + 1
     }
     out_line(e, "default rel")

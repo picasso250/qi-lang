@@ -1,0 +1,53 @@
+import "std/os"
+
+fun capture(exe: str, raw_line: str, limit: i64, timeout: i64): os.Captured {
+    match os.capture_command_line(exe, raw_line, limit, timeout) {
+        ok(result) => ret result
+        err(e) => panic("capture failed: " + e.message())
+    }
+}
+
+fun main(): void {
+    assert(argv.len >= 3, "parent expects child and raw-child executable")
+    let child = argv[1]
+    let rawchild = argv[2]
+    # The old Qi Windows argv parser supports basic quoted whitespace and
+    # empty fields. Escaped quotes are NOT normalized by this API.
+    let simple = "\"" + child + "\" \"hello world\" plain \"\""
+    let normal = capture(child, simple, 50000, 10000)
+    assert(normal.exit_code == 0)
+    let stdout = str_new(normal.stdout.data, normal.stdout.len)
+    assert(stdout == "ARG1=hello world\nARG2=plain\nARG3=\n", "basic child argv mismatch: " + stdout)
+
+    # Critical Windows-only contract: pass opaque raw command-line text as-is.
+    # The executable is selected by lpApplicationName, independently of
+    # command_line, which belongs to the child's chosen parsing convention.
+    let opaque = "\"different argv0\" \"a\\\"b\" \"trail\\\\\" \"x\\\\\\\\\\\"z\""
+    let seen = capture(rawchild, opaque, 50000, 10000)
+    assert(seen.exit_code == 0)
+    let raw = str_new(seen.stdout.data, seen.stdout.len)
+    assert(raw == "RAW=" + opaque + "\n", "CreateProcess command line was changed: " + raw)
+
+    let nonzero = capture(child, "\"" + child + "\" status", 50000, 10000)
+    assert(nonzero.exit_code == 7)
+    assert(str_new(nonzero.stdout.data, nonzero.stdout.len) == "EXITING")
+
+    match os.capture_command_line(child, "\"" + child + "\" many", 100, 10000) {
+        ok(_) => panic("exceeded stdout cap")
+        err(e) => assert(e.is(os.Error))
+    }
+    match os.capture_command_line(child, "\"" + child + "\" sleep", 5000, 50) {
+        ok(_) => panic("timeout missing")
+        err(e) => assert(e.is(os.Error))
+    }
+    match os.capture_command_line(child + ".missing", "\"" + child + "\"", 5000, 1000) {
+        ok(_) => panic("missing executable accepted")
+        err(e) => assert(e.is(os.Error))
+    }
+    let nul: list[u8] = [u8(65), u8(0), u8(66)]
+    match os.capture_command_line(child, str_new(nul.data, nul.len), 5000, 1000) {
+        ok(_) => panic("embedded NUL accepted")
+        err(e) => assert(e.is(os.Error))
+    }
+    println("OS_CAPTURE_WINDOWS_OK")
+}

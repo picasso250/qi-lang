@@ -1,3 +1,151 @@
-# Windows target-specific implementation.
-# Deprecated: use os.platform(). Kept for existing M9 target-specific packages.
+# Native Win64 subprocess stdout capture, no shell helper.
+# Keep the legacy M9 platform API for source compatibility.
 pub fun build_target(): str { ret "windows" }
+
+# Windows exposes the native application path + raw command-line string.
+# Unlike Linux execve, Windows does NOT define universal argv parsing.
+# This function makes no promise about how the target interprets quotes.
+# A process inherits stderr; stdout alone is captured. Paths currently use
+# ANSI CreateProcessA like the existing Qi Windows runtime.
+extern "kernel32.dll" fun CreatePipe(read_out: i64, write_out: i64, security: i64, size: i64): i64
+extern "kernel32.dll" fun SetHandleInformation(handle: i64, mask: i64, flags: i64): i64
+extern "kernel32.dll" fun CreateProcessA(app: i64, cmd: i64, pa: i64, ta: i64, inherit: i64, flags: i64, env: i64, cwd: i64, startup: i64, info: i64): i64
+extern "kernel32.dll" fun GetStdHandle(kind: i64): i64
+extern "kernel32.dll" fun ReadFile(handle: i64, dst: i64, amount: i64, count_out: i64, overlapped: i64): i64
+extern "kernel32.dll" fun PeekNamedPipe(handle: i64, buf: i64, size: i64, count: i64, available: i64, remaining: i64): i64
+extern "kernel32.dll" fun WaitForSingleObject(handle: i64, timeout: i64): i64
+extern "kernel32.dll" fun GetExitCodeProcess(handle: i64, exit_out: i64): i64
+extern "kernel32.dll" fun TerminateProcess(handle: i64, code: i64): i64
+extern "kernel32.dll" fun CloseHandle(handle: i64): i64
+extern "kernel32.dll" fun GetTickCount64(): i64
+extern "kernel32.dll" fun Sleep(ms: i64): void
+extern "kernel32.dll" fun GetLastError(): i64
+
+fun capture_put_u64(buf: list[u8], offset: i64, value: i64): void {
+    for i in 0..8 { buf[offset + i] = u8((value >> (8 * i)) & 255) }
+}
+
+fun capture_get_u64(buf: list[u8], offset: i64): i64 {
+    let value = 0
+    for i in 0..8 { value = value | (i64(buf[offset + i]) << (8 * i)) }
+    ret value
+}
+
+fun capture_cstr(s: str): !list[u8] {
+    let buf = bytes(s)
+    for item in buf {
+        if item == u8(0) { err Error.InvalidArgument }
+    }
+    push(buf, u8(0))
+    ret buf
+}
+
+# Raw Windows CreateProcess command line; no argv synthesis or shell.
+# The caller must choose the target's parsing convention, including argv[0].
+pub fun capture_command_line(executable: str, command_line: str, max_bytes: i64, timeout_ms: i64): !Captured {
+    if executable.len == 0 || max_bytes <= 0 || timeout_ms <= 0 {
+        err Error.InvalidArgument
+    }
+    let app = capture_cstr(executable)?
+    let cmd = capture_cstr(command_line)?
+    let sa = list_fill(24, u8(0))  # Win64 SECURITY_ATTRIBUTES
+    sa[0] = u8(24)
+    sa[16] = u8(1)  # bInheritHandle
+    let reader = list_fill(8, u8(0))
+    let writer = list_fill(8, u8(0))
+    if CreatePipe(reader.data, writer.data, sa.data, 0) == 0 {
+        err Error.Os(GetLastError())
+    }
+    let read_handle = capture_get_u64(reader, 0)
+    let write_handle = capture_get_u64(writer, 0)
+    if SetHandleInformation(read_handle, 1, 0) == 0 {
+        let failure = GetLastError()
+        CloseHandle(read_handle)
+        CloseHandle(write_handle)
+        err Error.Os(failure)
+    }
+    # STARTUPINFOA 104 bytes and PROCESS_INFORMATION 24 bytes on Win64.
+    let startup = list_fill(104, u8(0))
+    startup[0] = u8(104)
+    startup[60] = u8(1)  # STARTF_USESTDHANDLES (0x100)
+    startup[61] = u8(1)
+    capture_put_u64(startup, 80, GetStdHandle(-10))
+    capture_put_u64(startup, 88, write_handle)
+    capture_put_u64(startup, 96, GetStdHandle(-12))
+    let info = list_fill(24, u8(0))
+    let spawned = CreateProcessA(app.data, cmd.data, 0, 0, 1, 134217728, 0, 0, startup.data, info.data)
+    CloseHandle(write_handle)
+    if spawned == 0 {
+        let failure = GetLastError()
+        CloseHandle(read_handle)
+        err Error.Os(failure)
+    }
+    let process = capture_get_u64(info, 0)
+    let thread = capture_get_u64(info, 8)
+    CloseHandle(thread)
+    let stdout: list[u8] = []
+    let buffer = list_fill(4096, u8(0))
+    let count_buf = list_fill(8, u8(0))
+    let start = GetTickCount64()
+    let failure = 0
+    let exceeded = false
+    let expired = false
+    # Nonblocking *poll* of available bytes, then bounded synchronous ReadFile.
+    # This avoids hanging forever on a child that does not write any stdout.
+    for true {
+        let elapsed = GetTickCount64() - start
+        if elapsed > timeout_ms {
+            expired = true
+            break
+        }
+        let available = list_fill(8, u8(0))
+        let peek = PeekNamedPipe(read_handle, 0, 0, 0, available.data, 0)
+        if peek != 0 && capture_get_u64(available, 0) > 0 {
+            let wanted = capture_get_u64(available, 0)
+            if wanted > 4096 { wanted = 4096 }
+            if ReadFile(read_handle, buffer.data, wanted, count_buf.data, 0) == 0 {
+                let errcode = GetLastError()
+                if errcode != 109 { failure = errcode }
+                break
+            }
+            let n = capture_get_u64(count_buf, 0)
+            if stdout.len + n > max_bytes {
+                exceeded = true
+                break
+            }
+            for i in 0..n { push(stdout, buffer[i]) }
+        } else {
+            let done = WaitForSingleObject(process, 0)
+            if done == 0 {
+                # Check if a terminated process still has pending bytes.
+                if peek == 0 || capture_get_u64(available, 0) == 0 { break }
+            } else if done != 258 {  # WAIT_TIMEOUT
+                failure = GetLastError()
+                break
+            }
+            if peek == 0 && done != 0 {
+                failure = GetLastError()
+                break
+            }
+            Sleep(10)
+        }
+    }
+    CloseHandle(read_handle)
+    if expired || exceeded || failure != 0 {
+        TerminateProcess(process, 1)
+    }
+    let waited = WaitForSingleObject(process, 5000)
+    if waited != 0 {
+        TerminateProcess(process, 1)
+        CloseHandle(process)
+        err Error.Os(-1)
+    }
+    let code_cell = list_fill(8, u8(0))
+    let got = GetExitCodeProcess(process, code_cell.data)
+    CloseHandle(process)
+    if expired { err Error.ProcessTimeout }
+    if exceeded { err Error.OutputTooLarge }
+    if failure != 0 { err Error.Os(failure) }
+    if got == 0 { err Error.Os(-1) }
+    ret Captured { stdout: stdout, exit_code: capture_get_u64(code_cell, 0) }
+}

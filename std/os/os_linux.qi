@@ -1,3 +1,162 @@
-# Linux target-specific implementation.
-# Deprecated: use os.platform(). Kept for existing M9 target-specific packages.
+# Linux x86-64: fork/execve + nonblocking anonymous stdout pipe.
+# No libc, no shell, no PATH lookup. The child inherits the original kernel
+# environment vector, preserved by the Qi Linux runtime in __os_envp().
+# Stderr and stdin stay inherited. The caller owns the returned stdout bytes.
+
+fun capture_cstr_linux(s: str): !list[u8] {
+    let out = bytes(s)
+    for b in out {
+        if b == u8(0) { err Error.InvalidArgument }
+    }
+    push(out, u8(0))
+    ret out
+}
+
+fun capture_write64_linux(buffer: list[u8], offset: i64, value: i64): void {
+    for i in 0..8 { buffer[offset + i] = u8((value >> (i * 8)) & 255) }
+}
+
+fun capture_read64_linux(buffer: list[u8], offset: i64): i64 {
+    let value = 0
+    for i in 0..8 { value = value | (i64(buffer[offset + i]) << (i * 8)) }
+    ret value
+}
+
+pub fun capture_argv(executable: str, arguments: list[str], max_bytes: i64, timeout_ms: i64): !Captured {
+    if executable.len == 0 || arguments.len == 0 || max_bytes <= 0 || timeout_ms <= 0 {
+        err Error.InvalidArgument
+    }
+    # Caller supplies the COMPLETE execve argv vector, including argv[0].
+    # There is no implicit argv insertion, quoting, or shell expansion.
+    # Hold the independently allocated C-string buffers across fork/execve.
+    let keep: list[list[u8]] = []
+    let exe = capture_cstr_linux(executable)?
+    push(keep, exe)
+    let pointers = list_fill((arguments.len + 1) * 8, u8(0))
+    for i in 0..arguments.len {
+        let item = capture_cstr_linux(arguments[i])?
+        push(keep, item)
+        capture_write64_linux(pointers, i * 8, ptr(item.data))
+    }
+    # Last pointer is already zero-initialized.
+    let start = unix_ms()?
+    let fds = list_fill(8, u8(0))
+    let pipe_result = syscall(22, fds.data)  # pipe(int fds[2])
+    if pipe_result < 0 { err Error.Os(pipe_result) }
+    let readfd = i64(fds[0]) | (i64(fds[1]) << 8) | (i64(fds[2]) << 16) | (i64(fds[3]) << 24)
+    let writefd = i64(fds[4]) | (i64(fds[5]) << 8) | (i64(fds[6]) << 16) | (i64(fds[7]) << 24)
+    # CLOEXEC means a successful exec closes the child's error writer.
+    # A failed exec writes errno before _exit(127), resolving the ambiguity.
+    let error_fds = list_fill(8, u8(0))
+    let error_pipe = syscall(293, error_fds.data, 524288)  # pipe2(O_CLOEXEC)
+    if error_pipe < 0 {
+        syscall(3, readfd)
+        syscall(3, writefd)
+        err Error.Os(error_pipe)
+    }
+    let error_reader = i64(error_fds[0]) | (i64(error_fds[1]) << 8) | (i64(error_fds[2]) << 16) | (i64(error_fds[3]) << 24)
+    let error_writer = i64(error_fds[4]) | (i64(error_fds[5]) << 8) | (i64(error_fds[6]) << 16) | (i64(error_fds[7]) << 24)
+    let exec_error_cell = list_fill(8, u8(0))
+    let child = syscall(57)  # fork
+    if child < 0 {
+        syscall(3, readfd)
+        syscall(3, writefd)
+        syscall(3, error_reader)
+        syscall(3, error_writer)
+        err Error.Os(child)
+    }
+    if child == 0 {
+        syscall(3, readfd)
+        syscall(3, error_reader)
+        let dup = syscall(33, writefd, 1)  # dup2(stdout)
+        if dup < 0 {
+            capture_write64_linux(exec_error_cell, 0, dup)
+            syscall(1, error_writer, exec_error_cell.data, 8)
+            syscall(231, 126)
+        }
+        syscall(3, writefd)
+        # Direct execve, no path interpolation or shell.
+        let exec_error = syscall(59, exe.data, pointers.data, __os_envp())
+        capture_write64_linux(exec_error_cell, 0, exec_error)
+        syscall(1, error_writer, exec_error_cell.data, 8)
+        syscall(231, 127)
+        exit(127)
+    }
+    # Parent; set O_NONBLOCK on read descriptor only, not on the child writer.
+    syscall(3, writefd)
+    syscall(3, error_writer)
+    let nonblock = syscall(72, readfd, 4, 2048)  # fcntl(F_SETFL, O_NONBLOCK)
+    if nonblock < 0 {
+        syscall(62, child, 9)
+        let ignored = list_fill(8, u8(0))
+        syscall(61, child, ignored.data, 0, 0)
+        syscall(3, readfd)
+        syscall(3, error_reader)
+        err Error.Os(nonblock)
+    }
+    let out: list[u8] = []
+    let buffer = list_fill(4096, u8(0))
+    let status = list_fill(8, u8(0))
+    let finished = false
+    let expired = false
+    let too_large = false
+    let failure = 0
+    for true {
+        let current = unix_ms() ?? start
+        if current - start > timeout_ms {
+            expired = true
+            break
+        }
+        let count = syscall(0, readfd, buffer.data, 4096)
+        if count > 0 {
+            if out.len + count > max_bytes {
+                too_large = true
+                break
+            }
+            for i in 0..count { push(out, buffer[i]) }
+        } else if count == 0 {
+            break  # EOF, all writers closed
+        } else if count != -11 && count != -4 {
+            failure = count
+            break
+        }
+        if !finished {
+            let wait_result = syscall(61, child, status.data, 1, 0)  # WNOHANG
+            if wait_result == child {
+                finished = true
+            } else if wait_result < 0 && wait_result != -4 {
+                failure = wait_result
+                break
+            }
+        }
+        if count == -11 || count == -4 {
+            sleep_ms(10) ?? panic("sleep failed")
+        }
+    }
+    syscall(3, readfd)
+    if expired || too_large || failure != 0 {
+        syscall(62, child, 9)
+    }
+    if !finished {
+        let waited = syscall(61, child, status.data, 0, 0)
+        if waited < 0 && waited != -10 {
+            syscall(3, error_reader)
+            err Error.Os(waited)
+        }
+    }
+    # Child is now reaped. A successful exec closed this pipe via CLOEXEC.
+    let exec_bytes = syscall(0, error_reader, exec_error_cell.data, 8)
+    syscall(3, error_reader)
+    if expired { err Error.ProcessTimeout }
+    if too_large { err Error.OutputTooLarge }
+    if failure != 0 { err Error.Os(failure) }
+    if exec_bytes == 8 { err Error.Os(capture_read64_linux(exec_error_cell, 0)) }
+    let raw = capture_read64_linux(status, 0)
+    let signal = raw & 127
+    let code = (raw >> 8) & 255
+    if signal != 0 { code = 128 + signal }
+    ret Captured { stdout: out, exit_code: code }
+}
+
+# Legacy target flag.
 pub fun build_target(): str { ret "linux" }
