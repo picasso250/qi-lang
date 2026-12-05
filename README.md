@@ -279,9 +279,20 @@ Put a `qi.json` next to your root sources:
 Qi source then uses `import "http"` or `import "http/router"`; build/check/test
 resolve the *exact* source revision from `<project>/.qi/pkg/<repo>@<rev>/`
 (or `--pkg-cache PATH`). To use a shared cache, pass the same `--pkg-cache`
-path for all projects. **The compiler never downloads anything or invokes
-Git.** An explicit `qi fetch` helper is not implemented yet; populate the
-cache yourself with the pinned commit, and verify its content before use.
+path for all projects. Fetch pinned sources once from your project root:
+
+```sh
+qi fetch                         # requires Git
+qi fetch --pkg-cache ./my-cache  # optional shared/custom cache
+qi check main.qi                 # offline; no Git invoked
+```
+
+Only `qi fetch` invokes Git; `build/check/test/doc` never download anything.
+`qi fetch` uses HTTPS and exact 40-character commit IDs, follows transitive
+`qi.json` dependencies, detects revision conflicts, and skips existing
+cached repositories. A failed download leaves an `.qi-incomplete` marker;
+`qi check` rejects it, and rerunning `qi fetch` retries. Manual caches
+without Git metadata remain supported; their contents are caller-trusted.
 
 Bare `import "util"` remains a local import if `util` is not in that scope's
 `qi.json`. When both a local directory and declared external alias exist, Qi

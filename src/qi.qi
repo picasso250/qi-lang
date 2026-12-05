@@ -736,7 +736,7 @@ fun parse_driver_options(): DriverOptions {
     let i = 1
     if args.len > 1 {
         let cmd = args.data[1]
-        if cmd == "build" || cmd == "check" || cmd == "test" || cmd == "fmt" || cmd == "doc" {
+        if cmd == "build" || cmd == "check" || cmd == "test" || cmd == "fmt" || cmd == "doc" || cmd == "fetch" {
             options.mode = cmd
             i = 2
         }
@@ -814,8 +814,11 @@ fun parse_driver_options(): DriverOptions {
     if options.asm_only == 1 && (options.mode != "build" || options.asm_path.len == 0) {
         die_driver("--asm-only requires build mode and --asm <output-path>")
     }
-    if options.inputs.len == 0 {
-        die_driver("usage: qi [build|check|test|fmt|doc] [--target windows|linux] [--std-root dir] [--pkg-cache dir] [--error-format=text|json] [-o path] <input.qi>...")
+    if options.inputs.len == 0 && options.mode != "fetch" {
+        die_driver("usage: qi [build|check|test|fmt|doc|fetch] [--target windows|linux] [--std-root dir] [--pkg-cache dir] <input.qi>...")
+    }
+    if options.mode == "fetch" && options.inputs.len != 0 {
+        die_driver("usage: qi fetch [--pkg-cache dir] (run from the directory containing qi.json)")
     }
     if options.mode == "build" && options.output_path.len == 0 {
         if options.target == "linux" {
@@ -1249,7 +1252,12 @@ fun pkg_process_imports(loader: PkgLoader, imps: AstImport[]): i64 {
                                     let root = path_join(loader.pkg_cache, dep.repo + "@" + dep.rev)
                                     cand = root
                                     if suffix.len > 0 { cand = path_join(root, str_new(suffix.data + 1, suffix.len - 1)) }
-                                    if os_is_dir(cand) == 0 {
+                                    if file_exists(path_join(root, ".qi-incomplete")) == 1 {
+                                        let d = diag_new("E0502", imp.file, imp.line, imp.col)
+                                        diag_msg(d, imp.end_col, "dependency fetch incomplete for '" + dep.alias + "'; rerun qi fetch")
+                                        diag_push(loader.bag, d)
+                                        invalid_std = 1
+                                    } else if os_is_dir(cand) == 0 {
                                         let d = diag_new("E0502", imp.file, imp.line, imp.col)
                                         diag_msg(d, imp.end_col, "missing cached dependency '" + dep.alias + "' (" + dep.repo + "@" + dep.rev + ")")
                                         diag_detail(d, "offline source cache", cand, "populate .qi/pkg or pass --pkg-cache PATH; compilation never downloads")
@@ -1637,6 +1645,10 @@ fun doc_run(ast: AstProgram): void {
 }
 fun main(): void {
     let options = parse_driver_options()
+    if options.mode == "fetch" {
+        qi_fetch_run(options)
+        exit(0)
+    }
     if options.mode == "fmt" {
         fmt_run(options.inputs, options.fmt_check, options.fmt_stdout, options.error_format)
         exit(0)
@@ -1749,3 +1761,85 @@ fun main(): void {
     print("\n")
 }
 import "../std/encoding/json"
+import "../lib/qi_fetch"
+# The fetch command is deliberately isolated from compilation and uses Git
+# as a subprocess. Its in-progress marker makes interrupted downloads fail
+# closed for build/check/test instead of exposing an incomplete source tree.
+fun qi_fetch_git(args: str[], what: str): i64 {
+    let code = qi_fetch.run(args)
+    if code < 0 { die_driver("cannot launch Git for " + what + " (install Git on PATH)") }
+    ret code
+}
+fun qi_fetch_git_ok(args: str[], what: str): void {
+    let code = qi_fetch_git(args, what)
+    if code != 0 { die_driver("Git failed during " + what + " (exit " + itoa(code) + ")") }
+}
+fun qi_fetch_verify_head(directory: str, rev: str): void {
+    qi_fetch_git_ok(["-C", directory, "merge-base", "--is-ancestor", rev, "HEAD"], "revision verification")
+    qi_fetch_git_ok(["-C", directory, "merge-base", "--is-ancestor", "HEAD", rev], "revision verification")
+}
+fun qi_fetch_one(cache: str, dep: QiDep): str {
+    let target = path_join(cache, dep.repo + "@" + dep.rev)
+    let marker = path_join(target, ".qi-incomplete")
+    if os_is_dir(target) == 1 && file_exists(marker) == 0 {
+        # Preserve manually populated offline caches. Git-managed caches must
+        # still point to the requested immutable commit, not a moving branch.
+        if os_is_dir(path_join(target, ".git")) == 1 {
+            qi_fetch_verify_head(target, dep.rev)
+        }
+        print("cached " + dep.repo + "@" + dep.rev + "\n")
+        ret target
+    }
+    if os_is_dir(target) == 0 {
+        # git init creates missing parent directories as well.
+        qi_fetch_git_ok(["init", "--quiet", target], "git init")
+        let written = write_file(marker, bytes("incomplete\n"))
+        if written != 11 { die_driver("cannot write fetch marker: " + marker) }
+    }
+    if os_is_dir(path_join(target, ".git")) == 0 {
+        die_driver("incomplete cache does not contain a Git repository: " + target)
+    }
+    let url = "https://" + dep.repo
+    # Some Git hosts allow fetching a pinned SHA directly; if they refuse,
+    # fall back to the repository's advertised branch history.
+    let result = qi_fetch_git(["-C", target, "fetch", "--quiet", "--depth=1", url, dep.rev], "git fetch")
+    if result != 0 {
+        qi_fetch_git_ok(["-C", target, "fetch", "--quiet", url], "fallback git fetch")
+    }
+    qi_fetch_git_ok(["-C", target, "checkout", "--quiet", "--detach", "--force", dep.rev], "git checkout")
+    qi_fetch_verify_head(target, dep.rev)
+    if os_remove(marker) != 0 { die_driver("cannot clear fetch marker: " + marker) }
+    print("fetched " + dep.repo + "@" + dep.rev + "\n")
+    ret target
+}
+fun qi_fetch_run(options: DriverOptions): void {
+    let root = "."
+    if file_exists(path_join(root, "qi.json")) == 0 {
+        die_driver("qi fetch requires qi.json in the project directory")
+    }
+    let cache = qi_dep_cache_root(root)
+    if options.pkg_cache.len > 0 { cache = options.pkg_cache }
+    let pending: list[QiDep] = qi_read_deps(root)
+    let done: list[QiDep] = []
+    let i = 0
+    for i < pending.len {
+        let dep = pending[i]
+        let duplicate = false
+        for earlier in done {
+            if earlier.repo == dep.repo {
+                if earlier.rev != dep.rev {
+                    die_driver("conflicting dependency revisions for " + dep.repo + ": " + earlier.rev + " vs " + dep.rev)
+                }
+                duplicate = true
+            }
+        }
+        if !duplicate {
+            push(done, dep)
+            let path = qi_fetch_one(cache, dep)
+            let nested = qi_read_deps(path)
+            for child in nested { push(pending, child) }
+        }
+        i = i + 1
+    }
+    print("qi fetch: OK (" + itoa(done.len) + " repositories)\n")
+}

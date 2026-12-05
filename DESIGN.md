@@ -189,7 +189,7 @@ fun describe(e: Expr): str {
   {"deps":{"http":{"repo":"github.com/example/qi-http","rev":"0123456789abcdef0123456789abcdef01234567"}}}
   ```
 - `repo` 是不含 `..`、反斜杠与特殊字符的域名路径；`rev` 是完整小写 40 位十六进制 Git commit。源码写 `import "http"` 或 `import "http/router"`；仓库来源与版本**只写在配置里**，不写进 `.qi` 文件。
-- 读取缓存默认 `<项目根>/.qi/pkg/<repo>@<rev>/`；可通过 `--pkg-cache PATH` 指定共享缓存根。`qi check/build/test/doc` **只读本地源码，永不调用 Git 或联网**；缓存缺失报可执行的诊断。`qi fetch` 仍未实现，当前需自行将指定 commit 放入缓存。缓存目录名称不是哈希校验：使用者需确保其内容确实对应登记的 commit。
+- 读取缓存默认 `<项目根>/.qi/pkg/<repo>@<rev>/`；可通过 `--pkg-cache PATH` 指定共享缓存根。`qi check/build/test/doc` **只读本地源码，永不调用 Git 或联网**；缓存缺失报可执行的诊断。`qi fetch [--pkg-cache PATH]` 已实现：在含 `qi.json` 的项目根目录调用外部 Git，经 HTTPS 获取指定 SHA；递归读取依赖自己的 `qi.json`，精确版本冲突则报错。下载中使用 `.qi-incomplete` 标记，失败可重试；`check/build/test/doc` 拒绝未完成缓存，始终离线。已有 Git 缓存验证 HEAD commit；用户手工填充的非 Git 缓存仍由使用者自行保证内容可信。
 - 被导入的外部仓库有自己的 `qi.json` 作用域；其中裸包名不继承调用者别名。本地目录只在对应仓库内解析。传递依赖精确到 commit；同一 `repo` 遇不同 `rev` 时明确报冲突，不自动选择或求解 SemVer。
 - 包与可见性机制保持不变；这不是新的语言关键字或构建脚本机制。不执行任何第三方安装钩子。
 
