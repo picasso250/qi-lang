@@ -53,6 +53,9 @@ def main() -> int:
             command.append("--stress")
         if not run_step(f"self-hosted: {suite}", command, env=env):
             failed.append(suite)
+        if suite == "deps":
+            if not run_step("qi fetch: pinned Git integration", [sys.executable, str(ROOT / "tests" / "deps" / "fetch_run.py")], env=env):
+                failed.append("deps/fetch")
 
     if not run_step("Linux VM protocol (host-only)",
                     [sys.executable, str(ROOT / "tests/linux_vm/test_runner.py")]):

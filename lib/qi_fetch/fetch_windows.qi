@@ -1,0 +1,68 @@
+# Git for Windows uses CRT-style argv parsing; invoke CreateProcessW directly,
+# without a shell or Git protocol implementation in Qi.
+extern "kernel32.dll" fun MultiByteToWideChar(cp: i64, flags: i64, src: i64, n: i64, dst: i64, cap: i64): i64
+extern "kernel32.dll" fun CreateProcessW(app: i64, cmd: i64, pa: i64, ta: i64, inherit: i64, flags: i64, env: i64, cwd: i64, startup: i64, info: i64): i64
+extern "kernel32.dll" fun WaitForSingleObject(handle: i64, milliseconds: i64): i64
+extern "kernel32.dll" fun GetExitCodeProcess(handle: i64, result: i64): i64
+extern "kernel32.dll" fun TerminateProcess(handle: i64, code: i64): i64
+extern "kernel32.dll" fun CloseHandle(handle: i64): i64
+
+fun git_quote_windows(arg: str): str {
+    let result = "\""
+    let slashes = 0
+    for i in 0..arg.len {
+        let c = i64(arg.data[i])
+        if c == 92 {
+            slashes = slashes + 1
+        } else {
+            if c == 34 {
+                for j in 0..(slashes * 2 + 1) { result = result + "\\" }
+            } else {
+                for j in 0..slashes { result = result + "\\" }
+            }
+            slashes = 0
+            result = result + str_new(arg.data + i, 1)
+        }
+    }
+    for j in 0..(slashes * 2) { result = result + "\\" }
+    ret result + "\""
+}
+fun git_to_utf16(s: str): list[u8] {
+    if s.len == 0 { ret [] }
+    let needed = MultiByteToWideChar(65001, 8, s.data, s.len, 0, 0)
+    if needed <= 0 { ret [] }
+    let wide = list_fill((needed + 1) * 2, u8(0))
+    if MultiByteToWideChar(65001, 8, s.data, s.len, wide.data, needed) != needed { ret [] }
+    ret wide
+}
+fun git_handle_value(data: list[u8], offset: i64): i64 {
+    let out = 0
+    for i in 0..8 { out = out | (i64(data[offset + i]) << (i * 8)) }
+    ret out
+}
+fun git_native(arguments: list[str]): i64 {
+    let line = "\"git.exe\""
+    for arg in arguments { line = line + " " + git_quote_windows(arg) }
+    let cmd = git_to_utf16(line)
+    if cmd.len == 0 { ret -1 }
+    let startup = list_fill(104, u8(0))
+    startup[0] = u8(104)
+    let process_info = list_fill(24, u8(0))
+    if CreateProcessW(0, cmd.data, 0, 0, 0, 0, 0, 0, startup.data, process_info.data) == 0 {
+        ret -1
+    }
+    let process = git_handle_value(process_info, 0)
+    let thread = git_handle_value(process_info, 8)
+    CloseHandle(thread)
+    let waited = WaitForSingleObject(process, 300000)
+    if waited != 0 {
+        TerminateProcess(process, 1)
+        CloseHandle(process)
+        ret -1
+    }
+    let exit_code = list_fill(8, u8(0))
+    let got = GetExitCodeProcess(process, exit_code.data)
+    CloseHandle(process)
+    if got == 0 { ret -1 }
+    ret git_handle_value(exit_code, 0) & 4294967295
+}
