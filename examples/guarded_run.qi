@@ -1,0 +1,43 @@
+# Minimal real-world use of std/process: run one executable with a deadline.
+# No command shell, stdout capture, parallel jobs or process-tree cancellation.
+import "std/os"
+import "std/process"
+
+fun main(): void {
+    let args = os.args()
+    if args.len < 3 {
+        eprintln("usage: guarded_run <timeout_ms> <executable_path> [args...]")
+        exit(2)
+    }
+    let timeout = parse_i64(args[1]) ?? panic("invalid timeout")
+    assert(timeout > 0 && timeout <= 600000, "timeout must be 1..600000 ms")
+    let child_args: list[str] = []
+    for i in 3..args.len { push(child_args, args[i]) }
+
+    let started = os.unix_ms() ?? panic("clock failed")
+    let child = process.spawn(args[2], child_args) ?? panic("spawn failed")
+    let timed_out = false
+    for true {
+        let result = child.try_wait() ?? panic("wait failed")
+        match result {
+            some(code) => {
+                child.close() ?? panic("close failed")
+                if timed_out {
+                    println("QI_JOB_RESULT timeout=1 exit=" + itoa(code))
+                    exit(124)
+                }
+                let elapsed = (os.unix_ms() ?? started) - started
+                println("QI_JOB_RESULT timeout=0 exit=" + itoa(code) + " elapsed_ms=" + itoa(elapsed))
+                exit(code)
+            }
+            none => {}
+        }
+        let elapsed = (os.unix_ms() ?? started) - started
+        if !timed_out && elapsed >= timeout {
+            timed_out = true
+            child.kill() ?? panic("kill failed")
+        }
+        assert(!timed_out || elapsed < timeout + 3000, "child failed to exit after kill")
+        os.sleep_ms(25) ?? panic("sleep failed")
+    }
+}
