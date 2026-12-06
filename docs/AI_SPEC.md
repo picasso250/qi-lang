@@ -1,6 +1,6 @@
 # Qi · Agent Quick Reference
 
-Use familiar Go/Rust/Python idioms; run `qi check` early and follow its typed diagnostics. Inspect exact library signatures with `qi doc std/<pkg>`.
+Run `qi check` early and follow its typed diagnostics. Inspect exact library signatures with `qi doc std/<pkg>`.
 
 ## CLI
 
@@ -17,7 +17,7 @@ qi fetch [--pkg-cache PATH]
 - `qi build` requires `fun main(): void`; `qi test` runs `test "name" { ... }` (including `*_test.qi`).
 - Optional root `qi.json`: `{"deps":{"pkg":{"repo":"...","rev":"<40-hex>"}}}` (`qi fetch` downloads offline cache `<root>/.qi/pkg/`; `import "./pkg"` disambiguates a local dir).
 
-## Syntax & Types (Deltas From Go/Rust)
+## Syntax & Types
 
 - Newline-terminated statements (**no `;`**), `#` comments, no ternary `?:`, no `while`.
 - Keywords (17): `fun type enum extern test import pub let ret if else for match break continue true false`.
