@@ -6,6 +6,9 @@ fun aesgcm_available(): i64 { ret 0 }
 asm "./ghash_bulk.asm"
 fun ghash_bulk(state: i64, h: i64, src: i64, blocks: i64, masks: i64): void
 
+asm "./ghash_quad.asm"
+fun ghash_quad(state: i64, powers: i64, src: i64, groups: i64, masks: i64): void
+
 type GF128 {
     hi: i64
     lo: i64
@@ -17,6 +20,8 @@ pub type GCM {
     h_lo: i64
     hardware: bool
     clmul: bool
+    powers: list[u8]
+    masks: list[u8]
 }
 
 fun reverse64(value: i64): i64 {
@@ -64,6 +69,22 @@ fun gf128_mul(x: GF128, h: GF128): GF128 {
     ret GF128 { hi: zhi, lo: zlo }
 }
 
+fun gcm_powers(h: GF128): list[u8] {
+    let h2 = gf128_mul(h, h)
+    let h3 = gf128_mul(h2, h)
+    let h4 = gf128_mul(h3, h)
+    let p: list[u8] = []
+    for x in [h4, h3, h2, h] { extend(p, little128(reverse64(x.hi), reverse64(x.lo))) }
+    ret p
+}
+fun gcm_masks(): list[u8] {
+    let masks = list_fill(32, u8(0))
+    for i in 0..16 {
+        masks[i] = u8(15)
+        masks[16 + i] = u8(((i & 1) << 3) | ((i & 2) << 1) | ((i & 4) >> 1) | ((i & 8) >> 3))
+    }
+    ret masks
+}
 fun ghash_part(state: GF128, h: GF128, data: list[u8], start: i64, count: i64): GF128 {
     let hi = 0
     let lo = 0
@@ -77,21 +98,22 @@ fun ghash_part(state: GF128, h: GF128, data: list[u8], start: i64, count: i64): 
 
 # Chunk GHASH into a single CPUID-guarded PCLMUL loop. Full chunks never
 # allocate Qi objects or cross the Qi/native boundary per block.
-fun ghash_fast(h: GF128, aad: list[u8], data: list[u8]): GF128 {
+fun ghash_fast(h: GF128, powers: list[u8], masks: list[u8], aad: list[u8], data: list[u8]): GF128 {
     let state = list_fill(16, u8(0))
     let reflected_h = little128(reverse64(h.hi), reverse64(h.lo))
-    let masks = list_fill(32, u8(0))
-    for i in 0..16 {
-        masks[i] = u8(15)
-        masks[16 + i] = u8(((i & 1) << 3) | ((i & 2) << 1) | ((i & 4) >> 1) | ((i & 8) >> 3))
-    }
-    if aad.len >= 16 { ghash_bulk(state.data, reflected_h.data, aad.data, aad.len / 16, masks.data) }
+    let aad_groups = aad.len / 64
+    if aad_groups > 0 { ghash_quad(state.data, powers.data, aad.data, aad_groups, masks.data) }
+    let aad_rest = aad.len / 16 - 4 * aad_groups
+    if aad_rest > 0 { ghash_bulk(state.data, reflected_h.data, aad.data + 64 * aad_groups, aad_rest, masks.data) }
     if aad.len % 16 != 0 {
         let rem = list_fill(16, u8(0))
         for i in 0..aad.len % 16 { rem[i] = aad[aad.len - aad.len % 16 + i] }
         ghash_bulk(state.data, reflected_h.data, rem.data, 1, masks.data)
     }
-    if data.len >= 16 { ghash_bulk(state.data, reflected_h.data, data.data, data.len / 16, masks.data) }
+    let data_groups = data.len / 64
+    if data_groups > 0 { ghash_quad(state.data, powers.data, data.data, data_groups, masks.data) }
+    let data_rest = data.len / 16 - 4 * data_groups
+    if data_rest > 0 { ghash_bulk(state.data, reflected_h.data, data.data + 64 * data_groups, data_rest, masks.data) }
     if data.len % 16 != 0 {
         let rem = list_fill(16, u8(0))
         for i in 0..data.len % 16 { rem[i] = data[data.len - data.len % 16 + i] }
@@ -106,8 +128,8 @@ fun ghash_fast(h: GF128, aad: list[u8], data: list[u8]): GF128 {
     ret GF128 { hi: reverse64(le64(state, 0)), lo: reverse64(le64(state, 8)) }
 }
 
-fun ghash(h: GF128, clmul: bool, aad: list[u8], data: list[u8]): GF128 {
-    if clmul { ret ghash_fast(h, aad, data) }
+fun ghash(h: GF128, clmul: bool, powers: list[u8], masks: list[u8], aad: list[u8], data: list[u8]): GF128 {
+    if clmul { ret ghash_fast(h, powers, masks, aad, data) }
     let g = GF128 { hi: 0, lo: 0 }
     for i in 0..(aad.len + 15) / 16 {
         let start = i * 16
@@ -132,7 +154,11 @@ pub fun new_gcm(key: list[u8], hardware: bool): GCM {
     let keys = expand_key(key)
     let zero = list_fill(16, u8(0))
     let h = encrypt_block(keys, zero, hardware)
-    ret GCM { keys: keys, h_hi: gcm_word(h, 0), h_lo: gcm_word(h, 8), hardware: hardware, clmul: hardware && aesgcm_available() != 0 }
+    let hw = hardware && aesgcm_available() != 0
+    let value = GF128 { hi: gcm_word(h, 0), lo: gcm_word(h, 8) }
+    ret GCM { keys: keys, h_hi: value.hi, h_lo: value.lo, hardware: hardware, clmul: hw,
+        powers: if hw { gcm_powers(value) } else { [] },
+        masks: if hw { gcm_masks() } else { [] } }
 }
 
 fun counter_block(nonce: list[u8], counter: i64): list[u8] {
@@ -165,7 +191,7 @@ fun crypt_ctr(g: GCM, nonce: list[u8], input: list[u8]): list[u8] {
 
 fun tag(g: GCM, nonce: list[u8], aad: list[u8], ciphertext: list[u8]): list[u8] {
     let h = GF128 { hi: g.h_hi, lo: g.h_lo }
-    let mac = ghash(h, g.clmul, aad, ciphertext)
+    let mac = ghash(h, g.clmul, g.powers, g.masks, aad, ciphertext)
     let j0 = encrypt_block(g.keys, counter_block(nonce, 1), g.hardware)
     let result = list_fill(16, u8(0))
     for i in 0..8 {

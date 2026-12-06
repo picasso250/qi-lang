@@ -12,6 +12,14 @@ subprocess.run(['go', 'build', '-o', str(go), str(root/'experiments/aes_gcm/go_o
 rng=random.Random(20261206)
 cases=[(a,p) for a in [0,1,15,16,17,33,127] for p in [0,1,15,16,17,31,32,33,127]]
 cases += [(rng.randint(0,400),rng.randint(0,2048)) for _ in range(37)]
+# Exercise four-lane boundaries, remainder paths, and nontrivial GHASH AAD.
+cases += [(a,n) for (a,n) in [
+    (0,63),(0,64),(0,65),(0,127),(0,128),(0,129),
+    (0,255),(0,256),(0,257),(0,1023),(0,1024),(0,1025),
+    (1,63),(15,64),(16,65),(17,127),(63,128),(64,129),
+    (65,255),(127,256),(128,257),(129,1025),
+    (256,4096),(513,8192),(1025,8193),
+]]
 for i,(aad_len,pt_len) in enumerate(cases):
     arguments=[rng.randbytes(16).hex(),rng.randbytes(12).hex(),rng.randbytes(aad_len).hex(),rng.randbytes(pt_len).hex()]
     outputs=[]
