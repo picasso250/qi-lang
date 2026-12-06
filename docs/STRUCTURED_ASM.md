@@ -49,8 +49,8 @@ shared by both backends.
 
 **`qi build --legacy-asm ...`** is the independently working reference path.
 **`qi build --asm out.asm ...`** continues to emit readable ASM using the
-legacy renderer and preserves the existing output exactly; `--asm-only` is
-unchanged. Structured instruction rendering to a separate canonical text
+legacy renderer. Both render the pre-link assembly (including DCE boundary
+labels and unused functions); `--asm-only` does not run link-time DCE. Structured instruction rendering to a separate canonical text
 format is a possible follow-up, **not implemented in this experiment**.
 
 ## Reproducible tests
@@ -115,3 +115,27 @@ programs the structured list construction may cost more than it saves. The
 benchmarks measure the real 16k-LOC self-host compiler, and old/new parity is
 a prerequisite to accepting improvements. Backends can be compared and
 reverted independently through Git.
+
+## Compact code and link-time dead-code elimination
+
+The shared assembler encodes 64-bit register MOV immediates using the
+shortest flag-preserving zero-extended imm32 or sign-extended imm32 form
+when representable; other values retain the full imm64 encoding.
+
+After assembly and symbol validation, both PE and ELF paths prune unreachable
+compiler-generated functions, closures and string records. Entry, runtime,
+equality/hash helpers and native assembly are conservative roots. Relocations
+from live blocks retain targets, including indirect function addresses and
+native assembly data-table references; unrooted recursive cycles disappear.
+Symbolic addends spanning blocks conservatively retain the full interval.
+If a block partition or addend cannot be proven safe, the image is kept intact.
+Relocations and symbols are remapped before the ordinary PE/ELF linker runs.
+Raw machine-code addresses that cross block boundaries without a relocation
+are not a supported native-assembly interface; use symbolic references.
+This is link-time DCE only: unreachable source still undergoes semantic checks,
+all source is initially emitted, and the native runtime itself is not pruned.
+
+`tests/dce/run.py` verifies removed literals, recursion, closures, indirect
+and raw addresses, native code and data references, diagnostics, and identical
+PE/ELF output from the structured/legacy paths. The QEMU suite also executes
+that fixture on Linux.

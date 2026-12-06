@@ -1679,6 +1679,7 @@ fun compile_ast_to_exe(ast: AstProgram, target: str, asm_path: str, output_path:
     if structured == 0 {
         image = assemble_text(str_new(e.out_buf.data, e.out_buf.len))
     }
+    dce_prune(image, e, ast)
     if target == "linux" {
         elf_write_exe(output_path, image)
     } else {

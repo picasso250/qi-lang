@@ -1,0 +1,54 @@
+asm "./root.asm" fun asm_root(): i64
+asm "./root.asm" fun asm_data_root(): i64
+
+fun dead_a(): i64 {
+    println("QI_DCE_DEAD_CYCLE_A")
+    ret dead_b()
+}
+fun dead_b(): i64 {
+    println("QI_DCE_DEAD_CYCLE_B")
+    ret dead_a()
+}
+fun dead_closure(): i64 {
+    let f = fun(): i64 {
+        println("QI_DCE_DEAD_CLOSURE")
+        ret 7
+    }
+    ret f()
+}
+fun direct_leaf(): i64 {
+    println("QI_DCE_DIRECT_LEAF")
+    ret 42
+}
+fun direct(): i64 { ret direct_leaf() }
+fun indirect(x: i64): i64 {
+    println("QI_DCE_INDIRECT")
+    ret x + 1
+}
+fun address_only(): i64 {
+    println("QI_DCE_ADDRESS_ONLY")
+    ret 9
+}
+fun asm_only_target(): i64 {
+    println("QI_DCE_ASM_TARGET")
+    ret 13
+}
+fun data_only_target(): i64 {
+    println("QI_DCE_ASM_DATA_TARGET")
+    ret 17
+}
+fun main(): void {
+    assert(direct() == 42)
+    let fs: list[fun(i64): i64] = [indirect]
+    assert(fs[0](41) == 42)
+    let capture = 40
+    let f = fun(x: i64): i64 {
+        println("QI_DCE_LIVE_CLOSURE")
+        ret capture + x
+    }
+    assert(f(2) == 42)
+    assert(ptr(address_only) != 0)
+    assert(asm_root() == 13)
+    assert(asm_data_root() == 17)
+    println("QI_DCE_OK")
+}

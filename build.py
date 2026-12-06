@@ -56,6 +56,7 @@ STAGE2_SOURCE_FILES = (
     "codegen_core.qi",
     "codegen_expr.qi",
     "codegen.qi",
+    "dce.qi",
     "asm.qi",
     "pe.qi",
     "elf.qi",

@@ -78,7 +78,7 @@ python tests/metrics/stage2.py --history 10 --working-tree
 ```
 
 The report at `build/metrics/stage2-history.json` contains exact Git commit
-hashes, token counts for **all 11 Stage 2 compiler `.qi` files** (`src/`),
+hashes, token counts for **all Stage 2 compiler `.qi` files** (`src/`),
 separate Stage 2 assembly/float-runtime tokens, **AI_SPEC tokens**, and per-file
 source counts. All categories use the same fixed `cl100k_base` tokenizer.
 All historical points are computed from actual Git tree objects, not copied

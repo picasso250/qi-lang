@@ -1156,6 +1156,7 @@ fun emit_program(e: EmitterState, ast: AstProgram): i64 {
         out_nl(e)
         i = i + 1
     }
+    emit_label(e, "$qi$dce$data_end")
     out_nl(e)
     out_line(e, "section .text")
     out_nl(e)
@@ -1171,6 +1172,7 @@ fun emit_program(e: EmitterState, ast: AstProgram): i64 {
         emit_closure_fn(e, ast.closures.data[i])
         i = i + 1
     }
+    emit_label(e, "$qi$dce$text_end")
     emit_eq_helpers(e, ast)
     emit_hash_helpers(e)
     emit_runtime_helpers(e)
