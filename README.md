@@ -109,3 +109,16 @@ Bootstrapping follows a three-stage chain: **Stage 0 (Python, `stage0/`) → fro
 ## License
 
 MIT — see [`LICENSE`](LICENSE).
+
+### Advisory clone lint
+
+`qi lint <file.qi | package-directory>` checks the program, then reports W1001
+for structurally identical nontrivial checked function bodies, including
+renamed local variables. `--error-format=json` emits structured warnings.
+Warnings exit 0; invalid programs still exit nonzero. `qi check` is unchanged.
+The analysis compares the loaded package graph (only reports pairs involving
+the root), not every directory on disk or unimported standard packages. It
+keeps types, literals, operators, resolved names and contracts, ignores source
+spans and local names, and skips closures, match arms, embeds, generic
+instances, assembly definitions and very small functions. This is a reuse
+candidate detector, not a semantic equivalence proof or automatic rewrite.

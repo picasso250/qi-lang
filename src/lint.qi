@@ -1,0 +1,144 @@
+# Conservative, advisory whole-function clone detection on checked ASTs.
+# Binding IDs are allocated from zero per function by sema. Preserve types,
+# operators, literals, field names, resolved call targets and contracts.
+# Skip closures, embedded files and complex match arms rather than guess.
+type LintKey {
+    data: u8[]
+    nodes: i64
+    valid: i64
+}
+fun lint_part(k: LintKey, s: str): void {
+    extend(k.data, itoa(s.len))
+    extend(k.data, ":")
+    extend(k.data, s)
+}
+fun lint_number(k: LintKey, n: i64): void {
+    lint_part(k, itoa(n))
+}
+fun lint_expr(k: LintKey, e: AstExpr): void {
+    if k.valid == 0 { ret }
+    lint_part(k, e.kind)
+    if e.kind == "" { ret }
+    if e.kind == "Closure" || e.kind == "Embed" || e.arms.len > 0 {
+        k.valid = 0
+        ret
+    }
+    k.nodes = k.nodes + 1
+    if e.kind == "Var" && e.binding_id > 0 {
+        lint_part(k, "local")
+        lint_number(k, e.binding_id)
+    } else {
+        lint_part(k, "name")
+        lint_part(k, e.name)
+        lint_number(k, e.binding_id)
+    }
+    lint_part(k, e.type_name)
+    lint_part(k, e.resolved_type)
+    lint_part(k, e.op)
+    lint_part(k, e.value)
+    lint_number(k, e.diverges)
+    lint_number(k, e.kids.len)
+    let i = 0
+    for i < e.kids.len {
+        lint_expr(k, e.kids.data[i])
+        i = i + 1
+    }
+    lint_number(k, e.args.len)
+    i = 0
+    for i < e.args.len {
+        lint_expr(k, e.args.data[i])
+        i = i + 1
+    }
+    lint_number(k, e.field_inits.len)
+    i = 0
+    for i < e.field_inits.len {
+        lint_part(k, e.field_inits.data[i].name)
+        lint_expr(k, e.field_inits.data[i].value)
+        i = i + 1
+    }
+}
+fun lint_block(k: LintKey, b: AstBlock): void {
+    if k.valid == 0 { ret }
+    lint_number(k, b.present)
+    lint_number(k, b.stmts.len)
+    let i = 0
+    for i < b.stmts.len {
+        let s = b.stmts.data[i]
+        k.nodes = k.nodes + 1
+        lint_part(k, s.kind)
+        lint_part(k, s.op)
+        lint_part(k, s.type_name)
+        lint_part(k, s.type_name2)
+        lint_number(k, s.has_init)
+        lint_number(k, s.binding_id)
+        lint_number(k, s.binding_id2)
+        if s.binding_id == 0 { lint_part(k, s.name) }
+        if s.binding_id2 == 0 { lint_part(k, s.name2) }
+        lint_expr(k, s.expr)
+        lint_expr(k, s.value_expr)
+        lint_expr(k, s.object)
+        lint_expr(k, s.base)
+        lint_expr(k, s.index)
+        lint_block(k, s.then_block)
+        lint_block(k, s.else_block)
+        lint_block(k, s.body)
+        if k.valid == 0 { ret }
+        i = i + 1
+    }
+}
+fun lint_function(f: AstFunDef): str {
+    if f.asm_choices.len > 0 || f.type_params.len > 0 || mono_bracket(f.name) >= 0 || f.is_ignored_main == 1 || f.name == "main" { ret "" }
+    let k = LintKey { data: [], nodes: 0, valid: 1 }
+    lint_part(k, f.type_name)
+    lint_part(k, f.recv_type)
+    lint_number(k, f.recv_binding_id)
+    lint_number(k, f.params.len)
+    let i = 0
+    for i < f.params.len {
+        lint_part(k, f.params.data[i].type_name)
+        lint_number(k, f.params.data[i].binding_id)
+        i = i + 1
+    }
+    lint_number(k, f.pre_exprs.len)
+    i = 0
+    for i < f.pre_exprs.len {
+        lint_expr(k, f.pre_exprs.data[i])
+        i = i + 1
+    }
+    lint_number(k, f.post_exprs.len)
+    i = 0
+    for i < f.post_exprs.len {
+        lint_expr(k, f.post_exprs.data[i])
+        i = i + 1
+    }
+    lint_block(k, f.body)
+    # Ignore tiny getters, constant returns and simple forwarding wrappers.
+    if k.valid == 0 || k.nodes < 6 { ret "" }
+    ret str_new(k.data.data, k.data.len)
+}
+fun lint_run(ast: AstProgram, bag: DiagBag): void {
+    let seen: map[str, i64] = {}
+    let i = 0
+    for i < ast.funcs.len {
+        let f = ast.funcs.data[i]
+        let key = lint_function(f)
+        if key.len > 0 {
+            let found = seen.get(key) ?? 0
+            if found == 0 {
+                seen.set(key, i+1)
+            } else {
+                let other = ast.funcs.data[found-1]
+                # Do not report duplicates exclusively inside dependencies.
+                if f.pkg == "" || other.pkg == "" {
+                    let d = diag_new("W1001", f.file, f.line, f.col)
+                    d.severity = "warning"
+                    diag_msg(d, f.end_col, "duplicate implementation candidate '" + sema_display_name(f.name) + "' and '" + sema_display_name(other.name) + "'")
+                    diag_def(d, sema_fmt_func_def(other))
+                    d.hint = "Review reuse or extraction; identical structure does not prove interchangeable contracts."
+                    diag_push(bag, d)
+                }
+            }
+        }
+        i = i + 1
+    }
+}

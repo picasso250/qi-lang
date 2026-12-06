@@ -6,6 +6,7 @@ Use familiar Go/Rust/Python idioms; run `qi check` early and follow its typed di
 
 ```text
 qi check [--error-format=json] <file.qi | dir>...
+qi lint [--error-format=json] <file.qi | dir>... # advisory duplicate implementations
 qi test [--filter text] [--emit-only] <file.qi | dir>
 qi build [--target windows|linux] [-o out] <file.qi | dir>
 qi fmt [--check] <file.qi | dir>...

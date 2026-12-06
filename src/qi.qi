@@ -744,7 +744,7 @@ fun parse_driver_options(): DriverOptions {
     let i = 1
     if args.len > 1 {
         let cmd = args.data[1]
-        if cmd == "build" || cmd == "check" || cmd == "test" || cmd == "fmt" || cmd == "doc" || cmd == "fetch" {
+        if cmd == "build" || cmd == "check" || cmd == "test" || cmd == "fmt" || cmd == "doc" || cmd == "lint" || cmd == "fetch" {
             options.mode = cmd
             i = 2
         }
@@ -823,7 +823,7 @@ fun parse_driver_options(): DriverOptions {
         die_driver("--asm-only requires build mode and --asm <output-path>")
     }
     if options.inputs.len == 0 && options.mode != "fetch" {
-        die_driver("usage: qi [build|check|test|fmt|doc|fetch] [--target windows|linux] [--std-root dir] [--pkg-cache dir] <input.qi>...")
+        die_driver("usage: qi [build|check|test|fmt|doc|lint|fetch] [--target windows|linux] [--std-root dir] [--pkg-cache dir] <input.qi>...")
     }
     if options.mode == "fetch" && options.inputs.len != 0 {
         die_driver("usage: qi fetch [--pkg-cache dir] (run from the directory containing qi.json)")
@@ -1816,6 +1816,17 @@ fun main(): void {
     if diag_has_errors(bag) == 0 { asm_check_sources(ast, bag) }
     if diag_has_errors(bag) == 1 {
         print_diags_and_exit(bag, options.error_format)
+    }
+    if options.mode == "lint" {
+        lint_run(ast, bag)
+        if options.error_format == "json" {
+            print(diag_format_json(bag))
+        } else if bag.items.len == 0 {
+            print("OK\n")
+        } else {
+            print(diag_format_text(bag))
+        }
+        exit(0)
     }
     if options.mode == "check" {
         if options.error_format == "json" {
