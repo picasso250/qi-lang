@@ -23,6 +23,21 @@ python experiments/aes_gcm/compare_ctr_lanes.py --crossover
 python experiments/aes_gcm/compare_ctr_register.py
 ```
 
+## Measurement retention
+
+New benchmark runs write only to the ignored `build/aes-gcm-bench/` directory:
+`measurements.json`, `components.json`, `ctr4_vs_ctr8.json`,
+`ctr4_vs_ctr8_crossover.json`, `ctr8_counter_ab.json`, and
+`ctr8_counter_crossover.json` (depending on the command). Re-running a command
+overwrites its local result, not the tracked historical evidence.
+The repository keeps the final Qi/Go measurements and the three key A/B
+records for lane count, crossover and counter generation. Superseded raw
+samples remain available in Git, for example:
+
+```sh
+git show 1e6bbf7:experiments/aes_gcm/measurements_2026-12-06_single_alloc.json
+```
+
 ## Results, Ryzen 5 6600H, Go 1.25.6, 2026-12-06
 
 Seven alternating Qi/Go trials per payload, median throughput (MiB/s).
@@ -70,15 +85,15 @@ allocations/cache/GC differ), but clearly distinguish instruction throughput
 from buffer-management overhead. The current bottleneck is predominantly CTR
 and memory handling rather than GHASH on this Ryzen 5 6600H.
 
-Raw samples:
+Historical raw samples (archived in Git commit `1e6bbf7`, not in the current tree):
 - `measurements_2026-12-06_quad.json` — previous four-way implementation.
-- `measurements_2026-12-06_single_alloc.json` — current Seal against Go.
+- `measurements_2026-12-06_single_alloc.json` — then-current Seal against Go.
 - `measurements_2026-12-06_components_after.json` — individual Qi components,
   including an isolated 16-byte append benchmark.
 
 An exploratory fusion of AES-CTR and GHASH into one four-block loop was slower
 (288.4/455.6/221.5 MiB/s) than the separate four-way loops before Karatsuba.
-Its raw measurements (`measurements_2026-12-06_fused4.json`) were retained,
+Its raw measurements (`measurements_2026-12-06_fused4.json`) remain in the historical commit,
 but its prototype source was not; that negative comparison is not independently
 reproducible from this commit alone.
 
@@ -108,14 +123,14 @@ Previous **automatic Seal** versus Go standard library, before counter-register 
 | 1 MiB | **985.8** | 3593.9 | **27.4%** |
 
 Raw data with individual repetitions: `measurements_2026-12-06_ctr4_vs_ctr8.json`,
-`measurements_2026-12-06_ctr4_vs_ctr8_crossover.json`, and
-`measurements_2026-12-06_ctr8_auto_vs_go.json`. The A/B tests isolate the
+`measurements_2026-12-06_ctr4_vs_ctr8_crossover.json`; the historical
+`measurements_2026-12-06_ctr8_auto_vs_go.json` is archived in Git. The A/B tests isolate the
 four-vs-eight effect more directly; Go throughput varies slightly across runs.
 The source remains experimental and **does not match Go throughput**.
 A fresh auto-mode component profile at 1 MiB gave AES-CTR four-way 1,119.5,
 GHASH 4,986.9, and automatic full Seal 969.1 MiB/s. This confirms that
 GHASH is no longer the primary bottleneck. Raw component observations:
-`measurements_2026-12-06_components_ctr8_auto.json`. The earlier component
+`measurements_2026-12-06_components_ctr8_auto.json` (archived in Git). The earlier component
 table above describes the pre-eight-way, single-allocation version.
 
 ## Counter-register experiment: independently testing an STLF hypothesis

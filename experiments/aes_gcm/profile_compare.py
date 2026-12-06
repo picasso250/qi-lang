@@ -52,6 +52,6 @@ for n in [1024, 16384, 1048576]:
     mib = {mode: 1e9 / (ns_per_byte[mode] * 1048576) for mode in modes}
     results[str(n)] = {'reps': reps, 'seconds': samples, 'MiBps': mib, 'ns_per_byte': ns_per_byte, 'results': outputs}
     print(f'{n:>8d}: ' + ' '.join(f'{mode}={mib[mode]:.1f}MiB/s' for mode in modes), flush=True)
-output = root/'experiments/aes_gcm/measurements_2026-12-06_components_ctr8_auto.json'
+output = bench/'components.json'
 output.write_text(json.dumps(results, indent=2)+'\n', encoding='utf-8')
 print('saved', output)

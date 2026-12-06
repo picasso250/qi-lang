@@ -62,6 +62,6 @@ for size in sizes:
                           'reg_to_stack_ctr':mib['ctr8reg']/mib['ctr8'],
                           'reg_to_stack_seal':mib['seal8reg']/mib['seal8'],'checksums':checksums}
 
-output = root/'experiments/aes_gcm'/('measurements_2026-12-06_ctr8_counter_crossover.json' if crossover else 'measurements_2026-12-06_ctr8_counter_ab.json')
+output = base/('ctr8_counter_crossover.json' if crossover else 'ctr8_counter_ab.json')
 output.write_text(json.dumps(result, indent=2)+'\n')
 print('saved',output)

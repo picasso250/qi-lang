@@ -60,6 +60,6 @@ for size in sizes:
           f'({mib["seal8"]/mib["seal"]:.3f}x)',flush=True)
     result[str(size)] = {'reps':iterations,'seconds':elapsed,'MiB_per_second':mib,'eight_to_four_ctr':mib['ctr8']/mib['ctr'],
                           'eight_to_four_seal':mib['seal8']/mib['seal'],'checksums':checksums}
-output = root/'experiments/aes_gcm'/('measurements_2026-12-06_ctr4_vs_ctr8_crossover.json' if crossover else 'measurements_2026-12-06_ctr4_vs_ctr8.json')
+output = base/('ctr4_vs_ctr8_crossover.json' if crossover else 'ctr4_vs_ctr8.json')
 output.write_text(json.dumps(result, indent=2)+'\n')
 print('saved',output)
