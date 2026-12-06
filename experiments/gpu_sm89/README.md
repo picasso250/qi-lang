@@ -1,15 +1,51 @@
-# SM89 native GPU experiment
+# Qi-native SM89 GPU text assembler (experiment)
 
-Pure Qi generates an ELF64 CUDA executable (CUBIN) in memory, loads it through the Windows NVIDIA driver, and executes scalar and parallel vector unsigned 32-bit addition with wraparound. No PTX, CUDA toolkit, external assembler, input binary, or Python runtime is used by the experiment.
+Pure Qi reads `vector_add.sass`, encodes native NVIDIA SM89 SASS instructions, builds
+an ELF64 CUBIN in memory, then runs the code through the Windows NVIDIA driver.
+No PTX, NVCC, LLVM, Python, or external assembler is needed to build/run the Qi
+program. Only an NVIDIA driver and an SM89 GPU (e.g. RTX 4050) are required.
+
+From the repository root:
 
 ```sh
-qi check experiments/gpu_sm89
-qi build -o build/gpu_sm89.exe experiments/gpu_sm89
+./build/qi.exe check experiments/gpu_sm89
+./build/qi.exe build -o build/gpu_sm89.exe experiments/gpu_sm89
 ./build/gpu_sm89.exe
 ```
 
-Requires Windows x64, `nvcuda.dll`, and an SM89 GPU at device ordinal zero. Tested on RTX 4050 Laptop, driver 591.74. The executable checks the device architecture before loading code. Two scalar register encodings and five input cases each are checked, including overflow. Vector tests cover lengths 1, 31, 32, 127, 128, 129, 1025 and 65537 with 128 threads per block, every output checked and 128 trailing guard words verified.
+The executable first checks 10 scalar additions, then assembles `vector_add.sass`
+with the pure-Qi `gpu_asm.qi` parser and checks **every machine-code byte**
+against the earlier hand-encoded reference in `vector.qi`. Finally, the GPU
+executes vector addition with lengths 1, 31, 32, 127, 128, 129, 1025 and 65537,
+verifying every word plus 128 untouched trailing sentinels. Thread blocks have
+128 threads. The ELF metadata (including EXIT and CTAID offsets) is inferred
+from the encoded instructions rather than hardcoded to particular PCs.
 
-`cubin.qi` implements a deliberately tiny instruction encoder and single-kernel container writer. `main_windows.qi` handles the CUDA driver ABI and scalar tests. `vector.qi` emits the vector kernel; `vector_windows.qi` allocates buffers and verifies results. S2R and LDG use explicit write-scoreboard barriers; the following consumers wait conservatively. The CUDA ELF metadata and instruction fields were investigated using nvdisasm-re (https://github.com/edmcman/nvdisasm-re, revision 8caf50c6c57616d6a4f068e2420944af524db149) as a reference. No dependency on that project at build or run time.
+For optional positive and negative regression tests on a Windows SM89 machine:
 
-Experimental only: fixed SM89 scheduling, two fixed parameter layouts, fixed 128-thread vector blocks, no general assembler, no language or standard-library API. Driver errors abort the process; not a production resource-management API. Not part of default tests, which must remain GPU-independent.
+```sh
+python experiments/gpu_sm89/verify.py
+```
+
+The text format is an intentionally narrow **SASS-like** subset, not a general
+NVIDIA assembler. The source uses `MOV`, `S2R`, `IMAD`, `IMAD.WIDE.U32`,
+`ISETP.GE.U32.AND`, `@P0 EXIT`, `ULDC.64`, `LDG.E`, `IADD3`, `STG.E`, and
+`EXIT`; addresses have explicit `c[0][0x...]`/`[R*.64]` forms. `S2R` and `LDG.E`
+require `@sched(dst_wr_sb=0|1)` annotations. Several instruction encoders are
+restricted to the exact operands/modes used by this kernel. Source must declare
+SM89, `write_value`, four parameters of fixed names/sizes and 16 registers.
+Unsupported opcodes, missing scheduling, wrong ABI declarations and malformed
+input terminate with an error. No labels, branches, general register allocator,
+automatic scheduling, arbitrary kernel names or other GPU architectures.
+
+Implementation: `gpu_asm.qi` parses source; `vector.qi` and `cubin.qi` emit
+native instructions and ELF64; `vector_windows.qi` runs the vectors;
+`main_windows.qi` contains the CUDA Driver FFI. Tested on RTX 4050 Laptop with
+NVIDIA driver 591.74. Error paths abort instead of managing driver resources.
+This is not a production API and is intentionally excluded from the default
+GPU-independent test suite.
+
+SM89 instruction encoding and CUDA ELF ABI research referenced
+[nvdisasm-re](https://github.com/edmcman/nvdisasm-re) revision
+`8caf50c6c57616d6a4f068e2420944af524db149`, with no runtime dependency
+on that project. The compiled executable still depends on `nvcuda.dll`.

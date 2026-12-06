@@ -1,0 +1,31 @@
+// SM89-only. Fixed scheduling and 128-thread blocks; no generic SASS promise.
+.target SM89
+.kernel write_value
+.param output, 8, 8
+.param a, 8, 8
+.param b, 8, 8
+.param n, 4, 4
+.registers 16, 8
+MOV R1, c[0][0x28];
+S2R R8, SR_CTAID.X, @sched(dst_wr_sb=0);
+S2R R9, SR_TID.X, @sched(dst_wr_sb=1);
+IMAD R8, R8, 128, R9;
+MOV R10, c[0][0x178];
+ISETP.GE.U32.AND P0, PT, R8, R10, PT;
+@P0 EXIT;
+MOV R2, c[0][0x160];
+MOV R3, c[0][0x164];
+MOV R4, c[0][0x168];
+MOV R5, c[0][0x16c];
+MOV R6, c[0][0x170];
+MOV R7, c[0][0x174];
+IMAD.WIDE.U32 R2, R8, 4, R2;
+IMAD.WIDE.U32 R4, R8, 4, R4;
+IMAD.WIDE.U32 R6, R8, 4, R6;
+ULDC.64 UR4, c[0][0x118];
+LDG.E R10, [R4.64], @sched(dst_wr_sb=0);
+LDG.E R11, [R6.64], @sched(dst_wr_sb=1);
+IADD3 R12, R10, R11, RZ;
+STG.E [R2.64], R12;
+EXIT;
+.endkernel

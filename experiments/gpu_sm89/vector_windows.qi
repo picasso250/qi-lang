@@ -1,11 +1,18 @@
 import "std/ffi"
+import "std/fs"
 fun alloc_cell(n: i64): list[u8] {
     let d = list_fill(8, u8(0))
     ck(cuMemAlloc_v2(ptr(d.data), n), "alloc")
     ret d
 }
 fun vector_tests(): void {
-    let image = cubin(vector_kernel(), true)
+    let src = fs.read("experiments/gpu_sm89/vector_add.sass") ?? panic("missing GPU asm file")
+    let code = assemble_sm89(str_new(src.data, src.len))
+    let known = vector_kernel()
+    assert(code.len == known.len, "assembled code length differs from original")
+    for i in 0..code.len { assert(code[i] == known[i], f"SASS mismatch at byte {i}") }
+    println("SM89 text assembler: byte-exact reference match")
+    let image = cubin(code, true)
     let m = list_fill(8, u8(0))
     ck(cuModuleLoadData(ptr(m.data), ptr(image.data)), "vector load")
     let mod = read_word(m, 8)
