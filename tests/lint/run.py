@@ -111,19 +111,19 @@ fun short_b(x: i64): i64 {
 fun main(): void {}
 ''', encoding="utf8")
     for target in ("windows", "linux"):
-        normal = run("lint", "--target", target, "--error-format=json", source)
+        normal = run("lint", "--exact-only", "--target", target, "--error-format=json", source)
         assert normal.returncode == 0 and json.loads(normal.stdout) == [], normal.stdout
-        near = run("lint", "--near", "--target", target, "--error-format=json", source)
+        near = run("lint", "--target", target, "--error-format=json", source)
         assert near.returncode == 0, near.stdout + near.stderr
         warnings = json.loads(near.stdout)
         assert len(warnings) == 1, warnings
         assert warnings[0]["code"] == "W1002" and "4 consecutive statements" in warnings[0]["message"], warnings
         assert "base" in warnings[0]["message"] and "changed" in warnings[0]["message"], warnings
         assert warnings[0]["severity"] == "warning" and warnings[0]["line"] == 9, warnings
-        assert run("lint", "--near", "--target", target, "--error-format=json", source).stdout == near.stdout
-    assert run("check", "--near", source).returncode != 0
+        assert run("lint", "--target", target, "--error-format=json", source).stdout == near.stdout
+    assert run("check", "--exact-only", source).returncode != 0
     text = source.read_text(encoding="utf8")
     source.write_text(text.replace("ret s + 2", "ret s + 1"), encoding="utf8")
-    exact = run("lint", "--near", "--error-format=json", source)
+    exact = run("lint", "--error-format=json", source)
     assert exact.returncode == 0 and [w["code"] for w in json.loads(exact.stdout)] == ["W1001"], exact.stdout
-print("PASS lint --near: opt-in, substantial common block, renamed bindings, short boilerplate ignored, exact warning not repeated, deterministic both targets")
+print("PASS lint: default near detection, exact-only opt-out, substantial common block, renamed bindings, short boilerplate ignored, exact warning not repeated, deterministic both targets")

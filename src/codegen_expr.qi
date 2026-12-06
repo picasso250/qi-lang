@@ -1,14 +1,6 @@
 # Expression, builtin, method, match and error-operator code generation.
 fun emit_indirect_call(e: EmitterState, expr: AstExpr): i64 {
-    let slots: list[i64] = []
-    emit_expr(e, expr_object(expr))
-    push(slots, temp_save_rax(e))
-    let i = 0
-    for i < expr.args.len {
-        emit_expr(e, expr.args.data[i])
-        push(slots, temp_save_rax(e))
-        i = i + 1
-    }
+    let slots = spill_receiver_and_args(e, expr)
     ret emit_indirect_slots(e, slots)
 }
 fun emit_closure_fn(e: EmitterState, cl: AstClosure): i64 {
@@ -1187,15 +1179,7 @@ fun emit_map_set(e: EmitterState, typ: str, slots: i64[]): i64 {
     ret 0
 }
 fun emit_map_method(e: EmitterState, expr: AstExpr): i64 {
-    let slots: list[i64] = []
-    emit_expr(e, expr_object(expr))
-    push(slots, temp_save_rax(e))
-    let i = 0
-    for i < expr.args.len {
-        emit_expr(e, expr.args.data[i])
-        push(slots, temp_save_rax(e))
-        i = i + 1
-    }
+    let slots = spill_receiver_and_args(e, expr)
     let key_u8 = 0
     if sema_map_key(expr.type_name) == "u8" {
         key_u8 = 1
@@ -1241,15 +1225,7 @@ fun emit_map_method(e: EmitterState, expr: AstExpr): i64 {
     ret 0
 }
 fun emit_str_method(e: EmitterState, expr: AstExpr): i64 {
-    let slots: list[i64] = []
-    emit_expr(e, expr_object(expr))
-    push(slots, temp_save_rax(e))
-    let i = 0
-    for i < expr.args.len {
-        emit_expr(e, expr.args.data[i])
-        push(slots, temp_save_rax(e))
-        i = i + 1
-    }
+    let slots = spill_receiver_and_args(e, expr)
     emit_stack_load(e, "rcx", slots.data[0])
     if expr.name == "trim" {
         emit_inst(e, "sub rsp, 32")
@@ -1621,15 +1597,7 @@ fun emit_error_method(e: EmitterState, expr: AstExpr): i64 {
     ret 0
 }
 fun emit_method_call(e: EmitterState, expr: AstExpr): i64 {
-    let slots: list[i64] = []
-    emit_expr(e, expr_object(expr))
-    push(slots, temp_save_rax(e))
-    let i = 0
-    for i < expr.args.len {
-        emit_expr(e, expr.args.data[i])
-        push(slots, temp_save_rax(e))
-        i = i + 1
-    }
+    let slots = spill_receiver_and_args(e, expr)
     emit_call_with_slots(e, slots, expr.type_name)
     ret 0
 }

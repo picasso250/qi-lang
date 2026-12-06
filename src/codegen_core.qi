@@ -1433,6 +1433,20 @@ fun emit_epilogue(e: EmitterState): i64 {
     emit_inst(e, "ret")
     ret 0
 }
+# Evaluate the receiver/callee first, then arguments in source order.
+# Keep every result in a temporary stack slot for subsequent call lowering.
+fun spill_receiver_and_args(e: EmitterState, expr: AstExpr): i64[] {
+    let slots: list[i64] = []
+    emit_expr(e, expr_object(expr))
+    push(slots, temp_save_rax(e))
+    let i = 0
+    for i < expr.args.len {
+        emit_expr(e, expr.args.data[i])
+        push(slots, temp_save_rax(e))
+        i = i + 1
+    }
+    ret slots
+}
 fun spill_args(e: EmitterState, args: AstExpr[]): i64[] {
     let slots: list[i64] = []
     let i = 0
