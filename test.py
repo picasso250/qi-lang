@@ -12,7 +12,21 @@ import sys
 
 ROOT = Path(__file__).resolve().parent
 COMPILER = ROOT / "build" / ("qi" if sys.platform.startswith("linux") else "qi.exe")
-SELF_HOSTED_SUITES = ("self_contained", "examples", "e2e", "assembler", "m1", "m2", "m3", "m4", "ffi_callback", "m5", "m5_2", "m5_3", "import_fmt", "m6_1", "m6_2", "floats", "stdlib", "bytes", "sha256", "defer", "m8", "http", "mcp_probe", "netpoll", "coophttp", "http_coop", "process", "mcp_shell", "m9", "m9_2", "deps", "bitops", "compound_assign", "generics", "open_error", "contracts", "map_pairs", "m10", "docs", "doc_cli", "extern_dedup", "asm_functions", "asm_dispatch", "sha256_asm", "os_capture", "argv_scope")
+CORE_SUITES = (
+    "self_contained", "examples", "e2e", "assembler",
+    "m1", "m2", "m3", "m4", "m5", "m5_2", "m5_3", "m6_1", "m6_2", "m8", "m9", "m9_2", "m10",
+    "floats", "bitops", "compound_assign", "generics", "open_error", "contracts", "map_pairs",
+    "defer", "import_fmt", "extern_dedup", "ffi_callback", "argv_scope",
+    "asm_functions", "asm_dispatch",
+)
+STD_AND_TOOL_SUITES = (
+    "stdlib", "bytes", "sha256", "sha256_asm", "process", "os_capture",
+    "deps", "docs", "doc_cli",
+)
+EXPERIMENTAL_SUITES = (
+    "http", "netpoll", "coophttp", "http_coop", "mcp_probe", "mcp_shell",
+)
+SELF_HOSTED_SUITES = CORE_SUITES + STD_AND_TOOL_SUITES + EXPERIMENTAL_SUITES
 
 
 def run_step(title: str, command: list[str], env: dict[str, str] | None = None) -> bool:
@@ -27,6 +41,8 @@ def main() -> int:
                         help="Skip Python stage-0 unit/e2e tests")
     parser.add_argument("--linux-vm", action="store_true",
                         help="Also run real QEMU Linux integration tests")
+    parser.add_argument("--core-only", action="store_true",
+                        help="Run only core compiler/language suites (skip stdlib & experimental libs)")
     parser.add_argument("--stress", action="store_true",
                         help="Run extended randomized Base64/JSON differential tests")
     parser.add_argument("--skip-build", action="store_true", help=argparse.SUPPRESS)
@@ -47,7 +63,8 @@ def main() -> int:
     env = os.environ.copy()
     env["QI_TEST_COMPILER"] = str(COMPILER)
 
-    for suite in SELF_HOSTED_SUITES:
+    suites = CORE_SUITES if args.core_only else SELF_HOSTED_SUITES
+    for suite in suites:
         command = [sys.executable, str(ROOT / "tests" / suite / "run.py")]
         if suite == "stdlib" and args.stress:
             command.append("--stress")
