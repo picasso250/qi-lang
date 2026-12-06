@@ -1,68 +1,51 @@
-# Qi · compact guide for coding agents
+# Qi · Agent Quick Reference
 
-**Write first, verify quickly.** Use familiar Go/Rust/Python programming patterns as your best guess; Qi deliberately uses recognizable syntax. Don't pre-probe every operator or read an exhaustive specification. When uncertain, write the simplest plausible Qi, run `qi check`, follow its typed diagnostics, and retry. Use package sources or `docs/stdlib.html` only when diagnostics cannot resolve an unfamiliar API. Prefer `!T` and small ordinary functions; avoid inventing features or hiding errors.
+Use familiar Go/Rust/Python idioms; run `qi check` early and follow its typed diagnostics. Inspect exact library signatures with `qi doc std/<pkg>`.
 
-## Workflow
+## CLI
 
 ```text
-qi check <file.qi | directory>...         # typecheck; no main needed
-qi test [--filter text] <file | directory>  # run native test "name" { ... }
-qi build [--target windows|linux] [-o output] <file | directory>
-qi fmt [--check] <file | directory>...
-qi doc [--target windows|linux] std/<package>  # public API signatures only
+qi check [--error-format=json] <file.qi | dir>...
+qi test [--filter text] [--emit-only] <file.qi | dir>
+qi build [--target windows|linux] [-o out] <file.qi | dir>
+qi fmt [--check] <file.qi | dir>...
+qi doc [--target windows|linux] std/<package>
+qi fetch [--pkg-cache PATH]
 ```
 
-- Optional `qi.json` at the project root: `{"deps":{"http":{"repo":"github.com/example/qi-http","rev":"<40-hex-commit>"}}}`. Bare `import "http"` resolves a pinned cached dependency; if a same-named local directory exists, import is ambiguous (E0505). `import "./http"` selects local. Compiler never fetches; default cache `<project>/.qi/pkg/`, override with `--pkg-cache PATH`. External sources have their own qi.json scopes; exact-revision conflicts fail. Run `qi fetch [--pkg-cache PATH]` from the project root to download exact pinned commits with Git (including transitive deps); `build/check/test/doc` stay offline. Interrupted fetches are marked and safely retried.
-- `qi check` exits 0 with `OK` or gives line/column/type/hint diagnostics; `--error-format=json` is available. `qi build` needs `fun main(): void`; `qi test` runs `test "description" { ... }`, including `*_test.qi` in packages. For cross-target tests, use `--emit-only`. `qi fmt` rewrites files (`--check` only checks).
-- Fix the *first meaningful diagnostic*, then check again. Test real behavior, including failures. No JavaScript/Python runtime dependency: Qi generates native Windows PE or static Linux ELF; Stage 1 is frozen.
+- `qi build` requires `fun main(): void`; `qi test` runs `test "name" { ... }` (including `*_test.qi`).
+- Optional root `qi.json`: `{"deps":{"pkg":{"repo":"...","rev":"<40-hex>"}}}` (`qi fetch` downloads offline cache `<root>/.qi/pkg/`; `import "./pkg"` disambiguates a local dir).
 
-## Core syntax
+## Syntax & Types (Deltas From Go/Rust)
 
-- One statement per line; **no semicolons**. `#` comments. Use `fun`, `let`, `ret` (**not** `return`), `type`, `enum`, `if/else`, `for`, `match`, `import`, `pub`, `test`, `pre`, `post`, `break`, `continue`. There is **no `while`** and no ternary `?:`.
-- Typed functions: `fun f(x: i64): i64 { ret x + 1 }`; methods: `fun (x: Point) size(): i64 { ret x.n }`. A non-`void` function must explicitly return; a `void` function may `ret` early to leave. Inner `let` shadows rather than updating an outer variable; use assignment to update.
-- Strict boolean conditions; no truthiness. `if` expressions need `else`. `for condition { ... }`, `for i in 0..n { ... }` (half-open), `for x in values { ... }`, `for k, v in map { ... }`. No tuple destructuring for map iteration. Process arguments come from `os.args(): list[str]` (index 0 is the executable); there is no global `argv`.
-- Primitives: `i64`, `u8`, `bool`, `str`, `f32`, `f64`, `void`. Numeric casts are explicit, especially int/float and `f32`/`f64`; `u8(x)` keeps the low byte. `panic(msg)` exits; bounds/division errors also terminate with source location.
-- String: immutable, byte-indexed UTF-8 `str`; `s.len`, `s[i]: u8`, `s[a..b]`, concatenation with `+`; methods `contains`, `starts_with`, `ends_with`, `find` (returns option), `trim`, `split`. `'x'` is a byte character. `f"Hello {name}"` interpolates `str`/numeric/bool; no format specifiers or automatic formatting of objects.
-- Floats follow IEEE 754; `parse_f32`, `parse_f64` return options; `format_f32`, `format_f64` emit exact stored decimal values (not shortest representations). Integer literals do not implicitly become floats; float map keys are forbidden.
-- **Operators** (all supported, use them freely): arithmetic `+ - * / %`, comparison `== != < > <= >=`, logical `&& || !`, bitwise `& | ^ << >>`, unary `~`, assignment `= += -= *= /= %= &= |= ^= <<= >>=`. `+=` also appends to `str`. `%` and the bitwise operators are integer-only; floats support `+ - * /` with `+= -= *= /=`.
+- Newline-terminated statements (**no `;`**), `#` comments, no ternary `?:`, no `while`.
+- Keywords (17): `fun type enum extern test import pub let ret if else for match break continue true false`.
+- Functions & methods: `fun f(x: i64): i64 { ret x + 1 }`; `fun (p: Point) len(): i64 { ret p.n }`. Non-`void` functions must explicitly `ret` on all paths (`void` allows bare `ret`). Inner `let` shadows; use `=` to mutate.
+- Control flow: strict `bool` conditions; `if` expressions require `else`. Loops: `for cond { ... }`, `for i in 0..n { ... }` (half-open), `for x in coll { ... }`, `for k, v in m { ... }` (no tuple destructuring).
+- Primitives: `i64`, `u8`, `bool`, `str`, `f32`, `f64`, `void`. All numeric casts are explicit (`i64(x)`, `u8(x)` low byte, `f64(x)`); ints do not implicitly become floats; floats have `+ - * /` (no `%`, bitwise, or map keys); `parse_f32`/`parse_f64` return `option`, `format_f32`/`format_f64` emit exact stored decimals.
+- Strings: immutable byte-indexed UTF-8 `str`; `s.len`, `s[i]: u8`, `s[a..b]`, `+`/`+=`, `'x'` byte char; methods `contains`, `starts_with`, `ends_with`, `find` (`option[i64]`), `trim`, `split`. No `<`/`>` on `str` (`==`/`!=` work). Opt-in interpolation: `f"hi {x}"` (`str`/numeric/`bool` only; `{{` escapes `{`; no format specifiers).
+- Containers:
+  - `list[T]`: `[]`, `xs.len`, `xs[i]`, `push(xs, v)`, `list_fill(n, v)`.
+  - `slice[T]`: read-only view `xs[..]` / `xs[a..b]`; **`list[T]` does not auto-convert to `slice[T]`**.
+  - `map[K, V]`: `{}`, `m[k]: option[V]`, `m[k] = v`, `m.get`/`set`/`has`/`del`/`keys`. Empty `[]`/`{}`/`none` need type context.
+- Structs & enums: `type P { ... }` (one `field: Type` per line; construct with all fields `P { x: 1, y: 2 }`). `enum E { ... }` (**one variant per line, no commas**; unit, `Tuple(T)`, or `Struct { a: A }`; recursive allowed). Exhaustive `match` arms: `E.V(x) => expr` or `=> { stmts }` (or single `ret`/`err`/`break`/`continue`/assign). `option[T]` uses `some(v)`/`none`.
+- First-class `fun(A): R` and value-capture closures `fun(x: i64): i64 { ret x + n }` (captures are read-only).
+- Explicit Tier-2 generics: `type Box[T] { v: T }`, `fun id[T](x: T): T { ret x }`. **Always pass `[T]` explicitly** (`Box[str]`, `id[i64](1)`). No inference, traits, generic methods, generic enums, or closures inside generic functions.
+- Contracts & `defer`: `pre cond` / `post cond` (`result` = return value) go between return type and `{`. Experimental `defer { expr() }` takes one `void` expression in the outer function body only (runs LIFO on `ret`/`err`/`?`, not `panic`/`exit`; no `?`/`match`/loops/branches inside).
 
-## Values, containers, types
+## Errors (`!T` & `error`)
 
-- `list[T]`: `[]`, `xs.len`, `xs[i]`, `push(xs, v)`, `list_fill(n, v)`; mutable. `slice[T]`: `xs[..]`, `xs[a..b]`, read-only zero-copy view; **`list[T]` does not automatically convert to `slice[T]`**.
-- `map[K,V]`: `{}`, `m.get(key): option[V]`, `m.set(key, value)`, `m.has(key)`, `m.del(key)`, `m.keys()`, `m[key]: option[V]`, `m[key] = value`. Iteration order is unspecified. Keys must be hashable immutable values. Literal type context may be required for empty `[]`, `{}`, `none`.
-- Structs: `type Person { ... }` with one field per line (`name: str`), no semicolons. Construct with `Person { name: "A", age: 1 }` (all fields required).
-- Enums: `enum Error { ... }` with **one variant per line, no commas**; variants may have tuple or struct-like payloads and be recursive. `match` over enums/options/booleans is exhaustive; branch syntax `Enum.Variant(x) => expression` or `=> { statements }`. `option[T]` uses `some(v)`/`none`.
-- `fun(A): R` function values and capturing closures are supported, and a function value is called exactly like a function: `less(a, b)`. Captured variables cannot be reassigned. No inheritance, reflection, concurrency, or automatic destructors.
+- Prefer open `!T`: `fun load(p: str): !str` succeeds with `ret val` (bare `ret` for `!void`) and fails with `err MyErr.Bad(p)`.
+- **`!T` is a return contract only** (including `fun(): !T`). Every fallible call must be consumed immediately via `?`, `? { ... }`, `??`, `match call() { ok(v) => ... err(e) => ... }`, or direct `ret call()` with the same contract. No bare calls, `let x = call()`, `!T` fields/params/containers, or `!!T`.
+- **Selective recovery**: `read(p)? { FileErr.NotFound(_) => "{}" }` handles named enum variants only (no wildcard); unmatched errors propagate unchanged.
+- `error` is a first-class value (store, pass, re-raise via `err e`) with `.is(MyErr)`, `.as(MyErr): option[MyErr]`, `.message()` (uses an enum's `.message()` method if defined).
+- `??` is lazy fallback on `option` or `!T`/`result` (`call() ?? default` or `?? ret ...` / `?? panic(...)`). Legacy `result[T, E]` still compiles for old code (never discard in statements; `result[T, error]` is internal).
 
-## Errors
+## Packages, `std/` & Builtins
 
-- Prefer **open errors**: `fun load(path: str): !str` returns a value with `ret value`, raises with `err MyError.NotFound(path)`, and propagates with `operation()?`. For `!void`, `ret` succeeds. `!T` is a return contract only (including function types such as `fun(): !T`). Immediately handle a fallible call with `?`, `??`, `match call() { ok(v) => ... err(e) => ... }`, or `ret call()` with the same contract. No bare calls, `let x = call()`, `!T` parameters/fields/containers or nested `!!T`.
-- `error` is an ordinary value: store it in variables/fields/containers, pass it to functions, or propagate it with `err e`. It supports `.is(MyError)`, `.as(MyError): option[MyError]`, `.message()`. An enum's own `.message()` method can supply a more helpful payload-aware string. `result[T,E]` exists for old code with explicit error types; do not discard it in expression statements. `result[T,error]` is internal only; use `!T` for new APIs.
-- `??` is the null-coalescing / fallback operator on option or result; right side is lazy. No special example needed.
-- **Selective propagation/recovery** is Qi-specific: `operation()? { ErrorType.Missing(x) => fallback }`; any unmatched error propagates unchanged. Other choices: ordinary `match` or bare `?`.
-
-## Tier-2 minimal generics (explicit instantiation)
-
-- Define `type Box[T] { value: T }` and `fun identity[T](x: T): T { ret x }`; use `Box[str] { value: "hi" }` and `identity[i64](42)`. Multiple parameters use `fun pick[A, B]` / `pick[i64, str](...)`. Generic types may appear inside `list`, `option`, `result`, and function parameter types.
-- **Always supply type arguments explicitly.** Each concrete use is compile-time monomorphized and typechecked like ordinary code; no runtime generic dispatch, Trait/bounds, implicit inference, generic methods, or generic enum. A generic function cannot currently create its own closure (but ordinary closures may call generic functions).
-
-## Packages, OS, and libraries
-
-- Every `.qi` file in a folder shares a package; only `pub` declarations are exported. `import "relative/folder"` and `import "std/fs"`/`"std/os"`/`"std/flag"`; imported names use `package.function`. Imports may appear anywhere at file scope; `qi fmt` moves them to the top in original order. `--std-root` overrides installed std location. `_windows.qi` and `_linux.qi` files are target-selected.
-- `std/sort`: `sort_generic[T](xs, less)` sorts `list[T]` in place with explicit type arguments. `less: fun(T, T): i64` returns nonzero when the first value precedes the second and zero otherwise; it must define a strict weak order. The heapsort is unstable, O(n log n) worst-case, O(1) auxiliary space. Existing i64-only `sort_i64(xs)` and `sort_by(xs, less)` remain supported. Caller-defined and imported struct types work across packages; strings require an explicit byte comparator.
-- `std/fs`: `read(path): !list[u8]`, `list_dir(path): !list[str]`, `write(path, bytes): !i64`, `remove(path): !void`, `exists(path)`, `is_dir(path)`. Empty file/dir is a *successful* empty list. Prefer these checked methods over historical `read_file`/`os_list_dir` builtins, which conflate failure with empty output.
-- `std/os`: `platform()`, `pid()`, `args(): list[str]` (independent snapshot), `getenv(name): option[str]`, `cwd(): !str`, `chdir(path): !void`, `mkdir(path): !void`, `unix_ms(): !i64`, `sleep_ms(ms): !void`, `read_stdin_into(buf): !i64`, `read_stdin_all(): !list[u8]`, `run_unchecked(path)` (executable path only, no capture); `std/flag`: `new_set()`, `.bool/.i64/.string(name, default, help)`, `.parse(os.args()[1..])`, `.get_bool/.get_i64/.get_str`, `.args()`, `.usage(prog)`, `.parse_or_exit(prog, os.args()[1..])`.
-- Subprocess stdout capture is intentionally platform-explicit: **Linux** `os.capture_argv(executable, arguments: list[str], max_bytes, timeout_ms): !os.Captured` passes the *complete* `execve` argv including `arguments[0]`; **Windows** `os.capture_command_line(executable, command_line: str, max_bytes, timeout_ms): !os.Captured` passes a raw `CreateProcessW` command line, parsed by the target program. No implicit argv quoting, shell, or universal cross-platform `capture()`. `Captured` holds `stdout: list[u8]` and `exit_code: i64`; only stdout is captured (stderr is inherited). Nonzero child exit codes remain results, not OS errors.
-- `defer { cleanup() }` (experimental) registers exactly one `void` expression in the **outer function body**, runs in reverse order on normal `ret`, `err`, `?`, and fallthrough. The deferred expression runs at exit (captures live local values), not at registration. Handle cleanup errors inside it with `??` or a helper; `?`, `match`, nested/loop defers, and multiple deferred statements are currently rejected. No cleanup on `panic`/`exit`. It is contextual syntax, not a new reserved keyword.
-- `import "std/bytes"`: `bytes.new_buffer()` returns mutable `bytes.Buffer`, with `.append_byte(u8)`, `.append(slice[u8])`, `.append_text(str)`, `.ends_with(str)`, `.to_text()`, `.snapshot()`, `.clear()`, `.len()`; no encoding normalization or UTF-8 validation.
-- `std/process`: `spawn(executable, args): !Child`; `.try_wait(): !option[i64]`, `.kill(): !void`, `.close(): !void` after reaping. Windows CreateProcessW/WaitForSingleObject(0); Linux fork/execve/wait4(WNOHANG). No stdout capture, PATH lookup, process-tree control or automatic reaping. Linux TCP sockets use CLOEXEC to avoid execve inheritance; callers must retain/reap canceled children. Windows kill() tolerates an already-finished child.
-- `std/net`: synchronous blocking IPv4 TCP (`listen`, `connect`, `accept`, `read`, `write_some`, `write_all`, `close`); no DNS/TLS/async. Pure Qi `lib/http` provides a small GET/HEAD/POST HTTP/1.1 server with both blocking `serve` and experimental cooperative `serve_cooperative` (single-threaded readiness, bounded POST bodies). Experimental `lib/netpoll` provides nonblocking TCP readiness on Windows/Linux; neither package is in `std`. Cooperative HTTP callbacks must not block.
-- `std/hash/sha256` (`digest`, `hex_digest`, `hex_digest_str`; automatic SHA-NI dispatch with pure-Qi fallback) and `std/hash/crc32` (`checksum`).
-- Useful builtins: `println(str)`, `print(str)`, `eprintln(str)`, `eprint(str)`, `itoa(i64)`, `parse_i64(str): option[i64]`, `bytes(str): list[u8]`, `str_new(bytes.data, bytes.len)`, `extend(list[u8], str|list[u8])`, `assert(bool[, str])`, `host_os()` (low-level compatibility; prefer `os.platform()` in application code).
-- Unsafe native interfaces (only when `std/` cannot solve the task; full ABI/lifetime rules in `docs/UNSAFE_FFI.md`): Linux `syscall(nr [, a1..a6]): i64`, Windows `extern "dll" fun ...: i64`, `std/ffi.cstr(s)` for synchronous NUL-terminated buffers, `ptr(top_level_fun)` / `ptr(buf.data)` for raw Win64 callbacks, and local `asm "./file.asm" [requires("sha"|"avx2"|"aes"|"pclmul"|"aesgcm")] fun ...` with pure-Qi fallback.
-
-## Less common Qi features
-
-- Function contracts: `pre condition` and `post condition` appear **after the return type and before `{`**; `result` names the returned value inside `post`.
-- Invalid map/index/slice operations and invalid numeric casts emit diagnostics or runtime traps, not catchable exceptions. Binary comparisons do **not** order strings (`<` / `>` on `str` are unsupported); `==` / `!=` work. Compare bytes explicitly if needed.
-- When working on library/compiler code, favor a focused end-to-end test and `qi check` over speculative scaffolding. Source and diagnostics are the final authority, not guesses in this document.
+- Folder-as-package; export with `pub`. `import "rel/dir"` or `import "std/pkg"` (imports may appear anywhere at file scope; `qi fmt` hoists them). Target files `*_windows.qi` / `*_linux.qi` auto-select by `--target`.
+- Shipped `std/` packages (use **`qi doc std/<pkg>`** for exact signatures):
+  `std/fs`, `std/os`, `std/bytes`, `std/net`, `std/process`, `std/flag`, `std/sort` (`sort_generic[T]`), `std/encoding/json`, `std/encoding/csv`, `std/encoding/base64`, `std/hash/sha256`, `std/hash/crc32`, `std/ffi`.
+- Key OS/CLI rules: process args come from `os.args(): list[str]` (e.g. `flag_set.parse(os.args()[1..])`; there is no global `argv`). Subprocess stdout capture is platform-explicit: Linux `os.capture_argv(exe, argv, max_bytes, timeout_ms)` vs Windows `os.capture_command_line(exe, cmdline, max_bytes, timeout_ms)` (both return `!os.Captured` with `stdout`/`exit_code`). Prefer `std/fs` over legacy `read_file`/`os_list_dir`.
+- Global builtins: `print`/`println`/`eprint`/`eprintln`, `itoa`, `parse_i64` (`option[i64]`), `bytes(str)`, `str_new(ptr, len)`, `push`, `extend`, `list_fill`, `assert(bool[, str])`, `panic(str)`, `exit(i64)`.
+- Unsafe native interfaces (`asm`, `extern`, `syscall`, `std/ffi.cstr`, `ptr`): see `docs/UNSAFE_FFI.md`.
