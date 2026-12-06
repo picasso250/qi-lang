@@ -1,0 +1,88 @@
+import "../core"
+
+fun from_hex(text: str): list[u8] {
+    assert(text.len % 2 == 0)
+    let out: list[u8] = []
+    for i in 0..(text.len / 2) {
+        let c = i64(text[i * 2])
+        let d = i64(text[i * 2 + 1])
+        let a = if c >= 48 && c <= 57 { c - 48 } else { c - 87 }
+        let b = if d >= 48 && d <= 57 { d - 48 } else { d - 87 }
+        push(out, u8(a * 16 + b))
+    }
+    ret out
+}
+fun hexdigest(input: list[u8]): str {
+    let hex = "0123456789abcdef"
+    let out: list[u8] = []
+    for x in input {
+        push(out, hex[i64(x) >> 4])
+        push(out, hex[i64(x) & 15])
+    }
+    ret str_new(out.data, out.len)
+}
+fun check_gcm(hardware: bool): void {
+    let key = list_fill(16, u8(0))
+    let nonce = list_fill(12, u8(0))
+    let g = core.new_gcm(key, hardware)
+    let empty: list[u8] = []
+    let out = core.seal(g, nonce, empty, empty)
+    assert(hexdigest(out) == "58e2fccefa7e3061367f1d57a4e7455a", "GCM empty NIST vector")
+    let pt = list_fill(16, u8(0))
+    let sealed = core.seal(g, nonce, empty, pt)
+    assert(hexdigest(sealed) == "0388dace60b6a392f328c2b971b2fe78ab6e47d42cec13bdf53a67b21257bddf", "GCM one-block NIST vector")
+    match core.open(g, nonce, empty, sealed) {
+        some(p) => { assert(p.len == pt.len, "recovered plaintext length") }
+        none => { panic("valid tag rejected") }
+    }
+    let bad = sealed
+    bad[16] = u8(i64(bad[16]) ^ 1)
+    match core.open(g, nonce, empty, bad) {
+        some(p) => { panic("altered tag accepted") }
+        none => {}
+    }
+    let key2 = from_hex("feffe9928665731c6d6a8f9467308308")
+    let iv2 = from_hex("cafebabefacedbaddecaf888")
+    let aad2 = from_hex("feedfacedeadbeeffeedfacedeadbeefabaddad2")
+    let pt2 = from_hex("d9313225f88406e5a55909c5aff5269a86a7a9531534f7da2e4c303d8a318a721c3c0c95956809532fcf0e2449a6b525b16aedf5aa0de657ba637b39")
+    let expected2 = "42831ec2217774244b7221b784d0d49ce3aa212f2c02a4e035c17e2329aca12e21d514b25466931c7d8f6a5aac84aa051ba30b396a0aac973d58e0915bc94fbc3221a5db94fae95ae7121a47"
+    let ctx2 = core.new_gcm(key2, hardware)
+    let out2 = core.seal(ctx2, iv2, aad2, pt2)
+    assert(hexdigest(out2) == expected2, "NIST GCM AAD/partial-block vector")
+    match core.open(ctx2, iv2, aad2, out2) {
+        some(p) => {
+            assert(p.len == pt2.len)
+            for i in 0..p.len { assert(p[i] == pt2[i], "GCM decrypt mismatch") }
+        }
+        none => { panic("NIST authenticated ciphertext rejected") }
+    }
+    let changed_aad = from_hex("feedfacedeadbeeffeedfacedeadbeefabaddad2")
+    changed_aad[0] = u8(i64(changed_aad[0]) ^ 1)
+    match core.open(ctx2, iv2, changed_aad, out2) {
+        some(p) => { panic("tampered AAD accepted") }
+        none => {}
+    }
+    let changed_ct = from_hex(expected2)
+    changed_ct[0] = u8(i64(changed_ct[0]) ^ 1)
+    match core.open(ctx2, iv2, aad2, changed_ct) {
+        some(p) => { panic("tampered ciphertext accepted") }
+        none => {}
+    }
+    println(f"NIST AES-128-GCM (empty, block, AAD, partial), authentication: OK (hardware={hardware} clmul={ctx2.clmul})")
+}
+fun main(): void {
+    let key = from_hex("000102030405060708090a0b0c0d0e0f")
+    let block = from_hex("00112233445566778899aabbccddeeff")
+    let schedule = core.expand_key(key)
+    assert(schedule.len == 176)
+    let actual = core.encrypt_pure(schedule, block)
+    assert(hexdigest(actual) == "69c4e0d86a7b0430d8cdb78070b4c55a", "FIPS 197 AES-128 test vector")
+    println("FIPS 197 AES-128 block: OK")
+    check_gcm(false)
+    if core.accelerated() {
+        let hardware = core.encrypt_block(schedule, block, true)
+        assert(hexdigest(hardware) == hexdigest(actual), "AES-NI wrong block")
+        println("Qi AES-NI independently encoded block: OK")
+        check_gcm(true)
+    } else { println("AES-NI unavailable (pure Qi only)") }
+}

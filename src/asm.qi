@@ -930,6 +930,14 @@ fun asm_emit_simd(image: ExeImage, name: str, a: AsmOperand, b: AsmOperand): i64
         opcode = 111
     } else if name == "paddd" {
         opcode = 254
+    } else if name == "pxor" {
+        opcode = 239
+    } else if name == "aesenc" {
+        map = 56
+        opcode = 220
+    } else if name == "aesenclast" {
+        map = 56
+        opcode = 221
     } else if name == "pshufb" {
         map = 56
         opcode = 0
@@ -986,6 +994,9 @@ fun asm_emit_simd_imm(image: ExeImage, name: str, a: AsmOperand, b: AsmOperand, 
     } else if name == "pblendw" {
         map = 58
         opcode = 14
+    } else if name == "pclmulqdq" {
+        map = 58
+        opcode = 68
     } else {
         asm_die("unsupported SIMD immediate instruction: " + name)
     }
@@ -1082,7 +1093,7 @@ fun asm_emit_instruction(image: ExeImage, name: str, a: AsmOperand, b: AsmOperan
         asm_byte(image, 174)
         ret asm_emit_rm(image, 2, a)
     }
-    if name == "movdqu" || name == "movdqa" || name == "paddd" || name == "pshufb" || name == "sha256rnds2" || name == "sha256msg1" || name == "sha256msg2" {
+    if name == "movdqu" || name == "movdqa" || name == "paddd" || name == "pxor" || name == "aesenc" || name == "aesenclast" || name == "pshufb" || name == "sha256rnds2" || name == "sha256msg1" || name == "sha256msg2" {
         ret asm_emit_simd(image, name, a, b)
     }
     if a.kind == 5 || b.kind == 5 {
@@ -1318,7 +1329,7 @@ fun asm_parse_inst_line(image: ExeImage, line: str): i64 {
         name = asm_slice(line, 0, space)
         args = asm_trim(asm_slice(line, space + 1, line.len))
     }
-    if name == "pshufd" || name == "palignr" || name == "pblendw" {
+    if name == "pshufd" || name == "palignr" || name == "pblendw" || name == "pclmulqdq" {
         let first = asm_find(args, 44)
         if first < 0 { asm_die("expected three SIMD operands: " + name) }
         let rest = asm_slice(args, first + 1, args.len)
@@ -1465,7 +1476,7 @@ fun asm_program_line(program: AsmProgram, raw: str): i64 {
         name = asm_slice(line, 0, space)
         args = asm_trim(asm_slice(line, space + 1, line.len))
     }
-    if name == "pshufd" || name == "palignr" || name == "pblendw" {
+    if name == "pshufd" || name == "palignr" || name == "pblendw" || name == "pclmulqdq" {
         # The specialized parser handles a third, immediate operand.
         push(program.items, item)
         ret 0

@@ -94,6 +94,26 @@ def main() -> None:
              'asm "./one.asm" requires("sha")\nfun f(): i64\n',
              {"one.asm": "f:\n    ret\n"}, "expected LBRACE")
 
+        # Independent Intel SDM opcode bytes, including high XMM registers.
+        op = tmp / "crypto_opcodes.asm"
+        op.write_text(chr(10).join([
+            "crypto_opcodes:",
+            "    pxor xmm8, xmm9",
+            "    aesenc xmm8, xmm9",
+            "    aesenclast xmm8, xmm9",
+            "    pclmulqdq xmm8, xmm9, 17",
+            "    ret",
+        ]) + chr(10), encoding="utf-8")
+        op_qi = tmp / "crypto_opcodes.qi"
+        op_qi.write_text(chr(10).join([
+            'asm "./crypto_opcodes.asm" fun crypto_opcodes(): void',
+            'fun main(): void { crypto_opcodes() }',
+        ]) + chr(10), encoding="utf-8")
+        crypto_exe = tmp / "crypto_opcodes.exe"
+        ok("build", "-o", crypto_exe, op_qi)
+        expected = bytes.fromhex("66 45 0f ef c1 66 45 0f 38 dc c1 66 45 0f 38 dd c1 66 45 0f 3a 44 c1 11 c3")
+        assert expected in crypto_exe.read_bytes(), "AES-NI/PCLMUL opcode bytes differ from Intel reference"
+
         # One guarded candidate is valid and may use a standalone Qi fallback.
         single = tmp / "single.qi"
         single.write_text('asm "./one.asm" requires("sha")\nfun f(x: i64): i64 { ret x + 7 }\n'
@@ -106,7 +126,7 @@ def main() -> None:
             p = subprocess.run([str(single_exe)], capture_output=True, timeout=10)
             assert p.returncode == 0, (p.stdout, p.stderr)
 
-    print("PASS asm dispatch: 4 forced capability masks, 5th argument ABI, shared variant files, PE/ELF, fmt/doc, legacy parity, 11 diagnostics", flush=True)
+    print("PASS asm dispatch: 8 forced capability masks, 5th argument ABI, shared variant files, PE/ELF, fmt/doc, legacy parity, 11 diagnostics", flush=True)
 
 if __name__ == "__main__":
     main()

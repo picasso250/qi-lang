@@ -12,3 +12,9 @@ pub asm "./pick_sha.asm" requires("sha")
 fun pick5(a: i64, b: i64, c: i64, d: i64, e: i64): i64 {
     ret a + b + c + d + e
 }
+
+pub asm "./pick_aes.asm" requires("aes")
+fun pick_aes(): i64 { ret 7 }
+
+pub asm "./pick_clmul.asm" requires("pclmul")
+fun pick_clmul(): i64 { ret 9 }

@@ -1,0 +1,42 @@
+import "../core"
+import "std/os"
+
+fun nib(c: u8): i64 {
+    let x = i64(c)
+    if x >= 48 && x <= 57 { ret x - 48 }
+    if x >= 97 && x <= 102 { ret x - 87 }
+    panic("bad hex input")
+}
+fun unhex(s: str): list[u8] {
+    assert(s.len % 2 == 0, "odd hex input")
+    let b: list[u8] = []
+    for i in 0..s.len / 2 { push(b, u8(nib(s[2 * i]) * 16 + nib(s[2 * i + 1]))) }
+    ret b
+}
+fun tohex(input: list[u8]): str {
+    let symbols = "0123456789abcdef"
+    let b: list[u8] = []
+    for c in input {
+        push(b, symbols[i64(c) >> 4])
+        push(b, symbols[i64(c) & 15])
+    }
+    ret str_new(b.data, b.len)
+}
+fun main(): void {
+    let argv = os.args()
+    assert(argv.len == 5, "usage: program key_hex nonce_hex aad_hex plain_hex")
+    let key = unhex(argv[1])
+    let nonce = unhex(argv[2])
+    let aad = unhex(argv[3])
+    let plain = unhex(argv[4])
+    let fast = core.new_gcm(key, core.accelerated())
+    let sealed = core.seal(fast, nonce, aad, plain)
+    match core.open(fast, nonce, aad, sealed) {
+        some(v) => {
+            assert(v.len == plain.len, "open plaintext length mismatch")
+            for i in 0..v.len { assert(v[i] == plain[i], "open plaintext mismatch") }
+        }
+        none => { panic("open rejected valid tag") }
+    }
+    println(tohex(sealed))
+}

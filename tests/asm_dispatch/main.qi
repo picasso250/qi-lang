@@ -8,7 +8,7 @@ fun read_caps(): i64
 
 fun main(): void {
     let detected = read_caps()
-    assert(detected >= 0 && detected <= 3, "CPU mask detected at startup")
+    assert(detected >= 0 && detected <= 15, "CPU mask detected at startup")
     force_caps(0)
     assert(math.pick(19, 23) == 42, "Qi fallback")
     force_caps(2)
@@ -23,5 +23,13 @@ fun main(): void {
     assert(math.pick5(10, 11, 12, 13, 14) == 114, "5th arg AVX2 ABI")
     force_caps(1)
     assert(math.pick5(10, 11, 12, 13, 14) == 214, "5th arg SHA ABI")
+    force_caps(0)
+    assert(math.pick_aes() == 7 && math.pick_clmul() == 9, "both pure fallbacks")
+    force_caps(4)
+    assert(math.pick_aes() == 1 && math.pick_clmul() == 9, "AES-NI guard")
+    force_caps(8)
+    assert(math.pick_aes() == 7 && math.pick_clmul() == 1, "PCLMULQDQ guard")
+    force_caps(12)
+    assert(math.pick_aes() == 1 && math.pick_clmul() == 1, "both hardware guards")
     println("ASM_DISPATCH_OK")
 }

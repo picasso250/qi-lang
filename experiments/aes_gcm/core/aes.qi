@@ -1,0 +1,108 @@
+# AES-128 from FIPS 197, implemented independently. No copied Go code.
+# Experimental only: no key erasure, pinning or side-channel audit.
+asm "./aesni_available.asm" requires("aes")
+fun aes_ni_available(): i64 { ret 0 }
+
+asm "./aesni_block.asm"
+fun aesni_block(input: i64, round_keys: i64, output: i64): void
+
+pub fun accelerated(): bool { ret aes_ni_available() != 0 }
+
+fun xtime(a: i64): i64 {
+    ret ((a << 1) & 255) ^ (27 & (0 - (a >> 7)))
+}
+
+fun gf8_mul(a: i64, b: i64): i64 {
+    let p = 0
+    let x = a
+    let y = b
+    for i in 0..8 {
+        p = p ^ (x & (0 - (y & 1)))
+        x = xtime(x)
+        y = y >> 1
+    }
+    ret p
+}
+
+fun sub_byte(x: i64): i64 {
+    let a = 1
+    let y = x
+    let n = 254
+    for i in 0..8 {
+        if (n & 1) != 0 { a = gf8_mul(a, y) }
+        y = gf8_mul(y, y)
+        n = n >> 1
+    }
+    let b = a
+    ret (b ^ ((b << 1) | (b >> 7)) ^ ((b << 2) | (b >> 6)) ^ ((b << 3) | (b >> 5)) ^ ((b << 4) | (b >> 4)) ^ 99) & 255
+}
+
+fun sbox(): list[u8] {
+    let t: list[u8] = []
+    for i in 0..256 { push(t, u8(sub_byte(i))) }
+    ret t
+}
+
+pub fun expand_key(key: list[u8]): list[u8] {
+    assert(key.len == 16, "AES-128 requires 16-byte key")
+    let sb = sbox()
+    let w = list_fill(176, u8(0))
+    for i in 0..16 { w[i] = key[i] }
+    let rcon = 1
+    for word in 4..44 {
+        let t = list_fill(4, u8(0))
+        for j in 0..4 { t[j] = w[4 * (word - 1) + j] }
+        if word % 4 == 0 {
+            let first = t[0]
+            for j in 0..3 { t[j] = t[j + 1] }
+            t[3] = first
+            for j in 0..4 { t[j] = sb[i64(t[j])] }
+            t[0] = u8(i64(t[0]) ^ rcon)
+            rcon = xtime(rcon)
+        }
+        for j in 0..4 { w[4 * word + j] = u8(i64(w[4 * (word - 4) + j]) ^ i64(t[j])) }
+    }
+    ret w
+}
+
+fun mix_columns(a: list[u8]): void {
+    for c in 0..4 {
+        let i = 4 * c
+        let x = i64(a[i])
+        let y = i64(a[i + 1])
+        let z = i64(a[i + 2])
+        let w = i64(a[i + 3])
+        let t = x ^ y ^ z ^ w
+        a[i] = u8(x ^ t ^ xtime(x ^ y))
+        a[i + 1] = u8(y ^ t ^ xtime(y ^ z))
+        a[i + 2] = u8(z ^ t ^ xtime(z ^ w))
+        a[i + 3] = u8(w ^ t ^ xtime(w ^ x))
+    }
+}
+
+pub fun encrypt_pure(keys: list[u8], input: list[u8]): list[u8] {
+    assert(keys.len == 176 && input.len == 16, "invalid AES block or key schedule")
+    let sb = sbox()
+    let state = list_fill(16, u8(0))
+    for i in 0..16 { state[i] = u8(i64(input[i]) ^ i64(keys[i])) }
+    for round in 1..11 {
+        for i in 0..16 { state[i] = sb[i64(state[i])] }
+        let shifted = list_fill(16, u8(0))
+        for row in 0..4 {
+            for col in 0..4 { shifted[4 * col + row] = state[4 * ((col + row) % 4) + row] }
+        }
+        state = shifted
+        if round < 10 { mix_columns(state) }
+        for i in 0..16 { state[i] = u8(i64(state[i]) ^ i64(keys[16 * round + i])) }
+    }
+    ret state
+}
+
+pub fun encrypt_block(keys: list[u8], input: list[u8], hardware: bool): list[u8] {
+    assert(keys.len == 176 && input.len == 16, "invalid AES block or key schedule")
+    if !hardware { ret encrypt_pure(keys, input) }
+    assert(accelerated(), "AES-NI unsupported: no unconditional instructions allowed")
+    let out = list_fill(16, u8(0))
+    aesni_block(input.data, keys.data, out.data)
+    ret out
+}
