@@ -142,3 +142,140 @@ fun lint_run(ast: AstProgram, bag: DiagBag): void {
         i = i + 1
     }
 }
+
+# Experimental near clones: a substantial identical run of consecutive
+# top-level statements, not fuzzy semantic equivalence. Index three-statement
+# windows; inspect at most 32 earlier occurrences per window.
+type LintNearBody {
+    fn_index: i64
+    exact: str
+    signature: str
+    keys: str[]
+    counts: i64[]
+}
+type LintWindow {
+    body_index: i64
+    start: i64
+    previous: i64
+}
+type LintNearMatch {
+    count: i64
+    first: i64
+    other_first: i64
+}
+fun lint_near_body(f: AstFunDef, fn_index: i64): LintNearBody {
+    let key = lint_function(f)
+    let b = LintNearBody { fn_index: fn_index, exact: key, signature: "", keys: [], counts: [] }
+    if key.len == 0 || f.body.stmts.len < 3 { ret b }
+    let sig = LintKey { data: [], nodes: 0, valid: 1 }
+    lint_part(sig, f.recv_type)
+    lint_number(sig, f.params.len)
+    let i = 0
+    for i < f.params.len {
+        lint_part(sig, f.params.data[i].type_name)
+        i = i + 1
+    }
+    b.signature = str_new(sig.data.data, sig.data.len)
+    i = 0
+    for i < f.body.stmts.len {
+        let k = LintKey { data: [], nodes: 0, valid: 1 }
+        let block = AstBlock { parse_errors: 0, present: 1, stmts: [f.body.stmts.data[i]] }
+        lint_block(k, block)
+        if k.valid == 0 {
+            b.keys = []
+            ret b
+        }
+        push(b.keys, str_new(k.data.data, k.data.len))
+        push(b.counts, k.nodes)
+        i = i + 1
+    }
+    ret b
+}
+fun lint_window_key(b: LintNearBody, start: i64): str {
+    let k = LintKey { data: [], nodes: 0, valid: 1 }
+    lint_part(k, b.signature)
+    let i = 0
+    for i < 3 {
+        lint_part(k, b.keys.data[start+i])
+        i = i + 1
+    }
+    ret str_new(k.data.data, k.data.len)
+}
+fun lint_near_match(a: LintNearBody, b: LintNearBody, x: i64, y: i64): LintNearMatch {
+    let m = LintNearMatch { count: 0, first: x, other_first: y }
+    if a.exact == b.exact { ret m }
+    let first = x
+    let other = y
+    for first > 0 && other > 0 && a.keys.data[first-1] == b.keys.data[other-1] {
+        first = first - 1
+        other = other - 1
+    }
+    let n = 0
+    let nodes = 0
+    for first+n < a.keys.len && other+n < b.keys.len && a.keys.data[first+n] == b.keys.data[other+n] {
+        nodes = nodes + a.counts.data[first+n]
+        n = n + 1
+    }
+    let shorter = a.keys.len
+    if b.keys.len < shorter { shorter = b.keys.len }
+    if n < 3 || nodes < 24 || n*10 < shorter*7 { ret m }
+    m.count = n
+    m.first = first
+    m.other_first = other
+    ret m
+}
+fun lint_near_run(ast: AstProgram, bag: DiagBag): void {
+    let bodies: LintNearBody[] = []
+    let windows: LintWindow[] = []
+    let heads: map[str, i64] = {}
+    let i = 0
+    for i < ast.funcs.len {
+        let f = ast.funcs.data[i]
+        let b = lint_near_body(f, i)
+        if b.keys.len >= 3 {
+            let best = LintNearMatch { count: 0, first: 0, other_first: 0 }
+            let best_body = 0
+            let start = 0
+            for start+3 <= b.keys.len {
+                let key = lint_window_key(b, start)
+                let cursor = heads.get(key) ?? 0
+                let attempts = 0
+                for cursor > 0 && attempts < 32 {
+                    let w = windows.data[cursor-1]
+                    let other = bodies.data[w.body_index]
+                    if f.pkg == "" || ast.funcs.data[other.fn_index].pkg == "" {
+                        let m = lint_near_match(b, other, start, w.start)
+                        if m.count > best.count {
+                            best = m
+                            best_body = w.body_index
+                        }
+                    }
+                    cursor = w.previous
+                    attempts = attempts + 1
+                }
+                start = start + 1
+            }
+            if best.count > 0 {
+                let other = ast.funcs.data[bodies.data[best_body].fn_index]
+                let first = f.body.stmts.data[best.first]
+                let other_first = other.body.stmts.data[best.other_first]
+                let d = diag_new("W1002", first.file, first.line, first.col)
+                d.severity = "warning"
+                diag_msg(d, first.end_col, "shared implementation candidate: " + itoa(best.count) + " consecutive statements in '" + sema_display_name(f.name) + "' and '" + sema_display_name(other.name) + "'")
+                diag_def(d, sema_fmt_func_def(other) + "; matching block starts at " + other_first.file + ":" + itoa(other_first.line))
+                d.hint = "Review only if reuse simplifies the code; independent implementations can be intentional."
+                diag_push(bag, d)
+            }
+            start = 0
+            for start+3 <= b.keys.len {
+                let key = lint_window_key(b, start)
+                let previous = heads.get(key) ?? 0
+                push(windows, LintWindow { body_index: bodies.len, start: start, previous: previous })
+                heads.set(key, windows.len)
+                start = start + 1
+            }
+            push(bodies, b)
+        }
+        i = i + 1
+    }
+}

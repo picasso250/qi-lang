@@ -80,3 +80,50 @@ fun main(): void {}
     result = run("lint", source)
     assert result.returncode == 0 and result.stdout.strip() == "OK", result.stdout
 print("PASS lint: alpha-equivalent bodies, distinct literals/types/bindings/callees/contracts, small wrappers skipped, advisory JSON/text, strict errors, both targets")
+
+
+with tempfile.TemporaryDirectory() as temp:
+    source = Path(temp) / "near.qi"
+    source.write_text('''fun base(x: i64): i64 {
+    let a = (x + 1) * (x + 2)
+    let b = (a + x) * (a - 3)
+    let c = (b + a) * (b - x)
+    let d = (c + b) * (c - a)
+    ret d + 1
+}
+fun changed(input: i64): i64 {
+    let w = (input + 1) * (input + 2)
+    let q = (w + input) * (w - 3)
+    let r = (q + w) * (q - input)
+    let s = (r + q) * (r - w)
+    ret s + 2
+}
+fun short_a(x: i64): i64 {
+    let a = x + 1
+    let b = a + 2
+    ret b + 3
+}
+fun short_b(x: i64): i64 {
+    let a = x + 1
+    let b = a + 2
+    ret b + 4
+}
+fun main(): void {}
+''', encoding="utf8")
+    for target in ("windows", "linux"):
+        normal = run("lint", "--target", target, "--error-format=json", source)
+        assert normal.returncode == 0 and json.loads(normal.stdout) == [], normal.stdout
+        near = run("lint", "--near", "--target", target, "--error-format=json", source)
+        assert near.returncode == 0, near.stdout + near.stderr
+        warnings = json.loads(near.stdout)
+        assert len(warnings) == 1, warnings
+        assert warnings[0]["code"] == "W1002" and "4 consecutive statements" in warnings[0]["message"], warnings
+        assert "base" in warnings[0]["message"] and "changed" in warnings[0]["message"], warnings
+        assert warnings[0]["severity"] == "warning" and warnings[0]["line"] == 9, warnings
+        assert run("lint", "--near", "--target", target, "--error-format=json", source).stdout == near.stdout
+    assert run("check", "--near", source).returncode != 0
+    text = source.read_text(encoding="utf8")
+    source.write_text(text.replace("ret s + 2", "ret s + 1"), encoding="utf8")
+    exact = run("lint", "--near", "--error-format=json", source)
+    assert exact.returncode == 0 and [w["code"] for w in json.loads(exact.stdout)] == ["W1001"], exact.stdout
+print("PASS lint --near: opt-in, substantial common block, renamed bindings, short boilerplate ignored, exact warning not repeated, deterministic both targets")

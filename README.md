@@ -122,3 +122,12 @@ keeps types, literals, operators, resolved names and contracts, ignores source
 spans and local names, and skips closures, match arms, embeds, generic
 instances, assembly definitions and very small functions. This is a reuse
 candidate detector, not a semantic equivalence proof or automatic rewrite.
+
+Experimental `qi lint --near .` additionally reports W1002 for substantial
+shared runs of consecutive top-level statements in functions with matching
+parameter and receiver types. It requires at least 3 statements, 24 AST
+nodes, and 70% of the shorter function's top-level statements; it reports
+at most one near candidate per function and examines at most 32 indexed
+occurrences per window. Exact duplicates are not reported again as near
+pairs. This is opt-in, advisory, and deliberately incomplete. Keep independent
+implementations when a shared helper would make the code harder to understand.
