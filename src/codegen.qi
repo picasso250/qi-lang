@@ -116,13 +116,7 @@ fun emit_let(e: EmitterState, stmt: AstStmt): i64 {
     if stmt.value_expr.kind == "" {
         ret 0
     }
-    emit_expr(e, stmt.value_expr)
-    if type_is_u8(find_local_type_bound(e, stmt.name, stmt.binding_id)) == 1 {
-        emit_stack_store(e, find_local_slot_bound(e, stmt.name, stmt.binding_id), "al")
-    } else {
-        emit_stack_store(e, find_local_slot_bound(e, stmt.name, stmt.binding_id), "rax")
-    }
-    ret 0
+    ret emit_assign(e, stmt)
 }
 # The old value and every address base stay rooted while evaluating the RHS.
 fun emit_compound_value(e: EmitterState, stmt: AstStmt, typ: TypeInfo): i64 {
