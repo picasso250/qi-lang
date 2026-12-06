@@ -1,0 +1,68 @@
+import "std/ffi"
+extern "nvcuda.dll" fun cuInit(flags: i64): i64
+extern "nvcuda.dll" fun cuDeviceGet(device: i64, ordinal: i64): i64
+extern "nvcuda.dll" fun cuDevicePrimaryCtxRetain(ctx: i64, device: i64): i64
+extern "nvcuda.dll" fun cuDevicePrimaryCtxRelease_v2(device: i64): i64
+extern "nvcuda.dll" fun cuCtxSetCurrent(ctx: i64): i64
+extern "nvcuda.dll" fun cuModuleLoadData(module: i64, image: i64): i64
+extern "nvcuda.dll" fun cuModuleGetFunction(fn: i64, module: i64, name: i64): i64
+extern "nvcuda.dll" fun cuModuleUnload(module: i64): i64
+extern "nvcuda.dll" fun cuMemAlloc_v2(dst: i64, size: i64): i64
+extern "nvcuda.dll" fun cuMemFree_v2(dst: i64): i64
+extern "nvcuda.dll" fun cuLaunchKernel(fn: i64, gx: i64, gy: i64, gz: i64, bx: i64, by: i64, bz: i64, shared: i64, stream: i64, params: i64, extra: i64): i64
+extern "nvcuda.dll" fun cuCtxSynchronize(): i64
+extern "nvcuda.dll" fun cuMemcpyDtoH_v2(dst: i64, src: i64, size: i64): i64
+extern "nvcuda.dll" fun cuDeviceGetAttribute(out: i64, attribute: i64, device: i64): i64
+fun ck(status: i64, name: str): void { assert(status == 0, name + ": " + itoa(status)) }
+fun read_word(b: list[u8], n: i64): i64 {
+    let v = 0
+    for i in 0..n { v = v | (i64(b[i]) << (8 * i)) }
+    ret v
+}
+fun execute(image: list[u8], a: i64, b: i64): i64 {
+    let m = list_fill(8, u8(0))
+    ck(cuModuleLoadData(ptr(m.data), ptr(image.data)), "load")
+    let mod = read_word(m, 8)
+    let f = list_fill(8, u8(0))
+    let name = ffi.cstr("write_value") ?? panic("name")
+    ck(cuModuleGetFunction(ptr(f.data), mod, ptr(name.data)), "function")
+    let d = list_fill(8, u8(0))
+    ck(cuMemAlloc_v2(ptr(d.data), 4), "alloc")
+    let x = packed([a], 4)
+    let y = packed([b], 4)
+    let args = packed([ptr(d.data), ptr(x.data), ptr(y.data)], 8)
+    ck(cuLaunchKernel(read_word(f, 8), 1, 1, 1, 1, 1, 1, 0, 0, ptr(args.data), 0), "launch")
+    ck(cuCtxSynchronize(), "sync")
+    let out = list_fill(4, u8(0))
+    ck(cuMemcpyDtoH_v2(ptr(out.data), read_word(d, 8), 4), "copy")
+    ck(cuMemFree_v2(read_word(d, 8)), "free")
+    ck(cuModuleUnload(mod), "unload")
+    ret read_word(out, 4)
+}
+extern "nvcuda.dll" fun cuMemcpyHtoD_v2(dst: i64, src: i64, size: i64): i64
+fun main(): void {
+    ck(cuInit(0), "init")
+    let device = list_fill(8, u8(0))
+    ck(cuDeviceGet(ptr(device.data), 0), "device")
+    let dev = read_word(device, 4)
+    let major = list_fill(4, u8(0))
+    let minor = list_fill(4, u8(0))
+    ck(cuDeviceGetAttribute(ptr(major.data), 75, dev), "major")
+    ck(cuDeviceGetAttribute(ptr(minor.data), 76, dev), "minor")
+    assert(read_word(major, 4) == 8 && read_word(minor, 4) == 9, "SM89 required")
+    let ctx = list_fill(8, u8(0))
+    ck(cuDevicePrimaryCtxRetain(ptr(ctx.data), dev), "context")
+    ck(cuCtxSetCurrent(read_word(ctx, 8)), "current")
+    for r in [5, 7] {
+        let image = cubin(kernel(r), false)
+        for a in [0, 1, 42, 123456789, 4294967295] {
+            let b = 17
+            let got = execute(image, a, b)
+            assert(got == ((a + b) & 0xffffffff), "GPU addition mismatch")
+            println(f"R{r}: {a} + {b} = {got}")
+        }
+    }
+    vector_tests()
+    ck(cuCtxSetCurrent(0), "clear context")
+    ck(cuDevicePrimaryCtxRelease_v2(dev), "release")
+}

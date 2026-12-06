@@ -1,0 +1,32 @@
+fun s2r(b: list[u8], dst: i64, special: i64, barrier: i64): void {
+    ins(b, 0x7919 | (dst << 16), 0x03fe1e0000000000 | (special << 8) | (barrier << 46))
+}
+fun imad_index(b: list[u8], dst: i64, block: i64, thread: i64): void {
+    ins(b, 0x7824 | (dst << 16) | (block << 24) | (128 << 32), 0x03ffde00078e0200 | thread)
+}
+fun wide_offset(b: list[u8], base: i64, index: i64): void {
+    ins(b, 0x7825 | (base << 16) | (index << 24) | (4 << 32), 0x03ffde00078e0000 | base)
+}
+fun load_global(b: list[u8], dst: i64, base: i64, barrier: i64): void {
+    ins(b, 0x7981 | (dst << 16) | (base << 24), 0x03fe1e000c1e1900 | (barrier << 46))
+}
+fun vector_kernel(): list[u8] {
+    let b: list[u8] = []
+    mov_const(b, 1, 0x28)
+    s2r(b, 8, 0x25, 0)
+    s2r(b, 9, 0x21, 1)
+    imad_index(b, 8, 8, 9)
+    mov_const(b, 10, 0x178)
+    ins(b, 0xa0800720c, 0x03ffde0003f06070)
+    ins(b, 0x94d, 0x03ffde0003800000)
+    for r in 2..8 { mov_const(b, r, 0x160 + 4 * (r - 2)) }
+    for r in [2, 4, 6] { wide_offset(b, r, 8) }
+    ins(b, 0x460000047ab9, 0x03ffde0000000a00)
+    load_global(b, 10, 4, 0)
+    load_global(b, 11, 6, 1)
+    iadd3(b, 12, 10, 11)
+    store(b, 2, 12)
+    ins(b, 0x794d, 0x03ffde0003800000)
+    for b.len % 256 != 0 { ins(b, 0x7918, 0x000fc00000000000) }
+    ret b
+}
