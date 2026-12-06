@@ -1,0 +1,48 @@
+# Qi Unsafe Native Interfaces (`asm`, `extern`, `syscall`, `ffi`, `ptr`)
+
+Use these low-level boundaries only when ordinary Qi packages (`std/fs`, `std/os`, `std/net`, `std/process`, etc.) cannot express the required OS or ISA operation. **All mechanisms below are unsafe native code**: ABI matching, pointer/GC lifetimes, and ISA feature claims remain the caller's responsibility.
+
+---
+
+## 1. Typed Local Assembly Functions & CPU Feature Dispatch
+
+Statically link a local x86-64 `.asm` file relative to the declaring `.qi` source (linked once per shared file; works for both Windows PE32+ and static Linux ELF64):
+
+```qi
+pub asm "./arithmetic.asm"
+    fun asm_add(a: i64, b: i64): i64
+```
+
+### Feature-selected dispatch with pure-Qi fallback
+
+```qi
+asm "./compress_shani.asm" requires("sha")
+    "./compress_avx2.asm" requires("avx2")
+fun compress(state: i64, data: i64, count: i64): void {
+    compress_pure(state, data, count)
+}
+```
+
+- `requires` is contextual; currently recognized features: `"sha"` (checks CPUID SHA + SSSE3 + SSE4.1) and `"avx2"` (checks CPUID AVX2 + OSXSAVE/XCR0).
+- The CPU capability mask is probed once at startup via `CPUID` and checked in source declaration order. If no variant matches, the pure-Qi body runs.
+- Each `.asm` file defines the declared function's symbol name (`compress:`); Qi renames internal symbols per variant so multiple files never collide.
+- **ABI**: Only `i64` parameters and `i64`/`void` results are supported. Both targets use the internal Win64-style calling convention (`rcx`, `rdx`, `r8`, `r9`, then stack; return in `rax`; 32-byte shadow space; 16-byte call-site alignment; preserve nonvolatile registers).
+- **Assembler subset**: Restricted x86-64 subset including `ror reg, cl`, SHA-NI (`sha256rnds2`, `sha256msg1`, `sha256msg2`), SIMD (`movdqu`, `movdqa`, `paddd`, `pshufb`, `pshufd`, `palignr`, `pblendw`), and `xmm0..xmm15` (SIMD immediates take a 3rd operand). No automatic GC pinning.
+- See `tests/asm_functions/`, `tests/asm_dispatch/`, and `std/hash/sha256/` for working examples.
+
+---
+
+## 2. System Escape Hatches
+
+- **Linux `syscall(nr [, a1..a6]): i64`**: 1–7 arguments (`nr` integer, remaining args integer or raw `.data` pointer; omitted registers zeroed). Directly emits x86-64 `syscall` on Linux static ELF64; traps at runtime on Windows so `if os.platform() == "linux" { syscall(...) }` compiles on both targets.
+- **Windows `extern "kernel32.dll" fun Name(...): i64`**: Generates PE IAT imports with zero headers/linker. Supports `i64` / raw pointer parameters and `i64` / `void` returns (no float ABI). Rejected when targeting Linux.
+
+---
+
+## 3. C-String Boundary (`std/ffi`) & Raw Win64 Callbacks (`ptr`)
+
+- **`std/ffi`**: `let buf = ffi.cstr(s)?` (or `?? panic(...)`) returns a fresh NUL-terminated `list[u8]` (rejecting embedded NUL). Pass `buf.data` to synchronous C/Win32 calls and keep `buf` live until the call returns (GC-managed, not pinned for async retention).
+- **Raw addresses (`ptr`)**:
+  - `ptr(top_level_fun): i64` returns the raw native code entry of a top-level function (no closures, methods, `main`, floats, or aggregates; `i64`/`u8` params and `i64`/`u8`/`void` return only).
+  - `ptr(value.data): i64` converts a live raw data pointer to `i64` for native struct fields.
+  - Owner-thread invocation, ABI matching, and GC safety are the caller's responsibility.
