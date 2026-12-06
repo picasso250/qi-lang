@@ -96,8 +96,39 @@ fun main(): void {
 }
 ''', encoding='utf8')
         errors = json.loads(qi('check', '--error-format=json', bad, success=False))
-        assert any(x['code'] == 'E0304' for x in errors), errors
-        print('PASS open !T: explicit assignment cannot silently wrap a bare value')
+        assert any(x['code'] == 'E0122' for x in errors), errors
+        print('PASS open !T: return-only type syntax')
+        # Return-only syntax, immediate consumption and alias/generic bypasses.
+        header = 'fun f(): !i64 { ret 1 }\nfun g(): !void { ret }\n'
+        restrictions = [
+            ('fun main(): void { f() }', 'E0422'),
+            ('fun main(): void { g() }', 'E0422'),
+            ('fun old(): result[i64,str] { ret ok(1) }\nfun main(): void { old() }', 'E0422'),
+            ('fun old(): result[i64,str] { ret ok(1) }\nfun main(): void { match true { true => old() false => old() } }', 'E0422'),
+            ('fun main(): void { let x = f() }', 'E0422'),
+            ('fun main(): void { let xs = [f()] }', 'E0422'),
+            ('fun main(): void { let m = {1: f()} }', 'E0422'),
+            ('fun main(): void { let x = some(f()) }', 'E0422'),
+            ('fun use(x: i64): void {}\nfun main(): void { use(f()) }', 'E0422'),
+            ('fun main(): void { let x = 0\n x = f() }', 'E0422'),
+            ('type Box { x: !i64 }', 'E0122'),
+            ('enum Box { X(!i64) }', 'E0122'),
+            ('fun take(x: !i64): void {}', 'E0122'),
+            ('fun main(): void { let xs: list[!i64] = [] }', 'E0122'),
+            ('fun main(): void { let xs: option[!i64] = none }', 'E0122'),
+            ('fun main(): void { let x: result[i64,error] = f() }', 'E0122'),
+            ('fun nested(): !!i64 { ret 1 }', 'E0122'),
+            ('fun nested(): !list[!i64] { ret [] }', 'E0122'),
+            ('fun nested(): !i64 {}', 'E0205'),
+            ('fun main(): void { let x = fun(): !i64 {} }', 'E0205'),
+            ('fun id[T](x: T): T { ret x }\nfun main(): void { id[!i64](f()) }', 'E0122'),
+            ('fun id[T](x: T): T { ret x }\nfun main(): void { id[i64](f()) }', 'E0422'),
+        ]
+        for source, code in restrictions:
+            bad.write_text(header + source + '\n', encoding='utf8')
+            errors = json.loads(qi('check', '--error-format=json', bad, success=False))
+            assert code in [e['code'] for e in errors], (source, code, errors)
+        print('PASS return-only !T: bare calls, storage, arguments, aliases, nested types, generic arguments and fallthrough rejected')
         negative_cases = [
             ('err "oops"', 'void', 'E0405'),
             ('err', '!i64', 'E0118'),

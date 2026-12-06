@@ -36,8 +36,8 @@ qi doc [--target windows|linux] std/<package>  # public API signatures only
 
 ## Errors
 
-- Prefer **open errors**: `fun load(path: str): !str` returns a value with `ret value`, raises with `err MyError.NotFound(path)`, and propagates with `operation()?`. For `!void`, `ret` succeeds. Callers use `match value { ok(v) => ...  err(e) => ... }`.
-- `error` supports `.is(MyError)`, `.as(MyError): option[MyError]`, `.message()`. An enum's own `.message()` method can supply a more helpful payload-aware string. `result[T,E]` exists for old code; use `!T` for new APIs.
+- Prefer **open errors**: `fun load(path: str): !str` returns a value with `ret value`, raises with `err MyError.NotFound(path)`, and propagates with `operation()?`. For `!void`, `ret` succeeds. `!T` is a return contract only (including function types such as `fun(): !T`). Immediately handle a fallible call with `?`, `??`, `match call() { ok(v) => ... err(e) => ... }`, or `ret call()` with the same contract. No bare calls, `let x = call()`, `!T` parameters/fields/containers or nested `!!T`.
+- `error` is an ordinary value: store it in variables/fields/containers, pass it to functions, or propagate it with `err e`. It supports `.is(MyError)`, `.as(MyError): option[MyError]`, `.message()`. An enum's own `.message()` method can supply a more helpful payload-aware string. `result[T,E]` exists for old code with explicit error types; do not discard it in expression statements. `result[T,error]` is internal only; use `!T` for new APIs.
 - `??` is the null-coalescing / fallback operator on option or result; right side is lazy. No special example needed.
 - **Selective propagation/recovery** is Qi-specific: `operation()? { ErrorType.Missing(x) => fallback }`; any unmatched error propagates unchanged. Other choices: ordinary `match` or bare `?`.
 

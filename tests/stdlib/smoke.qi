@@ -21,8 +21,7 @@ fun main(): void {
         file = "/qi-stdlib-smoke.tmp"
     }
     let data = bytes("Qi standard library prototype!")
-    let written = fs.write(file, data)
-    match written {
+    match fs.write(file, data) {
         ok(n) => assert(n == data.len, "fs.write length"),
         err(_) => panic("fs.write failure")
     }

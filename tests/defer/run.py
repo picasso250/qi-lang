@@ -47,7 +47,7 @@ def main() -> None:
             ('two', 'fun f(): void {\n    defer { println("x")\n        println("y") }\n}\n', 'E0419'),
             ('return', 'fun f(): void {\n    defer { ret }\n}\n', 'E0419'),
             ('try', 'fun g(): !i64 { ret 1 }\nfun f(): !i64 {\n    defer { println(itoa(g()?)) }\n    ret 2\n}\n', 'E0420'),
-            ('unhandled', 'fun g(): !i64 { ret 1 }\nfun f(): void {\n    defer { g() }\n}\n', 'E0421'),
+            ('unhandled', 'fun g(): !i64 { ret 1 }\nfun f(): void {\n    defer { g() }\n}\n', 'E0422'),
         )
         for name, source, expected in negatives:
             file = folder / (name + '.qi')

@@ -735,6 +735,9 @@ fun sema_bind_extern_call(ctx: SemaCtx, expr: AstExpr, pkg: str): str {
     expr.name = ext.name
     ret ext.type_name
 }
+fun sema_is_open_result(typ: str): bool {
+    ret sema_is_result(typ) == 1 && sema_result_err(typ) == "error"
+}
 fun sema_type_exists(program: AstProgram, typ: str, allow_void: i64): i64 {
     if sema_is_err(typ) == 1 {
         ret 1
@@ -768,6 +771,9 @@ fun sema_type_exists(program: AstProgram, typ: str, allow_void: i64): i64 {
     if sema_is_result(typ) == 1 {
         let ok_t = sema_result_ok(typ)
         let err_t = sema_result_err(typ)
+        if (err_t == "error" && allow_void == 0) || sema_is_open_result(ok_t) {
+            ret 0
+        }
         if sema_type_exists(program, ok_t, 1) == 1 && sema_type_exists(program, err_t, 0) == 1 {
             ret 1
         }

@@ -463,7 +463,7 @@ fun sema_check_stmt(ctx: SemaCtx, stmt: AstStmt): i64 {
                 diag_detail(d, "err error_value", "ret fail(...) ", "use 'err value' to return a failure")
                 ret 1
             }
-            let actual = sema_check_expr_expect(ctx, stmt.expr, ok_type)
+            let actual = sema_check_consumed_expr(ctx, stmt.expr, ok_type)
             if actual == ctx.current_ret_type {
                 stmt.op = "effect_passthrough"
                 ret 1
@@ -501,7 +501,7 @@ fun sema_check_stmt(ctx: SemaCtx, stmt: AstStmt): i64 {
         if stmt.expr.kind == "Match" {
             sema_set_type(stmt.expr, sema_check_match(ctx, stmt.expr, "", 1))
         } else {
-            sema_check_expr(ctx, stmt.expr)
+            sema_check_discarded_expr(ctx, stmt.expr, "")
         }
         ret 0
     }
@@ -668,7 +668,7 @@ fun sema_check_contracts(ctx: SemaCtx, fn: AstFunDef): i64 {
         i = i + 1
     }
     let added = 0
-    if fn.post_exprs.len > 0 && fn.type_name != "void" && sema_is_err(fn.type_name) == 0 && sema_type_exists(ctx.program, fn.type_name, 0) == 1 && sema_has_local_in_depth(ctx, "result", 0) == 0 {
+    if fn.post_exprs.len > 0 && fn.type_name != "void" && sema_is_err(fn.type_name) == 0 && sema_type_exists(ctx.program, fn.type_name, 1) == 1 && sema_has_local_in_depth(ctx, "result", 0) == 0 {
         fn.result_binding_id = sema_add_local(ctx, "result", fn.type_name)
         added = 1
     }
@@ -786,7 +786,7 @@ fun sema_check_func_decls_and_bodies(ctx: SemaCtx): i64 {
         }
         sema_check_contracts(ctx, fn)
         let always_ret = sema_check_block(ctx, fn.body)
-        if fn.type_name != "void" && sema_is_err(fn.type_name) == 0 && sema_type_exists(ctx.program, fn.type_name, 0) == 1 && always_ret == 0 && fn.body.parse_errors == 0 {
+        if fn.type_name != "void" && sema_is_err(fn.type_name) == 0 && sema_type_exists(ctx.program, fn.type_name, 1) == 1 && always_ret == 0 && fn.body.parse_errors == 0 {
             let d = sema_err_at(ctx, "E0205", fn.file, fn.line)
             d.col = fn.col
             diag_msg(d, fn.end_col, "function '" + fn.name + "' may exit without returning a value of type '" + sema_fmt_type(fn.type_name) + "'")

@@ -762,7 +762,7 @@ fun sema_check_match(ctx: SemaCtx, expr: AstExpr, expected: str, discard: i64): 
     if expr.kind == "IfExpr" {
         cond_t = "bool"
     }
-    let scrut_t = sema_check_expr_expect(ctx, expr_left(expr), cond_t)
+    let scrut_t = sema_check_consumed_expr(ctx, expr_left(expr), cond_t)
     if sema_is_err(scrut_t) == 1 {
         ret "<error>"
     }
@@ -980,7 +980,11 @@ fun sema_check_match(ctx: SemaCtx, expr: AstExpr, expected: str, discard: i64): 
         if arm.is_block == 1 {
             arm_returns = sema_check_block(ctx, arm.body)
         } else {
-            arm_t = sema_check_expr_expect(ctx, arm.expr, exp_arm)
+            if discard == 1 {
+                arm_t = sema_check_discarded_expr(ctx, arm.expr, exp_arm)
+            } else {
+                arm_t = sema_check_expr_expect(ctx, arm.expr, exp_arm)
+            }
             if arm.expr.diverges == 1 {
                 arm_returns = 1
             }
@@ -1379,7 +1383,7 @@ fun sema_check_closure(ctx: SemaCtx, expr: AstExpr): str {
     ctx.current_fn_name = "closure"
     ctx.current_fn_def = sema_fmt_type(cl.fn_type)
     let always = sema_check_block(ctx, cl.body)
-    if cl.ret_type != "void" && sema_is_err(cl.ret_type) == 0 && sema_type_exists(ctx.program, cl.ret_type, 0) == 1 && always == 0 && cl.body.parse_errors == 0 {
+    if cl.ret_type != "void" && sema_is_err(cl.ret_type) == 0 && sema_type_exists(ctx.program, cl.ret_type, 1) == 1 && always == 0 && cl.body.parse_errors == 0 {
         let d = sema_err_at(ctx, "E0205", cl.file, cl.line)
         d.col = cl.col
         diag_msg(d, cl.end_col, "closure may exit without returning a value of type '" + sema_fmt_type(cl.ret_type) + "'")
@@ -1398,7 +1402,7 @@ fun sema_check_expr(ctx: SemaCtx, expr: AstExpr): str {
     ret sema_check_expr_expect(ctx, expr, "")
 }
 fun sema_check_try(ctx: SemaCtx, expr: AstExpr): str {
-    let op_t = sema_check_expr(ctx, expr_right(expr))
+    let op_t = sema_check_consumed_expr(ctx, expr_right(expr), "")
     let ret_t = ctx.current_ret_type
     let ret_opt = sema_is_option(ret_t)
     let ret_res = sema_is_result(ret_t)
@@ -1575,7 +1579,7 @@ fun sema_check_coalesce_fallback(ctx: SemaCtx, expr: AstExpr, expected: str): i6
     ret 0
 }
 fun sema_check_coalesce(ctx: SemaCtx, expr: AstExpr, expected: str): str {
-    let lt = sema_check_expr(ctx, expr_left(expr))
+    let lt = sema_check_consumed_expr(ctx, expr_left(expr), "")
     if sema_is_err(lt) == 1 {
         sema_check_coalesce_fallback(ctx, expr, expected)
         ret "<error>"
@@ -1665,6 +1669,28 @@ fun sema_container_literal(ctx: SemaCtx, expr: AstExpr, expected: str): str {
 # `<never>` is the bottom type: a diverging expression fits any context while
 # still marking the statement as exiting (E0205 never fires for it).
 fun sema_check_expr_expect(ctx: SemaCtx, expr: AstExpr, expected: str): str {
+    let actual = sema_check_consumed_expr(ctx, expr, expected)
+    if sema_is_open_result(actual) {
+        let d = sema_err_expr(ctx, "E0422", expr, "unhandled !T result cannot be stored, passed or discarded")
+        diag_detail(d, "? | ?? | match | direct ret", sema_fmt_type(actual), "handle the result here; store the success value or error separately")
+        ret sema_set_type(expr, "<error>")
+    }
+    ret actual
+}
+# Legacy typed results remain ordinary values for migration, but expression
+# statements must not silently discard their failure either.
+fun sema_check_discarded_expr(ctx: SemaCtx, expr: AstExpr, expected: str): str {
+    let actual = sema_check_expr_expect(ctx, expr, expected)
+    if sema_is_result(actual) == 1 {
+        let d = sema_err_expr(ctx, "E0422", expr, "unhandled result cannot be discarded")
+        diag_detail(d, "? | ?? | match", sema_fmt_type(actual), "handle the result explicitly")
+        ret sema_set_type(expr, "<error>")
+    }
+    ret actual
+}
+# Only the immediate operand of an error-handling construct may have !T.
+# Its children are checked through the ordinary (non-consuming) entry point.
+fun sema_check_consumed_expr(ctx: SemaCtx, expr: AstExpr, expected: str): str {
     let actual = sema_check_expr_expect_inner(ctx, expr, expected)
     if actual == "<never>" && expected.len > 0 && sema_is_err(expected) == 0 {
         ret sema_set_type(expr, expected)

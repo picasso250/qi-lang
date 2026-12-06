@@ -20,14 +20,12 @@ fun deep(path: str): !str {
 }
 
 fun main(): void {
-    let success: !str = deep("good")
-    match success {
+    match deep("good") {
         ok(value) => assert(value == "ok")
         err(e) => panic("unexpected error")
     }
 
-    let failed: !str = deep("bad")
-    match failed {
+    match deep("bad") {
         ok(value) => panic("should fail")
         err(e) => {
             assert(e.message() == "ReadError.Missing")

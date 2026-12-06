@@ -130,7 +130,7 @@ fun main(): void {
     let a: !i64 = 0
     match a { ok(v) => println(itoa(v)), err(_) => {} }
 }
-''', 'E0304')
+''', 'E0122')
         negative(work, '''enum E { A }
 fun f(): !i64 { err E.A }
 fun main(): void {

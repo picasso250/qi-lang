@@ -506,7 +506,7 @@ fun parse_fn_type(p: Parser): str {
     }
     expect(p, "RPAREN")
     expect(p, "COLON")
-    let ret_t = parse_type(p)
+    let ret_t = parse_return_type(p)
     ret sema_fn_join(parts, ret_t)
 }
 fun parse_closure(p: Parser): AstExpr {
@@ -515,7 +515,7 @@ fun parse_closure(p: Parser): AstExpr {
     let params = parse_params(p, 0)
     expect(p, "RPAREN")
     expect(p, "COLON")
-    let ret_type = parse_type(p)
+    let ret_type = parse_return_type(p)
     let saved_loop = p.loop_depth
     p.loop_depth = 0
     let body = parse_block(p)
@@ -620,10 +620,16 @@ fun is_generic_expr_suffix(p: Parser): i64 {
     }
     ret 0
 }
-fun parse_type(p: Parser): str {
+fun parse_return_type(p: Parser): str {
     if check(p, "BANG") == 1 {
-        # Lower at the parser boundary so list[!T], option[!T],
-        # and function arguments do not become ambiguous suffix types.
+        ret "result[" + parse_type(p) + ",error]"
+    }
+    ret parse_type(p)
+}
+fun parse_type(p: Parser): str {
+    if peek_kind(p, "BANG") == 1 {
+        let bang = advance(p)
+        parser_err_tok(p, "E0122", bang, "!T is only allowed as a function return contract")
         ret "result[" + parse_type(p) + ",error]"
     }
     let t = peek(p)
@@ -652,6 +658,9 @@ fun parse_type(p: Parser): str {
         expect(p, "COMMA")
         let err_t = parse_type(p)
         expect(p, "RBRACKET")
+        if err_t == "error" {
+            parser_err_tok(p, "E0122", t, "use !T only as a function return contract; store error separately")
+        }
         typ = "result[" + ok_t + "," + err_t + "]"
     } else if typ == "map" && check(p, "LBRACKET") == 1 {
         let key_t = parse_type(p)
@@ -872,7 +881,7 @@ fun parse_fn_def(p: Parser): AstFunDef {
     skip_newlines(p)
     expect(p, "RPAREN")
     expect(p, "COLON")
-    let ret_type = parse_type(p)
+    let ret_type = parse_return_type(p)
     let sym_name = name.text
     if recv_type.len > 0 {
         sym_name = "$m$" + recv_type + "__" + name.text
@@ -929,7 +938,7 @@ fun parse_extern_def(p: Parser): AstExternDef {
     skip_newlines(p)
     expect(p, "RPAREN")
     expect(p, "COLON")
-    let ret_type = parse_type(p)
+    let ret_type = parse_return_type(p)
     expect_stmt_end(p)
     if library.text.len == 0 {
         parser_err_tok(p, "E0105", keyword, "extern/asm path must not be empty")

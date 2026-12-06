@@ -11,13 +11,12 @@ fun (b: Box) maybe(): !i64 {
 }
 
 fun via_let(): !i64 {
-    let outcome = conventional()
-    let n = outcome?
+    let n = conventional()?
     ret n
 }
 
-fun via_param(outcome: !i64): !i64 {
-    ret outcome?
+fun via_param(operation: fun(): !i64): !i64 {
+    ret operation()?
 }
 
 fun via_method(): !i64 {
@@ -32,8 +31,7 @@ fun via_fail_var(): !i64 {
 }
 
 fun test_void(): !void {
-    let outcome: !i64 = conventional()
-    let n = outcome?
+    let n = conventional()?
     assert(n == 0)
     ret
 }
@@ -47,11 +45,7 @@ fun main(): void {
         ok(_) => assert(true)
         err(_) => panic("unexpected failure")
     }
-    let a = via_let()
-    let b = via_param(conventional())
-    let c = via_method()
-    let d = via_fail_var()
-    match a {
+    match via_let() {
         ok(_) => panic("via_let must fail")
         err(e) => {
             assert(e.is(Fault))
@@ -61,7 +55,7 @@ fun main(): void {
             }
         }
     }
-    match b {
+    match via_param(conventional) {
         ok(_) => panic("via_param must fail")
         err(e) => {
             assert(e.is(Fault))
@@ -71,7 +65,7 @@ fun main(): void {
             }
         }
     }
-    match c {
+    match via_method() {
         ok(_) => panic("via_method must fail")
         err(e) => {
             assert(e.is(Fault))
@@ -81,7 +75,7 @@ fun main(): void {
             }
         }
     }
-    match d {
+    match via_fail_var() {
         ok(_) => panic("via_fail_var must fail")
         err(e) => {
             assert(e.is(Fault))

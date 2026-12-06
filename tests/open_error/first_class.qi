@@ -1,26 +1,28 @@
 enum Failure { Bad(i64) }
 
+type Holder {
+    current: error
+    maybe: option[error]
+    items: list[error]
+}
 fun make(n: i64): !i64 {
     if n < 0 { err Failure.Bad(n) }
     ret n
 }
-
-fun accept(v: !i64): !i64 {
-    ret v
+fun accept(e: error): error { ret e }
+fun forward(e: error): !void { err e }
+fun collect(n: i64): error {
+    match make(n) {
+        ok(_) => panic("expected failure")
+        err(e) => ret e
+    }
 }
-
-type Holder {
-    current: !i64
-    maybe: option[!i64]
-    items: list[!i64]
-}
-
 fun main(): void {
-    let xs: list[!i64] = []
-    push(xs, make(-8))
-    let h = Holder { current: make(42), maybe: some(make(-4)), items: xs }
+    let xs: list[error] = []
+    push(xs, collect(-8))
+    let h = Holder { current: collect(-42), maybe: some(collect(-4)), items: xs }
     let original = accept(h.items[0])
-    match original {
+    match forward(original) {
         ok(_) => panic("wrong")
         err(e) => match e.as(Failure) {
             some(v) => match v {
@@ -29,18 +31,14 @@ fun main(): void {
             none => panic("lost payload")
         }
     }
-    let kept: !i64 = accept(h.current)
-    match kept {
+    let kept: error = accept(h.current)
+    assert(kept.is(Failure))
+    let nested: error = h.maybe ?? panic("missing error")
+    assert(nested.is(Failure))
+    let action: fun(i64): !i64 = make
+    match action(42) {
         ok(v) => assert(v == 42)
         err(_) => panic("wrong")
-    }
-    let nested: !i64 = match h.maybe {
-        some(v) => v
-        none => make(0)
-    }
-    match nested {
-        ok(_) => panic("wrong")
-        err(e) => assert(e.is(Failure))
     }
     println("QI_FIRST_CLASS_OK")
 }

@@ -100,8 +100,7 @@ fun refresh(state: State): void {
     for i in 0..state.jobs.len {
         let job = state.jobs[i]
         if job.finished { continue }
-        let result = job.child.try_wait()
-        match result {
+        match job.child.try_wait() {
             ok(observed) => {
                 match observed {
                     some(code) => {

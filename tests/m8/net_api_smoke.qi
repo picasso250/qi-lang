@@ -48,7 +48,7 @@ fun main(): void {
     # Same address/port cannot be bound twice by independent listeners.
     match net.listen("127.0.0.1", port) {
         ok(other) => {
-            other.close()
+            other.close() ?? panic("close failed")
             panic("duplicate bind unexpectedly succeeded")
         }
         err(e) => assert(e.as(net.Error) == some(net.Error.AddrInUse), "duplicate bind must report AddrInUse")
@@ -89,7 +89,7 @@ fun main(): void {
     }
     match net.connect("127.0.0.1", port) {
         ok(s) => {
-            s.close()
+            s.close() ?? panic("close failed")
             panic("port still bound after close")
         }
         err(e) => assert(e.as(net.Error) == some(net.Error.Refused), "closed port must refuse")
