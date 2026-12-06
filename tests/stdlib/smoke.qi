@@ -1,11 +1,11 @@
-import "../../lib/fs"
-import "../../lib/os"
+import "std/fs"
+import "std/os"
 
 fun main(): void {
     assert(os.pid() > 0, "os.pid")
     if host_os() == "windows" {
-        assert(fs.is_dir("lib/fs"), "fs.is_dir")
-        assert(fs.exists("lib/fs/fs.qi"), "fs.exists")
+        assert(fs.is_dir("std/fs"), "fs.is_dir")
+        assert(fs.exists("std/fs/fs.qi"), "fs.exists")
     } else {
         assert(fs.is_dir("/"), "fs.is_dir")
         # Host CI has the repository; the tiny standalone Linux VM has /test.
@@ -27,10 +27,10 @@ fun main(): void {
         err(_) => panic("fs.write failure")
     }
     assert(fs.exists(file), "fs.exists created")
-    let got = fs.read_unchecked(file)
-    assert(got.len == data.len, "fs.read_unchecked length")
+    let got = fs.read(file) ?? panic("fs.read failure")
+    assert(got.len == data.len, "fs.read length")
     for i in 0..got.len {
-        assert(got[i] == data[i], "fs.read_unchecked bytes")
+        assert(got[i] == data[i], "fs.read bytes")
     }
     match fs.remove(file) {
         ok(_) => {},
@@ -45,8 +45,10 @@ fun main(): void {
         ok(_) => panic("fs.write invalid directory should fail"),
         err(_) => {}
     }
-    # The old raw read primitive cannot distinguish an absent file from empty.
-    assert(fs.read_unchecked("missing-file-qi-test").len == 0, "unchecked read caveat")
+    match fs.read("missing-file-qi-test") {
+        ok(_) => panic("fs.read missing should fail"),
+        err(_) => {}
+    }
     let missing = os.run_unchecked("does-not-exist-qi-test.exe")
     if host_os() == "windows" {
         assert(missing == -1, "os.run_unchecked windows missing")

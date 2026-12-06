@@ -19,7 +19,7 @@ applies to root directory packages and imported relative packages. `qi fmt`
 operates on source files independently, without target filtering. Explicitly
 named individual root source files are compiled as requested.
 
-Old relative folder imports such as `import "../../lib/fs"` still work.
+Relative folder imports remain ordinary folder-as-package imports outside `std/`.
 
 ## `qi doc`: public API signatures
 
