@@ -171,12 +171,16 @@ fun counter_block(nonce: list[u8], counter: i64): list[u8] {
 
 # Encrypt into a caller-owned buffer. A one-allocation Seal avoids
 # copying the entire ciphertext when appending its authentication tag.
-fun crypt_ctr_into(g: GCM, nonce: list[u8], input: list[u8], out: list[u8]): void {
+fun crypt_ctr_into_variant(g: GCM, nonce: list[u8], input: list[u8], out: list[u8], eight: bool): void {
     assert(out.len >= input.len, "CTR output buffer too short")
     if g.hardware && input.len >= 16 {
         let initial = counter_block(nonce, 2)
         let whole = input.len / 16
-        aesni_ctr_bulk(initial.data, g.keys.data, input.data, out.data, whole)
+        if eight {
+            aesni_ctr_bulk8(initial.data, g.keys.data, input.data, out.data, whole)
+        } else {
+            aesni_ctr_bulk(initial.data, g.keys.data, input.data, out.data, whole)
+        }
         if whole * 16 == input.len { ret }
         let last = encrypt_block(g.keys, counter_block(nonce, whole + 2), true)
         for i in whole * 16..input.len { out[i] = u8(i64(input[i]) ^ i64(last[i - whole * 16])) }
@@ -188,6 +192,12 @@ fun crypt_ctr_into(g: GCM, nonce: list[u8], input: list[u8], out: list[u8]): voi
         let amount = if input.len - at < 16 { input.len - at } else { 16 }
         for i in 0..amount { out[at + i] = u8(i64(input[at + i]) ^ i64(ks[i])) }
     }
+}
+
+fun crypt_ctr_into(g: GCM, nonce: list[u8], input: list[u8], out: list[u8]): void {
+    # The same AES-NI feature bit covers both lane widths. 2 KiB crossover
+    # was established by independent four/eight-way Seal A/B measurements.
+    crypt_ctr_into_variant(g, nonce, input, out, input.len >= 2048)
 }
 
 fun crypt_ctr(g: GCM, nonce: list[u8], input: list[u8]): list[u8] {
@@ -209,17 +219,21 @@ fun tag(g: GCM, nonce: list[u8], aad: list[u8], ciphertext: list[u8]): list[u8] 
 }
 
 # Returns ciphertext || authentication tag, like Go cipher.AEAD.Seal.
-pub fun seal(g: GCM, nonce: list[u8], aad: list[u8], plaintext: list[u8]): list[u8] {
+fun seal_variant(g: GCM, nonce: list[u8], aad: list[u8], plaintext: list[u8], eight: bool): list[u8] {
     assert(nonce.len == 12 && plaintext.len <= 68719476672, "invalid GCM nonce or message size")
     let n = plaintext.len
     let out = list_fill(n + 16, u8(0))
-    crypt_ctr_into(g, nonce, plaintext, out)
+    crypt_ctr_into_variant(g, nonce, plaintext, out, eight)
     # Only the ciphertext portion participates in the GHASH length block.
     out.len = n
     let mac = tag(g, nonce, aad, out)
     out.len = n + 16
     for i in 0..16 { out[n + i] = mac[i] }
     ret out
+}
+
+pub fun seal(g: GCM, nonce: list[u8], aad: list[u8], plaintext: list[u8]): list[u8] {
+    ret seal_variant(g, nonce, aad, plaintext, plaintext.len >= 2048)
 }
 
 # Authentication is checked before any plaintext is returned.

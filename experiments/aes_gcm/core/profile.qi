@@ -1,6 +1,8 @@
 # Experimental timing accessors; no code or parameters are used in production.
 pub fun profile_ctr(g: GCM, nonce: list[u8], input: list[u8]): list[u8] {
-    ret crypt_ctr(g, nonce, input)
+    let out = list_fill(input.len, u8(0))
+    crypt_ctr_into_variant(g, nonce, input, out, false)
+    ret out
 }
 
 pub fun profile_ghash(g: GCM, aad: list[u8], ciphertext: list[u8]): list[u8] {
@@ -16,4 +18,31 @@ pub fun profile_ghash(g: GCM, aad: list[u8], ciphertext: list[u8]): list[u8] {
 
 pub fun profile_tag(g: GCM, nonce: list[u8], aad: list[u8], ciphertext: list[u8]): list[u8] {
     ret tag(g, nonce, aad, ciphertext)
+}
+
+# Identical AES-CTR interface with an 8-lane independently scheduled native loop.
+pub fun profile_ctr8(g: GCM, nonce: list[u8], input: list[u8]): list[u8] {
+    let out = list_fill(input.len, u8(0))
+    crypt_ctr_into_variant(g, nonce, input, out, true)
+    ret out
+}
+
+# Explicit four/eight modes keep A/B profiles comparable after auto-selection.
+pub fun profile_seal4(g: GCM, nonce: list[u8], aad: list[u8], plaintext: list[u8]): list[u8] {
+    ret seal_variant(g, nonce, aad, plaintext, false)
+}
+
+pub fun profile_seal8(g: GCM, nonce: list[u8], aad: list[u8], plaintext: list[u8]): list[u8] {
+    ret seal_variant(g, nonce, aad, plaintext, true)
+}
+
+# Check that the native 8-way kernel never writes into trailing guard bytes.
+pub fun profile_ctr8_guards(g: GCM, nonce: list[u8], input: list[u8]): bool {
+    let extra = 64
+    let guard = list_fill(input.len + extra, u8(165))
+    crypt_ctr_into_variant(g, nonce, input, guard, true)
+    for i in input.len..guard.len {
+        if guard[i] != u8(165) { ret false }
+    }
+    ret true
 }
