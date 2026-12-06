@@ -41,7 +41,25 @@ SOURCE_FILES = (
 
 # Frozen Stage 1 source list is intentionally independent of evolving Stage 2.
 STAGE1_SOURCES = tuple("stage1/" + p for p in SOURCE_FILES)
-STAGE2_SOURCE_FILES = SOURCE_FILES[:7] + ("mono.qi",) + SOURCE_FILES[7:]
+STAGE2_SOURCE_FILES = (
+    "qi.qi",
+    "diag.qi",
+    "fmt.qi",
+    "lexer.qi",
+    "decimal.qi",
+    "parser.qi",
+    "sema_types.qi",
+    "sema_builtins.qi",
+    "sema_expr.qi",
+    "sema.qi",
+    "mono.qi",
+    "codegen_core.qi",
+    "codegen_expr.qi",
+    "codegen.qi",
+    "asm.qi",
+    "pe.qi",
+    "elf.qi",
+)
 STAGE2_SOURCES = tuple("src/" + p for p in STAGE2_SOURCE_FILES)
 
 

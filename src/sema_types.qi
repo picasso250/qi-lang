@@ -1,0 +1,1227 @@
+#
+# Qi semantic analyzer (M2 verifier pass).
+# Bidirectional type checking, exhaustive match, non-null struct literals,
+# option[T] / result[T, E] / ?, receiver methods, and lexical binding IDs.
+#
+type SemaLocal {
+    name: str
+    typ: str
+    depth: i64
+    binding_id: i64
+    is_capture: i64
+}
+type SemaCapFrame {
+    min_depth: i64
+    index: i64
+}
+type SemaCtx {
+    program: AstProgram
+    bag: DiagBag
+    locals: SemaLocal[]
+    depth: i64
+    next_binding_id: i64
+    current_fn_name: str
+    current_mono_args: str[]
+    current_ret_type: str
+    current_fn_def: str
+    current_file: str
+    current_pkg: str
+    active_def: str
+    in_test: i64
+    loop_depth: i64
+    cap_frames: SemaCapFrame[]
+}
+fun sema_is_err(t: str): i64 {
+    if t == "<error>" {
+        ret 1
+    }
+    ret 0
+}
+fun is_float_type(t: str): i64 {
+    if t == "f32" || t == "f64" {
+        ret 1
+    }
+    ret 0
+}
+fun is_float_text_builtin(name: str): i64 {
+    if name == "parse_f32" || name == "parse_f64" || name == "format_f32" || name == "format_f64" {
+        ret 1
+    }
+    ret 0
+}
+fun is_float_bits_builtin(name: str): i64 {
+    if name == "f32_bits" || name == "f64_bits" || name == "f32_from_bits" || name == "f64_from_bits" {
+        ret 1
+    }
+    ret 0
+}
+fun is_float_builtin(name: str): i64 {
+    if is_float_type(name) == 1 || is_float_bits_builtin(name) == 1 || is_float_text_builtin(name) == 1 {
+        ret 1
+    }
+    ret 0
+}
+fun sema_is_int(t: str): i64 {
+    if t == "i64" || t == "u8" {
+        ret 1
+    }
+    ret 0
+}
+fun sema_is_slice(t: str): i64 {
+    if sema_starts_with(t, "slice[") == 1 && sema_brackets_wrap_whole(t, 5) == 1 {
+        ret 1
+    }
+    ret 0
+}
+fun sema_slice_elem(t: str): str {
+    if sema_is_slice(t) == 1 {
+        ret str_new(t.data + 6, t.len - 7)
+    }
+    ret ""
+}
+fun sema_fn_params_end(t: str): i64 {
+    if sema_starts_with(t, "fun(") == 0 {
+        ret 0 - 1
+    }
+    let i = 4
+    let pa = 1
+    for i < t.len {
+        let c = t.data[i]
+        if c == 40 {
+            pa = pa + 1
+        } else if c == 41 {
+            pa = pa - 1
+            if pa == 0 {
+                ret i
+            }
+        }
+        i = i + 1
+    }
+    ret 0 - 1
+}
+fun sema_is_fn(t: str): i64 {
+    let end = sema_fn_params_end(t)
+    if end < 0 || end + 1 >= t.len {
+        ret 0
+    }
+    if t.data[end + 1] != 58 {
+        ret 0
+    }
+    ret 1
+}
+fun sema_fn_params(t: str): str[] {
+    let out: list[str] = []
+    if sema_is_fn(t) == 0 {
+        ret out
+    }
+    let end = sema_fn_params_end(t)
+    if end <= 4 {
+        ret out
+    }
+    let i = 4
+    let start = 4
+    let pa = 0
+    let br = 0
+    for i < end {
+        let c = t.data[i]
+        if c == 40 {
+            pa = pa + 1
+        } else if c == 41 {
+            pa = pa - 1
+        } else if c == 91 {
+            br = br + 1
+        } else if c == 93 {
+            br = br - 1
+        } else if c == 44 && pa == 0 && br == 0 {
+            push(out, str_new(t.data + start, i - start))
+            start = i + 1
+        }
+        i = i + 1
+    }
+    push(out, str_new(t.data + start, end - start))
+    ret out
+}
+fun sema_fn_ret(t: str): str {
+    if sema_is_fn(t) == 0 {
+        ret ""
+    }
+    let end = sema_fn_params_end(t)
+    if end + 2 > t.len {
+        ret ""
+    }
+    ret str_new(t.data + end + 2, t.len - (end + 2))
+}
+fun sema_fn_join(parts: str[], ret_t: str): str {
+    let s = "fun("
+    let i = 0
+    for i < parts.len {
+        if i > 0 {
+            s = s + ","
+        }
+        s = s + parts.data[i]
+        i = i + 1
+    }
+    ret s + "):" + ret_t
+}
+fun sema_list_type(elem: str): str {
+    if sema_is_fn(elem) == 1 {
+        ret "(" + elem + ")[]"
+    }
+    ret elem + "[]"
+}
+fun sema_is_array(t: str): i64 {
+    if sema_is_fn(t) == 1 {
+        ret 0
+    }
+    if sema_is_slice(t) == 1 {
+        ret 0
+    }
+    if t.len >= 2 && t.data[t.len - 2] == 91 && t.data[t.len - 1] == 93 {
+        ret 1
+    }
+    ret 0
+}
+fun sema_array_elem(t: str): str {
+    if sema_is_array(t) == 0 {
+        ret ""
+    }
+    let inner = str_new(t.data, t.len - 2)
+    if inner.len >= 2 && inner.data[0] == 40 && inner.data[inner.len - 1] == 41 {
+        let mid = str_new(inner.data + 1, inner.len - 2)
+        if sema_is_fn(mid) == 1 {
+            ret mid
+        }
+    }
+    ret inner
+}
+fun sema_starts_with(s: str, prefix: str): i64 {
+    if s.len < prefix.len {
+        ret 0
+    }
+    let i = 0
+    for i < prefix.len {
+        if s.data[i] != prefix.data[i] {
+            ret 0
+        }
+        i = i + 1
+    }
+    ret 1
+}
+fun sema_is_ptr(t: str): i64 {
+    ret sema_starts_with(t, "ptr:")
+}
+fun sema_is_cptr(t: str): i64 {
+    ret sema_starts_with(t, "cptr:")
+}
+fun sema_is_any_ptr(t: str): i64 {
+    if sema_is_ptr(t) == 1 || sema_is_cptr(t) == 1 {
+        ret 1
+    }
+    ret 0
+}
+fun sema_ptr_elem(t: str): str {
+    if sema_is_cptr(t) == 1 {
+        ret str_new(t.data + 5, t.len - 5)
+    }
+    if sema_is_ptr(t) == 1 {
+        ret str_new(t.data + 4, t.len - 4)
+    }
+    ret ""
+}
+fun sema_brackets_wrap_whole(t: str, open_pos: i64): i64 {
+    if t.len <= open_pos + 1 || t.data[open_pos] != 91 || t.data[t.len - 1] != 93 {
+        ret 0
+    }
+    let i = open_pos
+    let depth = 0
+    for i < t.len {
+        let c = t.data[i]
+        if c == 91 {
+            depth = depth + 1
+        } else if c == 93 {
+            depth = depth - 1
+            if depth == 0 {
+                if i == t.len - 1 {
+                    ret 1
+                }
+                ret 0
+            }
+        }
+        i = i + 1
+    }
+    ret 0
+}
+fun sema_is_option(t: str): i64 {
+    if sema_starts_with(t, "option[") == 1 && sema_brackets_wrap_whole(t, 6) == 1 {
+        ret 1
+    }
+    ret 0
+}
+fun sema_option_inner(t: str): str {
+    if sema_is_option(t) == 1 {
+        ret str_new(t.data + 7, t.len - 8)
+    }
+    ret ""
+}
+fun sema_is_result(t: str): i64 {
+    if sema_starts_with(t, "result[") == 1 && sema_brackets_wrap_whole(t, 6) == 1 {
+        ret 1
+    }
+    ret 0
+}
+fun sema_sep_comma(t: str, start: i64): i64 {
+    let i = start
+    let br = 0
+    let pa = 0
+    for i < t.len - 1 {
+        let c = t.data[i]
+        if c == 91 {
+            br = br + 1
+        } else if c == 93 {
+            br = br - 1
+        } else if c == 40 {
+            pa = pa + 1
+        } else if c == 41 {
+            pa = pa - 1
+        } else if c == 44 && br == 0 && pa == 0 {
+            ret i
+        }
+        i = i + 1
+    }
+    ret 0 - 1
+}
+fun sema_result_comma_pos(t: str): i64 {
+    ret sema_sep_comma(t, 7)
+}
+fun sema_result_ok(t: str): str {
+    if sema_is_result(t) == 1 {
+        let pos = sema_result_comma_pos(t)
+        if pos > 7 {
+            ret str_new(t.data + 7, pos - 7)
+        }
+    }
+    ret ""
+}
+fun sema_result_err(t: str): str {
+    if sema_is_result(t) == 1 {
+        let pos = sema_result_comma_pos(t)
+        if pos > 7 && pos + 1 < t.len - 1 {
+            ret str_new(t.data + pos + 1, t.len - 1 - (pos + 1))
+        }
+    }
+    ret ""
+}
+fun sema_is_map(t: str): i64 {
+    if sema_starts_with(t, "map[") == 1 && sema_brackets_wrap_whole(t, 3) == 1 {
+        ret 1
+    }
+    ret 0
+}
+fun sema_map_comma_pos(t: str): i64 {
+    ret sema_sep_comma(t, 4)
+}
+fun sema_map_key(t: str): str {
+    if sema_is_map(t) == 1 {
+        let pos = sema_map_comma_pos(t)
+        if pos > 4 {
+            ret str_new(t.data + 4, pos - 4)
+        }
+    }
+    ret ""
+}
+fun sema_map_val(t: str): str {
+    if sema_is_map(t) == 1 {
+        let pos = sema_map_comma_pos(t)
+        if pos > 4 && pos + 1 < t.len - 1 {
+            ret str_new(t.data + pos + 1, t.len - 1 - (pos + 1))
+        }
+    }
+    ret ""
+}
+fun sema_display_name(s: str): str {
+    let buf: list[u8] = []
+    let i = 0
+    for i < s.len {
+        if i + 1 < s.len && s.data[i] == 58 && s.data[i + 1] == 58 {
+            push(buf, 46)
+            i = i + 2
+        } else {
+            push(buf, s.data[i])
+            i = i + 1
+        }
+    }
+    ret str_new(buf.data, buf.len)
+}
+fun sema_fmt_type(t: str): str {
+    if sema_is_fn(t) == 1 {
+        let parts = sema_fn_params(t)
+        let s = "fun("
+        let i = 0
+        for i < parts.len {
+            if i > 0 {
+                s = s + ", "
+            }
+            s = s + sema_fmt_type(parts.data[i])
+            i = i + 1
+        }
+        ret s + "): " + sema_fmt_type(sema_fn_ret(t))
+    }
+    if sema_is_slice(t) == 1 {
+        ret "slice[" + sema_fmt_type(sema_slice_elem(t)) + "]"
+    }
+    if sema_is_array(t) == 1 {
+        ret "list[" + sema_fmt_type(sema_array_elem(t)) + "]"
+    }
+    if sema_is_option(t) == 1 {
+        ret "option[" + sema_fmt_type(sema_option_inner(t)) + "]"
+    }
+    if sema_is_result(t) == 1 {
+        if sema_result_err(t) == "error" {
+            ret "!" + sema_fmt_type(sema_result_ok(t))
+        }
+        ret "result[" + sema_fmt_type(sema_result_ok(t)) + ", " + sema_fmt_type(sema_result_err(t)) + "]"
+    }
+    if sema_is_map(t) == 1 {
+        ret "map[" + sema_fmt_type(sema_map_key(t)) + ", " + sema_fmt_type(sema_map_val(t)) + "]"
+    }
+    ret sema_display_name(t)
+}
+fun sema_file_pkg(program: AstProgram, file: str): str {
+    let i = 0
+    for i < program.file_pkgs.len {
+        if program.file_pkgs.data[i].file == file {
+            ret program.file_pkgs.data[i].pkg
+        }
+        i = i + 1
+    }
+    ret ""
+}
+fun sema_find_import_pkg(program: AstProgram, file: str, alias: str): str {
+    let i = 0
+    for i < program.imports.len {
+        let imp = program.imports.data[i]
+        if imp.file == file && imp.alias == alias {
+            ret imp.target_pkg
+        }
+        i = i + 1
+    }
+    ret ""
+}
+fun sema_qualify_name(pkg: str, name: str): str {
+    if pkg.len == 0 {
+        ret name
+    }
+    ret pkg + "::" + name
+}
+fun sema_find_dot(s: str): i64 {
+    let i = 0
+    for i < s.len {
+        if s.data[i] == 46 {
+            ret i
+        }
+        i = i + 1
+    }
+    ret 0 - 1
+}
+fun sema_resolve_type(program: AstProgram, file: str, raw: str): str {
+    if raw.len == 0 || sema_is_err(raw) == 1 {
+        ret raw
+    }
+    # Internal monomorphization marker for a type in the root package.
+    if raw.len > 2 && raw.data[0] == 58 && raw.data[1] == 58 {
+        # Also normalize nested root-package arguments in ::Box[::Record].
+        ret sema_resolve_type(program, "", str_new(raw.data + 2, raw.len - 2))
+    }
+    if raw.data[0] == 33 {
+        let inner = sema_resolve_type(program, file, str_new(raw.data + 1, raw.len - 1))
+        ret "result[" + inner + ",error]"
+    }
+    if raw == "i64" || raw == "u8" || raw == "bool" || raw == "str" || raw == "error" || raw == "void" || is_float_type(raw) == 1 {
+        ret raw
+    }
+    if sema_is_fn(raw) == 1 {
+        let parts = sema_fn_params(raw)
+        let resolved: list[str] = []
+        let fi = 0
+        for fi < parts.len {
+            push(resolved, sema_resolve_type(program, file, parts.data[fi]))
+            fi = fi + 1
+        }
+        ret sema_fn_join(resolved, sema_resolve_type(program, file, sema_fn_ret(raw)))
+    }
+    if sema_is_slice(raw) == 1 {
+        ret "slice[" + sema_resolve_type(program, file, sema_slice_elem(raw)) + "]"
+    }
+    if sema_is_array(raw) == 1 {
+        ret sema_list_type(sema_resolve_type(program, file, sema_array_elem(raw)))
+    }
+    if sema_is_option(raw) == 1 {
+        ret "option[" + sema_resolve_type(program, file, sema_option_inner(raw)) + "]"
+    }
+    if sema_is_result(raw) == 1 {
+        ret "result[" + sema_resolve_type(program, file, sema_result_ok(raw)) + "," + sema_resolve_type(program, file, sema_result_err(raw)) + "]"
+    }
+    if sema_is_map(raw) == 1 {
+        ret "map[" + sema_resolve_type(program, file, sema_map_key(raw)) + "," + sema_resolve_type(program, file, sema_map_val(raw)) + "]"
+    }
+    # User-defined generic names are represented as Name[ConcreteTypes...].
+    # Resolve arguments in the *caller's* package before specializing.
+    let bracket = mono_bracket(raw)
+    if bracket > 0 && raw.data[raw.len - 1] == 93 {
+        let head = str_new(raw.data, bracket)
+        let parts = mono_args(raw)
+        let name = sema_resolve_type(program, file, head)
+        let text = name + "["
+        let i = 0
+        for i < parts.len {
+            if i > 0 { text = text + "," }
+            text = text + sema_resolve_type(program, file, parts.data[i])
+            i = i + 1
+        }
+        ret text + "]"
+    }
+    let i = 0
+    for i + 1 < raw.len {
+        if raw.data[i] == 58 && raw.data[i + 1] == 58 {
+            ret raw
+        }
+        i = i + 1
+    }
+    let dot = sema_find_dot(raw)
+    if dot >= 0 {
+        let alias = str_new(raw.data, dot)
+        let sub = str_new(raw.data + dot + 1, raw.len - dot - 1)
+        let target_pkg = sema_find_import_pkg(program, file, alias)
+        if target_pkg.len > 0 {
+            ret sema_qualify_name(target_pkg, sub)
+        }
+        ret raw
+    }
+    let cur_pkg = sema_file_pkg(program, file)
+    if cur_pkg.len > 0 {
+        ret sema_qualify_name(cur_pkg, raw)
+    }
+    ret raw
+}
+# Generic function names use the caller's scope for their type arguments,
+# not the package that defines the generic function.
+fun sema_resolve_generic_name(program: AstProgram, file: str, raw: str): str {
+    if mono_bracket(raw) < 0 { ret raw }
+    let args = mono_args(raw)
+    let resolved: list[str] = []
+    let i = 0
+    for i < args.len {
+        push(resolved, sema_resolve_type(program, file, args.data[i]))
+        i = i + 1
+    }
+    ret mono_head(raw) + mono_suffix(resolved)
+}
+fun sema_first_private_type(program: AstProgram, cur_pkg: str, typ: str): str {
+    if sema_is_err(typ) == 1 {
+        ret ""
+    }
+    if sema_is_fn(typ) == 1 {
+        let parts = sema_fn_params(typ)
+        let fi = 0
+        for fi < parts.len {
+            let p = sema_first_private_type(program, cur_pkg, parts.data[fi])
+            if p.len > 0 {
+                ret p
+            }
+            fi = fi + 1
+        }
+        ret sema_first_private_type(program, cur_pkg, sema_fn_ret(typ))
+    }
+    if sema_is_slice(typ) == 1 {
+        ret sema_first_private_type(program, cur_pkg, sema_slice_elem(typ))
+    }
+    if sema_is_array(typ) == 1 {
+        ret sema_first_private_type(program, cur_pkg, sema_array_elem(typ))
+    }
+    if sema_is_option(typ) == 1 {
+        ret sema_first_private_type(program, cur_pkg, sema_option_inner(typ))
+    }
+    if sema_is_result(typ) == 1 {
+        let p1 = sema_first_private_type(program, cur_pkg, sema_result_ok(typ))
+        if p1.len > 0 {
+            ret p1
+        }
+        ret sema_first_private_type(program, cur_pkg, sema_result_err(typ))
+    }
+    if sema_is_map(typ) == 1 {
+        let p1 = sema_first_private_type(program, cur_pkg, sema_map_key(typ))
+        if p1.len > 0 {
+            ret p1
+        }
+        ret sema_first_private_type(program, cur_pkg, sema_map_val(typ))
+    }
+    let sidx = sema_find_struct(program, typ)
+    if sidx >= 0 {
+        let st = program.structs.data[sidx]
+        if st.pkg != cur_pkg && st.is_pub == 0 {
+            ret st.name
+        }
+        ret ""
+    }
+    let eidx = sema_find_enum(program, typ)
+    if eidx >= 0 {
+        let en = program.enums.data[eidx]
+        if en.pkg != cur_pkg && en.is_pub == 0 {
+            ret en.name
+        }
+        ret ""
+    }
+    ret ""
+}
+# A caller may pass its own private type to an imported generic, but may
+# not explicitly name another package's private type as a type argument.
+# Inside a specialization, only private types inherited from its arguments
+# are exempt; unrelated private type references still get E0504.
+fun sema_check_generic_arg_visibility(ctx: SemaCtx, expr: AstExpr, raw: str): i64 {
+    let args = mono_args(raw)
+    let i = 0
+    for i < args.len {
+        let concrete = sema_resolve_type(ctx.program, ctx.current_file, args.data[i])
+        let priv = sema_first_private_type(ctx.program, ctx.current_pkg, concrete)
+        if priv.len > 0 {
+            let inherited = 0
+            let j = 0
+            for j < ctx.current_mono_args.len {
+                let parent = ctx.current_mono_args.data[j]
+                if parent == priv || sema_first_private_type(ctx.program, ctx.current_pkg, parent) == priv {
+                    inherited = 1
+                }
+                j = j + 1
+            }
+            if inherited == 0 {
+                let d = sema_err_expr(ctx, "E0504", expr, "type '" + sema_display_name(priv) + "' is private")
+                diag_detail(d, "pub type", sema_display_name(priv), "generic type arguments must be visible in the calling package")
+            }
+        }
+        i = i + 1
+    }
+    ret 0
+}
+fun sema_resolve_all_decl_types(program: AstProgram): i64 {
+    let i = 0
+    for i < program.structs.len {
+        let s = program.structs.data[i]
+        let j = 0
+        for j < s.fields.len {
+            s.fields.data[j].type_name = sema_resolve_type(program, s.file, s.fields.data[j].type_name)
+            j = j + 1
+        }
+        i = i + 1
+    }
+    i = 0
+    for i < program.enums.len {
+        let en = program.enums.data[i]
+        let j = 0
+        for j < en.variants.len {
+            let v = en.variants.data[j]
+            if v.kind == "Tuple" {
+                v.payload_type = sema_resolve_type(program, en.file, v.payload_type)
+            } else if v.kind == "Struct" {
+                let k = 0
+                for k < v.fields.len {
+                    v.fields.data[k].type_name = sema_resolve_type(program, en.file, v.fields.data[k].type_name)
+                    k = k + 1
+                }
+            }
+            j = j + 1
+        }
+        i = i + 1
+    }
+    i = 0
+    for i < program.funcs.len {
+        let fn = program.funcs.data[i]
+        fn.type_name = sema_resolve_type(program, fn.file, fn.type_name)
+        let j = 0
+        for j < fn.params.len {
+            fn.params.data[j].type_name = sema_resolve_type(program, fn.file, fn.params.data[j].type_name)
+            j = j + 1
+        }
+        i = i + 1
+    }
+    ret 0
+}
+fun sema_find_struct(program: AstProgram, name: str): i64 {
+    let i = 0
+    for i < program.structs.len {
+        if program.structs.data[i].name == name {
+            ret i
+        }
+        i = i + 1
+    }
+    ret 0 - 1
+}
+fun sema_find_enum(program: AstProgram, name: str): i64 {
+    let i = 0
+    for i < program.enums.len {
+        if program.enums.data[i].name == name {
+            ret i
+        }
+        i = i + 1
+    }
+    ret 0 - 1
+}
+fun sema_find_variant(en: AstEnumDef, vname: str): i64 {
+    let i = 0
+    for i < en.variants.len {
+        if en.variants.data[i].name == vname {
+            ret i
+        }
+        i = i + 1
+    }
+    ret 0 - 1
+}
+fun sema_find_func(program: AstProgram, name: str): i64 {
+    let i = 0
+    for i < program.funcs.len {
+        let fn = program.funcs.data[i]
+        if fn.recv_type.len == 0 && fn.name == name && fn.is_ignored_main == 0 {
+            ret i
+        }
+        i = i + 1
+    }
+    ret 0 - 1
+}
+fun sema_find_method(program: AstProgram, recv_type: str, name: str): i64 {
+    let i = 0
+    for i < program.funcs.len {
+        let fn = program.funcs.data[i]
+        if fn.recv_type == recv_type && fn.name == name {
+            ret i
+        }
+        i = i + 1
+    }
+    ret 0 - 1
+}
+fun sema_find_extern(program: AstProgram, pkg: str, name: str): i64 {
+    let i = 0
+    for i < program.externs.len {
+        let ex = program.externs.data[i]
+        if ex.pkg == pkg && ex.name == name {
+            ret i
+        }
+        i = i + 1
+    }
+    ret 0 - 1
+}
+fun sema_bind_extern_call(ctx: SemaCtx, expr: AstExpr, pkg: str): str {
+    let eidx = sema_find_extern(ctx.program, pkg, expr.name)
+    if eidx < 0 {
+        ret ""
+    }
+    let ext = ctx.program.externs.data[eidx]
+    if ext.pkg != ctx.current_pkg && ext.is_pub == 0 {
+        let d = sema_err_expr(ctx, "E0504", expr, "extern '" + ext.name + "' is private to package '" + ext.pkg + "'")
+        diag_detail(d, "pub extern", "private extern", "mark it 'pub extern' in package '" + ext.pkg + "' to export it")
+    }
+    if expr.args.len != ext.params.len {
+        let d = sema_err_expr(ctx, "E0311", expr, "extern '" + ext.name + "' expects " + itoa(ext.params.len) + " argument(s), got " + itoa(expr.args.len))
+        diag_detail(d, itoa(ext.params.len) + " args", itoa(expr.args.len) + " args", "")
+    }
+    let i = 0
+    for i < expr.args.len {
+        let arg_t = sema_check_expr(ctx, expr.args.data[i])
+        if sema_is_err(arg_t) == 0 && sema_is_int(arg_t) == 0 && sema_is_any_ptr(arg_t) == 0 {
+            let d = sema_err_expr(ctx, "E0311", expr.args.data[i], "extern '" + ext.name + "' argument " + itoa(i + 1) + " must be i64 or raw pointer")
+            diag_detail(d, "i64 | ptr", sema_fmt_type(arg_t), "pass raw pointers explicitly via .data")
+        }
+        i = i + 1
+    }
+    expr.kind = "Call"
+    expr.name = ext.name
+    ret ext.type_name
+}
+fun sema_type_exists(program: AstProgram, typ: str, allow_void: i64): i64 {
+    if sema_is_err(typ) == 1 {
+        ret 1
+    }
+    if typ == "i64" || typ == "u8" || typ == "bool" || typ == "str" || typ == "error" || is_float_type(typ) == 1 {
+        ret 1
+    }
+    if typ == "void" {
+        ret allow_void
+    }
+    if sema_is_fn(typ) == 1 {
+        let parts = sema_fn_params(typ)
+        let fi = 0
+        for fi < parts.len {
+            if sema_type_exists(program, parts.data[fi], 0) == 0 {
+                ret 0
+            }
+            fi = fi + 1
+        }
+        ret sema_type_exists(program, sema_fn_ret(typ), 1)
+    }
+    if sema_is_slice(typ) == 1 {
+        ret sema_type_exists(program, sema_slice_elem(typ), 0)
+    }
+    if sema_is_array(typ) == 1 {
+        ret sema_type_exists(program, sema_array_elem(typ), 0)
+    }
+    if sema_is_option(typ) == 1 {
+        ret sema_type_exists(program, sema_option_inner(typ), 0)
+    }
+    if sema_is_result(typ) == 1 {
+        let ok_t = sema_result_ok(typ)
+        let err_t = sema_result_err(typ)
+        if sema_type_exists(program, ok_t, 1) == 1 && sema_type_exists(program, err_t, 0) == 1 {
+            ret 1
+        }
+        ret 0
+    }
+    if sema_is_map(typ) == 1 {
+        let kt = sema_map_key(typ)
+        let vt = sema_map_val(typ)
+        if sema_type_exists(program, kt, 0) == 1 && sema_type_exists(program, vt, 0) == 1 {
+            ret 1
+        }
+        ret 0
+    }
+    if sema_find_struct(program, typ) >= 0 {
+        ret 1
+    }
+    if sema_find_enum(program, typ) >= 0 {
+        ret 1
+    }
+    ret 0
+}
+fun sema_visited_has(visited: str[], name: str): i64 {
+    let i = 0
+    for i < visited.len {
+        if visited.data[i] == name {
+            ret 1
+        }
+        i = i + 1
+    }
+    ret 0
+}
+fun sema_is_hashable_rec(program: AstProgram, typ: str, visited: str[]): i64 {
+    if sema_is_err(typ) == 1 {
+        ret 1
+    }
+    if sema_is_fn(typ) == 1 {
+        ret 0
+    }
+    if typ == "i64" || typ == "u8" || typ == "bool" || typ == "str" {
+        ret 1
+    }
+    if sema_is_slice(typ) == 1 || sema_is_array(typ) == 1 || sema_is_map(typ) == 1 {
+        ret 0
+    }
+    if sema_is_option(typ) == 1 {
+        ret sema_is_hashable_rec(program, sema_option_inner(typ), visited)
+    }
+    if sema_is_result(typ) == 1 {
+        let ok_t = sema_result_ok(typ)
+        let err_t = sema_result_err(typ)
+        if (ok_t == "void" || sema_is_hashable_rec(program, ok_t, visited) == 1) && sema_is_hashable_rec(program, err_t, visited) == 1 {
+            ret 1
+        }
+        ret 0
+    }
+    let eidx = sema_find_enum(program, typ)
+    if eidx >= 0 {
+        if sema_visited_has(visited, typ) == 1 {
+            ret 1
+        }
+        push(visited, typ)
+        let en = program.enums.data[eidx]
+        let ok = 1
+        let i = 0
+        for i < en.variants.len {
+            let v = en.variants.data[i]
+            if v.kind == "Tuple" {
+                if sema_is_hashable_rec(program, v.payload_type, visited) == 0 {
+                    ok = 0
+                }
+            } else if v.kind == "Struct" {
+                let j = 0
+                for j < v.fields.len {
+                    if sema_is_hashable_rec(program, v.fields.data[j].type_name, visited) == 0 {
+                        ok = 0
+                    }
+                    j = j + 1
+                }
+            }
+            i = i + 1
+        }
+        visited.len = visited.len - 1
+        ret ok
+    }
+    ret 0
+}
+fun sema_first_bad_map_key(program: AstProgram, typ: str): str {
+    if sema_is_fn(typ) == 1 {
+        let parts = sema_fn_params(typ)
+        let fi = 0
+        for fi < parts.len {
+            let b = sema_first_bad_map_key(program, parts.data[fi])
+            if b.len > 0 {
+                ret b
+            }
+            fi = fi + 1
+        }
+        ret sema_first_bad_map_key(program, sema_fn_ret(typ))
+    }
+    if sema_is_slice(typ) == 1 {
+        ret sema_first_bad_map_key(program, sema_slice_elem(typ))
+    }
+    if sema_is_array(typ) == 1 {
+        ret sema_first_bad_map_key(program, sema_array_elem(typ))
+    }
+    if sema_is_option(typ) == 1 {
+        ret sema_first_bad_map_key(program, sema_option_inner(typ))
+    }
+    if sema_is_result(typ) == 1 {
+        let b1 = sema_first_bad_map_key(program, sema_result_ok(typ))
+        if b1.len > 0 {
+            ret b1
+        }
+        ret sema_first_bad_map_key(program, sema_result_err(typ))
+    }
+    if sema_is_map(typ) == 1 {
+        let kt = sema_map_key(typ)
+        if sema_is_hashable_rec(program, kt, []) == 0 {
+            ret kt
+        }
+        let b1 = sema_first_bad_map_key(program, kt)
+        if b1.len > 0 {
+            ret b1
+        }
+        ret sema_first_bad_map_key(program, sema_map_val(typ))
+    }
+    ret ""
+}
+fun sema_types_compat(expected: str, found: str): i64 {
+    if sema_is_err(expected) == 1 || sema_is_err(found) == 1 {
+        ret 1
+    }
+    if expected == found || found == "<never>" {
+        ret 1
+    }
+    # Widening u8 to i64 is lossless; narrowing requires an explicit cast.
+    if expected == "i64" && found == "u8" {
+        ret 1
+    }
+    ret 0
+}
+fun sema_err_expr(ctx: SemaCtx, code: str, expr: AstExpr, msg: str): Diagnostic {
+    let d = diag_new(code, expr.file, expr.line, expr.col)
+    diag_msg(d, expr.end_col, msg)
+    diag_push(ctx.bag, d)
+    ret d
+}
+fun sema_err_stmt(ctx: SemaCtx, code: str, stmt: AstStmt, msg: str): Diagnostic {
+    let d = diag_new(code, stmt.file, stmt.line, stmt.col)
+    diag_msg(d, stmt.end_col, msg)
+    diag_push(ctx.bag, d)
+    ret d
+}
+fun sema_err_at(ctx: SemaCtx, code: str, file: str, line: i64): Diagnostic {
+    let d = diag_new(code, file, line, 1)
+    diag_push(ctx.bag, d)
+    ret d
+}
+fun sema_lookup_local_index(ctx: SemaCtx, name: str): i64 {
+    let i = ctx.locals.len
+    for i > 0 {
+        i = i - 1
+        if ctx.locals.data[i].name == name {
+            ret i
+        }
+    }
+    ret 0 - 1
+}
+fun sema_has_local_in_depth(ctx: SemaCtx, name: str, depth: i64): i64 {
+    let i = ctx.locals.len
+    for i > 0 {
+        i = i - 1
+        if ctx.locals.data[i].depth < depth {
+            ret 0
+        }
+        if ctx.locals.data[i].name == name && ctx.locals.data[i].depth == depth {
+            ret 1
+        }
+    }
+    ret 0
+}
+fun sema_add_local(ctx: SemaCtx, name: str, typ: str): i64 {
+    ctx.next_binding_id = ctx.next_binding_id + 1
+    let loc = SemaLocal {
+        name: name,
+        typ: typ,
+        depth: ctx.depth,
+        binding_id: ctx.next_binding_id,
+        is_capture: 0,
+    }
+    push(ctx.locals, loc)
+    ret loc.binding_id
+}
+fun sema_fields_hint(owner: str, fields: AstStructField[]): str {
+    if fields.len == 0 {
+        ret "'" + owner + "' has no fields"
+    }
+    let buf: list[u8] = []
+    extend(buf, "available fields on '" + owner + "': ")
+    let i = 0
+    for i < fields.len {
+        if i > 0 {
+            extend(buf, ", ")
+        }
+        extend(buf, fields.data[i].name)
+        i = i + 1
+    }
+    ret str_new(buf.data, buf.len)
+}
+fun sema_fmt_loc(file: str, line: i64): str {
+    if file.len > 0 && line > 0 {
+        ret " (" + file + ":" + itoa(line) + ")"
+    }
+    ret ""
+}
+fun sema_fmt_fields(fields: AstStructField[]): str {
+    let buf: list[u8] = []
+    let i = 0
+    for i < fields.len {
+        if i > 0 {
+            extend(buf, ", ")
+        }
+        extend(buf, fields.data[i].name)
+        extend(buf, ": ")
+        extend(buf, sema_fmt_type(fields.data[i].type_name))
+        i = i + 1
+    }
+    ret str_new(buf.data, buf.len)
+}
+fun sema_fmt_struct_def(st: AstStructDef): str {
+    let buf: list[u8] = []
+    extend(buf, "type ")
+    extend(buf, sema_display_name(st.name))
+    if st.fields.len == 0 {
+        extend(buf, " {}")
+    } else {
+        extend(buf, " { ")
+        extend(buf, sema_fmt_fields(st.fields))
+        extend(buf, " }")
+    }
+    extend(buf, sema_fmt_loc(st.file, st.line))
+    ret str_new(buf.data, buf.len)
+}
+fun sema_fmt_enum_variant_short(v: AstEnumVariant): str {
+    if v.kind == "Tuple" {
+        ret v.name + "(" + sema_fmt_type(v.payload_type) + ")"
+    }
+    if v.kind == "Struct" {
+        if v.fields.len == 0 {
+            ret v.name + " {}"
+        }
+        ret v.name + " { " + sema_fmt_fields(v.fields) + " }"
+    }
+    ret v.name
+}
+fun sema_fmt_enum_variant(en_name: str, v: AstEnumVariant): str {
+    ret sema_display_name(en_name) + "." + sema_fmt_enum_variant_short(v)
+}
+fun sema_fmt_enum_def(en: AstEnumDef): str {
+    let buf: list[u8] = []
+    extend(buf, "enum ")
+    extend(buf, sema_display_name(en.name))
+    extend(buf, " { ")
+    let i = 0
+    for i < en.variants.len {
+        if i > 0 {
+            extend(buf, ", ")
+        }
+        extend(buf, sema_fmt_enum_variant_short(en.variants.data[i]))
+        i = i + 1
+    }
+    extend(buf, " }")
+    extend(buf, sema_fmt_loc(en.file, en.line))
+    ret str_new(buf.data, buf.len)
+}
+fun sema_fmt_func_def(fn: AstFunDef): str {
+    let buf: list[u8] = []
+    extend(buf, "fun ")
+    if fn.recv_type.len > 0 {
+        extend(buf, "(")
+        extend(buf, fn.recv_name)
+        extend(buf, ": ")
+        extend(buf, sema_fmt_type(fn.recv_type))
+        extend(buf, ") ")
+    }
+    extend(buf, sema_display_name(fn.name))
+    extend(buf, "(")
+    let i = 0
+    for i < fn.params.len {
+        if i > 0 {
+            extend(buf, ", ")
+        }
+        extend(buf, fn.params.data[i].name)
+        extend(buf, ": ")
+        extend(buf, sema_fmt_type(fn.params.data[i].type_name))
+        i = i + 1
+    }
+    extend(buf, "): ")
+    extend(buf, sema_fmt_type(fn.type_name))
+    extend(buf, sema_fmt_loc(fn.file, fn.line))
+    ret str_new(buf.data, buf.len)
+}
+fun sema_fmt_type_methods_or_def(program: AstProgram, typ: str): str {
+    let buf: list[u8] = []
+    let count = 0
+    let i = 0
+    for i < program.funcs.len {
+        let fn = program.funcs.data[i]
+        if fn.recv_type == typ {
+            if count == 0 {
+                extend(buf, "methods on " + sema_fmt_type(typ) + ": ")
+            } else {
+                extend(buf, ", ")
+            }
+            extend(buf, fn.name)
+            extend(buf, "(")
+            let j = 0
+            for j < fn.params.len {
+                if j > 0 {
+                    extend(buf, ", ")
+                }
+                extend(buf, sema_fmt_type(fn.params.data[j].type_name))
+                j = j + 1
+            }
+            extend(buf, "): ")
+            extend(buf, sema_fmt_type(fn.type_name))
+            count = count + 1
+        }
+        i = i + 1
+    }
+    if count > 0 {
+        ret str_new(buf.data, buf.len)
+    }
+    let sidx = sema_find_struct(program, typ)
+    if sidx >= 0 {
+        ret sema_fmt_struct_def(program.structs.data[sidx])
+    }
+    let eidx = sema_find_enum(program, typ)
+    if eidx >= 0 {
+        ret sema_fmt_enum_def(program.enums.data[eidx])
+    }
+    ret ""
+}
+fun sema_lookup_field(ctx: SemaCtx, obj_type: str, field_name: str, expr: AstExpr): str {
+    if sema_is_err(obj_type) == 1 {
+        ret "<error>"
+    }
+    if obj_type == "str" {
+        if field_name == "data" {
+            ret "cptr:u8"
+        }
+        if field_name == "len" {
+            ret "i64"
+        }
+        let d = sema_err_expr(ctx, "E0309", expr, "unknown field '" + field_name + "' on type 'str'")
+        diag_detail(d, "data | len", field_name, "available fields on 'str': data, len")
+        ret "<error>"
+    }
+    if sema_is_array(obj_type) == 1 {
+        let elem = sema_array_elem(obj_type)
+        if field_name == "data" {
+            ret "ptr:" + elem
+        }
+        if field_name == "len" || field_name == "cap" {
+            ret "i64"
+        }
+        let d = sema_err_expr(ctx, "E0309", expr, "unknown field '" + field_name + "' on " + sema_fmt_type(obj_type))
+        diag_detail(d, "data | len | cap", field_name, "available fields on list: data, len, cap")
+        ret "<error>"
+    }
+    if sema_is_map(obj_type) == 1 {
+        if field_name == "len" {
+            ret "i64"
+        }
+        let d = sema_err_expr(ctx, "E0309", expr, "unknown field '" + field_name + "' on " + sema_fmt_type(obj_type))
+        diag_detail(d, "len", field_name, "available fields on map: len")
+        ret "<error>"
+    }
+    if sema_is_slice(obj_type) == 1 {
+        if field_name == "len" {
+            ret "i64"
+        }
+        let d = sema_err_expr(ctx, "E0309", expr, "unknown field '" + field_name + "' on " + sema_fmt_type(obj_type))
+        diag_detail(d, "len", field_name, "available fields on slice: len")
+        ret "<error>"
+    }
+    let sidx = sema_find_struct(ctx.program, obj_type)
+    if sidx < 0 {
+        let d = sema_err_expr(ctx, "E0309", expr, "cannot access field '" + field_name + "' on non-struct type '" + sema_fmt_type(obj_type) + "'")
+        diag_detail(d, "struct | str | list", sema_fmt_type(obj_type), "")
+        ret "<error>"
+    }
+    let st = ctx.program.structs.data[sidx]
+    let i = 0
+    for i < st.fields.len {
+        if st.fields.data[i].name == field_name {
+            ret st.fields.data[i].type_name
+        }
+        i = i + 1
+    }
+    let d = sema_err_expr(ctx, "E0309", expr, "unknown field '" + field_name + "' on type '" + st.name + "'")
+    diag_detail(d, "field of " + st.name, field_name, sema_fields_hint(st.name, st.fields))
+    diag_def(d, sema_fmt_struct_def(st))
+    ret "<error>"
+}
+fun sema_check_field_inits(ctx: SemaCtx, owner: str, decl_fields: AstStructField[], expr: AstExpr): i64 {
+    let cur_def = ctx.active_def
+    let inits = expr.field_inits
+    let seen = list_fill(decl_fields.len, 0)
+    let i = 0
+    for i < inits.len {
+        let init = inits.data[i]
+        let found_idx = 0 - 1
+        let j = 0
+        for j < decl_fields.len {
+            if decl_fields.data[j].name == init.name {
+                found_idx = j
+            }
+            j = j + 1
+        }
+        if found_idx < 0 {
+            let d = diag_new("E0309", init.file, init.line, init.col)
+            diag_msg(d, init.end_col, "unknown field '" + init.name + "' in '" + owner + "' literal")
+            diag_detail(d, "field of " + owner, init.name, sema_fields_hint(owner, decl_fields))
+            diag_def(d, cur_def)
+            diag_push(ctx.bag, d)
+            sema_check_expr(ctx, init.value)
+        } else {
+            if seen.data[found_idx] == 1 {
+                let d = diag_new("E0404", init.file, init.line, init.col)
+                diag_msg(d, init.end_col, "duplicate field '" + init.name + "' in '" + owner + "' literal")
+                diag_def(d, cur_def)
+                diag_push(ctx.bag, d)
+            }
+            seen.data[found_idx] = 1
+            let ft = decl_fields.data[found_idx].type_name
+            let vt = sema_check_expr_expect(ctx, init.value, ft)
+            if sema_types_compat(ft, vt) == 0 {
+                let d = sema_err_expr(ctx, "E0304", init.value, "type mismatch for field '" + init.name + "' in '" + owner + "'")
+                diag_detail(d, sema_fmt_type(ft), sema_fmt_type(vt), "")
+                diag_def(d, cur_def)
+            }
+        }
+        i = i + 1
+    }
+    i = 0
+    for i < decl_fields.len {
+        if seen.data[i] == 0 {
+            let f = decl_fields.data[i]
+            let d = sema_err_expr(ctx, "E0204", expr, "missing field '" + f.name + "' in '" + owner + "' literal")
+            diag_detail(d, f.name + ": " + sema_fmt_type(f.type_name), "missing", "add '" + f.name + ": <" + sema_fmt_type(f.type_name) + ">' to the literal")
+            diag_def(d, cur_def)
+        }
+        i = i + 1
+    }
+    ret 0
+}
