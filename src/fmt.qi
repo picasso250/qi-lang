@@ -14,30 +14,6 @@ type FTok {
 fun ft_new(kind: i64, text: str): FTok {
     ret FTok { kind: kind, text: text }
 }
-fun ft_is_word(c: i64): i64 {
-    if (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c == 95 {
-        ret 1
-    }
-    ret 0
-}
-fun ft_is_digit(c: i64): i64 {
-    if c >= 48 && c <= 57 {
-        ret 1
-    }
-    ret 0
-}
-fun ft_is_alnum(c: i64): i64 {
-    if ft_is_word(c) == 1 || ft_is_digit(c) == 1 {
-        ret 1
-    }
-    ret 0
-}
-fun ft_is_hex(c: i64): i64 {
-    if ft_is_digit(c) == 1 || (c >= 65 && c <= 70) || (c >= 97 && c <= 102) {
-        ret 1
-    }
-    ret 0
-}
 # ── Two-character punctuators ─────────────────────────────────────────────
 fun ft_is_pair(a: i64, b: i64): i64 {
     if a == 46 && b == 46 {
@@ -221,15 +197,15 @@ fun ft_tokenize(src: str): FTok[] {
             push(toks, ft_new(kind, str_new(p + start, i - start)))
             consumed = 1
         }
-        if consumed == 0 && ft_is_digit(ch) == 1 {
+        if consumed == 0 && ascii_digit(ch) == 1 {
             let start = i
             if ch == 48 && i + 1 < n && (p[i + 1] == 120 || p[i + 1] == 88) {
                 i = i + 2
-                for i < n && ft_is_hex(p[i]) == 1 {
+                for i < n && ascii_hex_digit(p[i]) == 1 {
                     i = i + 1
                 }
             } else {
-                for i < n && ft_is_digit(p[i]) == 1 {
+                for i < n && ascii_digit(p[i]) == 1 {
                     i = i + 1
                 }
                 i = decimal_suffix_end(src, i)
@@ -237,9 +213,9 @@ fun ft_tokenize(src: str): FTok[] {
             push(toks, ft_new(1, str_new(p + start, i - start)))
             consumed = 1
         }
-        if consumed == 0 && ft_is_word(ch) == 1 {
+        if consumed == 0 && ascii_ident_start(ch) == 1 {
             let start = i
-            for i < n && ft_is_alnum(p[i]) == 1 {
+            for i < n && ascii_ident_continue(p[i]) == 1 {
                 i = i + 1
             }
             push(toks, ft_new(1, str_new(p + start, i - start)))

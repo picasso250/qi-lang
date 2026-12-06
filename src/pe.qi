@@ -29,51 +29,9 @@ fun pe_die(msg: str): i64 {
     exit(1)
     ret 0
 }
-fun pe_align(value: i64, alignment: i64): i64 {
-    ret ((value + alignment - 1) / alignment) * alignment
-}
-fun pe_byte(out: u8[], value: i64): i64 {
-    push(out, u8(value))
-    ret 0
-}
-fun pe_u16(out: u8[], value: i64): i64 {
-    pe_byte(out, value)
-    pe_byte(out, value >> 8)
-    ret 0
-}
-fun pe_u32(out: u8[], value: i64): i64 {
-    pe_u16(out, value)
-    pe_u16(out, value >> 16)
-    ret 0
-}
-fun pe_u64(out: u8[], value: i64): i64 {
-    pe_u32(out, value)
-    pe_u32(out, value >> 32)
-    ret 0
-}
-fun pe_patch_u32(out: u8[], off: i64, value: i64): i64 {
-    out.data[off] = u8(value)
-    out.data[off + 1] = u8(value >> 8)
-    out.data[off + 2] = u8(value >> 16)
-    out.data[off + 3] = u8(value >> 24)
-    ret 0
-}
-fun pe_patch_u64(out: u8[], off: i64, value: i64): i64 {
-    pe_patch_u32(out, off, value)
-    pe_patch_u32(out, off + 4, value >> 32)
-    ret 0
-}
-fun pe_zero(out: u8[], count: i64): i64 {
-    let i = 0
-    for i < count {
-        pe_byte(out, 0)
-        i = i + 1
-    }
-    ret 0
-}
 fun pe_pad(out: u8[], alignment: i64, value: i64): i64 {
-    for out.len < pe_align(out.len, alignment) {
-        pe_byte(out, value)
+    for out.len < bin_align(out.len, alignment) {
+        bin_byte(out, value)
     }
     ret 0
 }
@@ -101,7 +59,7 @@ fun pe_hex_digit(c: i64): i64 {
 fun pe_append_hex(out: u8[], text: str): i64 {
     let i = 0
     for i < text.len {
-        pe_byte(out, (pe_hex_digit(text.data[i]) << 4) | pe_hex_digit(text.data[i + 1]))
+        bin_byte(out, (pe_hex_digit(text.data[i]) << 4) | pe_hex_digit(text.data[i + 1]))
         i = i + 2
     }
     ret 0
@@ -200,21 +158,21 @@ fun pe_add_thunks(image: ExeImage, imports: PeImport[]): i64 {
     let i = 0
     for i < imports.len {
         imports.data[i].thunk_offset = image.text.len
-        pe_byte(image.text, 0xFF)  # jmp qword [rip + disp32]
-        pe_byte(image.text, 0x25)
-        pe_u32(image.text, 0)
-        pe_zero(image.text, 10)
+        bin_byte(image.text, 0xFF)  # jmp qword [rip + disp32]
+        bin_byte(image.text, 0x25)
+        bin_u32(image.text, 0)
+        bin_zero(image.text, 10)
         i = i + 1
     }
     ret 0
 }
 fun pe_build_idata(dlls: PeDll[], rva: i64): u8[] {
     let out: list[u8] = []
-    pe_zero(out, (dlls.len + 1) * 20)
+    bin_zero(out, (dlls.len + 1) * 20)
     let i = 0
     for i < dlls.len {
         dlls.data[i].ilt_offset = out.len
-        pe_zero(out, (dlls.data[i].items.len + 1) * 8)
+        bin_zero(out, (dlls.data[i].items.len + 1) * 8)
         i = i + 1
     }
     let iat_start = out.len
@@ -225,10 +183,10 @@ fun pe_build_idata(dlls: PeDll[], rva: i64): u8[] {
         let j = 0
         for j < group.items.len {
             group.items.data[j].iat_offset = out.len
-            pe_u64(out, 0)
+            bin_u64(out, 0)
             j = j + 1
         }
-        pe_u64(out, 0)
+        bin_u64(out, 0)
         i = i + 1
     }
     i = 0
@@ -238,30 +196,30 @@ fun pe_build_idata(dlls: PeDll[], rva: i64): u8[] {
         for j < group.items.len {
             let item = group.items.data[j]
             item.hint_offset = out.len
-            pe_u16(out, 0)
+            bin_u16(out, 0)
             pe_append_str(out, item.name)
-            pe_byte(out, 0)
+            bin_byte(out, 0)
             if (out.len & 1) != 0 {
-                pe_byte(out, 0)
+                bin_byte(out, 0)
             }
             j = j + 1
         }
         group.name_offset = out.len
         pe_append_str(out, group.name)
-        pe_byte(out, 0)
+        bin_byte(out, 0)
         i = i + 1
     }
     i = 0
     for i < dlls.len {
         let group = dlls.data[i]
-        pe_patch_u32(out, i * 20, rva + group.ilt_offset)
-        pe_patch_u32(out, i * 20 + 12, rva + group.name_offset)
-        pe_patch_u32(out, i * 20 + 16, rva + group.iat_offset)
+        bin_patch_u32(out, i * 20, rva + group.ilt_offset)
+        bin_patch_u32(out, i * 20 + 12, rva + group.name_offset)
+        bin_patch_u32(out, i * 20 + 16, rva + group.iat_offset)
         let j = 0
         for j < group.items.len {
             let hint_rva = rva + group.items.data[j].hint_offset
-            pe_patch_u64(out, group.ilt_offset + j * 8, hint_rva)
-            pe_patch_u64(out, group.iat_offset + j * 8, hint_rva)
+            bin_patch_u64(out, group.ilt_offset + j * 8, hint_rva)
+            bin_patch_u64(out, group.iat_offset + j * 8, hint_rva)
             j = j + 1
         }
         i = i + 1
@@ -274,7 +232,7 @@ fun pe_patch_thunks(image: ExeImage, imports: PeImport[], rdata_rva: i64): i64 {
     for i < imports.len {
         let item = imports.data[i]
         let disp = rdata_rva + item.iat_offset - (0x1000 + item.thunk_offset + 6)
-        pe_patch_u32(image.text, item.thunk_offset + 2, disp)
+        bin_patch_u32(image.text, item.thunk_offset + 2, disp)
         i = i + 1
     }
     ret 0
@@ -317,12 +275,12 @@ fun pe_patch_relocs(image: ExeImage, imports: PeImport[], data_rva: i64): i64 {
             if r.offset < 0 || r.offset + 4 > out.len {
                 pe_die("rel32 offset out of bounds")
             }
-            pe_patch_u32(out, r.offset, target + r.addend - (source_rva + r.offset + 4))
+            bin_patch_u32(out, r.offset, target + r.addend - (source_rva + r.offset + 4))
         } else if r.kind == 3 {
             if r.offset < 0 || r.offset + 8 > out.len {
                 pe_die("abs64 offset out of bounds")
             }
-            pe_patch_u64(out, r.offset, 0x140000000 + target + r.addend)
+            bin_patch_u64(out, r.offset, 0x140000000 + target + r.addend)
         } else {
             pe_die("unknown relocation kind")
         }
@@ -338,10 +296,10 @@ fun pe_append_name8(out: u8[], name: str): i64 {
     let i = 0
     for i < 8 {
         if i < name.len {
-            pe_byte(out, name.data[i])
+            bin_byte(out, name.data[i])
         }
         else {
-            pe_byte(out, 0)
+            bin_byte(out, 0)
         }
         i = i + 1
     }
@@ -349,15 +307,15 @@ fun pe_append_name8(out: u8[], name: str): i64 {
 }
 fun pe_section_header(out: u8[], sec: PeSection): i64 {
     pe_append_name8(out, sec.name)
-    pe_u32(out, sec.virtual_size)
-    pe_u32(out, sec.rva)
-    pe_u32(out, sec.raw_size)
-    pe_u32(out, sec.raw_offset)
-    pe_u32(out, 0)
-    pe_u32(out, 0)
-    pe_u16(out, 0)
-    pe_u16(out, 0)
-    pe_u32(out, sec.flags)
+    bin_u32(out, sec.virtual_size)
+    bin_u32(out, sec.rva)
+    bin_u32(out, sec.raw_size)
+    bin_u32(out, sec.raw_offset)
+    bin_u32(out, 0)
+    bin_u32(out, 0)
+    bin_u16(out, 0)
+    bin_u16(out, 0)
+    bin_u32(out, sec.flags)
     ret 0
 }
 fun pe_make_section(name: str, rva: i64, size: i64, raw: i64): PeSection {
@@ -365,7 +323,7 @@ fun pe_make_section(name: str, rva: i64, size: i64, raw: i64): PeSection {
         name: name,
         rva: rva,
         virtual_size: size,
-        raw_size: pe_align(size, 0x200),
+        raw_size: bin_align(size, 0x200),
         raw_offset: raw,
         flags: 0,
     }
@@ -382,57 +340,57 @@ fun pe_make_section(name: str, rva: i64, size: i64, raw: i64): PeSection {
 }
 fun pe_build_headers(image: ExeImage, rdata: u8[], dlls: PeDll[], data_rva: i64): u8[] {
     let out: list[u8] = []
-    let rdata_rva = pe_align(0x1000 + image.text.len, 0x1000)
+    let rdata_rva = bin_align(0x1000 + image.text.len, 0x1000)
     let text = pe_make_section(".text", 0x1000, image.text.len, 0x400)
     let rdata_sec = pe_make_section(".rdata", rdata_rva, rdata.len, text.raw_offset + text.raw_size)
     let data_sec = pe_make_section(".data", data_rva, image.data.len, rdata_sec.raw_offset + rdata_sec.raw_size)
-    let image_size = pe_align(data_rva + image.data.len, 0x1000)
+    let image_size = bin_align(data_rva + image.data.len, 0x1000)
 
     # DOS header + stub (e_lfanew = 0x78)
     pe_append_dos_stub(out)
 
     # PE signature + COFF file header (20 bytes)
     pe_append_str(out, "PE")
-    pe_byte(out, 0)
-    pe_byte(out, 0)
-    pe_u16(out, 0x8664)         # Machine: AMD64
-    pe_u16(out, 3)              # NumberOfSections (.text, .rdata, .data)
-    pe_u32(out, 0)              # TimeDateStamp (fixed 0 for determinism)
-    pe_u32(out, 0)              # PointerToSymbolTable
-    pe_u32(out, 0)              # NumberOfSymbols
-    pe_u16(out, 240)            # SizeOfOptionalHeader (PE32+)
-    pe_u16(out, 0x0022)         # Characteristics: EXECUTABLE_IMAGE | LARGE_ADDRESS_AWARE
+    bin_byte(out, 0)
+    bin_byte(out, 0)
+    bin_u16(out, 0x8664)         # Machine: AMD64
+    bin_u16(out, 3)              # NumberOfSections (.text, .rdata, .data)
+    bin_u32(out, 0)              # TimeDateStamp (fixed 0 for determinism)
+    bin_u32(out, 0)              # PointerToSymbolTable
+    bin_u32(out, 0)              # NumberOfSymbols
+    bin_u16(out, 240)            # SizeOfOptionalHeader (PE32+)
+    bin_u16(out, 0x0022)         # Characteristics: EXECUTABLE_IMAGE | LARGE_ADDRESS_AWARE
 
     # Optional header (PE32+, 240 bytes)
-    pe_u16(out, 0x020B)         # Magic: PE32+
-    pe_byte(out, 0)             # MajorLinkerVersion
-    pe_byte(out, 0)             # MinorLinkerVersion
-    pe_u32(out, text.raw_size)  # SizeOfCode
-    pe_u32(out, rdata_sec.raw_size + data_sec.raw_size)  # SizeOfInitializedData
-    pe_u32(out, 0)              # SizeOfUninitializedData
-    pe_u32(out, 0x1000 + image.entry_offset)             # AddressOfEntryPoint
-    pe_u32(out, 0x1000)         # BaseOfCode
-    pe_u64(out, 0x140000000)    # ImageBase (fixed, no ASLR/.reloc)
-    pe_u32(out, 0x1000)         # SectionAlignment (4 KiB)
-    pe_u32(out, 0x200)          # FileAlignment (512 B)
-    pe_u16(out, 6)              # MajorOperatingSystemVersion
-    pe_u16(out, 0)              # MinorOperatingSystemVersion
-    pe_u16(out, 0)              # MajorImageVersion
-    pe_u16(out, 0)              # MinorImageVersion
-    pe_u16(out, 6)              # MajorSubsystemVersion
-    pe_u16(out, 0)              # MinorSubsystemVersion
-    pe_u32(out, 0)              # Win32VersionValue
-    pe_u32(out, image_size)     # SizeOfImage
-    pe_u32(out, 0x400)          # SizeOfHeaders (1 KiB)
-    pe_u32(out, 0)              # CheckSum
-    pe_u16(out, 3)              # Subsystem: WINDOWS_CUI (console)
-    pe_u16(out, 0x0100)         # DllCharacteristics: NX_COMPAT
-    pe_u64(out, 0x800000)       # SizeOfStackReserve (8 MiB)
-    pe_u64(out, 0x1000)         # SizeOfStackCommit (4 KiB)
-    pe_u64(out, 0x100000)       # SizeOfHeapReserve (1 MiB)
-    pe_u64(out, 0x1000)         # SizeOfHeapCommit (4 KiB)
-    pe_u32(out, 0)              # LoaderFlags
-    pe_u32(out, 16)             # NumberOfRvaAndSizes
+    bin_u16(out, 0x020B)         # Magic: PE32+
+    bin_byte(out, 0)             # MajorLinkerVersion
+    bin_byte(out, 0)             # MinorLinkerVersion
+    bin_u32(out, text.raw_size)  # SizeOfCode
+    bin_u32(out, rdata_sec.raw_size + data_sec.raw_size)  # SizeOfInitializedData
+    bin_u32(out, 0)              # SizeOfUninitializedData
+    bin_u32(out, 0x1000 + image.entry_offset)             # AddressOfEntryPoint
+    bin_u32(out, 0x1000)         # BaseOfCode
+    bin_u64(out, 0x140000000)    # ImageBase (fixed, no ASLR/.reloc)
+    bin_u32(out, 0x1000)         # SectionAlignment (4 KiB)
+    bin_u32(out, 0x200)          # FileAlignment (512 B)
+    bin_u16(out, 6)              # MajorOperatingSystemVersion
+    bin_u16(out, 0)              # MinorOperatingSystemVersion
+    bin_u16(out, 0)              # MajorImageVersion
+    bin_u16(out, 0)              # MinorImageVersion
+    bin_u16(out, 6)              # MajorSubsystemVersion
+    bin_u16(out, 0)              # MinorSubsystemVersion
+    bin_u32(out, 0)              # Win32VersionValue
+    bin_u32(out, image_size)     # SizeOfImage
+    bin_u32(out, 0x400)          # SizeOfHeaders (1 KiB)
+    bin_u32(out, 0)              # CheckSum
+    bin_u16(out, 3)              # Subsystem: WINDOWS_CUI (console)
+    bin_u16(out, 0x0100)         # DllCharacteristics: NX_COMPAT
+    bin_u64(out, 0x800000)       # SizeOfStackReserve (8 MiB)
+    bin_u64(out, 0x1000)         # SizeOfStackCommit (4 KiB)
+    bin_u64(out, 0x100000)       # SizeOfHeapReserve (1 MiB)
+    bin_u64(out, 0x1000)         # SizeOfHeapCommit (4 KiB)
+    bin_u32(out, 0)              # LoaderFlags
+    bin_u32(out, 16)             # NumberOfRvaAndSizes
 
     # Data directories (16 entries: [1]=Import Table, [12]=IAT)
     let i = 0
@@ -445,14 +403,14 @@ fun pe_build_headers(image: ExeImage, rdata: u8[], dlls: PeDll[], data_rva: i64)
     }
     for i < 16 {
         if i == 1 {
-            pe_u32(out, rdata_rva)
-            pe_u32(out, (dlls.len + 1) * 20)
+            bin_u32(out, rdata_rva)
+            bin_u32(out, (dlls.len + 1) * 20)
         } else if i == 12 {
-            pe_u32(out, rdata_rva + iat_start)
-            pe_u32(out, iat_end - iat_start)
+            bin_u32(out, rdata_rva + iat_start)
+            bin_u32(out, iat_end - iat_start)
         } else {
-            pe_u32(out, 0)
-            pe_u32(out, 0)
+            bin_u32(out, 0)
+            bin_u32(out, 0)
         }
         i = i + 1
     }
@@ -462,7 +420,7 @@ fun pe_build_headers(image: ExeImage, rdata: u8[], dlls: PeDll[], data_rva: i64)
     pe_section_header(out, rdata_sec)
     pe_section_header(out, data_sec)
     for out.len < 0x400 {
-        pe_byte(out, 0)
+        bin_byte(out, 0)
     }
     ret out
 }
@@ -470,9 +428,9 @@ fun pe_build_exe(image: ExeImage, externs: AstExternDef[]): u8[] {
     let imports = pe_collect_imports(image, externs)
     let dlls = pe_make_dlls(imports)
     pe_add_thunks(image, imports)
-    let rdata_rva = pe_align(0x1000 + image.text.len, 0x1000)
+    let rdata_rva = bin_align(0x1000 + image.text.len, 0x1000)
     let rdata = pe_build_idata(dlls, rdata_rva)
-    let data_rva = pe_align(rdata_rva + rdata.len, 0x1000)
+    let data_rva = bin_align(rdata_rva + rdata.len, 0x1000)
     pe_patch_thunks(image, imports, rdata_rva)
     pe_patch_relocs(image, imports, data_rva)
     let out = pe_build_headers(image, rdata, dlls, data_rva)

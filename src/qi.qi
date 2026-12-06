@@ -616,8 +616,8 @@ fun merge_closures(out: AstProgram, ast: AstProgram): i64 {
 # have multiple package-scoped declarations only when they agree on DLL and ABI.
 # Parameter names and visibility do not affect the external calling convention.
 fun extern_abi_equal(a: AstExternDef, b: AstExternDef): bool {
-    let aa = asm_starts(a.library, "asm:") == 1
-    let bb = asm_starts(b.library, "asm:") == 1
+    let aa = text_starts_with(a.library, "asm:") == 1
+    let bb = text_starts_with(b.library, "asm:") == 1
     if aa != bb { ret false }
     if aa {
         if path_key_eq(asm_decl_path(a), asm_decl_path(b)) == 0 { ret false }
@@ -1573,7 +1573,7 @@ fun asm_decl_path(decl: AstExternDef): str {
 fun asm_check_sources(ast: AstProgram, bag: DiagBag): i64 {
     let checked: list[str] = []
     for decl in ast.externs {
-        if asm_starts(decl.library, "asm:") == 0 { continue }
+        if text_starts_with(decl.library, "asm:") == 0 { continue }
         let path = asm_decl_path(decl)
         if file_exists(path) == 0 {
             let d = diag_new("E0502", decl.file, decl.line, decl.col)
@@ -1602,7 +1602,7 @@ fun asm_check_sources(ast: AstProgram, bag: DiagBag): i64 {
         }
         # An assembly file may define multiple declared entry points.
         for other in ast.externs {
-            if asm_starts(other.library, "asm:") == 0 { continue }
+            if text_starts_with(other.library, "asm:") == 0 { continue }
             if path_key_eq(asm_decl_path(other), path) == 0 { continue }
             let index = asm_symbol_find(image, other.name)
             if index < 0 || image.symbols.data[index].defined == 0 || image.symbols.data[index].external == 1 || image.symbols.data[index].section != 1 {
@@ -1766,7 +1766,7 @@ fun doc_run(ast: AstProgram): void {
     for i in 0..ast.externs.len {
         let e = ast.externs[i]
         if e.pkg != "" || e.is_pub != 1 { continue }
-        if asm_starts(e.library, "asm:") == 1 {
+        if text_starts_with(e.library, "asm:") == 1 {
             print("pub asm \"" + str_new(e.library.data + 4, e.library.len - 4) + "\" fun " + e.name + "(" + doc_params(e.params) + "): " + sema_fmt_type(e.type_name) + "\n")
         } else {
             print("pub extern \"" + e.library + "\" fun " + e.name + "(" + doc_params(e.params) + "): " + sema_fmt_type(e.type_name) + "\n")

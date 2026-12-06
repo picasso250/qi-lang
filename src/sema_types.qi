@@ -68,7 +68,7 @@ fun sema_is_int(t: str): i64 {
     ret 0
 }
 fun sema_is_slice(t: str): i64 {
-    if sema_starts_with(t, "slice[") == 1 && sema_brackets_wrap_whole(t, 5) == 1 {
+    if text_starts_with(t, "slice[") == 1 && sema_brackets_wrap_whole(t, 5) == 1 {
         ret 1
     }
     ret 0
@@ -80,7 +80,7 @@ fun sema_slice_elem(t: str): str {
     ret ""
 }
 fun sema_fn_params_end(t: str): i64 {
-    if sema_starts_with(t, "fun(") == 0 {
+    if text_starts_with(t, "fun(") == 0 {
         ret 0 - 1
     }
     let i = 4
@@ -194,24 +194,11 @@ fun sema_array_elem(t: str): str {
     }
     ret inner
 }
-fun sema_starts_with(s: str, prefix: str): i64 {
-    if s.len < prefix.len {
-        ret 0
-    }
-    let i = 0
-    for i < prefix.len {
-        if s.data[i] != prefix.data[i] {
-            ret 0
-        }
-        i = i + 1
-    }
-    ret 1
-}
 fun sema_is_ptr(t: str): i64 {
-    ret sema_starts_with(t, "ptr:")
+    ret text_starts_with(t, "ptr:")
 }
 fun sema_is_cptr(t: str): i64 {
-    ret sema_starts_with(t, "cptr:")
+    ret text_starts_with(t, "cptr:")
 }
 fun sema_is_any_ptr(t: str): i64 {
     if sema_is_ptr(t) == 1 || sema_is_cptr(t) == 1 {
@@ -252,7 +239,7 @@ fun sema_brackets_wrap_whole(t: str, open_pos: i64): i64 {
     ret 0
 }
 fun sema_is_option(t: str): i64 {
-    if sema_starts_with(t, "option[") == 1 && sema_brackets_wrap_whole(t, 6) == 1 {
+    if text_starts_with(t, "option[") == 1 && sema_brackets_wrap_whole(t, 6) == 1 {
         ret 1
     }
     ret 0
@@ -264,7 +251,7 @@ fun sema_option_inner(t: str): str {
     ret ""
 }
 fun sema_is_result(t: str): i64 {
-    if sema_starts_with(t, "result[") == 1 && sema_brackets_wrap_whole(t, 6) == 1 {
+    if text_starts_with(t, "result[") == 1 && sema_brackets_wrap_whole(t, 6) == 1 {
         ret 1
     }
     ret 0
@@ -312,7 +299,7 @@ fun sema_result_err(t: str): str {
     ret ""
 }
 fun sema_is_map(t: str): i64 {
-    if sema_starts_with(t, "map[") == 1 && sema_brackets_wrap_whole(t, 3) == 1 {
+    if text_starts_with(t, "map[") == 1 && sema_brackets_wrap_whole(t, 3) == 1 {
         ret 1
     }
     ret 0

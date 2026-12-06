@@ -23,6 +23,7 @@ def main() -> int:
             str(executable),
             str(SOURCE.relative_to(ROOT)),
             "src/asm.qi",
+            "src/common.qi",
         ],
         cwd=ROOT,
         capture_output=True,
