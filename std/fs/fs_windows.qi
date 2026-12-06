@@ -17,7 +17,7 @@ fun native_path(path: str): !list[u8] {
     for b in raw { if b == u8(0) { err Error.InvalidPath } }
     let count = MultiByteToWideChar(65001, 8, raw.data, raw.len, 0, 0)
     if count <= 0 { err Error.InvalidPath }
-    let out = list_fill((count+1)*2, u8(0))
+    let out = list_fill((count + 1) * 2, u8(0))
     if MultiByteToWideChar(65001, 8, raw.data, raw.len, out.data, count) != count { err Error.InvalidPath }
     ret out
 }
@@ -54,7 +54,7 @@ fun platform_read_at(path: str, offset: i64, limit: i64): !list[u8] {
     let done = 0
     let failure = 0
     for done < limit {
-        if ReadFile(handle, ptr(out.data)+done, limit-done, cell.data, 0) == 0 {
+        if ReadFile(handle, ptr(out.data) + done, limit - done, cell.data, 0) == 0 {
             failure = -GetLastError()
             if failure == -38 { failure = 0 }
             break
@@ -89,9 +89,9 @@ fun platform_write(path: str, data: list[u8], append_mode: bool): !i64 {
     let done = 0
     let failure = 0
     for done < data.len {
-        let chunk = data.len-done
+        let chunk = data.len - done
         if chunk > 2147483647 { chunk = 2147483647 }
-        if WriteFile(handle, ptr(data.data)+done, chunk, cell.data, 0) == 0 {
+        if WriteFile(handle, ptr(data.data) + done, chunk, cell.data, 0) == 0 {
             failure = -GetLastError()
             break
         }

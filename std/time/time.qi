@@ -81,9 +81,9 @@ pub fun parse_rfc3339(text: str): !i64 {
     if text[pos] == 'Z' || text[pos] == 'z' {
         if pos + 1 != text.len { err Error.InvalidTimestamp }
     } else {
-        if pos + 6 != text.len || (text[pos] != '+' && text[pos] != '-') || text[pos+3] != ':' { err Error.InvalidTimestamp }
-        let h = decimal_at(text, pos+1, 2)?
-        let m = decimal_at(text, pos+4, 2)?
+        if pos + 6 != text.len || (text[pos] != '+' && text[pos] != '-') || text[pos + 3] != ':' { err Error.InvalidTimestamp }
+        let h = decimal_at(text, pos + 1, 2)?
+        let m = decimal_at(text, pos + 4, 2)?
         if h > 23 || m > 59 { err Error.InvalidTimestamp }
         offset = (h * 60 + m) * 60000
         if text[pos] == '-' { offset = -offset }
@@ -123,5 +123,5 @@ pub fun format_rfc3339(unix_ms: i64): !str {
         day -= month_days(year, month)
         month += 1
     }
-    ret padded(year,4) + "-" + padded(month,2) + "-" + padded(day+1,2) + "T" + padded(rem/3600000,2) + ":" + padded(rem/60000%60,2) + ":" + padded(rem/1000%60,2) + "." + padded(rem%1000,3) + "Z"
+    ret padded(year, 4) + "-" + padded(month, 2) + "-" + padded(day + 1, 2) + "T" + padded(rem / 3600000, 2) + ":" + padded(rem / 60000 % 60, 2) + ":" + padded(rem / 1000 % 60, 2) + "." + padded(rem % 1000, 3) + "Z"
 }

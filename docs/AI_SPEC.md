@@ -28,7 +28,7 @@ qi fetch [--pkg-cache PATH]
 - Containers:
   - `list[T]`: `[]`, `xs.len`, `xs[i]`, `push(xs, v)`, `list_fill(n, v)`.
   - `slice[T]`: read-only view `xs[..]` / `xs[a..b]`; **`list[T]` does not auto-convert to `slice[T]`**.
-  - `map[K, V]`: `{}`, `m[k]: option[V]`, `m[k] = v`, `m.get`/`set`/`has`/`del`/`keys`. Empty `[]`/`{}`/`none` need type context.
+  - `map[K, V]`: `{}`, `m.len`, `m[k]: option[V]`, `m[k] = v`, methods `m.get(k)`, `m.set(k, v)`, `m.has(k)`, `m.del(k)`, `m.keys()`. Empty `[]`/`{}`/`none` need type context.
 - Structs & enums: `type P { ... }` (one `field: Type` per line; construct with all fields `P { x: 1, y: 2 }`). `enum E { ... }` (**one variant per line, no commas**; unit, `Tuple(T)`, or `Struct { a: A }`; recursive allowed). Exhaustive `match` arms: `E.V(x) => expr` or `=> { stmts }` (or single `ret`/`err`/`break`/`continue`/assign). `option[T]` uses `some(v)`/`none`.
 - First-class `fun(A): R` and value-capture closures `fun(x: i64): i64 { ret x + n }` (captures are read-only).
 - Explicit Tier-2 generics: `type Box[T] { v: T }`, `fun id[T](x: T): T { ret x }`. **Always pass `[T]` explicitly** (`Box[str]`, `id[i64](1)`). No inference, traits, generic methods, generic enums, or closures inside generic functions.

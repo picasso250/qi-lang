@@ -19,7 +19,7 @@ fun platform_stat(path: str): !Stat {
 
 fun platform_read_at(path: str, offset: i64, limit: i64): !list[u8] {
     let name = native_path(path)?
-    let fd = syscall(2, name.data, 526336, 0) # O_CLOEXEC | O_NONBLOCK, read-only
+    let fd = syscall(2, name.data, 526336, 0)  # O_CLOEXEC | O_NONBLOCK, read-only
     if fd < 0 { err from_os_error(fd) }
     let info = list_fill(144, u8(0))
     let rc = syscall(5, fd, info.data)
@@ -51,7 +51,7 @@ fun platform_read_at(path: str, offset: i64, limit: i64): !list[u8] {
 
 fun platform_write(path: str, data: list[u8], append_mode: bool): !i64 {
     let name = native_path(path)?
-    let flags = 526913 # O_WRONLY | O_CREAT | O_TRUNC | O_NONBLOCK | O_CLOEXEC
+    let flags = 526913  # O_WRONLY | O_CREAT | O_TRUNC | O_NONBLOCK | O_CLOEXEC
     if append_mode { flags = 527425 }
     let fd = syscall(2, name.data, flags, 438)
     if fd < 0 { err from_os_error(fd) }

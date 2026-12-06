@@ -44,7 +44,7 @@ pub fun write_all(dst: Writer, data: slice[u8]): !void {
     let pos = 0
     for pos < data.len {
         let n = action(data[pos..])?
-        if n < 0 || n > data.len-pos { err Error.InvalidCount }
+        if n < 0 || n > data.len - pos { err Error.InvalidCount }
         if n == 0 { err Error.ZeroProgress }
         pos += n
     }
@@ -56,12 +56,12 @@ pub fun read_exact(src: Reader, buf: list[u8]): !void {
     let pos = 0
     let scratch = list_fill(65536, u8(0))
     for pos < buf.len {
-        let nmax = buf.len-pos
+        let nmax = buf.len - pos
         if nmax > 65536 { nmax = 65536 }
         scratch.len = nmax
         let n = read_into(src, scratch)?
         if n == 0 { err Error.UnexpectedEof }
-        for i in 0..n { buf[pos+i] = scratch[i] }
+        for i in 0..n { buf[pos + i] = scratch[i] }
         pos += n
     }
     ret
@@ -74,9 +74,9 @@ pub fun read_all(src: Reader, max_bytes: i64): !list[u8] {
     let out: list[u8] = []
     let buf = list_fill(65536, u8(0))
     for true {
-        let remaining = max_bytes-out.len
+        let remaining = max_bytes - out.len
         buf.len = 65536
-        if remaining < 65536 { buf.len = remaining+1 }
+        if remaining < 65536 { buf.len = remaining + 1 }
         let n = read_into(src, buf)?
         if n == 0 { ret out }
         if n > remaining { err Error.LimitExceeded }
@@ -93,7 +93,7 @@ pub fun copy(dst: Writer, src: Reader): !i64 {
     for true {
         let n = read_into(src, buf)?
         if n == 0 { ret total }
-        if total > 9223372036854775807-n { err Error.LimitExceeded }
+        if total > 9223372036854775807 - n { err Error.LimitExceeded }
         write_all(dst, buf[0..n])?
         total += n
     }
@@ -110,9 +110,9 @@ pub fun memory_reader(data: slice[u8]): Reader {
     for b in data { push(input, b) }
     let cursor = Cursor { pos: 0 }
     ret Reader { read: fun(buf: list[u8]): !i64 {
-        let n = input.len-cursor.pos
+        let n = input.len - cursor.pos
         if n > buf.len { n = buf.len }
-        for i in 0..n { buf[i] = input[cursor.pos+i] }
+        for i in 0..n { buf[i] = input[cursor.pos + i] }
         cursor.pos += n
         ret n
     } }
