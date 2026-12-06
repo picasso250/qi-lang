@@ -932,6 +932,10 @@ fun asm_emit_simd(image: ExeImage, name: str, a: AsmOperand, b: AsmOperand): i64
         opcode = 254
     } else if name == "pxor" {
         opcode = 239
+    } else if name == "pand" {
+        opcode = 219
+    } else if name == "por" {
+        opcode = 235
     } else if name == "aesenc" {
         map = 56
         opcode = 220
@@ -1093,8 +1097,29 @@ fun asm_emit_instruction(image: ExeImage, name: str, a: AsmOperand, b: AsmOperan
         asm_byte(image, 174)
         ret asm_emit_rm(image, 2, a)
     }
-    if name == "movdqu" || name == "movdqa" || name == "paddd" || name == "pxor" || name == "aesenc" || name == "aesenclast" || name == "pshufb" || name == "sha256rnds2" || name == "sha256msg1" || name == "sha256msg2" {
+    if name == "movdqu" || name == "movdqa" || name == "paddd" || name == "pxor" || name == "pand" || name == "por" || name == "aesenc" || name == "aesenclast" || name == "pshufb" || name == "sha256rnds2" || name == "sha256msg1" || name == "sha256msg2" {
         ret asm_emit_simd(image, name, a, b)
+    }
+    if (name == "psllw" || name == "psrlw" || name == "pslldq" || name == "psrldq") {
+        if a.kind != 5 || b.kind != 2 || b.imm < 0 || b.imm > 255 { asm_die("invalid SIMD shift immediate") }
+        let opcode = 113
+        let ext = 6
+        if name == "psrlw" { ext = 2 }
+        if name == "pslldq" {
+            opcode = 115
+            ext = 7
+        }
+        if name == "psrldq" {
+            opcode = 115
+            ext = 3
+        }
+        asm_byte(image, 102)
+        asm_rex(image, asm_rex_bits(32, ext, 0 - 1, a.reg), 0)
+        asm_byte(image, 15)
+        asm_byte(image, opcode)
+        asm_modrm(image, 3, ext, a.reg)
+        asm_byte(image, b.imm)
+        ret 0
     }
     if a.kind == 5 || b.kind == 5 {
         ret asm_emit_sse(image, name, a, b)
@@ -1158,10 +1183,22 @@ fun asm_emit_instruction(image: ExeImage, name: str, a: AsmOperand, b: AsmOperan
         if name == "ror" {
             ext = 1
         }
+        if b.kind == 2 && b.imm >= 0 && b.imm < 64 && (a.kind == 1 || a.kind == 3) && (a.width == 32 || a.width == 64) {
+            asm_emit_group(image, 193, ext, a)
+            asm_byte(image, b.imm)
+            ret 0
+        }
         if b.kind != 1 || b.reg != 1 || b.width != 8 {
-            asm_die("shift count must be cl")
+            asm_die("shift count must be cl or immediate [0, 63]")
         }
         asm_emit_group(image, 211, ext, a)
+        ret 0
+    }
+    if name == "bswap" && count == 1 {
+        if a.kind != 1 || a.width != 32 { asm_die("bswap requires 32-bit register") }
+        if a.reg >= 8 { asm_byte(image, 65) }
+        asm_byte(image, 15)
+        asm_byte(image, 200 + (a.reg & 7))
         ret 0
     }
     if (name == "inc" || name == "dec") && count == 1 {

@@ -1,10 +1,10 @@
 # GCM (SP 800-38D): 96-bit nonce, 128-bit tag, AES-128.
 # Demo only: fixed nonce length, no nonce-management or side-channel audit.
-asm "./pclmul_available.asm" requires("pclmul")
-fun pclmul_available(): i64 { ret 0 }
+asm "./aesgcm_available.asm" requires("aesgcm")
+fun aesgcm_available(): i64 { ret 0 }
 
-asm "./clmul_product.asm"
-fun clmul_product(a: i64, b: i64, output: i64): void
+asm "./ghash_bulk.asm"
+fun ghash_bulk(state: i64, h: i64, src: i64, blocks: i64, masks: i64): void
 
 type GF128 {
     hi: i64
@@ -41,24 +41,6 @@ fun little128(low: i64, high: i64): list[u8] {
     ret b
 }
 
-# Reverse GHASH's MSB-first polynomial ordering, CLMUL 4 halves,
-# fold x^128 through x^7+x^2+x+1, then reverse the coefficient order back.
-fun gf128_mul_clmul(x: GF128, h: GF128): GF128 {
-    let aa = little128(reverse64(x.hi), reverse64(x.lo))
-    let bb = little128(reverse64(h.hi), reverse64(h.lo))
-    let products = list_fill(64, u8(0))
-    clmul_product(aa.data, bb.data, products.data)
-    let w0 = le64(products, 0)
-    let w1 = le64(products, 8) ^ le64(products, 16) ^ le64(products, 32)
-    let w2 = le64(products, 48) ^ le64(products, 24) ^ le64(products, 40)
-    let w3 = le64(products, 56)
-    let lo = w0 ^ w2 ^ (w2 << 1) ^ (w2 << 2) ^ (w2 << 7)
-    let hi = w1 ^ w3 ^ (w3 << 1) ^ (w3 << 2) ^ (w3 << 7) ^ ((w2 >> 63) & 1) ^ ((w2 >> 62) & 3) ^ ((w2 >> 57) & 127)
-    let overflow = ((w3 >> 63) & 1) ^ ((w3 >> 62) & 3) ^ ((w3 >> 57) & 127)
-    lo = lo ^ overflow ^ (overflow << 1) ^ (overflow << 2) ^ (overflow << 7)
-    ret GF128 { hi: reverse64(lo), lo: reverse64(hi) }
-}
-
 fun gcm_word(data: list[u8], start: i64): i64 {
     let v = 0
     for i in 0..8 { v = (v << 8) | i64(data[start + i]) }
@@ -82,7 +64,7 @@ fun gf128_mul(x: GF128, h: GF128): GF128 {
     ret GF128 { hi: zhi, lo: zlo }
 }
 
-fun ghash_part(state: GF128, h: GF128, clmul: bool, data: list[u8], start: i64, count: i64): GF128 {
+fun ghash_part(state: GF128, h: GF128, data: list[u8], start: i64, count: i64): GF128 {
     let hi = 0
     let lo = 0
     for j in 0..16 {
@@ -90,28 +72,59 @@ fun ghash_part(state: GF128, h: GF128, clmul: bool, data: list[u8], start: i64, 
         if j < 8 { hi = (hi << 8) | v } else { lo = (lo << 8) | v }
     }
     let x = GF128 { hi: state.hi ^ hi, lo: state.lo ^ lo }
-    if clmul { ret gf128_mul_clmul(x, h) }
     ret gf128_mul(x, h)
 }
 
+# Chunk GHASH into a single CPUID-guarded PCLMUL loop. Full chunks never
+# allocate Qi objects or cross the Qi/native boundary per block.
+fun ghash_fast(h: GF128, aad: list[u8], data: list[u8]): GF128 {
+    let state = list_fill(16, u8(0))
+    let reflected_h = little128(reverse64(h.hi), reverse64(h.lo))
+    let masks = list_fill(32, u8(0))
+    for i in 0..16 {
+        masks[i] = u8(15)
+        masks[16 + i] = u8(((i & 1) << 3) | ((i & 2) << 1) | ((i & 4) >> 1) | ((i & 8) >> 3))
+    }
+    if aad.len >= 16 { ghash_bulk(state.data, reflected_h.data, aad.data, aad.len / 16, masks.data) }
+    if aad.len % 16 != 0 {
+        let rem = list_fill(16, u8(0))
+        for i in 0..aad.len % 16 { rem[i] = aad[aad.len - aad.len % 16 + i] }
+        ghash_bulk(state.data, reflected_h.data, rem.data, 1, masks.data)
+    }
+    if data.len >= 16 { ghash_bulk(state.data, reflected_h.data, data.data, data.len / 16, masks.data) }
+    if data.len % 16 != 0 {
+        let rem = list_fill(16, u8(0))
+        for i in 0..data.len % 16 { rem[i] = data[data.len - data.len % 16 + i] }
+        ghash_bulk(state.data, reflected_h.data, rem.data, 1, masks.data)
+    }
+    let length_block = list_fill(16, u8(0))
+    for i in 0..8 {
+        length_block[7 - i] = u8(aad.len * 8 >> (8 * i))
+        length_block[15 - i] = u8(data.len * 8 >> (8 * i))
+    }
+    ghash_bulk(state.data, reflected_h.data, length_block.data, 1, masks.data)
+    ret GF128 { hi: reverse64(le64(state, 0)), lo: reverse64(le64(state, 8)) }
+}
+
 fun ghash(h: GF128, clmul: bool, aad: list[u8], data: list[u8]): GF128 {
+    if clmul { ret ghash_fast(h, aad, data) }
     let g = GF128 { hi: 0, lo: 0 }
     for i in 0..(aad.len + 15) / 16 {
         let start = i * 16
         let amount = if aad.len - start < 16 { aad.len - start } else { 16 }
-        g = ghash_part(g, h, clmul, aad, start, amount)
+        g = ghash_part(g, h, aad, start, amount)
     }
     for i in 0..(data.len + 15) / 16 {
         let start = i * 16
         let amount = if data.len - start < 16 { data.len - start } else { 16 }
-        g = ghash_part(g, h, clmul, data, start, amount)
+        g = ghash_part(g, h, data, start, amount)
     }
     let lenblock = list_fill(16, u8(0))
     for i in 0..8 {
         lenblock[7 - i] = u8((aad.len * 8) >> (8 * i))
         lenblock[15 - i] = u8((data.len * 8) >> (8 * i))
     }
-    ret ghash_part(g, h, clmul, lenblock, 0, 16)
+    ret ghash_part(g, h, lenblock, 0, 16)
 }
 
 pub fun new_gcm(key: list[u8], hardware: bool): GCM {
@@ -119,7 +132,7 @@ pub fun new_gcm(key: list[u8], hardware: bool): GCM {
     let keys = expand_key(key)
     let zero = list_fill(16, u8(0))
     let h = encrypt_block(keys, zero, hardware)
-    ret GCM { keys: keys, h_hi: gcm_word(h, 0), h_lo: gcm_word(h, 8), hardware: hardware, clmul: hardware && pclmul_available() != 0 }
+    ret GCM { keys: keys, h_hi: gcm_word(h, 0), h_lo: gcm_word(h, 8), hardware: hardware, clmul: hardware && aesgcm_available() != 0 }
 }
 
 fun counter_block(nonce: list[u8], counter: i64): list[u8] {
@@ -132,6 +145,15 @@ fun counter_block(nonce: list[u8], counter: i64): list[u8] {
 
 fun crypt_ctr(g: GCM, nonce: list[u8], input: list[u8]): list[u8] {
     let out = list_fill(input.len, u8(0))
+    if g.hardware && input.len >= 16 {
+        let initial = counter_block(nonce, 2)
+        let whole = input.len / 16
+        aesni_ctr_bulk(initial.data, g.keys.data, input.data, out.data, whole)
+        if whole * 16 == input.len { ret out }
+        let last = encrypt_block(g.keys, counter_block(nonce, whole + 2), true)
+        for i in whole * 16..input.len { out[i] = u8(i64(input[i]) ^ i64(last[i - whole * 16])) }
+        ret out
+    }
     for block in 0..(input.len + 15) / 16 {
         let ks = encrypt_block(g.keys, counter_block(nonce, block + 2), g.hardware)
         let at = block * 16

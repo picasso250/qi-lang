@@ -630,6 +630,7 @@ fun emit_asm_feature_dispatch(e: EmitterState, fn: AstFunDef): i64 {
             if choice.feature == "avx2" { bit = 2 }
             if choice.feature == "aes" { bit = 4 }
             if choice.feature == "pclmul" { bit = 8 }
+            if choice.feature == "aesgcm" { bit = 16 }
             emit_mov(e, "rax", "[_qi_cpu_features]")
             emit_inst(e, "and rax, " + itoa(bit))
             emit_inst(e, "cmp rax, 0")

@@ -1,5 +1,10 @@
 import "../core"
 
+asm "./force_caps.asm"
+fun force_aes_caps(mask: i64): void
+asm "./force_caps.asm"
+fun read_aes_caps(): i64
+
 fun from_hex(text: str): list[u8] {
     assert(text.len % 2 == 0)
     let out: list[u8] = []
@@ -80,9 +85,18 @@ fun main(): void {
     println("FIPS 197 AES-128 block: OK")
     check_gcm(false)
     if core.accelerated() {
+        let detected = read_aes_caps()
         let hardware = core.encrypt_block(schedule, block, true)
         assert(hexdigest(hardware) == hexdigest(actual), "AES-NI wrong block")
         println("Qi AES-NI independently encoded block: OK")
         check_gcm(true)
+        if (detected & 16) != 0 {
+            for mask in [4, 12, 20, 28] {
+                force_aes_caps(mask)
+                check_gcm(true)
+            }
+            force_aes_caps(detected)
+            println("AES-GCM capability masks 4/12/20/28: checked")
+        }
     } else { println("AES-NI unavailable (pure Qi only)") }
 }

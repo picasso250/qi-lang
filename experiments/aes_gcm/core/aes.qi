@@ -6,6 +6,9 @@ fun aes_ni_available(): i64 { ret 0 }
 asm "./aesni_block.asm"
 fun aesni_block(input: i64, round_keys: i64, output: i64): void
 
+asm "./aesni_ctr_bulk.asm"
+fun aesni_ctr_bulk(counter: i64, keys: i64, src: i64, dst: i64, blocks: i64): void
+
 pub fun accelerated(): bool { ret aes_ni_available() != 0 }
 
 fun xtime(a: i64): i64 {

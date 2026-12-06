@@ -102,6 +102,15 @@ def main() -> None:
             "    aesenc xmm8, xmm9",
             "    aesenclast xmm8, xmm9",
             "    pclmulqdq xmm8, xmm9, 17",
+            "    pand xmm0, xmm1",
+            "    por xmm0, xmm1",
+            "    psrlw xmm1, 4",
+            "    psllw xmm1, 4",
+            "    psrldq xmm1, 8",
+            "    pslldq xmm1, 8",
+            "    bswap r10d",
+            "    shl r11, 7",
+            "    shr r11, 63",
             "    ret",
         ]) + chr(10), encoding="utf-8")
         op_qi = tmp / "crypto_opcodes.qi"
@@ -111,7 +120,7 @@ def main() -> None:
         ]) + chr(10), encoding="utf-8")
         crypto_exe = tmp / "crypto_opcodes.exe"
         ok("build", "-o", crypto_exe, op_qi)
-        expected = bytes.fromhex("66 45 0f ef c1 66 45 0f 38 dc c1 66 45 0f 38 dd c1 66 45 0f 3a 44 c1 11 c3")
+        expected = bytes.fromhex("66 45 0f ef c1 66 45 0f 38 dc c1 66 45 0f 38 dd c1 66 45 0f 3a 44 c1 11 66 0f db c1 66 0f eb c1 66 0f 71 d1 04 66 0f 71 f1 04 66 0f 73 d9 08 66 0f 73 f9 08 41 0f ca 49 c1 e3 07 49 c1 eb 3f c3")
         assert expected in crypto_exe.read_bytes(), "AES-NI/PCLMUL opcode bytes differ from Intel reference"
 
         # One guarded candidate is valid and may use a standalone Qi fallback.
@@ -126,7 +135,7 @@ def main() -> None:
             p = subprocess.run([str(single_exe)], capture_output=True, timeout=10)
             assert p.returncode == 0, (p.stdout, p.stderr)
 
-    print("PASS asm dispatch: 8 forced capability masks, 5th argument ABI, shared variant files, PE/ELF, fmt/doc, legacy parity, 11 diagnostics", flush=True)
+    print("PASS asm dispatch: 12 forced capability masks, 5th argument ABI, shared variant files, PE/ELF, fmt/doc, legacy parity, 11 diagnostics", flush=True)
 
 if __name__ == "__main__":
     main()
