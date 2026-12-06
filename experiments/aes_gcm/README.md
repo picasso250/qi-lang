@@ -8,6 +8,7 @@ Components:
 - `verify/main.qi`: FIPS 197 single-block and NIST GCM vectors, with both pure Qi and hardware mode, plus ciphertext/AAD/tag tampering tests. On an AES-GCM-capable host it forcibly masks CPU features (4/12/20/28) to verify both full hardware and mixed hardware/fallback paths.
 - `oracle/main.qi`, `go_oracle.go`, `check_oracle.py`: 125 deterministic randomized/boundary cross-checks (including the 63/64/65 and 127/128/129 byte boundaries and AAD longer than four blocks) of the entire ciphertext + tag against Go's public API.
 - `bench/main_windows.qi`, `go_bench.go`, `bench_compare.py`: alternating run order, 7 trials, per-implementation calibration, equal payload/AAD/nonce and median throughput; raw durations written to `build/aes-gcm-bench/measurements.json`.
+- `profile/main_windows.qi`, `core/profile.qi`, `profile_compare.py`: separate CTR, GHASH, tag, Seal, allocation, copy and append benchmarks; 7 randomized-start/rotating-order measurements per payload. These diagnostics are experiment-only, not crypto library APIs.
 
 From the repository root (Windows, Qi, Go installed):
 
@@ -16,6 +17,7 @@ From the repository root (Windows, Qi, Go installed):
 ./build/aes_gcm_verify.exe
 python experiments/aes_gcm/check_oracle.py
 python experiments/aes_gcm/bench_compare.py
+python experiments/aes_gcm/profile_compare.py
 ```
 
 ## Results, Ryzen 5 6600H, Go 1.25.6, 2026-12-06
@@ -25,34 +27,61 @@ The Go program calls only the public `crypto/aes`/`crypto/cipher` API; no Go
 algorithm or assembly implementation was read or translated. Both programs
 hash identical plaintext, AAD, keys and nonces and compare 128-bit tags.
 
-| Payload | Prior Qi bulk | Independent 4-way Qi | Go stdlib | Qi improvement | Qi / Go |
+| Payload | Prior Qi four-way | Qi one-allocation Seal | Go stdlib | Qi improvement | Qi / Go |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| 1 KiB | 250.9 | **344.1** | 2508.7 | 1.37x | 13.72% |
-| 16 KiB | 367.5 | **506.7** | 3391.0 | 1.38x | 14.94% |
-| 1 MiB | 199.0 | **234.0** | 3590.9 | 1.18x | 6.52% |
+| 1 KiB | 344.1 | **501.7** | 2543.9 | 1.46x | 19.72% |
+| 16 KiB | 506.7 | **944.2** | 3389.8 | 1.86x | 27.85% |
+| 1 MiB | 234.0 | **881.8** | 3645.3 | 3.77x | 24.19% |
 
-The earlier first version scored only 16.2/16.2/11.9 MiB/s for these sizes;
-independent four-way batching is roughly 20-31x faster, depending on size.
-Performance is still nowhere close to parity with Go, especially at 1 MiB.
-The two default bulk loops are **separate**: one does four-way AES-CTR, the
-other four-way GHASH. Their computations are not interleaved together.
+**Key profiling discovery:** the former `seal` allocated `N` bytes, wrote its
+ciphertext, then `extend`-appended the 16-byte tag. That caused an extra large
+ciphertext copy/grow. It now allocates `N+16` once, writes ciphertext directly
+into the first `N` bytes, temporarily exposes only those `N` bytes for GHASH,
+then stores the 16-byte tag in the already allocated tail. No GPU, new
+CPU instructions or Qi language changes were required.
 
-A prototype **fusing** the AES and GHASH passes in a single four-block ASM
-loop was tested with the same vectors and oracle. It was **slower** than the
-separate four-way implementation (about 288.4, 455.6, 221.5 MiB/s at the
-three payload sizes before Karatsuba). It was reverted rather than shipped as
-an alleged improvement; only its raw benchmark observations were archived.
-The prototype source itself was not retained, so that negative comparison is
-exploratory and not reproducible from this commit alone.
+Earlier stages: original first version 16.2/16.2/11.9 MiB/s; prior batch
+250.9/367.5/199.0 MiB/s; independent four-way pipelines
+344.1/506.7/234.0 MiB/s. The final implementation therefore delivers
+large end-to-end improvements but **does not match Go**. It is not yet
+suitable for production cryptography.
 
-Reproducible raw samples: `measurements_2026-12-06_bulk.json` (prior),
-`measurements_2026-12-06_quad.json` (current), and
-`measurements_2026-12-06_fused4.json` (exploratory fusion, source not retained).
-Repetition counts were calibrated separately to gather stable per-program
-elapsed times; throughput is bytes per repetition divided by time.
+Component instrumentation isolates AES-CTR, GHASH-only, authentication tag,
+full Seal, output allocation, Qi byte-wise copy and 16-byte append in
+independent timed loops.
 
-Benchmarking repeats a nonce with *identical input* only for controlled,
-reproducible measurements; never copy this practice into deployed systems.
+| Isolated operation, 1 MiB input | Throughput (MiB/s) |
+| --- | ---: |
+| AES-CTR | 1,110 |
+| GHASH (including AAD/length block) | 4,989 |
+| Authentication tag | 4,997 |
+| Full Seal | 878 |
+| Allocate + zero-fill | 3,037 |
+| Qi byte-by-byte copy | 351 |
+| Allocate, then extend by 16 bytes | 541 |
+
+This explains why optimizing GHASH alone had diminishing returns: the old
+end-to-end path unnecessarily grew and copied an entire ciphertext, whereas
+the revised path is now dominated by AES-CTR and the remaining allocations. Its results are not additive in general (e.g.,
+allocations/cache/GC differ), but clearly distinguish instruction throughput
+from buffer-management overhead. The current bottleneck is predominantly CTR
+and memory handling rather than GHASH on this Ryzen 5 6600H.
+
+Raw samples:
+- `measurements_2026-12-06_quad.json` — previous four-way implementation.
+- `measurements_2026-12-06_single_alloc.json` — current Seal against Go.
+- `measurements_2026-12-06_components_after.json` — individual Qi components,
+  including an isolated 16-byte append benchmark.
+
+An exploratory fusion of AES-CTR and GHASH into one four-block loop was slower
+(288.4/455.6/221.5 MiB/s) than the separate four-way loops before Karatsuba.
+Its raw measurements (`measurements_2026-12-06_fused4.json`) were retained,
+but its prototype source was not; that negative comparison is not independently
+reproducible from this commit alone.
+
+Both Qi and Go repeat a nonce with *identical input* for controlled,
+reproducible benchmarking only. Never reuse a (key, nonce) pair across
+different plaintexts or AAD in real systems.
 
 ## Security limitations
 

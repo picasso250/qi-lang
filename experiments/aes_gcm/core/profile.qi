@@ -1,0 +1,19 @@
+# Experimental timing accessors; no code or parameters are used in production.
+pub fun profile_ctr(g: GCM, nonce: list[u8], input: list[u8]): list[u8] {
+    ret crypt_ctr(g, nonce, input)
+}
+
+pub fun profile_ghash(g: GCM, aad: list[u8], ciphertext: list[u8]): list[u8] {
+    let h = GF128 { hi: g.h_hi, lo: g.h_lo }
+    let mac = ghash(h, g.clmul, g.powers, g.masks, aad, ciphertext)
+    let output = list_fill(16, u8(0))
+    for i in 0..8 {
+        output[i] = u8((mac.hi >> (56 - 8 * i)) & 255)
+        output[8 + i] = u8((mac.lo >> (56 - 8 * i)) & 255)
+    }
+    ret output
+}
+
+pub fun profile_tag(g: GCM, nonce: list[u8], aad: list[u8], ciphertext: list[u8]): list[u8] {
+    ret tag(g, nonce, aad, ciphertext)
+}

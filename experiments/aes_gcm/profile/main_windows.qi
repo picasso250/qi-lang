@@ -1,0 +1,49 @@
+import "../core"
+import "std/fs"
+import "std/os"
+
+extern "kernel32.dll" fun QueryPerformanceCounter(p: i64): i64
+extern "kernel32.dll" fun QueryPerformanceFrequency(p: i64): i64
+
+fun main(): void {
+    let args = os.args()
+    assert(args.len == 4, "usage: profile.exe mode input-file iterations")
+    let mode = args[1]
+    assert(mode == "ctr" || mode == "ghash" || mode == "tag" || mode == "seal" || mode == "alloc" || mode == "copy" || mode == "append", "unknown profile mode")
+    let data = fs.read(args[2]) ?? panic("cannot open input")
+    let n = parse_i64(args[3]) ?? panic("invalid iteration count")
+    assert(n > 0)
+    let key: list[u8] = []
+    let nonce: list[u8] = []
+    for i in 0..16 { push(key, u8(i * 11 + 7)) }
+    for i in 0..12 { push(nonce, u8(i * 13 + 9)) }
+    let aad = bytes("qi-independent-aes-gcm")
+    let g = core.new_gcm(key, true)
+    let suffix = list_fill(16, u8(0))
+    let result: list[u8] = []
+    let started = list_fill(1, 0)
+    let stopped = list_fill(1, 0)
+    let freq = list_fill(1, 0)
+    assert(QueryPerformanceFrequency(freq.data) != 0)
+    assert(QueryPerformanceCounter(started.data) != 0)
+    for k in 0..n {
+        if mode == "ctr" { result = core.profile_ctr(g, nonce, data) }
+        if mode == "ghash" { result = core.profile_ghash(g, aad, data) }
+        if mode == "tag" { result = core.profile_tag(g, nonce, aad, data) }
+        if mode == "seal" { result = core.seal(g, nonce, aad, data) }
+        if mode == "alloc" { result = list_fill(data.len, u8(0)) }
+        if mode == "copy" {
+            result = list_fill(data.len, u8(0))
+            for i in 0..data.len { result[i] = data[i] }
+        }
+        if mode == "append" {
+            result = list_fill(data.len, u8(0))
+            extend(result, suffix)
+        }
+    }
+    assert(QueryPerformanceCounter(stopped.data) != 0)
+    let ns = (stopped[0] - started[0]) * 1000000000 / freq[0]
+    assert(result.len > 0, "missing result")
+    println("result=" + itoa(result.len) + "," + itoa(i64(result[0])) + "," + itoa(i64(result[result.len - 1])))
+    println("elapsed_ns=" + itoa(ns))
+}
