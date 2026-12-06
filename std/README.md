@@ -30,6 +30,25 @@ not a separate documentation database. Function bodies and private declarations
 are omitted. `qi doc` is a parse-level API view, not a substitute for `qi check`
 or runtime tests. For details, read the shipped `std/` source directly.
 
+## `std/io`: synchronous byte streams
+
+`Reader { read: fun(list[u8]): !i64 }` and
+`Writer { write: fun(slice[u8]): !i64 }` use ordinary Qi function values;
+no implicit conversion, interface, trait, or new language type is involved.
+
+Nonempty reads return 0 at EOF, or a count within the buffer length. A short
+read is not necessarily EOF. Writers may short-write; `write_all` rejects zero
+progress. `read_exact` reports `UnexpectedEof`. `read_all` requires a byte limit
+and consumes at most one byte beyond it to detect oversize input. `copy` uses a
+64 KiB buffer. Errors propagate unchanged; partially completed I/O is not
+rolled back. A reader/writer must not retain buffers or change their lengths.
+
+Adapters: `memory_reader` (snapshot), `memory_writer` (append to caller's
+list), `stdin`, `tcp_reader`/`tcp_writer` (borrow an existing stream), and
+`file_reader`/`file_appender` (path-based, reopen per operation, no snapshot or
+durability guarantee). Adapters do not close resources. Do not use a borrowed
+TCP adapter after closing the underlying stream. No concurrency guarantees.
+
 ## `std/fs`: incremental file I/O
 
 | API | Result | Notes |

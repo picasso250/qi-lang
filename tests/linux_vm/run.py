@@ -168,6 +168,7 @@ def standard_sources(work: Path) -> list[tuple[str, Path, bytes]]:
         ("generics_queue", ROOT / "tests/generics/queue.qi", b"QI_GENERIC_QUEUE_OK"),
         ("generics_nested", ROOT / "tests/generics/nested.qi", b"QI_GENERIC_NESTED_OK"),
         ("os_linux_vm", ROOT / "tests/stdlib/os_linux_vm.qi", b"QI_OS_LINUX_VM_OK"),
+        ("io_stream", ROOT / "tests/stdlib/io_stream.qi", b"QI_IO_STREAM_OK"),
         ("strings_time", ROOT / "tests/stdlib/strings_time.qi", b"QI_STRINGS_TIME_OK"),
         ("fs_incremental", ROOT / "tests/stdlib/fs_incremental.qi", b"QI_FS_INCREMENTAL_OK"),
         ("fs_checked", ROOT / "tests/stdlib/checked_linux_vm.qi", b"QI_FS_LINUX_CHECKED_OK"),

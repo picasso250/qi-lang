@@ -1,0 +1,166 @@
+# Synchronous byte streams: explicit function values, no language interfaces.
+# Readers accept nonempty mutable buffers; 0 means EOF. Writers may short-write.
+# The source/sink owns its resources; adapters borrow them and never close them.
+import "std/os"
+import "std/net"
+import "std/fs"
+
+pub type Reader {
+    read: fun(list[u8]): !i64
+}
+
+pub type Writer {
+    write: fun(slice[u8]): !i64
+}
+
+pub enum Error {
+    InvalidCount
+    InvalidLimit
+    UnexpectedEof
+    ZeroProgress
+    LimitExceeded
+}
+
+pub fun (e: Error) message(): str {
+    ret match e {
+        Error.InvalidCount => "stream returned an invalid byte count"
+        Error.InvalidLimit => "invalid stream size limit"
+        Error.UnexpectedEof => "unexpected end of stream"
+        Error.ZeroProgress => "writer made no progress"
+        Error.LimitExceeded => "stream size limit exceeded"
+    }
+}
+
+pub fun read_into(src: Reader, buf: list[u8]): !i64 {
+    if buf.len == 0 { ret 0 }
+    let action = src.read
+    let n = action(buf)?
+    if n < 0 || n > buf.len { err Error.InvalidCount }
+    ret n
+}
+
+pub fun write_all(dst: Writer, data: slice[u8]): !void {
+    let action = dst.write
+    let pos = 0
+    for pos < data.len {
+        let n = action(data[pos..])?
+        if n < 0 || n > data.len-pos { err Error.InvalidCount }
+        if n == 0 { err Error.ZeroProgress }
+        pos += n
+    }
+    ret
+}
+
+# Fill exactly, or fail; a failure may leave part of buf changed.
+pub fun read_exact(src: Reader, buf: list[u8]): !void {
+    let pos = 0
+    let scratch = list_fill(65536, u8(0))
+    for pos < buf.len {
+        let nmax = buf.len-pos
+        if nmax > 65536 { nmax = 65536 }
+        scratch.len = nmax
+        let n = read_into(src, scratch)?
+        if n == 0 { err Error.UnexpectedEof }
+        for i in 0..n { buf[pos+i] = scratch[i] }
+        pos += n
+    }
+    ret
+}
+
+# Read through EOF up to max_bytes; consume at most one extra byte to detect
+# oversize input. Empty streams are valid even when max_bytes is zero.
+pub fun read_all(src: Reader, max_bytes: i64): !list[u8] {
+    if max_bytes < 0 { err Error.InvalidLimit }
+    let out: list[u8] = []
+    let buf = list_fill(65536, u8(0))
+    for true {
+        let remaining = max_bytes-out.len
+        buf.len = 65536
+        if remaining < 65536 { buf.len = remaining+1 }
+        let n = read_into(src, buf)?
+        if n == 0 { ret out }
+        if n > remaining { err Error.LimitExceeded }
+        for i in 0..n { push(out, buf[i]) }
+    }
+    ret out
+}
+
+# Copy through EOF with bounded working memory. On error the sink may contain
+# a partial result. No automatic retries of failed reads/writes.
+pub fun copy(dst: Writer, src: Reader): !i64 {
+    let buf = list_fill(65536, u8(0))
+    let total = 0
+    for true {
+        let n = read_into(src, buf)?
+        if n == 0 { ret total }
+        if total > 9223372036854775807-n { err Error.LimitExceeded }
+        write_all(dst, buf[0..n])?
+        total += n
+    }
+    ret total
+}
+
+type Cursor {
+    pos: i64
+}
+
+# Snapshot input so later mutation by the caller cannot change the stream.
+pub fun memory_reader(data: slice[u8]): Reader {
+    let input: list[u8] = []
+    for b in data { push(input, b) }
+    let cursor = Cursor { pos: 0 }
+    ret Reader { read: fun(buf: list[u8]): !i64 {
+        let n = input.len-cursor.pos
+        if n > buf.len { n = buf.len }
+        for i in 0..n { buf[i] = input[cursor.pos+i] }
+        cursor.pos += n
+        ret n
+    } }
+}
+
+# Appends to an existing mutable list. Callers own that list.
+pub fun memory_writer(out: list[u8]): Writer {
+    ret Writer { write: fun(data: slice[u8]): !i64 {
+        for b in data { push(out, b) }
+        ret data.len
+    } }
+}
+
+pub fun stdin(): Reader {
+    ret Reader { read: os.read_stdin_into }
+}
+
+pub fun tcp_reader(stream: net.TcpStream): Reader {
+    ret Reader { read: fun(buf: list[u8]): !i64 { ret stream.read(buf) } }
+}
+
+pub fun tcp_writer(stream: net.TcpStream): Writer {
+    ret Writer { write: fun(data: slice[u8]): !i64 { ret stream.write_some(data) } }
+}
+
+# Path-based adapter for ordinary files. Reopens on each read_at; no snapshot,
+# no retained handle. EOF is terminal for this Reader once observed.
+pub fun file_reader(path: str): Reader {
+    let cursor = Cursor { pos: 0 }
+    ret Reader { read: fun(buf: list[u8]): !i64 {
+        if cursor.pos < 0 || buf.len == 0 { ret 0 }
+        let chunk = fs.read_at(path, cursor.pos, buf.len)?
+        if chunk.len == 0 {
+            cursor.pos = -1
+            ret 0
+        }
+        for i in 0..chunk.len { buf[i] = chunk[i] }
+        cursor.pos += chunk.len
+        ret chunk.len
+    } }
+}
+
+# Appends each chunk to a path, creating it on the first nonempty write.
+# No retained handle, truncate, flush or durability guarantee.
+pub fun file_appender(path: str): Writer {
+    ret Writer { write: fun(data: slice[u8]): !i64 {
+        let chunk: list[u8] = []
+        for b in data { push(chunk, b) }
+        ret fs.append(path, chunk)
+    } }
+}

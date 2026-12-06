@@ -20,7 +20,7 @@ COMPILER = ROOT / 'build' / ('qi.exe' if sys.platform.startswith('win') else 'qi
 SOURCES = ('std/fs/fs.qi', 'std/os/os.qi', 'std/os/os_windows.qi',
            'std/os/os_linux.qi', 'std/bytes/bytes.qi', 'std/flag/flag.qi', 'std/net/net.qi',
            'std/encoding/csv/csv.qi', 'std/encoding/base64/base64.qi',
-           'std/encoding/json/json.qi', 'std/strings/strings.qi', 'std/time/time.qi')
+           'std/encoding/json/json.qi', 'std/strings/strings.qi', 'std/time/time.qi', 'std/io/io.qi')
 
 
 class Document(HTMLParser):
@@ -85,9 +85,9 @@ def main() -> None:
     doc.feed(source)
     assert not doc.duplicate_ids, doc.duplicate_ids
     assert set(doc.fragment_targets).issubset(doc.ids), set(doc.fragment_targets) - doc.ids
-    for package in ('fs', 'os', 'bytes', 'net', 'flag', 'csv', 'base64', 'json', 'strings', 'time'):
+    for package in ('fs', 'os', 'bytes', 'net', 'flag', 'csv', 'base64', 'json', 'strings', 'time', 'io'):
         assert package in doc.ids, package
-    print('PASS docs HTML: offline, responsive, 10 packages and valid anchors')
+    print('PASS docs HTML: offline, responsive, 11 packages and valid anchors')
 
     # Check in both directions: newly exported APIs must appear in the docs,
     # and documentation must not retain signatures removed from source.

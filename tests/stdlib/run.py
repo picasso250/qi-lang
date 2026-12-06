@@ -35,6 +35,15 @@ def main() -> None:
                 assert run.stdout == b"QI_STDLIB_PROTOTYPE_OK\n", run.stdout
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as directory:
         for target in ('windows', 'linux'):
+            binary = Path(directory) / ('io-stream.exe' if target == 'windows' else 'io-stream')
+            proc = subprocess.run([str(compiler), 'build', '--target', target, '-o', str(binary), str(SRC.with_name('io_stream.qi'))], cwd=ROOT, capture_output=True, timeout=60)
+            assert proc.returncode == 0, (target, proc.stdout, proc.stderr)
+            if target == host:
+                run = subprocess.run([str(binary)], cwd=ROOT, capture_output=True, timeout=30)
+                assert run.returncode == 0 and run.stdout.strip() == b'QI_IO_STREAM_OK', (run.returncode, run.stdout, run.stderr)
+        print('PASS io: closure adapters, short reads/writes, bounds, errors, memory/file/TCP streams')
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as directory:
+        for target in ('windows', 'linux'):
             binary = Path(directory) / ('fs-incremental.exe' if target == 'windows' else 'fs-incremental')
             proc = subprocess.run([str(compiler), 'build', '--target', target, '-o', str(binary), str(SRC.with_name('fs_incremental.qi'))],
                                   cwd=ROOT, capture_output=True, text=True, timeout=60)

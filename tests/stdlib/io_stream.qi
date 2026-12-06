@@ -1,0 +1,110 @@
+import "std/io"
+import "std/fs"
+import "std/os"
+import "std/net"
+
+enum Failure { Broken }
+type State { pos: i64 }
+
+fun short_reader(text: str): io.Reader {
+    let state = State { pos: 0 }
+    ret io.Reader { read: fun(buf: list[u8]): !i64 {
+        if state.pos >= text.len { ret 0 }
+        buf[0] = text[state.pos]
+        state.pos += 1
+        ret 1
+    } }
+}
+
+fun fail(where: str, code: i64): void {
+    panic(where + ":" + itoa(code))
+}
+fun enable_loopback(): void {
+    # socket(AF_INET, SOCK_DGRAM, 0) for network-interface ioctl.
+    let fd = syscall(41, 2, 2, 0)
+    if fd < 0 { fail("ioctl_socket", fd) }
+    # struct ifreq: char ifr_name[16], short ifr_flags at offset 16.
+    let ifr: list[u8] = list_fill(40, u8(0))
+    ifr[0] = 'l'
+    ifr[1] = 'o'
+    # SIOCGIFFLAGS: preserve existing interface flags before setting IFF_UP.
+    let read_flags = syscall(16, fd, 0x8913, ifr.data)
+    if read_flags < 0 { fail("SIOCGIFFLAGS", read_flags) }
+    if (i64(ifr[16]) & 1) == 0 {
+        ifr[16] = u8(i64(ifr[16]) | 1)
+        let set_flags = syscall(16, fd, 0x8914, ifr.data)
+        if set_flags < 0 { fail("SIOCSIFFLAGS", set_flags) }
+    }
+    syscall(3, fd)
+}
+
+
+fun main(): void {
+    if host_os() == "linux" { enable_loopback() }
+    let input = bytes("hello 世界")
+    let reader = io.memory_reader(input[..])
+    input[0] = u8(0)
+    let out = io.read_all(reader, 20) ?? panic("read")
+    assert(str_new(out.data, out.len) == "hello 世界")
+    let empty: list[u8] = []
+    assert((io.read_all(io.memory_reader(empty[..]), 0) ?? panic("empty")).len == 0)
+    let exact = list_fill(5, u8(0))
+    io.read_exact(short_reader("abcde"), exact) ?? panic("exact")
+    assert(str_new(exact.data, exact.len) == "abcde")
+    match io.read_exact(short_reader("abc"), exact) {
+        ok(_) => panic("unexpected success")
+        err(e) => assert(e.as(io.Error) == some(io.Error.UnexpectedEof))
+    }
+    match io.read_all(short_reader("abc"), 2) {
+        ok(_) => panic("limit")
+        err(e) => assert(e.as(io.Error) == some(io.Error.LimitExceeded))
+    }
+    assert((io.read_all(short_reader("abc"), 3) ?? panic("exact limit")).len == 3)
+    let output: list[u8] = []
+    let writer = io.Writer { write: fun(data: slice[u8]): !i64 {
+        push(output, data[0])
+        ret 1
+    } }
+    assert((io.copy(writer, short_reader("abcde")) ?? panic("copy")) == 5)
+    assert(str_new(output.data, output.len) == "abcde")
+    let broken = io.Reader { read: fun(buf: list[u8]): !i64 { err Failure.Broken } }
+    match io.read_all(broken, 10) {
+        ok(_) => panic("failure lost")
+        err(e) => assert(e.is(Failure))
+    }
+    let bad = io.Reader { read: fun(buf: list[u8]): !i64 { ret buf.len+1 } }
+    match io.read_into(bad, exact) {
+        ok(_) => panic("invalid count")
+        err(e) => assert(e.as(io.Error) == some(io.Error.InvalidCount))
+    }
+    let stalled = io.Writer { write: fun(data: slice[u8]): !i64 { ret 0 } }
+    match io.write_all(stalled, exact[..]) {
+        ok(_) => panic("stalled")
+        err(e) => assert(e.as(io.Error) == some(io.Error.ZeroProgress))
+    }
+    let dir = "build"
+    if !fs.is_dir(dir) { dir = "/" }
+    let path = dir + "/qi-io-" + itoa(os.pid())
+    let data = list_fill(160000, u8(0))
+    for i in 0..data.len { data[i] = u8(i%251) }
+    let sink = io.file_appender(path)
+    assert((io.copy(sink, io.memory_reader(data[..])) ?? panic("write file")) == data.len)
+    let memory: list[u8] = []
+    assert((io.copy(io.memory_writer(memory), io.file_reader(path)) ?? panic("read file")) == data.len)
+    assert(memory.len == data.len)
+    for i in 0..memory.len { assert(memory[i] == data[i]) }
+    fs.remove(path) ?? panic("remove")
+    # Real loopback TCP: transfer via adapters; resource ownership stays explicit.
+    let listener = net.listen("127.0.0.1", 0) ?? panic("listen")
+    let port = listener.local_port() ?? panic("port")
+    let client = net.connect("127.0.0.1", port) ?? panic("connect")
+    let peer = listener.accept() ?? panic("accept")
+    let message = bytes("tcp stream")
+    io.write_all(io.tcp_writer(client), message[..]) ?? panic("send")
+    client.close() ?? panic("close client")
+    let got = io.read_all(io.tcp_reader(peer), 100) ?? panic("recv")
+    assert(str_new(got.data, got.len) == "tcp stream")
+    peer.close() ?? panic("close peer")
+    listener.close() ?? panic("close listener")
+    println("QI_IO_STREAM_OK")
+}
