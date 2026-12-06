@@ -1,0 +1,28 @@
+# Byte-oriented UTF-8 string utilities. No locale or Unicode case folding.
+pub fun compare(a: str, b: str): i64 {
+    let n = a.len
+    if b.len < n { n = b.len }
+    for i in 0..n {
+        if a[i] < b[i] { ret -1 }
+        if a[i] > b[i] { ret 1 }
+    }
+    if a.len < b.len { ret -1 }
+    if a.len > b.len { ret 1 }
+    ret 0
+}
+
+pub fun lower_ascii(text: str): str {
+    let out = bytes(text)
+    for i in 0..out.len {
+        if out[i] >= 'A' && out[i] <= 'Z' { out[i] = u8(i64(out[i]) + 32) }
+    }
+    ret str_new(out.data, out.len)
+}
+
+pub fun upper_ascii(text: str): str {
+    let out = bytes(text)
+    for i in 0..out.len {
+        if out[i] >= 'a' && out[i] <= 'z' { out[i] = u8(i64(out[i]) - 32) }
+    }
+    ret str_new(out.data, out.len)
+}

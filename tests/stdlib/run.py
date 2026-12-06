@@ -43,6 +43,9 @@ def main() -> None:
                 run = subprocess.run([str(binary)], cwd=ROOT, capture_output=True, timeout=30)
                 assert run.returncode == 0 and run.stdout == b'QI_FS_INCREMENTAL_OK\n', (run.returncode, run.stdout, run.stderr)
         print('PASS fs incremental: stat/append/read_at/rename, UTF-8 path, EOF, errors, replacement')
+    strings_time = subprocess.run([sys.executable, str(SRC.with_name('strings_time_run.py'))], cwd=ROOT, capture_output=True, text=True, timeout=180)
+    assert strings_time.returncode == 0, (strings_time.stdout, strings_time.stderr)
+    print(strings_time.stdout.strip())
     checked = subprocess.run([sys.executable, str(Path(__file__).with_name('checked_run.py'))],
                              cwd=ROOT, capture_output=True, text=True, timeout=90)
     assert checked.returncode == 0, (checked.stdout, checked.stderr)

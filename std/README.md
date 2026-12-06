@@ -45,6 +45,19 @@ handle API. Metadata does not guarantee unchanged content. `read_at` opens the
 path anew and provides no snapshot of concurrent changes. Concurrent append
 calls may interleave. `list_dir` returns entry names, not full paths.
 
+## `std/strings` and `std/time`
+
+`strings.compare(a, b)` returns -1, 0 or 1 by unsigned UTF-8 byte order.
+`lower_ascii` and `upper_ascii` change ASCII letters only and preserve other
+bytes. No locale, Unicode normalization or case folding.
+
+`time.now_ms()` returns UTC Unix wall-clock milliseconds. `parse_rfc3339(text)`
+requires an explicit Z/z or numeric offset and returns UTC milliseconds;
+fractions beyond three digits are truncated. `format_rfc3339(ms)` emits
+`YYYY-MM-DDTHH:MM:SS.mmmZ`. Gregorian years 0001..9999 only, no leap seconds,
+named time zones, DST, or locale-dependent formats. `-00:00` is interpreted as
+zero offset for instant conversion; no original offset metadata is retained.
+
 ## `std/process`: nonblocking child lifetime
 
 `import "std/process"` provides `spawn(executable, args)`,

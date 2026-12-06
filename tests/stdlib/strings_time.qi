@@ -1,0 +1,36 @@
+import "std/strings"
+import "std/time"
+
+fun main(): void {
+    assert(strings.compare("", "") == 0)
+    assert(strings.compare("a", "ab") == -1)
+    assert(strings.compare("ab", "a") == 1)
+    assert(strings.compare("a", "b") == -1)
+    assert(strings.compare("中", "文") == -1)
+    assert(strings.compare("中", "中") == 0)
+    assert(strings.lower_ascii("ABC-中文-Äz") == "abc-中文-Äz")
+    assert(strings.upper_ascii("abc-中文-äZ") == "ABC-中文-äZ")
+    assert(strings.lower_ascii("") == "")
+    assert((time.parse_rfc3339("1970-01-01T00:00:00Z") ?? panic("epoch")) == 0)
+    assert((time.parse_rfc3339("1970-01-01T08:00:00+08:00") ?? panic("offset")) == 0)
+    assert((time.parse_rfc3339("1969-12-31T23:59:59.9999Z") ?? panic("negative")) == -1)
+    assert((time.parse_rfc3339("1969-12-31T19:00:00-05:00") ?? panic("west")) == 0)
+    assert((time.parse_rfc3339("2000-02-29T00:00:00.1Z") ?? panic("leap")) == 951782400100)
+    assert((time.format_rfc3339(-1) ?? panic("negative format")) == "1969-12-31T23:59:59.999Z")
+    assert((time.format_rfc3339(-62135596800000) ?? panic("min")) == "0001-01-01T00:00:00.000Z")
+    assert((time.format_rfc3339(253402300799999) ?? panic("max")) == "9999-12-31T23:59:59.999Z")
+    for bad in ["", "2026-01-01", "0000-01-01T00:00:00Z", "1900-02-29T00:00:00Z", "2026-04-31T00:00:00Z", "2026-00-01T00:00:00Z", "2026-13-01T00:00:00Z", "2026-01-00T00:00:00Z", "2026-01-01T24:00:00Z", "2026-01-01T00:60:00Z", "2026-01-01T00:00:60Z", "2026-01-01T00:00:00.Z", "2026-01-01T00:00:00", "2026-01-01T00:00:00+24:00", "2026-01-01T00:00:00+01:60", "2026-01-01T00:00:00Zx", "0001-01-01T00:00:00+01:00", "9999-12-31T23:59:59-01:00"] {
+        match time.parse_rfc3339(bad) {
+            ok(_) => panic("accepted " + bad)
+            err(_) => {}
+        }
+    }
+    for bad in [-62135596800001, 253402300800000, -9223372036854775807, 9223372036854775807] {
+        match time.format_rfc3339(bad) {
+            ok(_) => panic("accepted out of range")
+            err(e) => assert(e.as(time.Error) == some(time.Error.OutOfRange))
+        }
+    }
+    assert((time.now_ms() ?? panic("clock")) > 0)
+    println("QI_STRINGS_TIME_OK")
+}

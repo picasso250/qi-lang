@@ -98,6 +98,8 @@
     <a class="pkg-link" data-pkg-link="flag" href="#flag"><span class="pkg-icon">flag</span><span class="pkg-info"><span class="pkg-name">flag</span><span class="pkg-desc">命令行参数</span></span></a>
     <a class="pkg-link" data-pkg-link="csv" href="#csv"><span class="pkg-icon">csv</span><span class="pkg-info"><span class="pkg-name">csv</span><span class="pkg-desc">CSV 读写</span></span></a>
     <a class="pkg-link" data-pkg-link="base64" href="#base64"><span class="pkg-icon">b64</span><span class="pkg-info"><span class="pkg-name">base64</span><span class="pkg-desc">Base64 编解码</span></span></a>
+    <a class="pkg-link" data-pkg-link="strings" href="#strings"><span class="pkg-icon">st</span><span class="pkg-info"><span class="pkg-name">strings</span><span class="pkg-desc">字符串</span></span></a>
+    <a class="pkg-link" data-pkg-link="time" href="#time"><span class="pkg-icon">ti</span><span class="pkg-info"><span class="pkg-name">time</span><span class="pkg-desc">日期时间</span></span></a>
     <a class="pkg-link" data-pkg-link="json" href="#json"><span class="pkg-icon">{ }</span><span class="pkg-info"><span class="pkg-name">json</span><span class="pkg-desc">JSON 解析与生成</span></span></a>
   </nav>
   <div class="side-bottom">适用于 <strong>Qi M9.7</strong> 的当前源码。接口尚未冻结。<div style="margin-top:9px"><a href="../std/README.md">标准库说明 ↗</a><br><a href="../README.md">项目首页 ↗</a></div></div>
@@ -718,6 +720,26 @@ fun main(): void {
     <p>URL 安全字母表（<code>-</code>、<code>_</code>）、无补位输入（Raw 模式）、MIME 76 列折行、流式编解码、文件读写、空白容忍模式、以及自定义字母表。需要这些时，请在本包之上做一次预处理，或先把输入规范化成标准带补位文本。</p>
   </section>
   <p class="footer">Qi · Standard Library / base64　 ·　 源码是最终依据。</p>
+</article>
+<article class="page" id="strings" data-package="strings">
+  <div class="breadcrumbs">qi <span>›</span> standard library <span>›</span> strings</div>
+  <div class="page-hero"><div class="eyebrow">PACKAGE REFERENCE</div><h1 class="package-title">strings <small>字符串</small></h1><p>UTF-8 字节序比较；仅 ASCII 大小写转换，不改变其他字节。</p></div>
+  <section class="doc-section"><h2>API 参考</h2>
+    <section class="api" id="strings-compare"><h3><a href="#strings-compare">compare</a></h3><div class="signature">pub fun compare(a: str, b: str): i64</div><div class="api-description"><p>按无符号字节字典序比较，返回 -1、0 或 1。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/strings/strings.qi#L2" target="_blank" rel="noopener">Source · std/strings/strings.qi:2</a></section>
+    <section class="api" id="strings-lower-ascii"><h3><a href="#strings-lower-ascii">lower-ascii</a></h3><div class="signature">pub fun lower_ascii(text: str): str</div><div class="api-description"><p>将 ASCII A–Z 转为小写，其余字节原样保留。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/strings/strings.qi#L14" target="_blank" rel="noopener">Source · std/strings/strings.qi:14</a></section>
+    <section class="api" id="strings-upper-ascii"><h3><a href="#strings-upper-ascii">upper-ascii</a></h3><div class="signature">pub fun upper_ascii(text: str): str</div><div class="api-description"><p>将 ASCII a–z 转为大写，其余字节原样保留。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/strings/strings.qi#L22" target="_blank" rel="noopener">Source · std/strings/strings.qi:22</a></section>
+  </section>
+</article>
+<article class="page" id="time" data-package="time">
+  <div class="breadcrumbs">qi <span>›</span> standard library <span>›</span> time</div>
+  <div class="page-hero"><div class="eyebrow">PACKAGE REFERENCE</div><h1 class="package-title">time <small>日期时间</small></h1><p>UTC Unix 毫秒；支持年份 0001–9999 的公历时间。无时区数据库、DST 或闰秒。</p></div>
+  <section class="doc-section"><h2>API 参考</h2>
+    <section class="api" id="time-error"><h3><a href="#time-error">error</a></h3><div class="signature">pub enum Error</div><div class="api-description"><p>InvalidTimestamp 或 OutOfRange。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/time/time.qi#L6" target="_blank" rel="noopener">Source · std/time/time.qi:6</a></section>
+    <section class="api" id="time-error-message"><h3><a href="#time-error-message">error-message</a></h3><div class="signature">pub fun (e: Error) message(): str</div><div class="api-description"><p>返回英文错误说明。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/time/time.qi#L11" target="_blank" rel="noopener">Source · std/time/time.qi:11</a></section>
+    <section class="api" id="time-now-ms"><h3><a href="#time-now-ms">now-ms</a></h3><div class="signature">pub fun now_ms(): !i64</div><div class="api-description"><p>UTC 墙上时钟毫秒，不是单调时钟。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/time/time.qi#L18" target="_blank" rel="noopener">Source · std/time/time.qi:18</a></section>
+    <section class="api" id="time-parse-rfc3339"><h3><a href="#time-parse-rfc3339">parse-rfc3339</a></h3><div class="signature">pub fun parse_rfc3339(text: str): !i64</div><div class="api-description"><p>要求显式 Z 或数字时区偏移；小数秒截断到毫秒。拒绝闰秒、无时区输入和越界日期。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/time/time.qi#L54" target="_blank" rel="noopener">Source · std/time/time.qi:54</a></section>
+    <section class="api" id="time-format-rfc3339"><h3><a href="#time-format-rfc3339">format-rfc3339</a></h3><div class="signature">pub fun format_rfc3339(unix_ms: i64): !str</div><div class="api-description"><p>固定 UTC 格式 YYYY-MM-DDTHH:MM:SS.mmmZ。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/time/time.qi#L105" target="_blank" rel="noopener">Source · std/time/time.qi:105</a></section>
+  </section>
 </article>
 <article class="page" id="json" data-package="json">
   <div class="breadcrumbs">qi <span>›</span> standard library <span>›</span> <span>json</span></div>

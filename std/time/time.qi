@@ -1,0 +1,127 @@
+# UTC Unix milliseconds and an intentionally bounded RFC3339 profile.
+# Proleptic Gregorian years 0001..9999; no leap seconds, named zones or DST.
+# Parse numeric offsets to UTC; discard sub-millisecond fractional precision.
+import "std/os"
+
+pub enum Error {
+    InvalidTimestamp
+    OutOfRange
+}
+
+pub fun (e: Error) message(): str {
+    ret match e {
+        Error.InvalidTimestamp => "invalid RFC3339 timestamp"
+        Error.OutOfRange => "timestamp outside supported Gregorian years 0001..9999"
+    }
+}
+
+pub fun now_ms(): !i64 {
+    ret os.unix_ms()
+}
+
+fun leap(year: i64): bool {
+    ret year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)
+}
+
+fun month_days(year: i64, month: i64): i64 {
+    if month == 2 {
+        if leap(year) { ret 29 }
+        ret 28
+    }
+    if month == 4 || month == 6 || month == 9 || month == 11 { ret 30 }
+    ret 31
+}
+
+# Number of days from 0001-01-01 to January 1 of year.
+fun year_start(year: i64): i64 {
+    let n = year - 1
+    ret n * 365 + n / 4 - n / 100 + n / 400
+}
+
+fun decimal_at(text: str, start: i64, count: i64): !i64 {
+    if start + count > text.len { err Error.InvalidTimestamp }
+    let value = 0
+    for i in start..start + count {
+        let b = text[i]
+        if b < '0' || b > '9' { err Error.InvalidTimestamp }
+        value = value * 10 + i64(b) - 48
+    }
+    ret value
+}
+
+# Millisecond precision. Require T/t and Z/z or an explicit numeric offset.
+# Accept arbitrary nonempty decimal fraction; truncate beyond 3 digits.
+pub fun parse_rfc3339(text: str): !i64 {
+    if text.len < 20 { err Error.InvalidTimestamp }
+    if text[4] != '-' || text[7] != '-' || (text[10] != 'T' && text[10] != 't') || text[13] != ':' || text[16] != ':' { err Error.InvalidTimestamp }
+    let year = decimal_at(text, 0, 4)?
+    let month = decimal_at(text, 5, 2)?
+    let day = decimal_at(text, 8, 2)?
+    let hour = decimal_at(text, 11, 2)?
+    let minute = decimal_at(text, 14, 2)?
+    let second = decimal_at(text, 17, 2)?
+    if year == 0 || month < 1 || month > 12 || day < 1 || day > month_days(year, month) || hour > 23 || minute > 59 || second > 59 { err Error.InvalidTimestamp }
+    let pos = 19
+    let ms = 0
+    if text[pos] == '.' {
+        pos += 1
+        let digits = 0
+        for pos < text.len && text[pos] >= '0' && text[pos] <= '9' {
+            if digits < 3 { ms = ms * 10 + i64(text[pos]) - 48 }
+            digits += 1
+            pos += 1
+        }
+        if digits == 0 { err Error.InvalidTimestamp }
+        for digits < 3 { ms *= 10
+            digits += 1
+        }
+    }
+    if pos >= text.len { err Error.InvalidTimestamp }
+    let offset = 0
+    if text[pos] == 'Z' || text[pos] == 'z' {
+        if pos + 1 != text.len { err Error.InvalidTimestamp }
+    } else {
+        if pos + 6 != text.len || (text[pos] != '+' && text[pos] != '-') || text[pos+3] != ':' { err Error.InvalidTimestamp }
+        let h = decimal_at(text, pos+1, 2)?
+        let m = decimal_at(text, pos+4, 2)?
+        if h > 23 || m > 59 { err Error.InvalidTimestamp }
+        offset = (h * 60 + m) * 60000
+        if text[pos] == '-' { offset = -offset }
+    }
+    let days = year_start(year) - year_start(1970) + day - 1
+    for m in 1..month { days += month_days(year, m) }
+    let value = days * 86400000 + hour * 3600000 + minute * 60000 + second * 1000 + ms - offset
+    if value < -62135596800000 || value >= 253402300800000 { err Error.OutOfRange }
+    ret value
+}
+
+fun padded(value: i64, width: i64): str {
+    let out = itoa(value)
+    for out.len < width { out = "0" + out }
+    ret out
+}
+
+# Canonical UTC, always YYYY-MM-DDTHH:MM:SS.mmmZ.
+pub fun format_rfc3339(unix_ms: i64): !str {
+    if unix_ms < -62135596800000 || unix_ms >= 253402300800000 { err Error.OutOfRange }
+    let days = unix_ms / 86400000
+    let rem = unix_ms % 86400000
+    if rem < 0 { days -= 1
+        rem += 86400000
+    }
+    let ordinal = days + year_start(1970)
+    let lo = 1
+    let hi = 10000
+    for hi - lo > 1 {
+        let mid = (lo + hi) / 2
+        if year_start(mid) <= ordinal { lo = mid } else { hi = mid }
+    }
+    let year = lo
+    let day = ordinal - year_start(year)
+    let month = 1
+    for day >= month_days(year, month) {
+        day -= month_days(year, month)
+        month += 1
+    }
+    ret padded(year,4) + "-" + padded(month,2) + "-" + padded(day+1,2) + "T" + padded(rem/3600000,2) + ":" + padded(rem/60000%60,2) + ":" + padded(rem/1000%60,2) + "." + padded(rem%1000,3) + "Z"
+}
