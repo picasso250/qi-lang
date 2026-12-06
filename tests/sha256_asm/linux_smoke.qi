@@ -1,7 +1,7 @@
-import "std/hash/sha256_shani"
+import "std/hash/sha256"
 
 fun main(): void {
-    let actual = sha256_shani.hex_digest(bytes("abc"))
+    let actual = sha256.hex_digest(bytes("abc"))
     let expected = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
     assert(actual == expected, "SHA-256 portable fallback")
     println("SHANI_LINUX_OK")

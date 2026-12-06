@@ -1,7 +1,7 @@
 # Native Qi SHA-NI / Go performance experiment
 
 Qi's own assembler now parses and encodes the **actual, readable x86-64
-instructions** in `std/hash/sha256_shani/sha256_shani.asm`: `sha256rnds2`,
+instructions** in `std/hash/sha256/sha256_shani.asm`: `sha256rnds2`,
 `sha256msg1/2`, `pshufb`, `pshufd`, `pblendw`, `palignr`,
 `movdqu`, `movdqa`, `paddd`, and high XMM registers. The SHA-256 assembly
 source uses no opaque `db` opcode blobs. **The Qi build needs no GCC, Go,

@@ -1,6 +1,6 @@
 import "std/fs"
 import "std/os"
-import "std/hash/sha256_shani"
+import "std/hash/sha256"
 
 fun main(): void {
     let args = os.args()
@@ -10,7 +10,7 @@ fun main(): void {
     let start = os.unix_ms() ?? panic("clock failed")
     let out: list[u8] = []
     for i in 0..n {
-        out = sha256_shani.digest(data)
+        out = sha256.digest(data)
     }
     let elapsed = (os.unix_ms() ?? panic("clock failed")) - start
     let digits = "0123456789abcdef"

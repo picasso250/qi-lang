@@ -26,6 +26,6 @@ for raw in src.splitlines():
     row=row.replace("[rip+.flip_mask]","[rel .flip_mask]").replace("[rip+.K256]","[rel .K256]")
     row=row.replace(".quad ", "dq ").replace(".long ", "dd ")
     lines.append(row)
-out=root/"std/hash/sha256_shani/sha256_shani.asm"
+out=root/"std/hash/sha256/sha256_shani.asm"
 out.write_text("\n".join(lines)+"\n",encoding="utf-8")
 print(f"Source: {len(lines)} lines, {out.stat().st_size} bytes; SHA mnemonics={sum('sha256' in x for x in lines)}; generated db={'    db ' in out.read_text()}")

@@ -1,6 +1,6 @@
 import "std/fs"
 import "std/os"
-import "std/hash/sha256_shani"
+import "std/hash/sha256"
 
 extern "kernel32.dll" fun QueryPerformanceCounter(ptr: i64): i64
 extern "kernel32.dll" fun QueryPerformanceFrequency(ptr: i64): i64
@@ -17,7 +17,7 @@ fun main(): void {
     assert(QueryPerformanceCounter(tick_start.data) != 0, "t0")
     let out: list[u8] = []
     for i in 0..n {
-        out = sha256_shani.digest(data)
+        out = sha256.digest(data)
     }
     assert(QueryPerformanceCounter(tick_end.data) != 0, "t1")
     let elapsed_ns = (tick_end[0] - tick_start[0]) * 1000000000 / frequency[0]
