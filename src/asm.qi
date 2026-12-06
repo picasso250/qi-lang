@@ -578,6 +578,19 @@ fun asm_effective_width(a: AsmOperand, b: AsmOperand): i64 {
 fun asm_emit_mov(image: ExeImage, dst: AsmOperand, src: AsmOperand): i64 {
     let width = asm_effective_width(dst, src)
     if dst.kind == 1 && src.kind == 2 {
+        # A 32-bit register write zero-extends; C7 /0 sign-extends imm32.
+        # Both preserve flags, unlike XOR-zeroing. Keep full imm64 otherwise.
+        if width == 64 && src.imm >= 0 && src.imm <= 4294967295 {
+            asm_rex(image, asm_rex_bits(32, 0, 0 - 1, dst.reg), 0)
+            asm_byte(image, 184 + (dst.reg & 7))
+            asm_u32(image, src.imm)
+            ret 0
+        }
+        if width == 64 && src.imm < 0 && src.imm >= 0 - 2147483648 {
+            asm_emit_opcode_rm(image, 199, 0, dst)
+            asm_u32(image, src.imm)
+            ret 0
+        }
         asm_rex(image, asm_rex_bits(width, 0, 0 - 1, dst.reg), asm_force_rex8(dst))
         if width == 8 {
             asm_byte(image, 176 + (dst.reg & 7))

@@ -14,7 +14,7 @@ Cold bootstrap requires only **Python 3.10+** (standard library only):
 
 ```powershell
 python build.py                                           # reuse frozen Stage 1 -> build/qi.exe (~1.3s)
-python verify.py                                          # prove byte-identical Stage 2 Gen 1 == Gen 2 fixed point
+python verify.py                                          # prove byte-identical Stage 2 Gen 2 == Gen 3 fixed point
 python test.py                                            # run language, compiler & stdlib suites
 python test.py --linux-vm                                 # optional: also execute Linux ELF binaries in QEMU
 
@@ -83,7 +83,7 @@ Non-`std` packages in `lib/` (experimental or tool-adjacent): `lib/http`, `lib/n
 
 ## Architecture & Repository Layout
 
-Bootstrapping follows a three-stage chain: **Stage 0 (Python, `stage0/`) → frozen hash-locked Stage 1 (`stage1/`) → evolving modular Stage 2 (`src/`)**. `build.py` caches the verified Stage 1 binary and compiles Stage 2 once; `verify.py` proves `Gen 1 == Gen 2` byte-identical self-hosting.
+Bootstrapping follows a three-stage chain: **Stage 0 (Python, `stage0/`) → frozen hash-locked Stage 1 (`stage1/`) → evolving modular Stage 2 (`src/`)**. `build.py` caches the verified Stage 1 binary and builds Gen 1 and then publishes Gen 2; `verify.py` proves `Gen 2 == Gen 3` byte-identical self-hosting.
 
 | Directory | Contents |
 | --- | --- |

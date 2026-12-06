@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check RIP-relative memory-immediate relocation addends."""
+"""Check assembler relocations and compact immediate encodings."""
 
 import os
 import subprocess
@@ -36,7 +36,7 @@ def main() -> int:
     if run.returncode != 0:
         print(f"  FAIL  relocation addends, exit {run.returncode}")
         return 1
-    print("  PASS  RIP-relative memory-immediate addends")
+    print("  PASS  RIP-relative memory-immediate addends and compact MOV encodings")
     return 0
 
 

@@ -2,8 +2,8 @@
 """Build Qi from its frozen bootstrap bridge (no verification).
 
 The frozen Seed and Stage 1 are hash-checked and reused by default.
-Stage 1 compiles the current Stage 2 once; build/qi.exe is that Gen 1 image.
-Run verify.py separately to prove the Gen 1 == Gen 2 fixed point.
+Stage 1 builds Gen 1; Gen 1 builds the published Stage 2 Gen 2 image.
+Run verify.py separately to prove the Gen 2 == Gen 3 fixed point.
 """
 
 from __future__ import annotations
@@ -169,9 +169,10 @@ def bootstrap(clean: bool = False, reuse_stage1: bool = True) -> Path:
     stage1 = BUILD / "stage1" / f"qi{EXE_EXT}"
     gen1 = BUILD / "gen1" / f"qi{EXE_EXT}"
     gen2 = BUILD / "gen2" / f"qi{EXE_EXT}"
+    gen3 = BUILD / "gen3" / f"qi{EXE_EXT}"
     final = BUILD / f"qi{EXE_EXT}"
 
-    total_phases = 3
+    total_phases = 4
     key = stage1_cache_key()
     cached = reuse_stage1 and not clean and frozen_stage1_cached(seed, stage1, key)
     if cached:
@@ -193,26 +194,30 @@ def bootstrap(clean: bool = False, reuse_stage1: bool = True) -> Path:
     h1 = sha256_file(gen1)
     print(f"gen1: {gen1.stat().st_size} bytes  sha256={h1}  ({t_gen1:.3f} s)\n", flush=True)
 
-    # An ordinary build always publishes Gen 1. Any older Gen 2 proof must
-    # not survive a change to the current source.
-    if gen2.exists():
-        gen2.unlink()
-    shutil.copy2(gen1, final)
+    # Gen 1 was built by the frozen bridge, not the evolving backend.
+    # Publish Gen 2, built by the current compiler; verify Gen 3 separately.
+    if gen3.exists():
+        gen3.unlink()
+    print(f"=== [4/{total_phases}] Gen 1 -> Stage 2 Gen 2 ===", flush=True)
+    t_gen2 = compile_self(gen1, gen2, STAGE2_SOURCES)
+    print(f"gen2: {gen2.stat().st_size} bytes sha256={sha256_file(gen2)} ({t_gen2:.3f}s)", flush=True)
+    shutil.copy2(gen2, final)
     save_stage1_cache(seed, stage1, key)
     stages = [
         ('seed', seed, t_seed),
         ('stage1', stage1, t_stage1),
         ('stage2_gen1', gen1, t_gen1),
+        ('stage2_gen2', gen2, t_gen2),
         ('stage2_final', final, 0.0),
     ]
     report = {
-        'schema': 2,
+        'schema': 3,
         'measured_at_utc': datetime.now(timezone.utc).isoformat(),
         'platform': sys.platform,
         'unit_time': 'seconds_wall',
         'unit_size': 'bytes',
         'fixed_point': None,
-        'phase_count': 3,
+        'phase_count': 4,
         'mode': 'reused_frozen_stage1' if cached else 'cold',
         'reused_stage1': cached,
         'total_seconds': round(time.perf_counter() - start_total, 6),

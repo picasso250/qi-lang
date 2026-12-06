@@ -19,5 +19,12 @@ fun main(): void {
     if forward.relocs.data[1].symbol_index != asm_symbol_find(forward, "rbq") {
         exit(6)
     }
+    # Exact encodings, including 32-bit zero/sign-extension boundaries and REX.B.
+    let imm = assemble_text("section .text\n    mov rax, 0\n    mov r8, 4294967295\n    mov rax, -2147483648\n    mov r11, -1\n    mov rax, 4294967296\n    mov rax, -2147483649\n")
+    let expected: u8[] = [184, 0, 0, 0, 0, 65, 184, 255, 255, 255, 255, 72, 199, 192, 0, 0, 0, 128, 73, 199, 195, 255, 255, 255, 255, 72, 184, 0, 0, 0, 0, 1, 0, 0, 0, 72, 184, 255, 255, 255, 127, 255, 255, 255, 255]
+    if imm.text.len != expected.len { exit(7) }
+    for i in 0..expected.len {
+        if imm.text.data[i] != expected.data[i] { exit(8) }
+    }
     exit(0)
 }

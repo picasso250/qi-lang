@@ -34,7 +34,7 @@
   - **双端原生交叉编译**：单文件 `qi.exe` / `qi` 原生直出 Windows PE32+ 与 Linux 静态 ELF64。
 - **单活跃主线 + 一份冻结桥梁（Stage 2 启动，2026-12-03）**：
   - 不沿用 `epic-lang` 的 `v0/v1/v2/v3/v4` 多代可编辑目录树；只有 `src/` + `runtime/` 持续演进。
-  - 增加一次性冻结的 `stage1/`（含锁定运行时），Stage 0 永远只负责构造 Stage 1；Stage 1 负责构造 Stage 2，之后校验 **Stage 2 gen1 == gen2** 字节级不动点。新增语法无需改 Stage 0，但 Stage 2 自身仍只能使用 Stage 1 能编译的语法，否则必须显式更新引导桥梁。详见 `docs/STAGE2.md`。
+  - 增加一次性冻结的 `stage1/`（含锁定运行时），Stage 0 永远只负责构造 Stage 1；Stage 1 负责构造 Stage 2，由 Gen1 构造正式 Gen2，之后校验 **Stage 2 gen2 == gen3** 字节级不动点。新增语法无需改 Stage 0，但 Stage 2 自身仍只能使用 Stage 1 能编译的语法，否则必须显式更新引导桥梁。详见 `docs/STAGE2.md`。
   - `tests/metrics/stage2.py` 从实际 Git 提交树统计每次提交的 Stage 2 源码、运行时和 `AI_SPEC.md` token；源代码减少与功能正确性必须分开衡量。
 
 ---
@@ -299,7 +299,7 @@ error[E0204] broken.qi:13:13: missing field 'label' in 'Item' literal
 
 ## 7. 分阶段实施路线图（Milestones）
 
-每个里程碑必须满足：**全量 e2e 测试通过 + Win/Linux 双端编译通过 + `gen1 == gen2` 字节级不动点**。
+每个里程碑必须满足：**全量 e2e 测试通过 + Win/Linux 双端编译通过 + `gen2 == gen3` 字节级不动点**。
 
 | 阶段 | 核心目标 | 验收标志 |
 | --- | --- | --- |
@@ -402,4 +402,4 @@ M4.2.1 / M4.3（已完成）：禁止隐式有损 `i64 -> u8` 窄化并新增显
 
 1. **函数返回值风格**：全函数统一要求显式 `ret`（Go 风格，零歧义）；表达式型 `match` 分支产出值。
 2. **错误与可选语法（M11 覆盖旧决定）**：新 API 以一等 `!T` 为唯一推荐失败形式，开放 `error` 保留具体类型和值，`?` 负责传播；`option[T]` 仍独立，`result[T,E]` 仅为迁移兼容语法，不再作为新设计的双轨入口。
-3. **执行方式**：单主线演进，由当前 Agent 直接起仓推进 M0 → M1 并通过本地编译、测试与 `gen1 == gen2` 字节级不动点验证。
+3. **执行方式**：单主线演进，由当前 Agent 直接起仓推进 M0 → M1 并通过本地编译、测试与 `gen2 == gen3` 字节级不动点验证。
