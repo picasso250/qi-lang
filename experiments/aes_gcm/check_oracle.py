@@ -23,10 +23,10 @@ cases += [(a,n) for (a,n) in [
 for i,(aad_len,pt_len) in enumerate(cases):
     arguments=[rng.randbytes(16).hex(),rng.randbytes(12).hex(),rng.randbytes(aad_len).hex(),rng.randbytes(pt_len).hex()]
     outputs=[]
-    for exe,variant in [(qi,[]),(qi,['4']),(qi,['8']),(go,[])]:
+    for exe,variant in [(qi,[]),(qi,['4']),(qi,['8']),(qi,['reg']),(go,[])]:
         p=subprocess.run([str(exe),*arguments,*variant],capture_output=True,text=True,timeout=30)
         assert p.returncode==0,(i,exe,variant,p.stdout,p.stderr)
         outputs.append(p.stdout.strip())
-    assert outputs[0]==outputs[1]==outputs[2]==outputs[3],(i,aad_len,pt_len,outputs)
+    assert outputs[0]==outputs[1]==outputs[2]==outputs[3]==outputs[4],(i,aad_len,pt_len,outputs)
     if i%20==0:print(f'cross-checked {i+1}/{len(cases)}',flush=True)
-print('AES-128-GCM Qi four/eight/auto vs Go: PASS',len(cases),'independent randomized/boundary cases',flush=True)
+print('AES-128-GCM Qi four/eight/registered-counter/auto vs Go: PASS',len(cases),'independent randomized/boundary cases',flush=True)

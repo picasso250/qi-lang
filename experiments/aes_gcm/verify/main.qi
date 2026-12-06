@@ -85,12 +85,14 @@ fun check_lane_variants(): void {
         for i in 0..n { plain[i] = u8((17 * i + 11) & 255) }
         let four = core.profile_seal4(g, nonce, aad, plain)
         let eight = core.profile_seal8(g, nonce, aad, plain)
+        let reg = core.profile_seal8_reg(g, nonce, aad, plain)
         let auto = core.seal(g, nonce, aad, plain)
         assert(four.len == eight.len && four.len == auto.len, "CTR variant output length")
         for i in 0..four.len {
-            assert(four[i] == eight[i] && four[i] == auto[i], "CTR variant ciphertext/tag mismatch")
+            assert(four[i] == eight[i] && four[i] == auto[i] && four[i] == reg[i], "CTR variant ciphertext/tag mismatch")
         }
         assert(core.profile_ctr8_guards(g, nonce, plain), "CTR8 wrote beyond output")
+        assert(core.profile_ctr8_reg_guards(g, nonce, plain), "CTR8 register counter wrote beyond output")
         match core.open(g, nonce, aad, eight) {
             some(p) => {
                 assert(p.len == plain.len, "CTR8 decrypted length")
@@ -99,7 +101,7 @@ fun check_lane_variants(): void {
             none => { panic("CTR8 tag rejected") }
         }
     }
-    println("AES-CTR 4/8/auto: 23 size and 64-byte guard checks passed")
+    println("AES-CTR 4/8/register/auto: 23 sizes and 64-byte guard checks passed")
 }
 
 fun main(): void {

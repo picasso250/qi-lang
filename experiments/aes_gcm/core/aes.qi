@@ -12,6 +12,10 @@ fun aesni_ctr_bulk(counter: i64, keys: i64, src: i64, dst: i64, blocks: i64): vo
 asm "./aesni_ctr_bulk8.asm"
 fun aesni_ctr_bulk8(counter: i64, keys: i64, src: i64, dst: i64, blocks: i64): void
 
+# Register-only counter construction; strict A/B candidate, not default.
+asm "./aesni_ctr_bulk8_reg.asm"
+fun aesni_ctr_bulk8_reg(counter: i64, keys: i64, src: i64, dst: i64, blocks: i64): void
+
 pub fun accelerated(): bool { ret aes_ni_available() != 0 }
 
 fun xtime(a: i64): i64 {

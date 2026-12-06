@@ -3,12 +3,12 @@
 Goal: implement the full AES-128-GCM authenticated encryption algorithm from public NIST FIPS 197 / SP 800-38D, without translating or reading the Go implementation. Then, only after the implementation passes reference tests, use Go's **public** `crypto/aes` and `crypto/cipher` APIs as a correctness and performance competitor.
 
 Components:
-- `core/aes.qi`: independent AES-128 key expansion, pure-Qi AES encryption, and a short x86-64 AES-NI round loop in `core/aesni_block.asm`. Four or eight independent counters are encrypted in parallel by each AES round of `core/aesni_ctr_bulk.asm` or `core/aesni_ctr_bulk8.asm` (with four-lane and scalar remainders). The eight-way version saves/restores Win64 nonvolatile XMM6–XMM9 and uses AES-NI, without requiring AVX/VAES or new CPU feature flags. Default Seal/CTR selects eight lanes from 2 KiB, four lanes below that threshold.
+- `core/aes.qi`: independent AES-128 key expansion, pure-Qi AES encryption, and a short x86-64 AES-NI round loop in `core/aesni_block.asm`. Four or eight independent counters are encrypted in parallel by each AES round of `core/aesni_ctr_bulk.asm` (four-way), `core/aesni_ctr_bulk8_reg.asm` (eight-way, no counter stack overlap), or the retained baseline `core/aesni_ctr_bulk8.asm` (with four-lane and scalar remainders). The eight-way version saves/restores Win64 nonvolatile XMM6–XMM9 and uses AES-NI, without requiring AVX/VAES or new CPU feature flags. Default Seal/CTR selects eight lanes from 2 KiB, four lanes below that threshold.
 - `core/gcm.qi`: independent CTR + GHASH + authentication; 96-bit nonces, 128-bit tags; `core/ghash_quad.asm` hashes four independent blocks with precomputed H^4/H^3/H^2/H, XORs their carryless products and performs one finite-field reduction per group. A three-product Karatsuba decomposition handles each 128-bit product. `core/ghash_bulk.asm` handles any remaining 16-byte blocks and padding; both use PCLMULQDQ + SSSE3 bit reversal. Required feature masks are probed once: `requires("aes")` for AES-NI and `requires("aesgcm")` for the combined AES-NI + PCLMULQDQ + SSSE3 bulk GHASH path. If the combination is missing, GHASH safely falls back to pure Qi.
 - `verify/main.qi`: FIPS 197 single-block and NIST GCM vectors, with both pure Qi and hardware mode, ciphertext/AAD/tag tampering tests, and 23 sizes of full-byte four/eight/auto equality with 64-byte trailing output sentinels. On an AES-GCM-capable host it forcibly masks CPU features (4/12/20/28) to verify both full hardware and mixed hardware/fallback paths.
-- `oracle/main.qi`, `go_oracle.go`, `check_oracle.py`: 131 deterministic randomized/boundary cross-checks (four-lane, eight-lane, and auto selection, all against Go's public API) (including the 63/64/65 and 127/128/129 byte boundaries and AAD longer than four blocks) of the entire ciphertext + tag against Go's public API.
+- `oracle/main.qi`, `go_oracle.go`, `check_oracle.py`: 131 deterministic randomized/boundary cross-checks (four-lane, legacy eight-lane, new register-counter eight-lane, and auto selection, all against Go's public API) (including the 63/64/65 and 127/128/129 byte boundaries and AAD longer than four blocks) of the entire ciphertext + tag against Go's public API.
 - `bench/main_windows.qi`, `go_bench.go`, `bench_compare.py`: alternating run order, 7 trials, per-implementation calibration, equal payload/AAD/nonce and median throughput; raw durations written to `build/aes-gcm-bench/measurements.json`.
-- `profile/main_windows.qi`, `core/profile.qi`, `profile_compare.py`: separate CTR, GHASH, tag, Seal, allocation, copy and append benchmarks; 7 randomized-start/rotating-order measurements per payload. These diagnostics are experiment-only, not crypto library APIs. `compare_ctr_lanes.py` runs randomized-order A/B comparisons of forced-four and forced-eight paths; its `--crossover` mode probes 512 B through 64 KiB.
+- `profile/main_windows.qi`, `core/profile.qi`, `profile_compare.py`: separate CTR, GHASH, tag, Seal, allocation, copy and append benchmarks; 7 randomized-start/rotating-order measurements per payload. These diagnostics are experiment-only, not crypto library APIs. `compare_ctr_lanes.py` runs forced-four/legacy-eight A/B comparisons. `compare_ctr_register.py` compares the historical eight-way stack-overlap counter method against the register-only counter method with identical AES rounds and wrapping. The `--crossover` mode probes extra lengths.
 
 From the repository root (Windows, Qi, Go installed):
 
@@ -20,6 +20,7 @@ python experiments/aes_gcm/bench_compare.py
 python experiments/aes_gcm/profile_compare.py
 python experiments/aes_gcm/compare_ctr_lanes.py
 python experiments/aes_gcm/compare_ctr_lanes.py --crossover
+python experiments/aes_gcm/compare_ctr_register.py
 ```
 
 ## Results, Ryzen 5 6600H, Go 1.25.6, 2026-12-06
@@ -98,7 +99,7 @@ measurements show 3–7% Seal improvements from 2 KiB upward; the 1 KiB result
 is ambiguous. Therefore the *default* uses eight lanes only for >=2 KiB.
 This crossover is empirical for this CPU, not universally optimal.
 
-Final **automatic Seal** versus Go standard library (seven alternating trials):
+Previous **automatic Seal** versus Go standard library, before counter-register optimization (seven alternating trials):
 
 | Payload | Qi auto | Go | Qi / Go |
 | --- | ---: | ---: | ---: |
@@ -116,6 +117,50 @@ GHASH 4,986.9, and automatic full Seal 969.1 MiB/s. This confirms that
 GHASH is no longer the primary bottleneck. Raw component observations:
 `measurements_2026-12-06_components_ctr8_auto.json`. The earlier component
 table above describes the pre-eight-way, single-allocation version.
+
+## Counter-register experiment: independently testing an STLF hypothesis
+
+Neon's code review identified an x86 store/load forwarding hazard in the
+legacy eight-way counter loop: every block did `mov [rsp+12], r10d` (4-byte
+store), then `movdqu xmmN, [rsp]` (overlapping 16-byte load). The changed
+implementation builds the 128-bit counter **entirely in XMM registers** via
+`movd xmmN, r10d; pslldq xmmN,12; por xmmN,xmm9`. The nonce prefix is
+masked in XMM9 once, and no counter goes through the stack. This uses only
+SSE2 and AES-NI and does not need additional CPU feature detection.
+The older implementation remains as an explicit benchmark competitor.
+
+Eleven randomized-order A/B samples on Ryzen 5 6600H, MiB/s:
+
+| Payload | Old CTR (stack) | New CTR (register) | Old full Seal | New full Seal | Seal gain |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1 KiB | 1,090.7 | 1,538.8 | 498.7 | 574.9 | 1.15x |
+| 16 KiB | 1,336.7 | **2,374.2** | 1,027.9 | **1,397.0** | **1.36x** |
+| 1 MiB | 1,246.6 | **1,899.1** | 1,007.4 | **1,336.6** | **1.33x** |
+
+The default path uses the register-only eight-way variant for >=2 KiB and
+retains four-way for smaller messages, preserving the prior 2 KiB crossover.
+The A/B run isolates the changed counter-generation mechanism; it demonstrates
+a substantial speedup, **not** a direct hardware measurement of forwarding
+stall cycles. Other instruction/memory effects may contribute.
+
+The completed default AES-GCM Seal vs Go standard library, 7 alternating
+measurements per payload, gave:
+
+| Payload | Qi new default | Go | Qi / Go |
+| --- | ---: | ---: | ---: |
+| 1 KiB | 494.3 | 2515.1 | 19.7% |
+| 16 KiB | **1385.7** | 3313.1 | **41.8%** |
+| 1 MiB | **1282.8** | 3592.7 | **35.7%** |
+
+The 131 deterministic Go-oracle cases compare four-way, both eight-way
+variants, and the selected default; the extra 23-size, 64-byte guard tests
+cover boundary cases and the register-only ASM. These results are for a
+research experiment, **not a claim of parity with Go**.
+
+Reproduce: `python experiments/aes_gcm/compare_ctr_register.py` and
+`python experiments/aes_gcm/bench_compare.py`. Raw timings are archived in
+`measurements_2026-12-06_ctr8_counter_ab.json` and
+`measurements_2026-12-06_ctr8_counter_vs_go.json`.
 
 Both Qi and Go repeat a nonce with *identical input* for controlled,
 reproducible benchmarking only. Never reuse a (key, nonce) pair across

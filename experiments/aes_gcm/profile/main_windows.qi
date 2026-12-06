@@ -9,7 +9,7 @@ fun main(): void {
     let args = os.args()
     assert(args.len == 4, "usage: profile.exe mode input-file iterations")
     let mode = args[1]
-    assert(mode == "ctr" || mode == "ctr8" || mode == "seal8" || mode == "auto" || mode == "ghash" || mode == "tag" || mode == "seal" || mode == "alloc" || mode == "copy" || mode == "append", "unknown profile mode")
+    assert(mode == "ctr" || mode == "ctr8" || mode == "ctr8reg" || mode == "seal8reg" || mode == "seal8" || mode == "auto" || mode == "ghash" || mode == "tag" || mode == "seal" || mode == "alloc" || mode == "copy" || mode == "append", "unknown profile mode")
     let data = fs.read(args[2]) ?? panic("cannot open input")
     let n = parse_i64(args[3]) ?? panic("invalid iteration count")
     assert(n > 0)
@@ -29,6 +29,8 @@ fun main(): void {
     for k in 0..n {
         if mode == "ctr" { result = core.profile_ctr(g, nonce, data) }
         if mode == "ctr8" { result = core.profile_ctr8(g, nonce, data) }
+        if mode == "ctr8reg" { result = core.profile_ctr8_reg(g, nonce, data) }
+        if mode == "seal8reg" { result = core.profile_seal8_reg(g, nonce, aad, data) }
         if mode == "seal8" { result = core.profile_seal8(g, nonce, aad, data) }
         if mode == "ghash" { result = core.profile_ghash(g, aad, data) }
         if mode == "tag" { result = core.profile_tag(g, nonce, aad, data) }

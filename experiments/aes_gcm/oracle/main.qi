@@ -24,15 +24,16 @@ fun tohex(input: list[u8]): str {
 }
 fun main(): void {
     let argv = os.args()
-    assert(argv.len == 5 || argv.len == 6, "usage: program key_hex nonce_hex aad_hex plain_hex [4|8]")
-    if argv.len == 6 { assert(argv[5] == "4" || argv[5] == "8", "variant must be 4 or 8") }
+    assert(argv.len == 5 || argv.len == 6, "usage: program key_hex nonce_hex aad_hex plain_hex [4|8|reg]")
+    if argv.len == 6 { assert(argv[5] == "4" || argv[5] == "8" || argv[5] == "reg", "variant must be 4, 8 or reg") }
     let key = unhex(argv[1])
     let nonce = unhex(argv[2])
     let aad = unhex(argv[3])
     let plain = unhex(argv[4])
     let fast = core.new_gcm(key, core.accelerated())
     let sealed = if argv.len == 6 && argv[5] == "4" { core.profile_seal4(fast, nonce, aad, plain) }
-    else if argv.len == 6 { core.profile_seal8(fast, nonce, aad, plain) }
+    else if argv.len == 6 && argv[5] == "8" { core.profile_seal8(fast, nonce, aad, plain) }
+    else if argv.len == 6 { core.profile_seal8_reg(fast, nonce, aad, plain) }
     else { core.seal(fast, nonce, aad, plain) }
     match core.open(fast, nonce, aad, sealed) {
         some(v) => {
