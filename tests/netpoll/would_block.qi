@@ -1,0 +1,65 @@
+# Real nonblocking sockets: semantic error mapping, option contract,
+# transparent hard-error propagation, and EOF distinction.
+import "std/net"
+import "../../lib/netpoll"
+
+fun main(): void {
+    let listener = net.listen("127.0.0.1", 0) ?? panic("listen")
+    let port = listener.local_port() ?? panic("port")
+    netpoll.set_nonblocking(listener.fd) ?? panic("nonblocking listener")
+
+    # First exercise std/net itself: it must not leak raw OS error numbers.
+    match listener.accept() {
+        ok(_) => panic("unexpected incoming connection")
+        err(e) => assert(e.as (net.Error) == some(net.Error.WouldBlock), "raw accept must classify WouldBlock")
+    }
+    assert((netpoll.try_accept(listener) ?? panic("try_accept error")) == none, "try_accept would block")
+
+    let client = net.connect("127.0.0.1", port) ?? panic("connect")
+    let watched = [netpoll.Watch { fd: listener.fd, read: true, write: false }]
+    let ready = netpoll.wait(watched, 1000) ?? panic("poll listener")
+    assert(ready.len == 1 && ready[0].readable, "connection must make listener ready")
+    let incoming = netpoll.try_accept(listener) ?? panic("accept")
+    let peer = match incoming {
+        some(stream) => stream
+        none => panic("ready listener returned none")
+    }
+    netpoll.set_nonblocking(peer.fd) ?? panic("nonblocking stream")
+    let buffer = list_fill(16, u8(0))
+
+    match peer.read(buffer) {
+        ok(_) => panic("unexpected data")
+        err(e) => assert(e.as (net.Error) == some(net.Error.WouldBlock), "raw recv must classify WouldBlock")
+    }
+    assert((netpoll.try_read(peer, buffer) ?? panic("try_read error")) == none, "try_read would block")
+
+    # A real successful send/read must remain some(n), and a zero-byte read
+    # after orderly peer shutdown must remain some(0), not none.
+    let payload = bytes("hey")
+    assert((netpoll.try_write(client, payload[..]) ?? panic("try_write")) == some(3), "send success")
+    let got = netpoll.try_read(peer, buffer) ?? panic("read payload")
+    assert(got == some(3), "read must return length")
+    assert(buffer[0] == 'h' && buffer[1] == 'e' && buffer[2] == 'y', "payload")
+
+    match netpoll.try_read(peer, list_fill(0, u8(0))) {
+        ok(_) => panic("empty buffer should be an error")
+        err(e) => assert(e.as (net.Error) == some(net.Error.InvalidBuffer), "invalid read buffer error lost")
+    }
+    client.close() ?? panic("close client")
+    assert((netpoll.try_read(peer, buffer) ?? panic("read EOF")) == some(0), "EOF must not become none")
+    peer.close() ?? panic("close peer")
+    match netpoll.try_read(peer, buffer) {
+        ok(_) => panic("closed socket read succeeded")
+        err(e) => assert(e.as (net.Error) == some(net.Error.Closed), "closed socket read error lost")
+    }
+    match netpoll.try_write(peer, payload[..]) {
+        ok(_) => panic("closed socket send succeeded")
+        err(e) => assert(e.as (net.Error) == some(net.Error.Closed), "closed socket write error lost")
+    }
+    listener.close() ?? panic("close listener")
+    match netpoll.try_accept(listener) {
+        ok(_) => panic("closed listener accept succeeded")
+        err(e) => assert(e.as (net.Error) == some(net.Error.Closed), "closed listener error lost")
+    }
+    println("QI_NETPOLL_WOULDBLOCK_OK")
+}

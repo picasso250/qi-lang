@@ -170,7 +170,14 @@ def main(source: Path = SOURCE):
                                      ignore_cleanup_errors=True) as tmp:
         root = Path(tmp)
         for target in ("windows", "linux"):
-            compile_for(target, root / ("server-" + target + (".exe" if target == "windows" else "")), source)
+            suffix = ".exe" if target == "windows" else ""
+            compile_for(target, root / ("server-" + target + suffix), source)
+            compile_for(target, root / ("would-block-" + target + suffix),
+                        ROOT / "tests/netpoll/would_block.qi")
+        probe = root / ("would-block-" + TARGET + (".exe" if TARGET == "windows" else ""))
+        result = subprocess.run([str(probe)], cwd=ROOT, capture_output=True, timeout=15)
+        assert result.returncode == 0 and result.stdout.strip() == b"QI_NETPOLL_WOULDBLOCK_OK",             (result.returncode, result.stdout, result.stderr)
+        print("PASS nonblocking accept/read, WouldBlock mapping, EOF vs none, hard errors", flush=True)
         exe = root / ("server-" + TARGET + (".exe" if TARGET == "windows" else ""))
         test_slow_first(exe)
         test_hundred_slow(exe)

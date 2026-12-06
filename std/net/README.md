@@ -45,8 +45,11 @@ API:
   There is no destructor or automatic resource closing.
 - `net.Error` distinguishes InvalidAddr, InvalidPort, InvalidBuffer, Closed,
   Refused, Reset (including Linux EPIPE / Windows WSAECONNABORTED), AddrInUse,
-  TimedOut, ZeroProgress, and unrecognized `Os(code)`;
-  `.message(): str` formats a diagnostic.
+  TimedOut, WouldBlock, ZeroProgress, and unrecognized `Os(code)`;
+  `.message(): str` formats a diagnostic. On sockets explicitly switched
+  to nonblocking mode, Linux `EAGAIN`/`EWOULDBLOCK` (`-11`) and Windows
+  `WSAEWOULDBLOCK` (`-10035`) become `net.Error.WouldBlock`, not `Os(code)`.
+  `std/net` does not switch sockets to nonblocking mode itself.
 
 The internal `__net_tcp_*` compiler intrinsics are **unstable implementation
 plumbing**, not recommended application APIs. They are included and linked on

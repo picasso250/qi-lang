@@ -10,6 +10,7 @@ pub enum Error {
     Reset
     AddrInUse
     TimedOut
+    WouldBlock
     ZeroProgress
     Os(i64)
 }
@@ -24,6 +25,7 @@ pub fun (e: Error) message(): str {
         Error.Reset => "TCP connection reset"
         Error.AddrInUse => "TCP address already in use"
         Error.TimedOut => "TCP operation timed out"
+        Error.WouldBlock => "TCP operation would block"
         Error.ZeroProgress => "TCP send made no progress"
         Error.Os(code) => "TCP operating-system error " + itoa(code)
     }
@@ -34,6 +36,8 @@ fun from_os_error(code: i64): Error {
     if code == -104 || code == -32 || code == -10054 || code == -10053 { ret Error.Reset }
     if code == -98 || code == -10048 { ret Error.AddrInUse }
     if code == -110 || code == -10060 { ret Error.TimedOut }
+    # Linux EAGAIN/EWOULDBLOCK and Windows WSAEWOULDBLOCK.
+    if code == -11 || code == -10035 { ret Error.WouldBlock }
     ret Error.Os(code)
 }
 
@@ -107,7 +111,7 @@ pub fun (s: TcpStream) read(buf: list[u8]): !i64 {
     if buf.len == 0 { err Error.InvalidBuffer }
     let count = __net_tcp_recv(s.fd, buf)
     if count < 0 { err from_os_error(count) }
-    ret count # 0 is EOF
+    ret count  # 0 is EOF
 }
 
 pub fun (s: TcpStream) write_some(buf: slice[u8]): !i64 {

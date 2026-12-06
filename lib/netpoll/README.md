@@ -10,11 +10,15 @@ runtime, or compiler builtins. The code lives in an ordinary Qi package,
 `netpoll.set_nonblocking(socket.fd)` makes a TCP listener or stream
 nonblocking. `netpoll.try_accept`, `try_read`, and `try_write` return
 `option` where `none` means EAGAIN / WSAEWOULDBLOCK, distinct from EOF
-(`some(0)`). Other socket errors propagate as `!T`. `netpoll.wait`
+(`some(0)`). `std/net` classifies both platform-specific codes as
+`net.Error.WouldBlock`; `lib/netpoll` uses a single generic helper to turn
+only that typed error into `none`. Other socket errors propagate unchanged.
+`netpoll.wait`
 accepts at most 256 `Watch { fd, read, write }` values, a 0..60000 ms
 timeout, and returns corresponding `Ready { readable, writable, error }`
 values. It is a **readiness** API, not an asynchronous I/O API.
-Both platforms expose negative OS error numbers through `Error.Os`.
+Unclassified OS errors from `netpoll.wait` and `set_nonblocking` retain
+negative platform-specific codes in `netpoll.Error.Os`.
 Linux `poll` interruption (`EINTR`) returns an all-not-ready snapshot so the
 caller can update its deadline and continue without crashing the server.
 
@@ -26,6 +30,8 @@ python build.py
 .\build\http_coop.exe 8081
 # Another terminal: curl http://127.0.0.1:8081/health
 python tests/netpoll/run.py
+# This suite also builds tests/netpoll/would_block.qi for both targets and
+# executes it on the host against real loopback TCP sockets.
 ```
 
 Pass `0 N` to exit after exactly N complete responses. The first line is

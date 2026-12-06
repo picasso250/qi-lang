@@ -45,62 +45,23 @@ pub fun wait(watches: list[Watch], timeout_ms: i64): !list[Ready] {
     ret platform_wait(watches, timeout_ms)?
 }
 
-pub fun try_accept(listener: net.TcpListener): !option[net.TcpStream] {
-    match listener.accept() {
-        ok(client) => ret some(client)
-        err(e) => {
-            match e.as (net.Error) {
-                some(issue) => {
-                    match issue {
-                        net.Error.Os(code) => {
-                            if code == -11 || code == -10035 { ret none }
-                        }
-                        _ => {}
-                    }
-                }
-                _ => {}
-            }
-            err e
-        }
+# Convert only the retryable net error to absence. Other errors retain
+# their original type and payload; EOF remains a successful some(0).
+fun optionalize_would_block[T](operation: !T): !option[T] {
+    let value = operation? {
+        net.Error.WouldBlock => ret none
     }
+    ret some(value)
+}
+
+pub fun try_accept(listener: net.TcpListener): !option[net.TcpStream] {
+    ret optionalize_would_block[net.TcpStream](listener.accept())?
 }
 
 pub fun try_read(stream: net.TcpStream, buffer: list[u8]): !option[i64] {
-    match stream.read(buffer) {
-        ok(n) => ret some(n)
-        err(e) => {
-            match e.as (net.Error) {
-                some(issue) => {
-                    match issue {
-                        net.Error.Os(code) => {
-                            if code == -11 || code == -10035 { ret none }
-                        }
-                        _ => {}
-                    }
-                }
-                _ => {}
-            }
-            err e
-        }
-    }
+    ret optionalize_would_block[i64](stream.read(buffer))?
 }
 
 pub fun try_write(stream: net.TcpStream, buffer: slice[u8]): !option[i64] {
-    match stream.write_some(buffer) {
-        ok(n) => ret some(n)
-        err(e) => {
-            match e.as (net.Error) {
-                some(issue) => {
-                    match issue {
-                        net.Error.Os(code) => {
-                            if code == -11 || code == -10035 { ret none }
-                        }
-                        _ => {}
-                    }
-                }
-                _ => {}
-            }
-            err e
-        }
-    }
+    ret optionalize_would_block[i64](stream.write_some(buffer))?
 }
