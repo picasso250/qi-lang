@@ -33,6 +33,16 @@ def main() -> None:
                 run = subprocess.run([str(binary)], cwd=ROOT, capture_output=True, timeout=30)
                 assert run.returncode == 0, (run.returncode, run.stdout, run.stderr)
                 assert run.stdout == b"QI_STDLIB_PROTOTYPE_OK\n", run.stdout
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as directory:
+        for target in ('windows', 'linux'):
+            binary = Path(directory) / ('fs-incremental.exe' if target == 'windows' else 'fs-incremental')
+            proc = subprocess.run([str(compiler), 'build', '--target', target, '-o', str(binary), str(SRC.with_name('fs_incremental.qi'))],
+                                  cwd=ROOT, capture_output=True, text=True, timeout=60)
+            assert proc.returncode == 0, (target, proc.stdout, proc.stderr)
+            if target == host:
+                run = subprocess.run([str(binary)], cwd=ROOT, capture_output=True, timeout=30)
+                assert run.returncode == 0 and run.stdout == b'QI_FS_INCREMENTAL_OK\n', (run.returncode, run.stdout, run.stderr)
+        print('PASS fs incremental: stat/append/read_at/rename, UTF-8 path, EOF, errors, replacement')
     checked = subprocess.run([sys.executable, str(Path(__file__).with_name('checked_run.py'))],
                              cwd=ROOT, capture_output=True, text=True, timeout=90)
     assert checked.returncode == 0, (checked.stdout, checked.stderr)

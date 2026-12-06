@@ -30,6 +30,21 @@ not a separate documentation database. Function bodies and private declarations
 are omitted. `qi doc` is a parse-level API view, not a substitute for `qi check`
 or runtime tests. For details, read the shipped `std/` source directly.
 
+## `std/fs`: incremental file I/O
+
+| API | Result | Notes |
+| --- | --- | --- |
+| `stat(path)` | `!Stat` | `size`, `modified_ms` (Unix UTC milliseconds), `is_dir`, `is_file`; final symlinks/reparse points rejected |
+| `read_at(path, offset, limit)` | `!list[u8]` | Byte range, at most limit (0..2^31-1); short/empty on EOF; ordinary regular files |
+| `append(path, data)` | `!i64` | Create if absent; append without truncating; failures may leave partial writes |
+| `rename(source, destination)` | `!void` | Same-filesystem replacement where supported; no copy fallback or power-loss durability guarantee |
+
+`write` and `remove` also use checked native calls; Windows paths are converted
+from UTF-8 to UTF-16. These are path-based, synchronous operations, not an open
+handle API. Metadata does not guarantee unchanged content. `read_at` opens the
+path anew and provides no snapshot of concurrent changes. Concurrent append
+calls may interleave. `list_dir` returns entry names, not full paths.
+
 ## `std/process`: nonblocking child lifetime
 
 `import "std/process"` provides `spawn(executable, args)`,

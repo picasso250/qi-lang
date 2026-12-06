@@ -1,0 +1,99 @@
+# Linux x86-64, native syscalls. No libc.
+import "std/ffi"
+
+fun native_path(path: str): !list[u8] {
+    if path.len == 0 { err Error.InvalidPath }
+    ret ffi.cstr(path) ?? err Error.InvalidPath
+}
+
+fun platform_stat(path: str): !Stat {
+    let name = native_path(path)?
+    let buf = list_fill(144, u8(0))
+    let rc = syscall(6, name.data, buf.data)
+    if rc < 0 { err from_os_error(rc) }
+    let kind = read_uint(buf, 24, 4) & 61440
+    if kind == 40960 { err Error.Io }
+    let ms = read_uint(buf, 88, 8) * 1000 + read_uint(buf, 96, 8) / 1000000
+    ret Stat { size: read_uint(buf, 48, 8), modified_ms: ms, is_dir: kind == 16384, is_file: kind == 32768 }
+}
+
+fun platform_read_at(path: str, offset: i64, limit: i64): !list[u8] {
+    let name = native_path(path)?
+    let fd = syscall(2, name.data, 526336, 0) # O_CLOEXEC | O_NONBLOCK, read-only
+    if fd < 0 { err from_os_error(fd) }
+    let info = list_fill(144, u8(0))
+    let rc = syscall(5, fd, info.data)
+    let kind = read_uint(info, 24, 4) & 61440
+    if rc < 0 || kind != 32768 {
+        syscall(3, fd)
+        if rc < 0 { err from_os_error(rc) }
+        if kind == 16384 { err Error.IsDirectory }
+        err Error.Io
+    }
+    let out = list_fill(limit, u8(0))
+    let done = 0
+    let failure = 0
+    for done < limit {
+        let n = syscall(17, fd, ptr(out.data) + done, limit - done, offset + done)
+        if n == -4 { continue }
+        if n < 0 { failure = n
+            break
+        }
+        if n == 0 { break }
+        done += n
+    }
+    let closed = syscall(3, fd)
+    if failure < 0 { err from_os_error(failure) }
+    if closed < 0 { err from_os_error(closed) }
+    out.len = done
+    ret out
+}
+
+fun platform_write(path: str, data: list[u8], append_mode: bool): !i64 {
+    let name = native_path(path)?
+    let flags = 526913 # O_WRONLY | O_CREAT | O_TRUNC | O_NONBLOCK | O_CLOEXEC
+    if append_mode { flags = 527425 }
+    let fd = syscall(2, name.data, flags, 438)
+    if fd < 0 { err from_os_error(fd) }
+    let info = list_fill(144, u8(0))
+    let rc = syscall(5, fd, info.data)
+    if rc < 0 || (read_uint(info, 24, 4) & 61440) != 32768 {
+        syscall(3, fd)
+        if rc < 0 { err from_os_error(rc) }
+        err Error.Io
+    }
+    let done = 0
+    let failure = 0
+    for done < data.len {
+        let n = syscall(1, fd, ptr(data.data) + done, data.len - done)
+        if n == -4 { continue }
+        if n <= 0 { failure = n
+            break
+        }
+        done += n
+    }
+    let closed = syscall(3, fd)
+    if failure < 0 { err from_os_error(failure) }
+    if closed < 0 { err from_os_error(closed) }
+    if done != data.len { err Error.Io }
+    ret done
+}
+
+fun platform_rename(source: str, destination: str): !void {
+    let a = native_path(source)?
+    let b = native_path(destination)?
+    let rc = syscall(82, a.data, b.data)
+    if rc < 0 { err from_os_error(rc) }
+    ret
+}
+
+fun platform_remove(path: str): !void {
+    let name = native_path(path)?
+    let rc = syscall(87, name.data)
+    if rc < 0 { err from_os_error(rc) }
+    ret
+}
+
+fun platform_is_dir(path: str): bool {
+    ret os_is_dir(path) == 1
+}

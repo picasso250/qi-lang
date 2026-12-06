@@ -1,0 +1,60 @@
+import "std/fs"
+import "std/os"
+
+fun main(): void {
+    let dir = "build"
+    if !fs.is_dir(dir) { dir = "/" }
+    let a = dir + "/qi-fs-incremental-测试-" + itoa(os.pid())
+    let b = a + "-target"
+    let parent = fs.stat(dir) ?? panic("stat directory")
+    assert(parent.is_dir && !parent.is_file)
+    match fs.stat(a) {
+        ok(_) => panic("unexpected file")
+        err(e) => assert(e.as(fs.Error) == some(fs.Error.NotFound))
+    }
+    assert((fs.append(a, bytes("abc")) ?? panic("create")) == 3)
+    assert((fs.append(a, bytes("def")) ?? panic("append")) == 3)
+    assert((fs.append(a, []) ?? panic("empty append")) == 0)
+    let info = fs.stat(a) ?? panic("stat")
+    assert(info.size == 6 && info.is_file && !info.is_dir)
+    let now = os.unix_ms() ?? panic("clock")
+    assert(info.modified_ms > 0 && info.modified_ms <= now + 2000 && info.modified_ms >= now - 60000)
+    let whole = fs.read_at(a, 0, 32) ?? panic("whole")
+    assert(str_new(whole.data, whole.len) == "abcdef")
+    let part = fs.read_at(a, 2, 3) ?? panic("part")
+    assert(str_new(part.data, part.len) == "cde")
+    let tail = fs.read_at(a, 4, 20) ?? panic("tail")
+    assert(str_new(tail.data, tail.len) == "ef")
+    assert((fs.read_at(a, 100, 3) ?? panic("EOF")).len == 0)
+    assert((fs.read_at(a, 0, 0) ?? panic("zero")).len == 0)
+    match fs.read_at(a, -1, 3) {
+        ok(_) => panic("negative offset accepted")
+        err(e) => assert(e.as(fs.Error) == some(fs.Error.InvalidRange))
+    }
+    match fs.read_at(a, 9223372036854775807, 1) {
+        ok(_) => panic("overflow accepted")
+        err(e) => assert(e.as(fs.Error) == some(fs.Error.InvalidRange))
+    }
+    match fs.read_at(dir, 0, 1) {
+        ok(_) => panic("directory read accepted")
+        err(_) => {}
+    }
+    match fs.stat("") {
+        ok(_) => panic("empty path accepted")
+        err(_) => {}
+    }
+    assert((fs.append(b, bytes("old")) ?? panic("target")) == 3)
+    fs.rename(a, b) ?? panic("replace")
+    assert(!fs.exists(a))
+    let final = fs.read_at(b, 0, 20) ?? panic("renamed")
+    assert(str_new(final.data, final.len) == "abcdef")
+    match fs.rename(a, b) {
+        ok(_) => panic("missing source accepted")
+        err(_) => {}
+    }
+    assert((fs.stat(b) ?? panic("target lost")).size == 6)
+    assert((fs.write(b, bytes("x")) ?? panic("truncate")) == 1)
+    assert((fs.stat(b) ?? panic("truncated")).size == 1)
+    fs.remove(b) ?? panic("cleanup")
+    println("QI_FS_INCREMENTAL_OK")
+}

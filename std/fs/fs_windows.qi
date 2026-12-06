@@ -1,0 +1,127 @@
+# Native Win64, UTF-8 paths converted to UTF-16.
+extern "kernel32.dll" fun MultiByteToWideChar(cp: i64, flags: i64, src: i64, length: i64, dst: i64, capacity: i64): i64
+extern "kernel32.dll" fun GetLastError(): i64
+extern "kernel32.dll" fun GetFileAttributesExW(path: i64, level: i64, info: i64): i64
+extern "kernel32.dll" fun CreateFileW(path: i64, access: i64, share: i64, sa: i64, creation: i64, flags: i64, template: i64): i64
+extern "kernel32.dll" fun GetFileType(handle: i64): i64
+extern "kernel32.dll" fun SetFilePointerEx(handle: i64, offset: i64, position: i64, method: i64): i64
+extern "kernel32.dll" fun ReadFile(handle: i64, buf: i64, size: i64, count: i64, overlapped: i64): i64
+extern "kernel32.dll" fun WriteFile(handle: i64, buf: i64, size: i64, count: i64, overlapped: i64): i64
+extern "kernel32.dll" fun CloseHandle(handle: i64): i64
+extern "kernel32.dll" fun DeleteFileW(path: i64): i64
+extern "kernel32.dll" fun MoveFileExW(source: i64, destination: i64, flags: i64): i64
+
+fun native_path(path: str): !list[u8] {
+    if path.len == 0 { err Error.InvalidPath }
+    let raw = bytes(path)
+    for b in raw { if b == u8(0) { err Error.InvalidPath } }
+    let count = MultiByteToWideChar(65001, 8, raw.data, raw.len, 0, 0)
+    if count <= 0 { err Error.InvalidPath }
+    let out = list_fill((count+1)*2, u8(0))
+    if MultiByteToWideChar(65001, 8, raw.data, raw.len, out.data, count) != count { err Error.InvalidPath }
+    ret out
+}
+
+fun platform_stat(path: str): !Stat {
+    let name = native_path(path)?
+    let info = list_fill(36, u8(0))
+    if GetFileAttributesExW(name.data, 0, info.data) == 0 { err from_os_error(-GetLastError()) }
+    # FILETIME last write at 20, size high at 28, low at 32.
+    let attributes = read_uint(info, 0, 4)
+    let dir = (attributes & 16) != 0
+    # GetFileAttributesExW reports reparse points themselves, not their target.
+    if (attributes & 1024) != 0 { err Error.Io }
+    let size = (read_uint(info, 28, 4) << 32) | read_uint(info, 32, 4)
+    let ms = read_uint(info, 20, 8) / 10000 - 11644473600000
+    ret Stat { size: size, modified_ms: ms, is_dir: dir, is_file: !dir && (attributes & 64) == 0 }
+}
+
+fun platform_read_at(path: str, offset: i64, limit: i64): !list[u8] {
+    let name = native_path(path)?
+    let handle = CreateFileW(name.data, 2147483648, 7, 0, 3, 128, 0)
+    if handle == -1 { err from_os_error(-GetLastError()) }
+    if GetFileType(handle) != 1 {
+        CloseHandle(handle)
+        err Error.Io
+    }
+    if SetFilePointerEx(handle, offset, 0, 0) == 0 {
+        let failure = -GetLastError()
+        CloseHandle(handle)
+        err from_os_error(failure)
+    }
+    let out = list_fill(limit, u8(0))
+    let cell = list_fill(4, u8(0))
+    let done = 0
+    let failure = 0
+    for done < limit {
+        if ReadFile(handle, ptr(out.data)+done, limit-done, cell.data, 0) == 0 {
+            failure = -GetLastError()
+            if failure == -38 { failure = 0 }
+            break
+        }
+        let n = read_uint(cell, 0, 4)
+        if n == 0 { break }
+        done += n
+    }
+    let closed = CloseHandle(handle)
+    if failure < 0 { err from_os_error(failure) }
+    if closed == 0 { err from_os_error(-GetLastError()) }
+    out.len = done
+    ret out
+}
+
+fun platform_write(path: str, data: list[u8], append_mode: bool): !i64 {
+    let name = native_path(path)?
+    # FILE_APPEND_DATA alone ensures append rather than overwriting.
+    let access = 1073741824
+    let creation = 2
+    if append_mode {
+        access = 4
+        creation = 4
+    }
+    let handle = CreateFileW(name.data, access, 7, 0, creation, 128, 0)
+    if handle == -1 { err from_os_error(-GetLastError()) }
+    if GetFileType(handle) != 1 {
+        CloseHandle(handle)
+        err Error.Io
+    }
+    let cell = list_fill(4, u8(0))
+    let done = 0
+    let failure = 0
+    for done < data.len {
+        let chunk = data.len-done
+        if chunk > 2147483647 { chunk = 2147483647 }
+        if WriteFile(handle, ptr(data.data)+done, chunk, cell.data, 0) == 0 {
+            failure = -GetLastError()
+            break
+        }
+        let n = read_uint(cell, 0, 4)
+        if n == 0 { break }
+        done += n
+    }
+    let closed = CloseHandle(handle)
+    if failure < 0 { err from_os_error(failure) }
+    if closed == 0 { err from_os_error(-GetLastError()) }
+    if done != data.len { err Error.Io }
+    ret done
+}
+
+fun platform_rename(source: str, destination: str): !void {
+    let a = native_path(source)?
+    let b = native_path(destination)?
+    if MoveFileExW(a.data, b.data, 1) == 0 { err from_os_error(-GetLastError()) }
+    ret
+}
+
+fun platform_remove(path: str): !void {
+    let name = native_path(path)?
+    if DeleteFileW(name.data) == 0 { err from_os_error(-GetLastError()) }
+    ret
+}
+
+fun platform_is_dir(path: str): bool {
+    let name = native_path(path) ?? ret false
+    let info = list_fill(36, u8(0))
+    if GetFileAttributesExW(name.data, 0, info.data) == 0 { ret false }
+    ret (read_uint(info, 0, 4) & 16) != 0
+}

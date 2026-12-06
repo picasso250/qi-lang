@@ -10,6 +10,7 @@ pub enum Error {
     InvalidPath
     Io
     Os(i64)
+    InvalidRange
 }
 
 pub fun (e: Error) message(): str {
@@ -21,6 +22,7 @@ pub fun (e: Error) message(): str {
         Error.InvalidPath => "invalid path"
         Error.Io => "filesystem I/O failure"
         Error.Os(code) => "filesystem OS error " + itoa(code)
+        Error.InvalidRange => "invalid file read offset or length"
     }
 }
 
@@ -45,7 +47,7 @@ pub fun exists(path: str): bool {
 }
 
 pub fun is_dir(path: str): bool {
-    ret os_is_dir(path) == 1
+    ret platform_is_dir(path)
 }
 
 # Empty regular files are successful empty lists; OS failures are errors.
@@ -64,16 +66,45 @@ pub fun list_dir(path: str): !list[str] {
 }
 
 pub fun write(path: str, data: list[u8]): !i64 {
-    let written = write_file(path, data)
-    if written != data.len {
-        err Error.Io
-    }
-    ret written
+    ret platform_write(path, data, false)
 }
 
 pub fun remove(path: str): !void {
-    if os_remove(path) != 0 {
-        err Error.Io
-    }
-    ret
+    ret platform_remove(path)
+}
+
+# Snapshot of metadata for ordinary paths; symbolic links are rejected. Times are Unix UTC milliseconds.
+pub type Stat {
+    size: i64
+    modified_ms: i64
+    is_dir: bool
+    is_file: bool
+}
+
+# Read up to limit bytes at byte offset; EOF returns an empty list.
+# No persistent descriptor, and no promise of a snapshot of a changing file.
+pub fun read_at(path: str, offset: i64, limit: i64): !list[u8] {
+    if offset < 0 || limit < 0 || limit > 2147483647 || offset > 9223372036854775807 - limit { err Error.InvalidRange }
+    ret platform_read_at(path, offset, limit)
+}
+
+# Append all bytes, creating a missing file. Never truncate existing content.
+pub fun append(path: str, data: list[u8]): !i64 {
+    ret platform_write(path, data, true)
+}
+
+# Replace destination on the same filesystem; no copy/delete fallback.
+# Atomic visibility on supported local filesystems, not a durability guarantee.
+pub fun rename(source: str, destination: str): !void {
+    ret platform_rename(source, destination)
+}
+
+pub fun stat(path: str): !Stat {
+    ret platform_stat(path)
+}
+
+fun read_uint(buf: list[u8], offset: i64, width: i64): i64 {
+    let n = 0
+    for i in 0..width { n = n | (i64(buf[offset+i]) << (8*i)) }
+    ret n
 }
