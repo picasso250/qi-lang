@@ -145,6 +145,8 @@ def boot_case(
 
 
 def standard_sources(work: Path) -> list[tuple[str, Path, bytes]]:
+    # Dynamically loaded stdlib oracles import their sibling batch client.
+    sys.path.insert(0, str(ROOT / "tests/stdlib"))
     # Reuse the independent exact-Fraction oracle from the standard float suite.
     spec = importlib.util.spec_from_file_location("qi_float_vectors", ROOT / "tests/floats/run.py")
     if spec is None or spec.loader is None:
