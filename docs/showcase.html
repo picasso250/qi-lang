@@ -235,6 +235,7 @@
     font-family: var(--mono);
     font-size: 13px;
     line-height: 1.65;
+    white-space: pre;
     overflow-x: auto;
   }
   .t-cmd { color: #F9FAFB; }
@@ -809,9 +810,8 @@
     </a>
     <nav class="nav-links">
       <a class="hide-sm" href="#why">设计哲学</a>
-      <a class="hide-sm" href="#errors">错误处理</a>
-      <a class="hide-sm" href="#append-import">尾部 import</a>
       <a class="hide-sm" href="#playground">代码实测</a>
+      <a class="hide-sm" href="#core">核心体系</a>
       <a class="hide-sm" href="#compare">横向对比</a>
       <a class="hide-sm" href="stdlib.html">标准库</a>
       <a class="nav-cta" href="#quickstart">30 秒上手</a>
@@ -832,11 +832,11 @@
         <p class="hero-lead">
           过去 70 年，编程语言都在讨好人类的手指——省打字、加语法糖、搞隐式魔法。
           但 AI Agent <strong>不怕多敲字，只怕隐式黑箱、空指针暗雷和三分钟一次的编译反馈</strong>。
-          <strong>Qi（契）</strong> 把 Go 的极简直白、ML/Rust 的无 <code>null</code> 强护栏、开放错误 <code>!T</code>、零拷贝 <code>view[T]</code>、双端自动 GC 和不到 1 秒的单文件原生自举焊在一起。
+          <strong>Qi（契）</strong> 把 Go 的极简直白、ML/Rust 的无 <code>null</code> 强护栏、开放错误 <code>!T</code>、零拷贝 <code>view[T]</code>、双端自动 GC 和不到 1 秒的单文件原生编译焊在一起。
         </p>
         <div class="hero-actions">
-          <a class="btn btn-primary" href="#playground">看真实代码与自包含裁判 →</a>
-          <a class="btn btn-ghost" href="#quickstart">30 秒下载 / 源码自举</a>
+          <a class="btn btn-primary" href="#playground">看 6 段真实代码与 AI 裁判 →</a>
+          <a class="btn btn-ghost" href="#quickstart">下载 334 KB 独立包</a>
         </div>
         <div class="hero-quote">0 GCC · 0 LLVM · 0 NASM · 0 libc · 23 个 std/ 包 · 单文件 &lt; 1 MiB</div>
       </div>
@@ -844,26 +844,24 @@
       <div class="term-card">
         <div class="term-bar">
           <div class="term-dots"><span></span><span></span><span></span></div>
-          <span>shell — qi-lang</span>
+          <span>shell — my-app</span>
         </div>
-        <div class="term-body"><span class="t-prompt">$</span> <span class="t-cmd">python verify.py</span>
-<span class="t-dim">=== [4/5] Frozen bridge -&gt; Stage 2 gen1 (0.84 s) ===</span>
-<span class="t-dim">=== [5/5] Gen 1 -&gt; Stage 2 gen2 (0.84 s) ===</span>
-<span class="t-hash">gen2: 1,001,984 bytes  sha256: 41d2375b...5bcaa9fa1</span>
-<span class="t-ok">VERIFIED: byte-identical fixed point (gen2 == gen3)</span>
-
-<span class="t-prompt">$</span> <span class="t-cmd">qi check app &amp;&amp; qi lint app</span>
+        <div class="term-body"><span class="t-prompt">$</span> <span class="t-cmd">qi check app</span>
 <span class="t-ok">OK</span>
 
-<span class="t-prompt">$</span> <span class="t-cmd">qi doc std/gc</span>
-<span class="t-dim">pub fun collect(): void</span>
-<span class="t-dim">pub fun set_auto(enabled: bool): bool</span>
+<span class="t-prompt">$</span> <span class="t-cmd">qi doc std/fs</span>
+<span class="t-dim">pub fun open(path: str, mode: Mode): !File</span>
+<span class="t-dim">pub fun read_all(path: str): !list[u8]</span>
 
-<span class="t-prompt">$</span> <span class="t-cmd">qi test std/hash/sha256</span>
-<span class="t-ok">PASS</span>  native SHA-NI dispatch + pure-Qi fallback
+<span class="t-prompt">$</span> <span class="t-cmd">qi fmt --check app &amp;&amp; qi lint app</span>
+<span class="t-ok">OK</span>
+
+<span class="t-prompt">$</span> <span class="t-cmd">qi test app</span>
+<span class="t-ok">  PASS</span>  load config &amp; round-trip gzip
+<span class="t-ok">1 passed, 0 failed</span>
 
 <span class="t-prompt">$</span> <span class="t-cmd">qi build --target linux -o app-linux app</span>
-<span class="t-ok">app-linux  (static ELF64 + GC, zero libc)</span></div>
+<span class="t-ok">app-linux  (41 KB static ELF64, zero libc)</span></div>
       </div>
     </div>
   </section>
@@ -937,99 +935,24 @@
     </div>
   </section>
 
-  <!-- ── OPEN ERRORS: verified Qi source vs idiomatic Go ── -->
-  <section id="errors">
-    <div class="wrap">
-      <div class="sec-head">
-        <div class="sec-kicker">02 / One Error Pipeline</div>
-        <h2>错误不必一层层重新包装</h2>
-        <p class="sec-desc">读取文件、解析 JSON：两种不同来源的失败。Go 与 Qi 都能正确完成任务；Qi 的 <code>!T</code> + <code>?</code> 缩短的是<strong>显式错误传播样板代码</strong>，保留原始错误类型与惰性 <code>e.message()</code>，不隐藏失败也不强迫合并枚举。</p>
-      </div>
-      <div class="error-compare">
-        <div class="error-panel">
-          <div class="error-panel-head">Go <span>标准库 · 显式 err 分支</span></div>
-          <pre><code><span class="kw">func</span> <span class="fn">loadConfig</span>(path <span class="ty">string</span>) (<span class="ty">any</span>, <span class="ty">error</span>) {
-    data, err := os.<span class="fn">ReadFile</span>(path)
-    <span class="kw">if</span> err != <span class="kw">nil</span> {
-        <span class="kw">return</span> <span class="kw">nil</span>, err
-    }
-    <span class="kw">var</span> value <span class="ty">any</span>
-    <span class="kw">if</span> err := json.<span class="fn">Unmarshal</span>(data, &amp;value); err != <span class="kw">nil</span> {
-        <span class="kw">return</span> <span class="kw">nil</span>, err
-    }
-    <span class="kw">return</span> value, <span class="kw">nil</span>
-}</code></pre>
-        </div>
-        <div class="error-panel qi">
-          <div class="error-panel-head">Qi <span>开放错误 !T · 原样透传</span></div>
-          <pre><code><span class="kw">fun</span> <span class="fn">load_config</span>(path: <span class="ty">str</span>): !<span class="ty">json.Value</span> {
-    <span class="kw">let</span> data = <span class="fn">fs.read_all</span>(path)?
-    <span class="kw">ret</span> <span class="fn">json.parse</span>(<span class="fn">str</span>(<span class="fn">view</span>(data)))?
-}</code></pre>
-        </div>
-      </div>
-      <p class="error-footnote">Qi 示例需 <code>import "std/fs"</code> 和 <code>import "std/encoding/json"</code>；实际源码在 <code>examples/showcase_open_error.qi</code>，通过 <code>qi check</code> 与 <code>qi test</code> 双端验证。需要局部兜底时还可以写 <code>read(p)? { fs.Error.NotFound =&gt; "{}" }</code>，未匹配变体自动继续向上传播。</p>
-    </div>
-  </section>
-
-  <!-- ── APPEND-ONLY GENERATION: source verified, formatter hoists imports ── -->
-  <section id="append-import">
-    <div class="wrap">
-      <div class="sec-head">
-        <div class="sec-kicker">03 / Append-Only Generation</div>
-        <h2>先写完程序，再追加 import。<span class="accent">不用回头改第一行。</span></h2>
-        <p class="sec-desc">AI 流式生成代码时，往往写到一半才确定需要哪个库。Qi 允许 <code>import</code> 出现在文件末尾，<strong>无需先规划依赖或回跳编辑文件头</strong>；<code>qi check</code> 直接接受，<code>qi fmt</code> 再整理成标准布局。</p>
-      </div>
-      <div class="error-compare">
-        <div class="error-panel qi">
-          <div class="error-panel-head">AI 一次向后输出 <span>先主体 → 后依赖 · 可直接编译</span></div>
-          <pre><code data-tail-import="before"><span class="kw">fun</span> <span class="fn">main</span>(): <span class="ty">void</span> {
-    <span class="kw">let</span> body = bytes.<span class="fn">new_buffer</span>()
-    body.<span class="fn">append</span>(<span class="fn">view</span>(<span class="st">"Hello, Qi!"</span>))
-    <span class="fn">println</span>(body.<span class="fn">to_text</span>())
-}
-
-<span class="kw">import</span> <span class="st">"std/bytes"</span></code></pre>
-        </div>
-        <div class="error-panel">
-          <div class="error-panel-head">qi fmt 自动整理 <span>保留语义 · import 归位</span></div>
-          <pre><code data-tail-import="after"><span class="kw">import</span> <span class="st">"std/bytes"</span>
-
-<span class="kw">fun</span> <span class="fn">main</span>(): <span class="ty">void</span> {
-    <span class="kw">let</span> body = bytes.<span class="fn">new_buffer</span>()
-    body.<span class="fn">append</span>(<span class="fn">view</span>(<span class="st">"Hello, Qi!"</span>))
-    <span class="fn">println</span>(body.<span class="fn">to_text</span>())
-}</code></pre>
-        </div>
-      </div>
-      <div class="append-proof">
-        <code>$ qi check examples/showcase_tail_import.qi</code><strong>OK</strong>
-        <code>$ qi fmt --stdout examples/showcase_tail_import.qi</code><span>import 自动上移；再次 fmt 不变</span>
-        <code>$ qi build -o build/showcase_tail_import.exe examples/showcase_tail_import.qi</code><span>原生 PE 可执行文件</span>
-        <code>$ ./build/showcase_tail_import.exe</code><strong>Hello, Qi!</strong>
-      </div>
-      <p class="error-footnote"><strong>真实源码：</strong><a href="https://github.com/picasso250/qi-lang/blob/master/examples/showcase_tail_import.qi" target="_blank" rel="noopener">examples/showcase_tail_import.qi</a>。这里的 import 是<strong>文件级声明</strong>，不是函数内部的动态导入；格式化只调整代码布局，不改变依赖和运行结果。</p>
-    </div>
-  </section>
-
   <!-- ── INTERACTIVE PLAYGROUND ── -->
   <section id="playground">
     <div class="wrap">
       <div class="sec-head">
-        <div class="sec-kicker">04 / Live Taste</div>
+        <div class="sec-kicker">02 / Live Taste</div>
         <h2>6 段真实可编译的 Qi 代码</h2>
         <p class="sec-desc">
-          不是 PPT 伪代码——每段都对应当前自举编译器 <code>qi</code> 的真实语法与语义（点击顶部标签切换，第 06 页默认展示 AI 最舒服的自包含 <code>TEXT</code> 诊断，也可切换 <code>JSON</code>）。
+          不是 PPT 伪代码——从开放错误 <code>!T</code>、尾部 <code>import</code> 自动归位，到零拷贝 <code>view[T]</code>、显式 GC 控制与自包含 <code>TEXT/JSON</code> 裁判，每段均由当前自举编译器实测通过。
         </p>
       </div>
 
       <div class="play-shell">
         <div class="play-tabs" id="playTabs">
-          <button class="play-tab active" data-key="enum">01 · 递归 enum &amp; 结构相等</button>
-          <button class="play-tab" data-key="option">02 · 无 null 链表 (option)</button>
-          <button class="play-tab" data-key="result">03 · !T &amp; ? 开放错误</button>
-          <button class="play-tab" data-key="pkgmap">04 · import / pub 包与 map</button>
-          <button class="play-tab" data-key="m4">05 · for..in、view、契约与闭包</button>
+          <button class="play-tab active" data-key="result">01 · !T 开放错误</button>
+          <button class="play-tab" data-key="tailimport">02 · 尾部 import &amp; qi fmt</button>
+          <button class="play-tab" data-key="enum">03 · 递归 enum &amp; 无 null</button>
+          <button class="play-tab" data-key="m4">04 · view、for..in 与契约</button>
+          <button class="play-tab" data-key="pkgmap">05 · std/gc、defer 与 map</button>
           <button class="play-tab" data-key="verifier">06 · AI 裁判多错误实战</button>
         </div>
         <div class="play-body">
@@ -1054,7 +977,7 @@
   <section id="core">
     <div class="wrap">
       <div class="sec-head">
-        <div class="sec-kicker">05 / Minimal Orthogonal Core</div>
+        <div class="sec-kicker">03 / Minimal Orthogonal Core</div>
         <h2>内置四件套：全小写、同一套语法、零新增关键字</h2>
         <p class="sec-desc">
           没有五花八门的后缀符号和大小写混用。最高频容器与组合子统一为 <code>name[Args...]</code>，而 <code>?</code> 在整门语言里只专职一件事：错误传播。
@@ -1300,7 +1223,7 @@
   <section id="compare">
     <div class="wrap">
       <div class="sec-head">
-        <div class="sec-kicker">06 / Positioning</div>
+        <div class="sec-kicker">04 / Positioning</div>
         <h2>路人必问：已经有 Go / Rust / Python 了，Qi 站在哪？</h2>
         <p class="sec-desc">
           Qi 不打算取代 C++ 写 CUDA 算子，也不打算跟 Rust 拼极限裸机控制。它瞄准的是<strong>“全自动 AI 写系统工具、CLI、后端服务与 Agent 运行时”</strong>的甜蜜区间。
@@ -1363,7 +1286,7 @@
   <section id="pipeline">
     <div class="wrap">
       <div class="sec-head">
-        <div class="sec-kicker">07 / Zero-Dependency Pipeline</div>
+        <div class="sec-kicker">05 / Zero-Dependency Pipeline</div>
         <h2>一条肉眼就能看穿的编译管线</h2>
         <p class="sec-desc">
           整个自举编译器只有 20 个模块化 <code>.qi</code> 文件（含单态化 <code>mono</code>、链接期死码消除 <code>dce</code> 与 <code>lint</code>），内置 x86-64 汇编器与 PE32+/ELF64 二进制写入器，并把两套 OS 运行时通过 <code>embed()</code> 编进自身。
@@ -1437,7 +1360,7 @@
   <section id="quickstart" style="border-bottom:none;">
     <div class="wrap">
       <div class="sec-head">
-        <div class="sec-kicker">08 / Try It Locally</div>
+        <div class="sec-kicker">06 / Try It Locally</div>
         <h2>30 秒在你的机器上亲眼看它自举</h2>
         <p class="sec-desc">可直接从 <a href="https://github.com/picasso250/qi-lang/releases" target="_blank" rel="noopener" style="text-decoration:underline;color:var(--seal);">GitHub Releases</a> 下载 334 KB 独立分发包零安装开跑；源码冷启动也只需要系统自带的 Python 3.10+（仅标准库，不装任何 pip 包或 C 编译器）。</p>
       </div>
@@ -1464,45 +1387,89 @@ python test.py                                            # 跑全套语言、�
 
 <script>
 const EXAMPLES = {
+  result: {
+    cmd: "$ qi test examples/showcase_open_error.qi",
+    hasFmt: false,
+    code: `<span class="kw">import</span> <span class="st">"std/fs"</span>
+<span class="kw">import</span> <span class="st">"std/encoding/json"</span>
+
+<span class="cm"># 读取文件 + 解析 JSON：两种不同错误，无需合并枚举或反复 if err != nil</span>
+<span class="kw">fun</span> <span class="fn">load_config</span>(path: <span class="ty">str</span>): !<span class="ty">json.Value</span> {
+    <span class="kw">let</span> data = <span class="fn">fs.read_all</span>(path)?
+    <span class="kw">ret</span> <span class="fn">json.parse</span>(<span class="fn">str</span>(<span class="fn">view</span>(data)))?
+}
+
+<span class="kw">test</span> <span class="st">"open !T keeps each error's original type"</span> {
+    <span class="kw">match</span> <span class="fn">json.parse</span>(<span class="st">"{"</span>) {
+        ok(_) =&gt; <span class="fn">panic</span>(<span class="st">"invalid JSON accepted"</span>)
+        <span class="kw">err</span>(e) =&gt; <span class="fn">assert</span>(e.is(json.<span class="ty">Error</span>))
+    }
+    <span class="kw">match</span> <span class="fn">load_config</span>(<span class="st">"qi-showcase-this-file-must-not-exist.json"</span>) {
+        ok(_) =&gt; <span class="fn">panic</span>(<span class="st">"missing file accepted"</span>)
+        <span class="kw">err</span>(e) =&gt; <span class="fn">assert</span>(e.is(fs.<span class="ty">Error</span>))
+    }
+}`,
+    out: `  RUN   open !T keeps each error's original type
+  PASS  open !T keeps each error's original type
+
+1 passed, 0 failed
+<span class="t-dim">--- 对比 Go 同等逻辑：省去 2 层 if err != nil 样板 ---</span>
+<span class="t-dim">func loadConfig(path string) (any, error) {</span>
+<span class="t-dim">    data, err := os.ReadFile(path)</span>
+<span class="t-dim">    if err != nil { return nil, err }</span>
+<span class="t-dim">    var v any</span>
+<span class="t-dim">    if err := json.Unmarshal(data, &amp;v); err != nil { return nil, err }</span>
+<span class="t-dim">    return v, nil</span>
+<span class="t-dim">}</span>`,
+    note: `<strong>看点：</strong> <code>!T</code> 是仅限返回契约的开放错误（不可静默丢弃），每个 <code>?</code> 保留原始类型与惰性 <code>e.message()</code>；需要局部兜底时可写 <code>read(p)? { fs.Error.NotFound =&gt; "{}" }</code>，未匹配变体继续传播。真实源码见 <code>examples/showcase_open_error.qi</code>。`
+  },
+  tailimport: {
+    cmd: "$ qi check &amp;&amp; qi fmt --stdout examples/showcase_tail_import.qi",
+    hasFmt: false,
+    code: `<span class="cm"># AI 流式生成：先写完逻辑，最后顺手追加 import，无需回头改第一行</span>
+<span class="kw">fun</span> <span class="fn">main</span>(): <span class="ty">void</span> {
+    <span class="kw">let</span> body = bytes.<span class="fn">new_buffer</span>()
+    body.<span class="fn">append</span>(<span class="fn">view</span>(<span class="st">"Hello, Qi!"</span>))
+    <span class="fn">println</span>(body.<span class="fn">to_text</span>())
+}
+
+<span class="kw">import</span> <span class="st">"std/bytes"</span>`,
+    out: `<span class="t-prompt">$</span> qi check examples/showcase_tail_import.qi
+<span class="t-ok">OK</span>
+
+<span class="t-prompt">$</span> qi fmt --stdout examples/showcase_tail_import.qi
+<span class="kw">import</span> <span class="st">"std/bytes"</span>
+
+<span class="kw">fun</span> <span class="fn">main</span>(): <span class="ty">void</span> {
+    <span class="kw">let</span> body = bytes.<span class="fn">new_buffer</span>()
+    body.<span class="fn">append</span>(<span class="fn">view</span>(<span class="st">"Hello, Qi!"</span>))
+    <span class="fn">println</span>(body.<span class="fn">to_text</span>())
+}
+
+<span class="t-prompt">$</span> ./showcase_tail_import
+<span class="t-ok">Hello, Qi!</span>`,
+    note: `<strong>看点：</strong> AI 生成代码时经常写到一半才知道要引入哪个库。Qi 允许文件级 <code>import</code> 出现在末尾，<code>qi check</code> 直接接受，<code>qi fmt</code> 自动无损上移到顶部。真实源码见 <code>examples/showcase_tail_import.qi</code>。`
+  },
   enum: {
-    cmd: "$ qi test m2_app.qi --filter \"recursive\"",
+    cmd: "$ qi test expr_option.qi",
     hasFmt: false,
     code: `<span class="kw">enum</span> <span class="ty">Expr</span> {
     Zero
     Int(<span class="ty">i64</span>)
-    Str(<span class="ty">str</span>)
     Add { lhs: <span class="ty">Expr</span>, rhs: <span class="ty">Expr</span> }
 }
 
-<span class="cm"># Go 风格接收者方法：静态分发，无继承无重载</span>
+<span class="kw">type</span> <span class="ty">Node</span> {
+    val: <span class="ty">i64</span>
+    next: <span class="ty">option</span>[<span class="ty">Node</span>]   <span class="cm"># 只有显式包进 option 才允许缺失</span>
+}
+
 <span class="kw">fun</span> (e: <span class="ty">Expr</span>) <span class="fn">eval</span>(): <span class="ty">i64</span> {
     <span class="kw">ret</span> <span class="kw">match</span> e {
         <span class="ty">Expr</span>.Zero =&gt; <span class="nu">0</span>
         <span class="ty">Expr</span>.Int(n) =&gt; n
-        <span class="ty">Expr</span>.Str(_) =&gt; <span class="nu">0</span>
         <span class="ty">Expr</span>.Add { lhs, rhs } =&gt; lhs.<span class="fn">eval</span>() + rhs.<span class="fn">eval</span>()
     }
-}
-
-<span class="kw">test</span> <span class="st">"recursive enum &amp; structural eq"</span> {
-    <span class="kw">let</span> a = <span class="ty">Expr</span>.Add { lhs: <span class="ty">Expr</span>.Int(<span class="nu">40</span>), rhs: <span class="ty">Expr</span>.Int(<span class="nu">2</span>) }
-    <span class="kw">let</span> b = <span class="ty">Expr</span>.Add { lhs: <span class="ty">Expr</span>.Int(<span class="nu">40</span>), rhs: <span class="ty">Expr</span>.Int(<span class="nu">2</span>) }
-    <span class="fn">assert</span>(a.<span class="fn">eval</span>() == <span class="nu">42</span>, <span class="st">"eval == 42"</span>)
-    <span class="fn">assert</span>(a == b, <span class="st">"深层递归值相等，无需手写 eq"</span>)
-}`,
-    out: `  RUN   recursive enum &amp; structural eq
-  PASS  recursive enum &amp; structural eq
-
-1 passed, 0 failed
-<span class="t-dim">exit code: 0  (native x86-64 PE32+, 0 external tools)</span>`,
-    note: `<strong>看点：</strong> <code>enum</code> 采用堆引用布局，递归 AST 天然有限大小；编译器按需自动生成递归值相等函数 <code>_qi_eq_*</code>；漏写任意变体会在编译期直接报错。`
-  },
-  option: {
-    cmd: "$ qi test m2_app.qi --filter \"option\"",
-    hasFmt: false,
-    code: `<span class="kw">type</span> <span class="ty">Node</span> {
-    val: <span class="ty">i64</span>
-    next: <span class="ty">option</span>[<span class="ty">Node</span>]   <span class="cm"># 只有显式包进 option 才允许缺失</span>
 }
 
 <span class="kw">fun</span> <span class="fn">sum_nodes</span>(head: <span class="ty">option</span>[<span class="ty">Node</span>]): <span class="ty">i64</span> {
@@ -1512,75 +1479,49 @@ const EXAMPLES = {
     }
 }
 
-<span class="kw">test</span> <span class="st">"option[T] linked list without null"</span> {
-    <span class="cm"># 全字段构造：少写任何一个字段直接编译失败</span>
-    <span class="kw">let</span> tail = <span class="ty">Node</span> { val: <span class="nu">30</span>, next: none }
-    <span class="kw">let</span> mid  = <span class="ty">Node</span> { val: <span class="nu">10</span>, next: <span class="fn">some</span>(tail) }
-    <span class="kw">let</span> head = <span class="ty">Node</span> { val: <span class="nu">2</span>,  next: <span class="fn">some</span>(mid) }
-    <span class="fn">assert</span>(<span class="fn">sum_nodes</span>(<span class="fn">some</span>(head)) == <span class="nu">42</span>, <span class="st">"42"</span>)
+<span class="kw">test</span> <span class="st">"recursive enum, structural eq &amp; no null"</span> {
+    <span class="kw">let</span> a = <span class="ty">Expr</span>.Add { lhs: <span class="ty">Expr</span>.Int(<span class="nu">40</span>), rhs: <span class="ty">Expr</span>.Int(<span class="nu">2</span>) }
+    <span class="kw">let</span> b = <span class="ty">Expr</span>.Add { lhs: <span class="ty">Expr</span>.Int(<span class="nu">40</span>), rhs: <span class="ty">Expr</span>.Int(<span class="nu">2</span>) }
+    <span class="fn">assert</span>(a.<span class="fn">eval</span>() == <span class="nu">42</span> &amp;&amp; a == b, <span class="st">"自动递归值相等"</span>)
+    <span class="kw">let</span> list = <span class="ty">Node</span> { val: <span class="nu">12</span>, next: <span class="fn">some</span>(<span class="ty">Node</span> { val: <span class="nu">30</span>, next: none }) }
+    <span class="fn">assert</span>(<span class="fn">sum_nodes</span>(<span class="fn">some</span>(list)) == <span class="nu">42</span>)
 }`,
-    out: `  RUN   option[T] linked list without null
-  PASS  option[T] linked list without null
+    out: `  RUN   recursive enum, structural eq &amp; no null
+  PASS  recursive enum, structural eq &amp; no null
 
 1 passed, 0 failed
-<span class="t-dim">exit code: 0</span>`,
-    note: `<strong>看点：</strong> 普通 <code>Node</code> 永远 100% 非空，<code>none</code> 通过字段类型上下文自动双向推导，彻底堵死空指针解引用。`
-  },
-  result: {
-    cmd: "$ qi test examples/showcase_open_error.qi",
-    hasFmt: false,
-    code: `<span class="kw">import</span> <span class="st">"std/fs"</span>
-<span class="kw">import</span> <span class="st">"std/encoding/json"</span>
-
-<span class="kw">fun</span> <span class="fn">load_config</span>(path: <span class="ty">str</span>): !<span class="ty">json.Value</span> {
-    <span class="kw">let</span> data = <span class="fn">fs.read_all</span>(path)?
-    <span class="kw">ret</span> <span class="fn">json.parse</span>(<span class="fn">str</span>(<span class="fn">view</span>(data)))?
-}
-
-<span class="kw">test</span> <span class="st">"open !T keeps each error's original type"</span> {
-    <span class="kw">match</span> <span class="fn">json.parse</span>(<span class="st">"{"</span>) {
-        ok(_) =&gt; <span class="fn">panic</span>(<span class="st">"invalid JSON accepted"</span>)
-        err(e) =&gt; <span class="fn">assert</span>(e.is(json.Error))
-    }
-    <span class="kw">match</span> <span class="fn">load_config</span>(<span class="st">"qi-showcase-this-file-must-not-exist.json"</span>) {
-        ok(_) =&gt; <span class="fn">panic</span>(<span class="st">"missing file accepted"</span>)
-        err(e) =&gt; <span class="fn">assert</span>(e.is(fs.Error))
-    }
-}`,
-    out: `  RUN   open !T keeps each error's original type
-  PASS  open !T keeps each error's original type
-
-1 passed, 0 failed
-<span class="t-dim">exit code: 0</span>`,
-    note: `<strong>看点：</strong> <code>fs.read_all</code> 和 <code>json.parse</code> 返回不同的具体错误类型，<code>!T</code> 不要求合并错误枚举；每个 <code>?</code> 都可以保留原始错误，调用者再按来源判断。`
+<span class="t-dim">exit code: 0  (native x86-64, 0 external tools)</span>`,
+    note: `<strong>看点：</strong> <code>enum</code> 采用堆引用布局，递归 AST 天然有限大小，编译器按需生成深层值相等；普通 <code>Node</code> 100% 非空，全字段构造 + 穷尽 <code>match</code> 彻底堵死空指针暗雷。`
   },
   pkgmap: {
-    cmd: "$ qi test app",
+    cmd: "$ qi test gc_defer_map.qi",
     hasFmt: false,
-    code: `<span class="cm"># app/geom/shape.qi — 仅 pub 对外暴露，同包可共享私有 helper</span>
-<span class="cm"># pub enum Shape { Unit, Circle(i64), Rect { w: i64, h: i64 } }</span>
+    code: `<span class="kw">import</span> <span class="st">"std/gc"</span>
 
-<span class="cm"># app/app_test.qi</span>
-<span class="kw">import</span> <span class="st">"geom"</span>
+<span class="kw">enum</span> <span class="ty">Shape</span> {
+    Circle(<span class="ty">i64</span>)
+    Rect { w: <span class="ty">i64</span>, h: <span class="ty">i64</span> }
+}
 
-<span class="kw">test</span> <span class="st">"cross-package pub types &amp; immutable-key map"</span> {
-    <span class="kw">let</span> p = geom.<span class="ty">Point</span> { x: <span class="nu">10</span>, y: <span class="nu">32</span> }
-    <span class="fn">assert</span>(p.<span class="fn">sum</span>() == <span class="nu">42</span>, <span class="st">"跨包 pub 接收者方法"</span>)
+<span class="kw">test</span> <span class="st">"explicit GC control, defer &amp; immutable-key map"</span> {
+    <span class="cm"># 单布尔开关返回旧值，配合 defer 零心智恢复</span>
+    <span class="kw">let</span> prev = gc.<span class="fn">set_auto</span>(<span class="kw">false</span>)
+    <span class="kw">defer</span> { gc.<span class="fn">set_auto</span>(prev) }
 
-    <span class="kw">let</span> rect = geom.<span class="ty">Shape</span>.Rect { w: <span class="nu">4</span>, h: <span class="nu">5</span> }
-    <span class="kw">let</span> cache: <span class="ty">map</span>[geom.<span class="ty">Shape</span>, <span class="ty">str</span>] = {}
-    cache[rect] = <span class="st">"r:4x5"</span>
+    <span class="kw">let</span> cache: <span class="ty">map</span>[<span class="ty">Shape</span>, <span class="ty">str</span>] = {}
+    cache[<span class="ty">Shape</span>.Rect { w: <span class="nu">4</span>, h: <span class="nu">5</span> }] = <span class="st">"r:4x5"</span>
+    <span class="fn">assert</span>(cache[<span class="ty">Shape</span>.Rect { w: <span class="nu">4</span>, h: <span class="nu">5</span> }] == <span class="fn">some</span>(<span class="st">"r:4x5"</span>))
 
-    <span class="cm"># 查找返回 option[str]，零 null；不可变 enum 天然可做键</span>
-    <span class="fn">assert</span>(cache[geom.<span class="ty">Shape</span>.Rect { w: <span class="nu">4</span>, h: <span class="nu">5</span> }] == <span class="fn">some</span>(<span class="st">"r:4x5"</span>))
-    <span class="cm"># 若误用私有符号 geom.scale_factor() → 编译期 E0504 附 def: 拦截</span>
+    <span class="cm"># 暂停自动 GC 期间仍可显式回收，并查看堆指标</span>
+    gc.<span class="fn">collect</span>()
+    <span class="fn">assert</span>(gc.<span class="fn">stats</span>().collections &gt;= <span class="nu">1</span>)
 }`,
-    out: `  RUN   cross-package pub types &amp; immutable-key map
-  PASS  cross-package pub types &amp; immutable-key map
+    out: `  RUN   explicit GC control, defer &amp; immutable-key map
+  PASS  explicit GC control, defer &amp; immutable-key map
 
 1 passed, 0 failed
-<span class="t-dim">exit code: 0  (Folder-as-Package + GC-managed map[K, V])</span>`,
-    note: `<strong>看点：</strong> <code>import "geom"</code> 默认以目录名作包前缀（仅遇重名目录冲突才用 <code>as</code> 消歧）；跨包 <code>pub</code> 结构体、递归 <code>enum</code>、方法与 <code>map</code> 键无缝打通；循环导入（<code>E0501</code>）与私有访问（<code>E0504</code>）在 <code>qi check</code> 一眼拦截。`
+<span class="t-dim">exit code: 0  (std/gc + defer + GC-managed map[K, V])</span>`,
+    note: `<strong>看点：</strong> <code>gc.set_auto(false)</code> 暂停阈值自动回收、返回旧状态并用 <code>defer</code> 恢复，适合低延迟热路径与短命批处理；<code>map[K, V]</code> 统一用 <code>m[k]</code>/<code>m[k] = v</code> 读写，键仅允许不可变类型。`
   },
   m4: {
     cmd: "$ qi test modern_demo.qi",
@@ -1712,7 +1653,7 @@ error[E0401] broken.qi:15:9: non-exhaustive match: missing Color.Green, Color.Rg
   }
 };
 
-let currentKey = "enum";
+let currentKey = "result";
 let currentFmt = "text";
 
 const codeEl = document.getElementById("playCode");
