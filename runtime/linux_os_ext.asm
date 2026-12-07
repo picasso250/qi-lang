@@ -154,20 +154,20 @@ _os_sleep_ms:
     xor edx, edx
     mov r10, 1000
     div r10
-    mov [rbp-24], rax               ; requested seconds
+    mov [rbp-32], rax               ; requested seconds
     imul rdx, 1000000
-    mov [rbp-32], rdx               ; requested nanoseconds
+    mov [rbp-24], rdx               ; requested nanoseconds
 _os_sleep_retry:
     mov eax, 35                     ; sys_nanosleep(req, rem)
-    lea rdi, [rbp-24]
+    lea rdi, [rbp-32]
     lea rsi, [rbp-56]              ; nonoverlapping remainder buffer
     syscall
     cmp rax, -4                     ; EINTR: retry remaining duration
     jne _os_sleep_done
     mov r10, [rbp-56]
-    mov [rbp-24], r10
-    mov r10, [rbp-48]
     mov [rbp-32], r10
+    mov r10, [rbp-48]
+    mov [rbp-24], r10
     jmp _os_sleep_retry
 _os_sleep_done:
     lea rsp, [rbp-16]
