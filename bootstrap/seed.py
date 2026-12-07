@@ -101,7 +101,11 @@ def read_file(path):
     try:return L(Path(os.fsdecode(path)).read_bytes())
     except OSError:return L()
 def write_file(path, data):
-    try:return Path(os.fsdecode(path)).write_bytes(bytes(data))
+    try:
+        raw=bytes(data); target=Path(os.fsdecode(path))
+        n=target.write_bytes(raw)
+        if os.name!="nt" and raw.startswith(b"\x7fELF"): target.chmod(0o755)
+        return n
     except OSError:return -1
 def os_list_dir(path):
     try:return L(S(n) for n in os.listdir(os.fsdecode(path)) if n not in (".",".."))
