@@ -1844,7 +1844,7 @@ fun main(): void {
         require_main = 1
     }
     var warn_unused_var = 0
-    if options.mode == "lint" { warn_unused_var = 1 }
+    if options.mode == "check" { warn_unused_var = 1 }
     sema_check_program(ast, bag, require_main, warn_unused_var)
     if diag_has_errors(bag) == 0 { asm_check_sources(ast, bag) }
     if diag_has_errors(bag) == 1 {
@@ -1864,7 +1864,9 @@ fun main(): void {
     }
     if options.mode == "check" {
         if options.error_format == "json" {
-            print("[]\n")
+            print(diag_format_json(bag))
+        } else if bag.items.len > 0 {
+            print(diag_format_text(bag))
         } else {
             print("OK\n")
         }
