@@ -56,7 +56,7 @@ fun digest_pure(input: view[u8]): list[u8] {
         1359893119, 2600822924, 528734635, 1541459225
     ]
     let data: list[u8] = []
-    for b in input { push(data, b) }
+    extend(data, input)
     push(data, u8(128))
     for data.len % 64 != 56 {
         push(data, u8(0))

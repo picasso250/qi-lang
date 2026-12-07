@@ -403,3 +403,7 @@ M4.2.1 / M4.3（已完成）：禁止隐式有损 `i64 -> u8` 窄化并新增显
 1. **函数返回值风格**：全函数统一要求显式 `ret`（Go 风格，零歧义）；表达式型 `match` 分支产出值。
 2. **错误与可选语法（M11 覆盖旧决定）**：新 API 以仅限返回契约的 `!T` 为唯一推荐失败形式，开放 `error` 保留具体类型和值，`?` 负责传播；`option[T]` 仍独立，`result[T,E]` 仅为迁移兼容语法，不再作为新设计的双轨入口。
 3. **执行方式**：单主线演进，由当前 Agent 直接起仓推进 M0 → M1 并通过本地编译、测试与 `gen2 == gen3` 字节级不动点验证。
+
+### Bulk list extension
+
+`extend(dst, src)` appends a shallow snapshot of a same-element-type list or view; byte lists also accept str. Both arguments are evaluated once in order, then the source range is checked. The implementation reserves once, keeps the source owner rooted, reloads its data after reserve, copies words and a byte tail, then publishes the new length. Self-extension and owner-following subranges are valid; no implicit element casts. An invalidated view traps before any append. Raw pointer mutation remains unsafe.

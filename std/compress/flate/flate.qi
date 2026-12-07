@@ -237,7 +237,7 @@ fun stored_block(b: Bits, out: list[u8], limit: i64): !void {
     if (n ^ 65535) != inverse { err Error.InvalidBlock }
     if n > b.data.len - b.pos { err Error.Truncated }
     room(out, n, limit)?
-    for i in 0..n { push(out, b.data[b.pos + i]) }
+    extend(out, b.data[b.pos..b.pos + n])
     b.pos += n
     ret
 }
@@ -367,7 +367,7 @@ fun stored_compress(data: view[u8]): list[u8] {
         if final { push(out, u8(1)) } else { push(out, u8(0)) }
         binary.append_u16_le(out, n) ?? panic("internal stored length")
         binary.append_u16_le(out, n ^ 65535) ?? panic("internal stored complement")
-        for i in 0..n { push(out, data[pos + i]) }
+        extend(out, data[pos..pos + n])
         pos += n
         if final { ret out }
     }

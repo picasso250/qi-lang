@@ -700,7 +700,7 @@ fun collect_expr_strings(e: EmitterState, node: AstExpr): i64 {
             i = i + 1
         }
     } else if node.kind == "Call" || node.kind == "ListLit" || node.kind == "MapLit" {
-        if node.name == "__net_tcp_send" {
+        if node.name == "__net_tcp_send" || (node.name == "extend" && node.args.len == 2 && sema_is_slice(node.args.data[1].resolved_type) == 1) {
             get_string_id(e, runtime_error_expr("RUNTIME ERROR: view range out of bounds", node))
         }
         if node.name == "assert" {

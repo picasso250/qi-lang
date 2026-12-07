@@ -80,7 +80,7 @@ pub fun read_all(src: Reader, max_bytes: i64): !list[u8] {
         let n = read_into(src, buf)?
         if n == 0 { ret out }
         if n > remaining { err Error.LimitExceeded }
-        for i in 0..n { push(out, buf[i]) }
+        extend(out, buf[..n])
     }
     ret out
 }
@@ -107,7 +107,7 @@ type Cursor {
 # Snapshot input so later mutation by the caller cannot change the stream.
 pub fun memory_reader(data: view[u8]): Reader {
     let input: list[u8] = []
-    for b in data { push(input, b) }
+    extend(input, data)
     let cursor = Cursor { pos: 0 }
     ret Reader { read: fun(buf: list[u8]): !i64 {
         let n = input.len - cursor.pos
@@ -121,7 +121,7 @@ pub fun memory_reader(data: view[u8]): Reader {
 # Appends to an existing mutable list. Callers own that list.
 pub fun memory_writer(out: list[u8]): Writer {
     ret Writer { write: fun(data: view[u8]): !i64 {
-        for b in data { push(out, b) }
+        extend(out, data)
         ret data.len
     } }
 }

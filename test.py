@@ -15,7 +15,7 @@ COMPILER = ROOT / "build" / ("qi" if sys.platform.startswith("linux") else "qi.e
 CORE_SUITES = (
     "self_contained", "examples", "e2e", "assembler",
     "m1", "m2", "m3", "m4", "m5", "m5_2", "m5_3", "m6_1", "m6_2", "m8", "m9", "m9_2", "m10",
-    "floats", "bitops", "compound_assign", "view", "generics", "open_error", "contracts", "map_pairs",
+    "floats", "bitops", "compound_assign", "view", "extend", "generics", "open_error", "contracts", "map_pairs",
     "defer", "import_fmt", "extern_dedup", "ffi_callback", "argv_scope",
     "asm_functions", "asm_dispatch", "dce",
 )

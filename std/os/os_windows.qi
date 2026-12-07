@@ -132,7 +132,7 @@ pub fun capture_command_line(executable: str, command_line: str, max_bytes: i64,
                 exceeded = true
                 break
             }
-            for i in 0..n { push(stdout, buffer[i]) }
+            extend(stdout, buffer[..n])
         } else {
             let done = WaitForSingleObject(process, 0)
             if done == 0 {

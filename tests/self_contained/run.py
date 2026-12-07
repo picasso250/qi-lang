@@ -131,7 +131,8 @@ def main() -> int:
         for fname, src_text in bad_extends:
             (source_dir / fname).write_text(src_text, encoding="utf-8")
             result = compile_program(compiler, isolated, f"src/{fname}")
-            if result.returncode == 0 or "extend expects (u8[], u8[] | str)" not in result.stdout:
+            expected = "extend expects two arguments" if fname == "bad_extend_arity.qi" else "extend requires matching element types"
+            if result.returncode == 0 or "E0312" not in result.stdout or expected not in result.stdout:
                 print(f"  FAIL  {fname} was not rejected: {result.stdout} {result.stderr}")
                 return 1
 

@@ -31,7 +31,7 @@ pub fun pid(): i64 {
 pub fun args(): list[str] {
     let original = __os_args()
     let out: list[str] = []
-    for argument in original { push(out, argument) }
+    extend(out, view(original))
     ret out
 }
 
@@ -101,7 +101,7 @@ pub fun read_stdin_all(): !list[u8] {
     for true {
         let count = read_stdin_into(buffer)?
         if count == 0 { break }
-        for i in 0..count { push(output, buffer[i]) }
+        extend(output, buffer[..count])
     }
     ret output
 }

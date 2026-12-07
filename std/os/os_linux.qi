@@ -113,7 +113,7 @@ pub fun capture_argv(executable: str, arguments: list[str], max_bytes: i64, time
                 too_large = true
                 break
             }
-            for i in 0..count { push(out, buffer[i]) }
+            extend(out, buffer[..count])
         } else if count == 0 {
             break  # EOF, all writers closed
         } else if count != -11 && count != -4 {

@@ -532,21 +532,22 @@ fun emit_call_expr(e: EmitterState, expr: AstExpr): i64 {
         ret 0
     }
     if name == "extend" {
-        if expr.args.len != 2 {
-            codegen_error("extend expects (u8[], u8[] | str)")
-        }
         let dst_type = expr_type(e, expr.args.data[0])
         let src_type = expr_type(e, expr.args.data[1])
-        if dst_type.kind != "array" || dst_type.name != "u8" {
-            codegen_error("extend expects (u8[], u8[] | str)")
-        }
-        if src_type.kind != "str" && (src_type.kind != "array" || src_type.name != "u8") {
-            codegen_error("extend expects (u8[], u8[] | str)")
-        }
+        let el_size = 8
+        if dst_type.name == "u8" { el_size = 1 }
         let slots = spill_args(e, expr.args)
+        let is_view = 0
+        if src_type.kind == "slice" {
+            is_view = 1
+            emit_stack_load(e, "rax", slots.data[1])
+            emit_view_data(e, expr, src_type.name)
+        }
         emit_stack_load(e, "rcx", slots.data[0])
         emit_stack_load(e, "rdx", slots.data[1])
-        emit_call_inst(e, "_extend_u8")
+        emit_mov_i(e, "r8", el_size)
+        emit_mov_i(e, "r9", is_view)
+        emit_call_inst(e, "_extend_list")
         ret 0
     }
     let slots = spill_args(e, expr.args)

@@ -184,6 +184,7 @@ def standard_sources(work: Path) -> list[tuple[str, Path, bytes]]:
     crc_oracle = work / "crc_oracle.qi"
     crc_oracle.write_text(crc_module.oracle_program(), encoding="ascii")
     return [
+        ("bulk_extend", ROOT / "tests/extend/bulk.qi", b"QI_EXTEND_OK"),
         ("crc_oracle", crc_oracle, b"QI_CRC32_ORACLE_OK"),
         ("owner_view", ROOT / "tests/view/owner.qi", b"QI_OWNER_VIEW_OK"),
         ("u8_compound", ROOT / "tests/compound_assign/u8.qi", b"QI_U8_COMPOUND_OK"),
