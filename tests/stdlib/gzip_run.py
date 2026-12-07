@@ -64,7 +64,7 @@ def guest_program():
               '    match gzip.decompress(packed[..], large.len - 1) {',
               '        ok(_) => panic("limit ignored")',
               '        err(_) => {}', '    }',
-              '    packed[packed.len - 8] = u8(i64(packed[packed.len - 8]) ^ 1)',
+              '    packed[packed.len - 8] ^= u8(1)',
               '    match gzip.decompress(packed[..], large.len) {',
               '        ok(_) => panic("CRC ignored")',
               '        err(e) => assert(e.is(gzip.Error))', '    }',

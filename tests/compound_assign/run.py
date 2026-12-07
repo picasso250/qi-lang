@@ -59,11 +59,24 @@ def main() -> None:
         assert p.returncode == 0 and p.stderr == '', (p.returncode, p.stdout, p.stderr)
         assert p.stdout == EXPECTED, (p.stdout, EXPECTED)
 
+        byte_source = HERE / 'u8.qi'
+        for platform in ('windows', 'linux'):
+            byte_exe = work / ('u8-' + platform + ('.exe' if platform == 'windows' else ''))
+            qi('build', '--target', platform, '-o', byte_exe, byte_source)
+            if platform == HOST:
+                result = subprocess.run([str(byte_exe)], cwd=work, capture_output=True, text=True, timeout=10)
+                assert result.returncode == 0 and result.stdout.strip() == 'QI_U8_COMPOUND_OK', (result.returncode, result.stdout, result.stderr)
         for name, body, code, message in (
             ('bad_value', 'fun main(): void {\n    let a = 1\n    a *= "x"\n}\n',
              'E0304', "type mismatch in assignment to 'a'"),
             ('bad_shift', 'fun main(): void {\n    let a = 1\n    a <<= "x"\n}\n',
              'E0304', "type mismatch in assignment to 'a'"),
+            ('bad_byte_float', 'fun main(): void { let b: u8 = 1\n b += 1.5\n }',
+             'E0304', 'compound assignment to u8 requires integer operand'),
+            ('bad_byte_bool', 'fun main(): void { let b: u8 = 1\n b ^= true\n }',
+             'E0304', 'compound assignment to u8 requires integer operand'),
+            ('bad_byte_narrow', 'fun main(): void { let b: u8 = 1\n let n = 300\n b = n\n }',
+             'E0304', 'type mismatch in assignment'),
             ('bad_float_bitwise', 'fun main(): void {\n    let f: f64 = 2.0\n    f &= 1.0\n}\n',
              'E0304', "invalid target for '&='"),
         ):
@@ -76,6 +89,21 @@ def main() -> None:
         z = subprocess.run([str(zero_exe)], cwd=work, capture_output=True, text=True, timeout=10)
         assert z.returncode == 1 and 'integer division by zero' in z.stdout and z.stderr == '', (
             z.returncode, z.stdout, z.stderr)
+
+        for name, code, message in [
+            ('byte_divzero', 'fun main(): void { let b: u8 = 1\n b /= 0\n }', 'integer division by zero'),
+            ('byte_modzero', 'fun main(): void { let b: u8 = 1\n b %= 0\n }', 'integer division by zero'),
+            ('byte_shift64', 'fun main(): void { let b: u8 = 1\n b <<= 64\n }', ''),
+            ('byte_shift_negative', 'fun main(): void { let b: u8 = 1\n b >>= -1\n }', ''),
+            ('byte_shrink', 'fun shrink(xs: list[u8]): i64 { xs.len = 0\n ret 1\n }\nfun main(): void { let xs: list[u8] = [1,2]\n xs[1] += shrink(xs)\n }', 'list index out of bounds'),
+        ]:
+            bad = work / (name + '.qi')
+            bad.write_text(code, encoding='utf8')
+            image = work / (name + ('.exe' if HOST == 'windows' else ''))
+            qi('build', '-o', image, bad)
+            result = subprocess.run([str(image)], cwd=work, capture_output=True, text=True, timeout=10)
+            assert result.returncode == 1 and message in result.stdout, (name, result.returncode, result.stdout, result.stderr)
+        print('PASS u8 compound: ten operators, integer RHS, wrap, local/field/list/pointer, once-only evaluation, grow/shrink, traps')
 
         messy = work / 'messy.qi'
         messy.write_text(

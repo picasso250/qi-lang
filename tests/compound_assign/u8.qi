@@ -1,0 +1,278 @@
+type ByteFields {
+    left: u8
+    value: u8
+    right: u8
+    sentinel: i64
+}
+fun pick(xs: list[u8], calls: list[i64]): list[u8] {
+    calls[0] += 1
+    ret xs
+}
+fun idx(calls: list[i64]): i64 {
+    calls[1] += 1
+    ret 1
+}
+fun field_target(box: ByteFields, calls: list[i64]): ByteFields {
+    calls[2] += 1
+    ret box
+}
+fun grow(xs: list[u8], calls: list[i64]): i64 {
+    calls[3] += 1
+    for i in 0..128 { push(xs, u8(99)) }
+    ret 300
+}
+fun main(): void {
+    let a: u8 = 0
+    let box = ByteFields { left: 11, value: 0, right: 22, sentinel: 123456789 }
+    let xs: list[u8] = [11, 0, 22]
+    let p = xs.data
+    let rhs = 300
+    let mask: u8 = 255
+    a = 255
+    a += 1
+    assert(a == u8(0))
+    box.value = 255
+    box.value += 1
+    assert(box.value == u8(0))
+    xs[1] = 255
+    xs[1] += 1
+    assert(xs[1] == u8(0))
+    p[1] = 255
+    p[1] += 1
+    assert(p[1] == u8(0))
+    assert(xs[0] == u8(11) && xs[2] == u8(22))
+    assert(box.left == u8(11) && box.right == u8(22) && box.sentinel == 123456789)
+    a = 0
+    a -= 1
+    assert(a == u8(255))
+    box.value = 0
+    box.value -= 1
+    assert(box.value == u8(255))
+    xs[1] = 0
+    xs[1] -= 1
+    assert(xs[1] == u8(255))
+    p[1] = 0
+    p[1] -= 1
+    assert(p[1] == u8(255))
+    assert(xs[0] == u8(11) && xs[2] == u8(22))
+    assert(box.left == u8(11) && box.right == u8(22) && box.sentinel == 123456789)
+    a = 200
+    a *= 2
+    assert(a == u8(144))
+    box.value = 200
+    box.value *= 2
+    assert(box.value == u8(144))
+    xs[1] = 200
+    xs[1] *= 2
+    assert(xs[1] == u8(144))
+    p[1] = 200
+    p[1] *= 2
+    assert(p[1] == u8(144))
+    assert(xs[0] == u8(11) && xs[2] == u8(22))
+    assert(box.left == u8(11) && box.right == u8(22) && box.sentinel == 123456789)
+    a = 255
+    a /= 2
+    assert(a == u8(127))
+    box.value = 255
+    box.value /= 2
+    assert(box.value == u8(127))
+    xs[1] = 255
+    xs[1] /= 2
+    assert(xs[1] == u8(127))
+    p[1] = 255
+    p[1] /= 2
+    assert(p[1] == u8(127))
+    assert(xs[0] == u8(11) && xs[2] == u8(22))
+    assert(box.left == u8(11) && box.right == u8(22) && box.sentinel == 123456789)
+    a = 255
+    a %= 10
+    assert(a == u8(5))
+    box.value = 255
+    box.value %= 10
+    assert(box.value == u8(5))
+    xs[1] = 255
+    xs[1] %= 10
+    assert(xs[1] == u8(5))
+    p[1] = 255
+    p[1] %= 10
+    assert(p[1] == u8(5))
+    assert(xs[0] == u8(11) && xs[2] == u8(22))
+    assert(box.left == u8(11) && box.right == u8(22) && box.sentinel == 123456789)
+    a = 170
+    a ^= mask
+    assert(a == u8(85))
+    box.value = 170
+    box.value ^= mask
+    assert(box.value == u8(85))
+    xs[1] = 170
+    xs[1] ^= mask
+    assert(xs[1] == u8(85))
+    p[1] = 170
+    p[1] ^= mask
+    assert(p[1] == u8(85))
+    assert(xs[0] == u8(11) && xs[2] == u8(22))
+    assert(box.left == u8(11) && box.right == u8(22) && box.sentinel == 123456789)
+    a = 255
+    a &= 15
+    assert(a == u8(15))
+    box.value = 255
+    box.value &= 15
+    assert(box.value == u8(15))
+    xs[1] = 255
+    xs[1] &= 15
+    assert(xs[1] == u8(15))
+    p[1] = 255
+    p[1] &= 15
+    assert(p[1] == u8(15))
+    assert(xs[0] == u8(11) && xs[2] == u8(22))
+    assert(box.left == u8(11) && box.right == u8(22) && box.sentinel == 123456789)
+    a = 1
+    a |= 128
+    assert(a == u8(129))
+    box.value = 1
+    box.value |= 128
+    assert(box.value == u8(129))
+    xs[1] = 1
+    xs[1] |= 128
+    assert(xs[1] == u8(129))
+    p[1] = 1
+    p[1] |= 128
+    assert(p[1] == u8(129))
+    assert(xs[0] == u8(11) && xs[2] == u8(22))
+    assert(box.left == u8(11) && box.right == u8(22) && box.sentinel == 123456789)
+    a = 128
+    a <<= 1
+    assert(a == u8(0))
+    box.value = 128
+    box.value <<= 1
+    assert(box.value == u8(0))
+    xs[1] = 128
+    xs[1] <<= 1
+    assert(xs[1] == u8(0))
+    p[1] = 128
+    p[1] <<= 1
+    assert(p[1] == u8(0))
+    assert(xs[0] == u8(11) && xs[2] == u8(22))
+    assert(box.left == u8(11) && box.right == u8(22) && box.sentinel == 123456789)
+    a = 255
+    a >>= 1
+    assert(a == u8(127))
+    box.value = 255
+    box.value >>= 1
+    assert(box.value == u8(127))
+    xs[1] = 255
+    xs[1] >>= 1
+    assert(xs[1] == u8(127))
+    p[1] = 255
+    p[1] >>= 1
+    assert(p[1] == u8(127))
+    assert(xs[0] == u8(11) && xs[2] == u8(22))
+    assert(box.left == u8(11) && box.right == u8(22) && box.sentinel == 123456789)
+    a = 7
+    a += rhs
+    assert(a == u8(51))
+    box.value = 7
+    box.value += rhs
+    assert(box.value == u8(51))
+    xs[1] = 7
+    xs[1] += rhs
+    assert(xs[1] == u8(51))
+    p[1] = 7
+    p[1] += rhs
+    assert(p[1] == u8(51))
+    assert(xs[0] == u8(11) && xs[2] == u8(22))
+    assert(box.left == u8(11) && box.right == u8(22) && box.sentinel == 123456789)
+    a = 7
+    a -= -300
+    assert(a == u8(51))
+    box.value = 7
+    box.value -= -300
+    assert(box.value == u8(51))
+    xs[1] = 7
+    xs[1] -= -300
+    assert(xs[1] == u8(51))
+    p[1] = 7
+    p[1] -= -300
+    assert(p[1] == u8(51))
+    assert(xs[0] == u8(11) && xs[2] == u8(22))
+    assert(box.left == u8(11) && box.right == u8(22) && box.sentinel == 123456789)
+    a = 200
+    a /= -2
+    assert(a == u8(156))
+    box.value = 200
+    box.value /= -2
+    assert(box.value == u8(156))
+    xs[1] = 200
+    xs[1] /= -2
+    assert(xs[1] == u8(156))
+    p[1] = 200
+    p[1] /= -2
+    assert(p[1] == u8(156))
+    assert(xs[0] == u8(11) && xs[2] == u8(22))
+    assert(box.left == u8(11) && box.right == u8(22) && box.sentinel == 123456789)
+    a = 201
+    a %= -7
+    assert(a == u8(5))
+    box.value = 201
+    box.value %= -7
+    assert(box.value == u8(5))
+    xs[1] = 201
+    xs[1] %= -7
+    assert(xs[1] == u8(5))
+    p[1] = 201
+    p[1] %= -7
+    assert(p[1] == u8(5))
+    assert(xs[0] == u8(11) && xs[2] == u8(22))
+    assert(box.left == u8(11) && box.right == u8(22) && box.sentinel == 123456789)
+    a = 255
+    a >>= 8
+    assert(a == u8(0))
+    box.value = 255
+    box.value >>= 8
+    assert(box.value == u8(0))
+    xs[1] = 255
+    xs[1] >>= 8
+    assert(xs[1] == u8(0))
+    p[1] = 255
+    p[1] >>= 8
+    assert(p[1] == u8(0))
+    assert(xs[0] == u8(11) && xs[2] == u8(22))
+    assert(box.left == u8(11) && box.right == u8(22) && box.sentinel == 123456789)
+    a = 1
+    a <<= 63
+    assert(a == u8(0))
+    box.value = 1
+    box.value <<= 63
+    assert(box.value == u8(0))
+    xs[1] = 1
+    xs[1] <<= 63
+    assert(xs[1] == u8(0))
+    p[1] = 1
+    p[1] <<= 63
+    assert(p[1] == u8(0))
+    assert(xs[0] == u8(11) && xs[2] == u8(22))
+    assert(box.left == u8(11) && box.right == u8(22) && box.sentinel == 123456789)
+    a = 1
+    a ^= -1
+    assert(a == u8(254))
+    box.value = 1
+    box.value ^= -1
+    assert(box.value == u8(254))
+    xs[1] = 1
+    xs[1] ^= -1
+    assert(xs[1] == u8(254))
+    p[1] = 1
+    p[1] ^= -1
+    assert(p[1] == u8(254))
+    assert(xs[0] == u8(11) && xs[2] == u8(22))
+    assert(box.left == u8(11) && box.right == u8(22) && box.sentinel == 123456789)
+    let calls: list[i64] = [0, 0, 0, 0]
+    xs[1] = 250
+    pick(xs, calls)[idx(calls)] += grow(xs, calls)
+    assert(xs[1] == u8(38) && xs[0] == u8(11) && xs[2] == u8(22) && xs.len == 131)
+    assert(calls[0] == 1 && calls[1] == 1 && calls[3] == 1)
+    box.value = 170
+    field_target(box, calls).value ^= mask
+    assert(box.value == u8(85) && calls[2] == 1)
+    println("QI_U8_COMPOUND_OK")
+}

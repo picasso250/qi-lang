@@ -195,19 +195,39 @@ fun emit_compound_value(e: EmitterState, stmt: AstStmt, typ: TypeInfo): i64 {
 fun emit_compound_assign(e: EmitterState, stmt: AstStmt): i64 {
     if stmt.kind == "Assign" {
         let slot = find_local_slot_bound(e, stmt.name, stmt.binding_id)
-        emit_stack_load(e, "rax", slot)
-        emit_compound_value(e, stmt, find_local_type_bound(e, stmt.name, stmt.binding_id))
-        emit_stack_store(e, slot, "rax")
+        let typ = find_local_type_bound(e, stmt.name, stmt.binding_id)
+        if type_is_u8(typ) == 1 {
+            out_s(e, "    movzx rax, byte ")
+            emit_slot_ref(e, slot)
+            out_nl(e)
+        } else {
+            emit_stack_load(e, "rax", slot)
+        }
+        emit_compound_value(e, stmt, typ)
+        if type_is_u8(typ) == 1 {
+            emit_stack_store(e, slot, "al")
+        } else {
+            emit_stack_store(e, slot, "rax")
+        }
     } else if stmt.kind == "FieldSet" {
         let field = find_field_on_type(e, expr_type(e, stmt.object), stmt.name)
         emit_expr(e, stmt.object)
         let obj = temp_save_rax(e)
-        emit_mov(e, "rax", "[rax+" + itoa(field.offset) + "]")
+        if type_is_u8(field.typ) == 1 {
+            emit_inst(e, "movzx rax, byte [rax+" + itoa(field.offset) + "]")
+        } else {
+            emit_mov(e, "rax", "[rax+" + itoa(field.offset) + "]")
+        }
         emit_compound_value(e, stmt, field.typ)
         emit_stack_load(e, "rcx", obj)
-        emit_mov(e, "[rcx+" + itoa(field.offset) + "]", "rax")
+        if type_is_u8(field.typ) == 1 {
+            emit_mov(e, "[rcx+" + itoa(field.offset) + "]", "al")
+        } else {
+            emit_mov(e, "[rcx+" + itoa(field.offset) + "]", "rax")
+        }
     } else {
         let bt = expr_type(e, stmt.base)
+        let typ = user_type(bt.name)
         emit_expr(e, stmt.base)
         let base = temp_save_rax(e)
         emit_expr(e, stmt.index)
@@ -216,15 +236,29 @@ fun emit_compound_assign(e: EmitterState, stmt: AstStmt): i64 {
         if bt.kind == "array" {
             emit_list_bounds_and_data(e, stmt.index)
         }
-        emit_mov(e, "rax", "[rcx+rax*8]")
-        emit_compound_value(e, stmt, user_type(bt.name))
+        if type_is_u8(typ) == 1 {
+            emit_inst(e, "movzx rax, byte [rcx+rax]")
+        } else {
+            emit_mov(e, "rax", "[rcx+rax*8]")
+        }
+        emit_compound_value(e, stmt, typ)
         emit_stack_load(e, "rcx", base)
+        emit_stack_load(e, "rdx", index)
         if bt.kind == "array" {
-            # The RHS may have grown the list and replaced its backing buffer.
+            # RHS can resize the list; check the saved index against the new
+            # length and reload its current backing pointer before the store.
+            let ok_id = fresh_label(e)
+            emit_inst(e, "cmp rdx, [rcx+8]")
+            emit_jmp_id(e, "jl", "L", ok_id)
+            emit_fail_at(e, "RUNTIME ERROR: list index out of bounds", stmt.index)
+            emit_label_id(e, "L", ok_id)
             emit_mov(e, "rcx", "[rcx]")
         }
-        emit_stack_load(e, "rdx", index)
-        emit_mov(e, "[rcx+rdx*8]", "rax")
+        if type_is_u8(typ) == 1 {
+            emit_mov(e, "[rcx+rdx]", "al")
+        } else {
+            emit_mov(e, "[rcx+rdx*8]", "rax")
+        }
     }
     ret 0
 }

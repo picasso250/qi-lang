@@ -177,6 +177,7 @@ def standard_sources(work: Path) -> list[tuple[str, Path, bytes]]:
     gzip_oracle = work / "gzip_oracle.qi"
     gzip_oracle.write_text(gzip_module.guest_program(), encoding="utf8")
     return [
+        ("u8_compound", ROOT / "tests/compound_assign/u8.qi", b"QI_U8_COMPOUND_OK"),
         ("gzip_oracle", gzip_oracle, b"QI_GZIP_VM_OK"),
         ("flate_oracle", flate_oracle, b"QI_FLATE_VM_OK"),
         ("binary_oracle", binary_oracle, b"QI_BINARY_ORACLE_OK"),

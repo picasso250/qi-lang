@@ -5,6 +5,14 @@ fun sema_report_bad_map_key(d: Diagnostic, bad_key: str): Diagnostic {
 }
 fun sema_assign_rhs(ctx: SemaCtx, stmt: AstStmt, typ: str): str {
     if stmt.op != "=" {
+        if typ == "u8" {
+            let rhs = sema_check_expr_expect(ctx, stmt.value_expr, "i64")
+            if sema_is_int(rhs) == 1 { ret "u8" }
+            if rhs == "<never>" || sema_is_err(rhs) == 1 { ret rhs }
+            let d = sema_err_stmt(ctx, "E0304", stmt, "compound assignment to u8 requires integer operand")
+            diag_detail(d, "i64 | u8", sema_fmt_type(rhs), "")
+            ret "<error>"
+        }
         let allowed = 0
         if typ == "i64" {
             allowed = 1
@@ -18,17 +26,14 @@ fun sema_assign_rhs(ctx: SemaCtx, stmt: AstStmt, typ: str): str {
         if allowed == 0 && sema_is_err(typ) == 0 {
             let d = sema_err_stmt(ctx, "E0304", stmt, "invalid target for '" + stmt.op + "'")
             let hint = ""
-            if typ == "u8" {
-                hint = "use u8(...) explicitly"
-            }
             # The expected list must name what THIS operator accepts; a single
             # hard-coded sentence told 'f64 &= 1.0' that f64 was expected.
-            let expected = "i64"
+            let expected = "i64, u8"
             if stmt.op == "+=" || stmt.op == "-=" || stmt.op == "*=" || stmt.op == "/=" {
-                expected = "i64, f32, f64"
+                expected = "i64, u8, f32, f64"
             }
             if stmt.op == "+=" {
-                expected = "i64, f32, f64, str"
+                expected = "i64, u8, f32, f64, str"
             }
             diag_detail(d, expected, sema_fmt_type(typ), hint)
             sema_check_expr(ctx, stmt.value_expr)

@@ -24,6 +24,7 @@ qi fetch [--pkg-cache PATH]
 - Functions & methods: `fun f(x: i64): i64 { ret x + 1 }`; `fun (p: Point) len(): i64 { ret p.n }`. Non-`void` functions must explicitly `ret` on all paths (`void` allows bare `ret`). Inner `let` shadows; use `=` to mutate.
 - Control flow: strict `bool` conditions; `if` expressions require `else`. Loops: `for cond { ... }`, `for i in 0..n { ... }` (half-open), `for x in coll { ... }`, `for k, v in m { ... }` (no tuple destructuring).
 - Primitives: `i64`, `u8`, `bool`, `str`, `f32`, `f64`, `void`. All numeric casts are explicit (`i64(x)`, `u8(x)` low byte, `f64(x)`); ints do not implicitly become floats; floats have `+ - * /` (no `%`, bitwise, or map keys); `parse_f32`/`parse_f64` return `option`, `format_f32`/`format_f64` emit exact stored decimals.
+- Compound assignments `+= -= *= /= %= &= |= ^= <<= >>=` evaluate the target once. On `u8` targets the RHS is integer (`i64` or `u8`); compute as i64 then store the low 8 bits (mod 256). Shift counts must be 0..63; division/remainder by zero fail. Ordinary byte assignment still requires a u8.
 - Strings: immutable byte-indexed UTF-8 `str`; `s.len`, `s[i]: u8`, `s[a..b]`, `+`/`+=`, `'x'` byte char; methods `contains`, `starts_with`, `ends_with`, `find` (`option[i64]`), `trim`, `split`. No `<`/`>` on `str` (`==`/`!=` work). Opt-in interpolation: `f"hi {x}"` (`str`/numeric/`bool` only; `{{` escapes `{`; no format specifiers).
 - Containers:
   - `list[T]`: `[]`, `xs.len`, `xs[i]`, `push(xs, v)`, `list_fill(n, v)`.
