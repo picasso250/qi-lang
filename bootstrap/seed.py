@@ -19,7 +19,7 @@ def i64(n):
     n = int(n) & MASK
     return n if n < 1 << 63 else n - (1 << 64)
 
-def u8(n): return int(n) & 255
+def u8(n): return n & 255
 
 def div(a,b):
     if b == 0: raise ZeroDivisionError()
@@ -27,24 +27,16 @@ def div(a,b):
 
 def mod(a,b): return a - div(a,b)*b
 
-def add(a,b):
-    if isinstance(a,int) and isinstance(b,int): return i64(a+b)
-    return a+b
+def q_setlen(a,n):
+    if n>len(a): a.extend([0]*(n-len(a)))
+    else: del a[n:]
 
 class S(bytes):
-    def __new__(cls, data=b""):
-        if isinstance(data,str): data=data.encode("utf8")
-        return super().__new__(cls,data)
-    @property
-    def len(self): return len(self)
     @property
     def data(self): return self
     def __add__(self, other):
-        if isinstance(other,int): return Pointer(self,other)
-        return S(super().__add__(other))
-    def __getitem__(self, key):
-        value=super().__getitem__(key)
-        return S(value) if isinstance(key,slice) else value
+        if type(other) is int: return Pointer(self,other)
+        return S(bytes.__add__(self,other))
     def contains(self, needle): return needle in self
     def starts_with(self, prefix): return self.startswith(prefix)
     def ends_with(self, suffix): return self.endswith(suffix)
@@ -52,7 +44,7 @@ class S(bytes):
         n=super().find(needle)
         return n if n>=0 else None
     def trim(self): return S(self.strip())
-    def split(self, sep): return L(S(x) for x in super().split(sep))
+    def split(self, sep): return L(S(x) for x in bytes.split(self,sep))
 
 class Pointer:
     def __init__(self, owner, at=0): self.owner,self.at=owner,at
@@ -62,40 +54,33 @@ class Pointer:
 
 class L(list):
     @property
-    def len(self): return len(self)
-    @len.setter
-    def len(self,n):
-        if n>len(self): self.extend([0]*(n-len(self)))
-        else: del self[n:]
-    @property
     def data(self): return self
-    def __getitem__(self,k):
-        x=super().__getitem__(k)
-        return L(x) if isinstance(k,slice) else x
     def __add__(self,n):
-        if isinstance(n,int): return Pointer(self,n)
-        return L(super().__add__(n))
+        if type(n) is int: return Pointer(self,n)
+        return L(list.__add__(self,n))
 
 class M(dict):
-    @property
-    def len(self): return len(self)
     def __getitem__(self,k): return self.get(k)
     def has(self,k): return k in self
     def q_del(self,k): return self.pop(k,None) is not None
     def keys(self): return L(super().keys())
 
 def qclass(name, fields):
-    def init(self,**kw):
-        if set(kw)!=set(fields): raise TypeError((name,set(fields)-set(kw),set(kw)-set(fields)))
-        for k,v in kw.items(): setattr(self,k,v)
-    return type(name,(),{"__slots__":fields,"__init__":init})
+    # Named parameters keep keyword construction and its arity check in C.
+    ns={}
+    exec("def __init__(self,"+",".join(fields)+"):\n"+
+         "".join(f" self.{f}={f}\n" for f in fields),ns)
+    return type(name,(),{"__slots__":fields,"__init__":ns["__init__"]})
 
 def str_new(p,n):
-    if isinstance(p,Pointer): return S(p.owner[p.at:p.at+n])
-    return S(p[:n])
+    if type(p) is Pointer: p=p.owner[p.at:p.at+n]
+    else: p=p[:n]
+    return p if type(p) is S else S(p)
 
-def qstr(x): return S(x if not isinstance(x,int) else str(x))
-def itoa(n): return S(str(i64(n)))
+def qstr(x):
+    if isinstance(x,int): return S(str(x).encode())
+    return x if type(x) is S else S(x)
+def itoa(n): return S(str(i64(n)).encode())
 def qprint(s): sys.stdout.buffer.write(bytes(s));sys.stdout.buffer.flush()
 def read_file(path):
     try:return L(Path(os.fsdecode(path)).read_bytes())
@@ -108,7 +93,7 @@ def write_file(path, data):
         return n
     except OSError:return -1
 def os_list_dir(path):
-    try:return L(S(n) for n in os.listdir(os.fsdecode(path)) if n not in (".",".."))
+    try:return L(S(n.encode("utf8")) for n in os.listdir(os.fsdecode(path)) if n not in (".",".."))
     except OSError:return L()
 def os_remove(path):
     try:Path(os.fsdecode(path)).unlink();return 0
@@ -193,7 +178,7 @@ class Translate:
         token,line,kind=self.t[self.p];self.p+=1
         if token in ("!","-","~"):
             a=self.expr(12,struct)
-            left={"!":f"(not {a})","-":f"i64(-{a})","~":f"i64(~{a})"}[token]
+            left={"!":f"(not {a})","-":f"(-{a})","~":f"(~{a})"}[token]
         elif token=="(":
             left="("+self.expr()+")";self.need(")")
         elif token=="[":
@@ -231,7 +216,9 @@ class Translate:
         while True:
             op=self.peek()
             if op==".":
-                self.take();left=f"{left}.{qname(self.take())}"
+                self.take();f=qname(self.take())
+                # No struct field is named len, so reads can use the builtin.
+                left=f"len({left})" if f=="len" else f"{left}.{f}"
             elif op=="(":
                 self.take();args=self.items(")")
                 if left=="embed":
@@ -250,10 +237,12 @@ class Translate:
                 self.take();right=self.expr(PRE[op]+1,struct)
                 if op=="??":
                     tmp=self.fresh();left=f"({tmp} if ({tmp}:={left}) is not None else {right})"
-                elif op=="+":left=f"add({left},{right})"
+                elif op=="+":left=f"({left}+{right})"
                 elif op=="/":left=f"div({left},{right})"
                 elif op=="%":left=f"mod({left},{right})"
-                elif op in ("*","-","<<","^","|","&"):left=f"i64({left}{op}{right})"
+                # Python ints are unbounded; the Gen 1 == Gen 2 byte check
+                # fails loudly if any value needs 64-bit wraparound.
+                elif op in ("*","-","<<","^","|","&"):left=f"({left}{op}{right})"
                 else:left=f"({left} { {'&&':'and','||':'or'}.get(op,op)} {right})"
             else:break
         return left
@@ -297,10 +286,12 @@ class Translate:
         elif t=="match":
             self.match_stmt()
         else:
-            left=self.expr()
+            left=self.expr();end=self.p
             if self.peek() in ("=","+=","-=","*=","/=","%=","&=","|=","^=","<<=",">>="):
                 op=self.take();right=self.expr()
-                self.emit(f"{left} {op} {right}")
+                if op=="=" and self.t[end-1][0]=="len" and self.t[end-2][0]==".":
+                    self.emit(f"q_setlen({left[4:-1]},{right})")
+                else:self.emit(f"{left} {op} {right}")
             else:self.emit(left)
     def match_stmt(self,target=None):
         self.need("match")
@@ -368,8 +359,8 @@ def environment(argv):
         "file_exists":lambda p:int(Path(os.fsdecode(p)).is_file()),
         "os_is_dir":lambda p:int(Path(os.fsdecode(p)).is_dir()),
         "os_pid":os.getpid, "os_run":unsupported,
-        "host_os":lambda:S("windows" if os.name=="nt" else "linux"),
-        "__os_args":lambda:L(S(x) for x in argv),
+        "host_os":lambda:S(b"windows" if os.name=="nt" else b"linux"),
+        "__os_args":lambda:L(S(x.encode("utf8")) for x in argv),
         "exit":sys.exit, "assert":qassert, "q_assert":qassert,
         "json":UnavailableModule(), "qi_fetch":UnavailableModule(),
     })
@@ -384,6 +375,12 @@ def main():
     # Fixed source order is only for the Python namespace; native compiler
     # uses the exact argv source list supplied by the caller.
     generated="".join(Translate(path).translate() for path in paths)
+    # Hoist string constants so hot paths do not rebuild S() on every use.
+    consts={}
+    def share(m):
+        return consts.setdefault(m.group(1),f"_K{len(consts)}")
+    generated=re.sub(r"S\((b'(?:\\.|[^'\\])*'|b\"(?:\\.|[^\"\\])*\")\)",share,generated)
+    if consts:generated="".join(f"{n}=S({lit})\n" for lit,n in consts.items())+generated
     output=ROOT/"build"/"seed-translated.py";output.parent.mkdir(exist_ok=True)
     output.write_text(generated,encoding="utf8")
     env=environment([str(ROOT/"build"/"seed.py"),*args])
