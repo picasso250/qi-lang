@@ -19,6 +19,8 @@ import argparse
 import json
 import random
 import subprocess
+from contextlib import ExitStack
+from batch_client import BatchClient
 import sys
 import tempfile
 from pathlib import Path
@@ -178,7 +180,7 @@ def build(binary: Path, target: str) -> None:
     assert magic == (b'MZ' if target == 'windows' else b'\x7fE'), (target, magic)
 
 
-def run_cli(binary: Path, mode: str, payload: bytes) -> bytes:
+def file_call(binary: Path, mode: str, payload: bytes) -> bytes:
     with tempfile.NamedTemporaryFile(suffix='.json', delete=False) as handle:
         handle.write(payload)
         path = handle.name
@@ -189,6 +191,9 @@ def run_cli(binary: Path, mode: str, payload: bytes) -> bytes:
         return result.stdout
     finally:
         Path(path).unlink(missing_ok=True)
+
+def run_cli(worker: BatchClient, mode: str, payload: bytes) -> bytes:
+    return worker.call([mode], payload)
 
 
 def read_node(data: bytes, pos: int):
@@ -442,22 +447,25 @@ def main() -> None:
     assert '0 failed' in summary, summary
     passed = int(summary.split(' passed')[0])
 
-    with tempfile.TemporaryDirectory(prefix='qi-json-', ignore_cleanup_errors=True) as folder:
+    with tempfile.TemporaryDirectory(prefix='qi-json-', ignore_cleanup_errors=True) as folder, ExitStack() as stack:
         work = Path(folder)
         for target in ('windows', 'linux'):
             build(work / ('json_cli.exe' if target == 'windows' else 'json_cli'), target)
         cli = work / ('json_cli.exe' if HOST == 'windows' else 'json_cli')
+        worker = stack.enter_context(BatchClient(cli, ROOT,
+            one_shot_call=lambda args, data: file_call(cli, args[0], data),
+            encoded_reply=True, timeout=60))
 
         # 1. Fixed expectations through compiled native code, plus the Python
         #    differential in both directions.
         agreed = 0
         for name, payload, expected in VALID:
-            outcome = interpret(run_cli(cli, 'parse', payload))
+            outcome = interpret(run_cli(worker, 'parse', payload))
             assert outcome[0] == 'value', (name, payload, outcome)
             tree = outcome[1]
             want = py_tree(payload)
             assert tree == want, (name, payload, tree, want)
-            text = run_cli(cli, 'rt', payload)
+            text = run_cli(worker, 'rt', payload)
             size = int(text[1:text.index(b'\n')])
             body = text[text.index(b'\n') + 1:text.index(b'\n') + 1 + size]
             canonical = dumps_ref(want).encode('utf8')
@@ -471,16 +479,16 @@ def main() -> None:
         # 2. Numbers keep their exact text in both directions.
         for text in NUMBERS:
             payload = text.encode('ascii')
-            outcome = interpret(run_cli(cli, 'parse', payload))
+            outcome = interpret(run_cli(worker, 'parse', payload))
             assert outcome == ('value', ('num', text)), (text, outcome)
-            rt = run_cli(cli, 'rt', payload)
+            rt = run_cli(worker, 'rt', payload)
             size = int(rt[1:rt.index(b'\n')])
             body = rt[rt.index(b'\n') + 1:rt.index(b'\n') + 1 + size]
             assert body == payload, (text, body)
 
         # 3. Error variant and position from the same binary.
         for name, payload, variant, line, column, offset in ERRORS:
-            outcome = interpret(run_cli(cli, 'parse', payload))
+            outcome = interpret(run_cli(worker, 'parse', payload))
             assert outcome[0] == 'error', (name, outcome)
             assert outcome[1] == variant, (name, outcome)
             assert outcome[2] == line and outcome[3] == column, (name, outcome, line, column)
@@ -504,7 +512,7 @@ def main() -> None:
 
         # 5. Pinned divergences.
         for name, payload, ours, python_behaviour in DIVERGENT:
-            outcome = interpret(run_cli(cli, 'parse', payload))
+            outcome = interpret(run_cli(worker, 'parse', payload))
             assert outcome[0] == 'error' and outcome[1] == ours, (name, outcome)
             try:
                 tree = py_tree(payload)
@@ -520,11 +528,11 @@ def main() -> None:
         #     its scanner nests far deeper, so this is a pinned difference.
         for depth in (513, 1000):
             payload = b'[' * depth + b']' * depth
-            outcome = interpret(run_cli(cli, 'parse', payload))
+            outcome = interpret(run_cli(worker, 'parse', payload))
             assert outcome[0] == 'error' and outcome[1] == 'DepthLimit', (depth, outcome)
             assert outcome[4] == 512, (depth, outcome)
             json.loads(payload.decode('ascii'))  # Python accepts the same text
-        assert interpret(run_cli(cli, 'parse', b'[' * 512 + b']' * 512))[0] == 'value'
+        assert interpret(run_cli(worker, 'parse', b'[' * 512 + b']' * 512))[0] == 'value'
 
         # 6. Random documents: parse, compare with Python, print, read back.
         rng = random.Random(20261204)
@@ -532,12 +540,12 @@ def main() -> None:
         for _ in range(120 if args.stress else 12):
             tree = random_tree(rng)
             payload = render(tree, rng, escaped=rng.random() < 0.4).encode('utf8')
-            outcome = interpret(run_cli(cli, 'parse', payload))
+            outcome = interpret(run_cli(worker, 'parse', payload))
             assert outcome[0] == 'value', (payload, outcome)
             assert outcome[1] == tree, (payload, outcome[1], tree)
             assert py_tree(payload) == tree, (payload, py_tree(payload), tree)
             canonical = dumps_ref(tree).encode('utf8')
-            rt = run_cli(cli, 'rt', payload)
+            rt = run_cli(worker, 'rt', payload)
             size = int(rt[1:rt.index(b'\n')])
             body = rt[rt.index(b'\n') + 1:rt.index(b'\n') + 1 + size]
             assert body == canonical, (payload, body, canonical)
@@ -567,7 +575,7 @@ def main() -> None:
             if not payload:
                 continue
             data = bytes(payload)
-            outcome = interpret(run_cli(cli, 'parse', data))
+            outcome = interpret(run_cli(worker, 'parse', data))
             try:
                 want = py_tree(data)
             except (ValueError, UnicodeDecodeError):
@@ -588,17 +596,17 @@ def main() -> None:
 
         # 8. Deep and wide documents survive a full round trip.
         deep = ('[' * 512 + ']' * 512).encode()
-        rt = run_cli(cli, 'rt', deep)
+        rt = run_cli(worker, 'rt', deep)
         size = int(rt[1:rt.index(b'\n')])
         assert rt[rt.index(b'\n') + 1:rt.index(b'\n') + 1 + size] == deep, 'deep round trip'
 
         wide = ('[' + ','.join(str(i) for i in range(2000)) + ']').encode()
-        assert interpret(run_cli(cli, 'parse', wide))[1] == py_tree(wide), 'wide array'
+        assert interpret(run_cli(worker, 'parse', wide))[1] == py_tree(wide), 'wide array'
 
         # 9. Pretty output is still valid JSON and reparses to the same value.
         pretty_cases = 0
         for name, payload, _expected in VALID[:20]:
-            out = run_cli(cli, 'pretty', payload)
+            out = run_cli(worker, 'pretty', payload)
             size = int(out[1:out.index(b'\n')])
             body = out[out.index(b'\n') + 1:out.index(b'\n') + 1 + size]
             assert py_tree(body) == py_tree(payload), (name, body)

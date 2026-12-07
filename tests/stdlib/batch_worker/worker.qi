@@ -28,3 +28,11 @@ pub fun serve(action: fun(list[str], str): void): void {
         println("@QI_BATCH_END@")
     }
 }
+
+# Binary replies can contain arbitrary bytes, embedded newlines, or no final
+# newline. Encode the entire response before using the line framing above.
+pub fun serve_value(action: fun(list[str], str): str): void {
+    serve(fun(args: list[str], body: str): void {
+        println(base64.encode(view(action(args, body))))
+    })
+}

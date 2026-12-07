@@ -1,3 +1,4 @@
+import "./batch_worker"
 import "std/os"
 # Real CLI used by tests/stdlib/json_run.py: exercises std/encoding/json through
 # compiled native code, in a length-prefixed machine format so the Python driver
@@ -126,8 +127,20 @@ fun pretty_mode(text: str): str {
     ret "S" + itoa(out.len) + "\n" + out + "\n"
 }
 
+fun run_case(args: list[str], text: str): str {
+    let mode = args[1]
+    if mode == "parse" { ret parse_mode(text) }
+    if mode == "rt" { ret rt_mode(text) }
+    if mode == "pretty" { ret pretty_mode(text) }
+    panic("unknown mode")
+}
+
 fun main(): void {
     let cli_args = os.args()
+    if cli_args.len == 2 && cli_args[1] == "--batch" {
+        batch_worker.serve_value(run_case)
+        ret
+    }
     if cli_args.len < 3 {
         eprintln("usage: json_cli parse|rt|pretty <file>")
         exit(2)
@@ -139,14 +152,7 @@ fun main(): void {
     }
     match fs.read_all(cli_args[2]) {
         ok(data) => {
-            let text = str_new(data.data, data.len)
-            if mode == "parse" {
-                print(parse_mode(text))
-            } else if mode == "rt" {
-                print(rt_mode(text))
-            } else {
-                print(pretty_mode(text))
-            }
+            print(run_case(cli_args, str_new(data.data, data.len)))
         }
         err(e) => {
             eprintln(e.message())

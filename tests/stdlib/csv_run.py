@@ -13,6 +13,8 @@ import csv
 import io
 import random
 import subprocess
+from contextlib import ExitStack
+from batch_client import BatchClient
 import sys
 import tempfile
 from pathlib import Path
@@ -149,11 +151,16 @@ def interpret(data: bytes):
     return ('rows', parse_machine(data))
 
 
-def run_cli(binary: Path, mode: str, path: Path) -> bytes:
+def file_call(binary: Path, mode: str, data: bytes, work: Path) -> bytes:
+    path = work / ("case.csv" if mode == "parse" else "rows.bin")
+    path.write_bytes(data)
     result = subprocess.run([str(binary), mode, str(path)], cwd=ROOT,
                             capture_output=True, timeout=30)
     assert result.returncode == 0, (mode, result.returncode, result.stdout, result.stderr)
     return result.stdout
+
+def run_cli(worker: BatchClient, mode: str, payload: bytes) -> bytes:
+    return worker.call([mode], payload)
 
 
 def python_rows(text: str):
@@ -172,24 +179,24 @@ def main() -> None:
     assert '0 failed' in summary, summary
     passed = int(summary.split(' passed')[0])
 
-    with tempfile.TemporaryDirectory(prefix='qi-csv-', ignore_cleanup_errors=True) as folder:
+    with tempfile.TemporaryDirectory(prefix='qi-csv-', ignore_cleanup_errors=True) as folder, ExitStack() as stack:
         work = Path(folder)
         for target in ('windows', 'linux'):
             build(work / ('csv_cli.exe' if target == 'windows' else 'csv_cli'), target)
         cli = work / ('csv_cli.exe' if HOST == 'windows' else 'csv_cli')
-        case_file = work / 'case.csv'
+        worker = stack.enter_context(BatchClient(cli, ROOT,
+            one_shot_call=lambda args, data: file_call(cli, args[0], data, work),
+            encoded_reply=True))
 
         # 1. Fixed expectations through compiled native code.
         for name, text, want, _py in CASES:
-            case_file.write_bytes(text.encode('utf8'))
-            outcome = interpret(run_cli(cli, 'parse', case_file))
+            outcome = interpret(run_cli(worker, 'parse', text.encode('utf8')))
             assert outcome[0] == 'rows', (name, text, outcome)
             assert outcome[1] == want, (name, text, outcome[1], want)
 
         # 2. Error kind, line, column and message from the same binary.
         for name, text, kind, line, column, message in ERRORS:
-            case_file.write_bytes(text.encode('utf8'))
-            outcome = interpret(run_cli(cli, 'parse', case_file))
+            outcome = interpret(run_cli(worker, 'parse', text.encode('utf8')))
             assert outcome[0] == 'error', (name, outcome)
             assert outcome[1:] == (kind, line, column, message), (name, outcome[1:])
 
@@ -206,8 +213,7 @@ def main() -> None:
 
         # 4. Divergences are pinned, not accidental.
         for name, text, ours, theirs in DIVERGENT:
-            case_file.write_bytes(text.encode('utf8'))
-            outcome = interpret(run_cli(cli, 'parse', case_file))
+            outcome = interpret(run_cli(worker, 'parse', text.encode('utf8')))
             if isinstance(ours, str):
                 assert outcome[0] == 'error' and outcome[1] == ours, (name, outcome)
             else:
@@ -221,9 +227,8 @@ def main() -> None:
         for _ in range(120):
             rows = [[rng.choice(FIELD_ALPHABET) for _ in range(rng.randint(1, 4))]
                     for _ in range(rng.randint(0, 4))]
-            payload = work / 'rows.bin'
-            payload.write_bytes(machine_rows(rows))
-            data = run_cli(cli, 'rt', payload)
+            payload = machine_rows(rows)
+            data = run_cli(worker, 'rt', payload)
             assert data.startswith(b'T'), data[:40]
             end = data.index(b'\n')
             size = int(data[1:end])

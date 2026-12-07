@@ -35,3 +35,26 @@ different worktrees, initial file caches and background activity; process
 counts also differ outside the changed suites. The benchmark demonstrates
 fewer process starts and faster tests, not reduced physical write bytes.
 Real Linux guest execution, bootstrap and optional stress tests not run.
+
+## JSON, Base64 and CSV — phase 2
+
+The file-oriented drivers now pass payloads through the same persistent
+transport. Replies use base64 framing to preserve arbitrary bytes, embedded
+newlines and output without a trailing newline. Real file-input CLI checks
+remain for every mode, and QI_TEST_ONE_SHOT retains all original file-input
+calls. CSV zero-field panic remains a separate process.
+
+Default differential calls: JSON 276, Base64 177, CSV 164 (617 total).
+Default batch: 3 workers + 8 one-shot file checks instead of 617 fresh
+processes; 609 input file writes avoided (447 temporary-file creations for
+JSON/Base64 and 162 repeated CSV writes).
+
+Windows A/B with identical compiler: JSON 2.134 -> 0.543 s;
+Base64 1.251 -> 0.294 s; CSV 1.142 -> 0.330 s.
+Total 4.527 -> 1.167 s (3.88x).
+Full response parity: JSON stress 625, Base64 stress 1029, CSV 164;
+1818 responses identical to one-shot file-input mode.
+All default python test.py suites passed in 59.872 s, exit 0.
+This final run used ordinary permissions because the dedicated ETW probe
+was awaiting UAC; no new physical SSD-write measurement is claimed.
+Real Linux execution and bootstrap were not run.

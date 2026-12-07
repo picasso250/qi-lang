@@ -1,3 +1,4 @@
+import "./batch_worker"
 import "std/os"
 # Real CLI used by tests/stdlib/base64_run.py: exercises std/encoding/base64
 # through compiled native code, in a machine-readable format so the Python
@@ -50,8 +51,24 @@ fun rt_mode(data: list[u8]): str {
     }
 }
 
+fun run_case(args: list[str], text: str): str {
+    let mode = args[1]
+    if mode == "encode" { ret base64.encode(view(text)) + "\n" }
+    if mode == "decode" { ret decode_mode(text) }
+    if mode == "rt" {
+        let raw: list[u8] = []
+        extend(raw, text)
+        ret rt_mode(raw)
+    }
+    panic("unknown mode")
+}
+
 fun main(): void {
     let cli_args = os.args()
+    if cli_args.len == 2 && cli_args[1] == "--batch" {
+        batch_worker.serve_value(run_case)
+        ret
+    }
     if cli_args.len < 3 {
         eprintln("usage: base64_cli encode|decode|rt <file>")
         exit(2)
@@ -59,16 +76,11 @@ fun main(): void {
     let mode = cli_args[1]
     match fs.read_all(cli_args[2]) {
         ok(raw) => {
-            if mode == "encode" {
-                println(base64.encode(view(raw)))
-            } else if mode == "decode" {
-                print(decode_mode(str_new(raw.data, raw.len)))
-            } else if mode == "rt" {
-                print(rt_mode(raw))
-            } else {
+            if mode != "encode" && mode != "decode" && mode != "rt" {
                 eprintln("unknown mode: " + mode)
                 exit(2)
             }
+            print(run_case(cli_args, str_new(raw.data, raw.len)))
         }
         err(e) => {
             eprintln(e.message())

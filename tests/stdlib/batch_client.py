@@ -9,8 +9,11 @@ import threading
 _END = b"@QI_BATCH_END@"
 
 class BatchClient:
-    def __init__(self, exe, cwd):
+    def __init__(self, exe, cwd, *, one_shot_call=None, encoded_reply=False, timeout=30):
         self.exe, self.cwd = str(exe), cwd
+        self.one_shot_call = one_shot_call
+        self.encoded_reply = encoded_reply
+        self.timeout = timeout
         self.proc = None
         self.calls = 0
         self.one_shot_checks = 0
@@ -65,6 +68,8 @@ class BatchClient:
         return result
 
     def _once(self, args, data):
+        if self.one_shot_call is not None:
+            return self.one_shot_call(args, data)
         r = subprocess.run([self.exe, *args], input=data, cwd=self.cwd,
                            capture_output=True, timeout=30)
         assert r.returncode == 0, (args, r.returncode, r.stdout, r.stderr)
@@ -78,7 +83,11 @@ class BatchClient:
         frame = "\t".join(["-", *args]).encode("ascii") + b"\t" + base64.b64encode(data) + b"\n"
         assert len(frame) <= 16777216
         self.jobs.put(frame)
-        result = self._receive()
+        result = self._receive(self.timeout)
+        if self.encoded_reply:
+            lines = result.splitlines()
+            assert len(lines) == 1, "invalid encoded batch reply"
+            result = base64.b64decode(lines[0], validate=True)
         # Preserve real argv/EOF CLI coverage for each mode and optionally
         # compare every response byte-for-byte against a fresh process.
         if self.compare or args[0] not in self.modes:
