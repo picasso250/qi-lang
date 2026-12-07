@@ -4,7 +4,7 @@ import "std/encoding/json"
 
 fun load_config(path: str): !json.Value {
     let data = fs.read_all(path)?
-    ret json.parse(str_new(data.data, data.len))?
+    ret json.parse(str(view(data)))?
 }
 
 test "open !T keeps each error's original type" {

@@ -132,7 +132,7 @@ def main() -> None:
     # The showcase's principal !T example must not drift into untested pseudocode.
     showcase = (ROOT / 'docs/showcase.html').read_text(encoding='utf8')
     demo = ROOT / 'examples/showcase_open_error.qi'
-    assert '01.5 / One Error Pipeline' in showcase and 'examples/showcase_open_error.qi' in showcase
+    assert '02 / One Error Pipeline' in showcase and 'examples/showcase_open_error.qi' in showcase
     assert '03 · !T &amp; ? 开放错误' in showcase
     for target in ('windows', 'linux'):
         check = subprocess.run([str(COMPILER), 'check', '--target', target, str(demo)],
@@ -151,7 +151,7 @@ def main() -> None:
     def shown_code(phase: str) -> str:
         found = re.search(r'<code data-tail-import="' + phase + r'">(.*?)</code>', showcase, re.S)
         assert found, phase
-        return unescape(found.group(1)).rstrip('\n') + '\n'
+        return unescape(re.sub(r'<[^>]+>', '', found.group(1))).rstrip('\n') + '\n'
 
     before = shown_code('before')
     after = shown_code('after')

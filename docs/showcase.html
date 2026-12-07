@@ -805,15 +805,15 @@
     <a class="brand" href="#">
       <div class="seal-mark">契</div>
       <span class="brand-name">qi-lang</span>
-      <span class="brand-tag">M6.2 · self-hosted + syscall</span>
+      <span class="brand-tag">self-hosted · Win/Linux x64</span>
     </a>
     <nav class="nav-links">
       <a class="hide-sm" href="#why">设计哲学</a>
+      <a class="hide-sm" href="#errors">错误处理</a>
       <a class="hide-sm" href="#append-import">尾部 import</a>
       <a class="hide-sm" href="#playground">代码实测</a>
       <a class="hide-sm" href="#compare">横向对比</a>
       <a class="hide-sm" href="stdlib.html">标准库</a>
-      <a class="hide-sm" href="#roadmap">真实进度</a>
       <a class="nav-cta" href="#quickstart">30 秒上手</a>
     </nav>
   </div>
@@ -832,40 +832,37 @@
         <p class="hero-lead">
           过去 70 年，编程语言都在讨好人类的手指——省打字、加语法糖、搞隐式魔法。
           但 AI Agent <strong>不怕多敲字，只怕隐式黑箱、空指针暗雷和三分钟一次的编译反馈</strong>。
-          <strong>Qi（契）</strong> 把 Go 的极简直白、ML/Rust 的无 <code>null</code> 强护栏、双端自动 GC、值捕获闭包、运行期契约和 0.77 秒单文件原生编译焊在一起。
+          <strong>Qi（契）</strong> 把 Go 的极简直白、ML/Rust 的无 <code>null</code> 强护栏、开放错误 <code>!T</code>、零拷贝 <code>view[T]</code>、双端自动 GC 和不到 1 秒的单文件原生自举焊在一起。
         </p>
         <div class="hero-actions">
           <a class="btn btn-primary" href="#playground">看真实代码与自包含裁判 →</a>
-          <a class="btn btn-ghost" href="#quickstart">本地 1 秒自举体验</a>
+          <a class="btn btn-ghost" href="#quickstart">30 秒下载 / 源码自举</a>
         </div>
-        <div class="hero-quote">源自 yi-lang（易）种子 · 0 GCC · 0 LLVM · 0 NASM · 0 libc · 双端自动 GC</div>
+        <div class="hero-quote">0 GCC · 0 LLVM · 0 NASM · 0 libc · 23 个 std/ 包 · 单文件 &lt; 1 MiB</div>
       </div>
 
       <div class="term-card">
         <div class="term-bar">
           <div class="term-dots"><span></span><span></span><span></span></div>
-          <span>pwsh — C:\projects\qi-lang</span>
+          <span>shell — qi-lang</span>
         </div>
-        <div class="term-body"><span class="t-prompt">$</span> <span class="t-cmd">python build.py</span>
-<span class="t-dim">=== [1/3] Stage-0 (pure Python) -> qi-seed.exe ===</span>
-<span class="t-dim">=== [2/3] Seed -> Generation 1 (self-hosted) ===</span>
-<span class="t-dim">gen1: 684544 bytes  (0.815 s)</span>
-<span class="t-dim">=== [3/3] Gen 1 -> Gen 2 (fixed-point check) ===</span>
-<span class="t-dim">gen2: 684544 bytes  (0.775 s)</span>
-<span class="t-hash">sha256: 3cb577ba976490d6...88cf392381c13</span>
-<span class="t-ok">OK: byte-identical fixed point -> build\qi.exe</span>
+        <div class="term-body"><span class="t-prompt">$</span> <span class="t-cmd">python verify.py</span>
+<span class="t-dim">=== [4/5] Frozen bridge -&gt; Stage 2 gen1 (0.84 s) ===</span>
+<span class="t-dim">=== [5/5] Gen 1 -&gt; Stage 2 gen2 (0.84 s) ===</span>
+<span class="t-hash">gen2: 1,001,984 bytes  sha256: 41d2375b...5bcaa9fa1</span>
+<span class="t-ok">VERIFIED: byte-identical fixed point (gen2 == gen3)</span>
 
-<span class="t-prompt">$</span> <span class="t-cmd">.\build\qi.exe check app</span>
+<span class="t-prompt">$</span> <span class="t-cmd">qi check app &amp;&amp; qi lint app</span>
 <span class="t-ok">OK</span>
 
-<span class="t-prompt">$</span> <span class="t-cmd">.\build\qi.exe fmt --check src\fmt.qi</span>
-<span class="t-ok">OK</span>
+<span class="t-prompt">$</span> <span class="t-cmd">qi doc std/gc</span>
+<span class="t-dim">pub fun collect(): void</span>
+<span class="t-dim">pub fun set_auto(enabled: bool): bool</span>
 
-<span class="t-prompt">$</span> <span class="t-cmd">.\build\qi.exe test app</span>
-<span class="t-ok">  PASS</span>  cross-package types, methods, enums, map &amp; GC
-<span class="t-ok">1 passed, 0 failed</span>
+<span class="t-prompt">$</span> <span class="t-cmd">qi test std/hash/sha256</span>
+<span class="t-ok">PASS</span>  native SHA-NI dispatch + pure-Qi fallback
 
-<span class="t-prompt">$</span> <span class="t-cmd">.\build\qi.exe build --target linux -o app-linux app</span>
+<span class="t-prompt">$</span> <span class="t-cmd">qi build --target linux -o app-linux app</span>
 <span class="t-ok">app-linux  (static ELF64 + GC, zero libc)</span></div>
       </div>
     </div>
@@ -874,8 +871,8 @@
   <!-- ── REAL METRICS ── -->
   <div class="metrics">
     <div class="metric">
-      <div class="metric-val">669 <span class="unit">KB</span></div>
-      <div class="metric-label">单个 <code>qi.exe</code> 包含完整前端、包系统、闭包、契约、格式化器、x64 汇编器、双端 GC 与 PE/ELF 写入器</div>
+      <div class="metric-val">978 <span class="unit">KB</span></div>
+      <div class="metric-label">单个 <code>qi.exe</code> 包含完整前端、泛型、DCE、Linter、格式化器、x64 汇编器、双端 GC 与 PE/ELF 写入器（独立分发 ZIP 仅 334 KB）</div>
     </div>
     <div class="metric">
       <div class="metric-val">&lt; 1 <span class="unit">s</span></div>
@@ -944,34 +941,34 @@
   <section id="errors">
     <div class="wrap">
       <div class="sec-head">
-        <div class="sec-kicker">01.5 / One Error Pipeline</div>
+        <div class="sec-kicker">02 / One Error Pipeline</div>
         <h2>错误不必一层层重新包装</h2>
-        <p class="sec-desc">读取文件、解析 JSON：两种不同来源的失败。Go 与 Qi 都能正确完成任务；Qi 的 <code>!T</code> + <code>?</code> 缩短的是<strong>显式错误传播样板代码</strong>，不是保证 AI 一定比 Go 写得更好。</p>
+        <p class="sec-desc">读取文件、解析 JSON：两种不同来源的失败。Go 与 Qi 都能正确完成任务；Qi 的 <code>!T</code> + <code>?</code> 缩短的是<strong>显式错误传播样板代码</strong>，保留原始错误类型与惰性 <code>e.message()</code>，不隐藏失败也不强迫合并枚举。</p>
       </div>
       <div class="error-compare">
         <div class="error-panel">
           <div class="error-panel-head">Go <span>标准库 · 显式 err 分支</span></div>
-          <pre><code>func loadConfig(path string) (any, error) {
-    data, err := os.ReadFile(path)
-    if err != nil {
-        return nil, err
+          <pre><code><span class="kw">func</span> <span class="fn">loadConfig</span>(path <span class="ty">string</span>) (<span class="ty">any</span>, <span class="ty">error</span>) {
+    data, err := os.<span class="fn">ReadFile</span>(path)
+    <span class="kw">if</span> err != <span class="kw">nil</span> {
+        <span class="kw">return</span> <span class="kw">nil</span>, err
     }
-    var value any
-    if err := json.Unmarshal(data, &amp;value); err != nil {
-        return nil, err
+    <span class="kw">var</span> value <span class="ty">any</span>
+    <span class="kw">if</span> err := json.<span class="fn">Unmarshal</span>(data, &amp;value); err != <span class="kw">nil</span> {
+        <span class="kw">return</span> <span class="kw">nil</span>, err
     }
-    return value, nil
+    <span class="kw">return</span> value, <span class="kw">nil</span>
 }</code></pre>
         </div>
         <div class="error-panel qi">
           <div class="error-panel-head">Qi <span>开放错误 !T · 原样透传</span></div>
-          <pre><code>fun load_config(path: str): !json.Value {
-    let data = fs.read_all(path)?
-    ret json.parse(str_new(data.data, data.len))?
+          <pre><code><span class="kw">fun</span> <span class="fn">load_config</span>(path: <span class="ty">str</span>): !<span class="ty">json.Value</span> {
+    <span class="kw">let</span> data = <span class="fn">fs.read_all</span>(path)?
+    <span class="kw">ret</span> <span class="fn">json.parse</span>(<span class="fn">str</span>(<span class="fn">view</span>(data)))?
 }</code></pre>
         </div>
       </div>
-      <p class="error-footnote">Qi 示例需 <code>import "std/fs"</code> 和 <code>import "std/encoding/json"</code>；实际源码在 <code>examples/showcase_open_error.qi</code>，通过 <code>qi check</code> 与 <code>qi test</code> 验证。不同语言的 JSON 数字表示和 API 行为不完全等价，不以这几行代码宣称端到端性能领先。</p>
+      <p class="error-footnote">Qi 示例需 <code>import "std/fs"</code> 和 <code>import "std/encoding/json"</code>；实际源码在 <code>examples/showcase_open_error.qi</code>，通过 <code>qi check</code> 与 <code>qi test</code> 双端验证。需要局部兜底时还可以写 <code>read(p)? { fs.Error.NotFound =&gt; "{}" }</code>，未匹配变体自动继续向上传播。</p>
     </div>
   </section>
 
@@ -979,29 +976,29 @@
   <section id="append-import">
     <div class="wrap">
       <div class="sec-head">
-        <div class="sec-kicker">01.7 / Append-Only Generation</div>
+        <div class="sec-kicker">03 / Append-Only Generation</div>
         <h2>先写完程序，再追加 import。<span class="accent">不用回头改第一行。</span></h2>
         <p class="sec-desc">AI 流式生成代码时，往往写到一半才确定需要哪个库。Qi 允许 <code>import</code> 出现在文件末尾，<strong>无需先规划依赖或回跳编辑文件头</strong>；<code>qi check</code> 直接接受，<code>qi fmt</code> 再整理成标准布局。</p>
       </div>
       <div class="error-compare">
         <div class="error-panel qi">
           <div class="error-panel-head">AI 一次向后输出 <span>先主体 → 后依赖 · 可直接编译</span></div>
-          <pre><code data-tail-import="before">fun main(): void {
-    let body = bytes.new_buffer()
-    body.append(view("Hello, Qi!"))
-    println(body.to_text())
+          <pre><code data-tail-import="before"><span class="kw">fun</span> <span class="fn">main</span>(): <span class="ty">void</span> {
+    <span class="kw">let</span> body = bytes.<span class="fn">new_buffer</span>()
+    body.<span class="fn">append</span>(<span class="fn">view</span>(<span class="st">"Hello, Qi!"</span>))
+    <span class="fn">println</span>(body.<span class="fn">to_text</span>())
 }
 
-import "std/bytes"</code></pre>
+<span class="kw">import</span> <span class="st">"std/bytes"</span></code></pre>
         </div>
         <div class="error-panel">
           <div class="error-panel-head">qi fmt 自动整理 <span>保留语义 · import 归位</span></div>
-          <pre><code data-tail-import="after">import "std/bytes"
+          <pre><code data-tail-import="after"><span class="kw">import</span> <span class="st">"std/bytes"</span>
 
-fun main(): void {
-    let body = bytes.new_buffer()
-    body.append(view("Hello, Qi!"))
-    println(body.to_text())
+<span class="kw">fun</span> <span class="fn">main</span>(): <span class="ty">void</span> {
+    <span class="kw">let</span> body = bytes.<span class="fn">new_buffer</span>()
+    body.<span class="fn">append</span>(<span class="fn">view</span>(<span class="st">"Hello, Qi!"</span>))
+    <span class="fn">println</span>(body.<span class="fn">to_text</span>())
 }</code></pre>
         </div>
       </div>
@@ -1011,7 +1008,7 @@ fun main(): void {
         <code>$ qi build -o build/showcase_tail_import.exe examples/showcase_tail_import.qi</code><span>原生 PE 可执行文件</span>
         <code>$ ./build/showcase_tail_import.exe</code><strong>Hello, Qi!</strong>
       </div>
-      <p class="error-footnote"><strong>真实源码：</strong><a href="https://github.com/picasso250/qi-lang/blob/master/examples/showcase_tail_import.qi" target="_blank" rel="noopener">examples/showcase_tail_import.qi</a>。这里的 import 是<strong>文件级声明</strong>，不是函数内部的动态导入；格式化只调整代码布局，不改变依赖和运行结果。该设计减少 AI 生成代码时的回头编辑，但不能单凭这个例子断言一次成功率已经提高。</p>
+      <p class="error-footnote"><strong>真实源码：</strong><a href="https://github.com/picasso250/qi-lang/blob/master/examples/showcase_tail_import.qi" target="_blank" rel="noopener">examples/showcase_tail_import.qi</a>。这里的 import 是<strong>文件级声明</strong>，不是函数内部的动态导入；格式化只调整代码布局，不改变依赖和运行结果。</p>
     </div>
   </section>
 
@@ -1019,10 +1016,10 @@ fun main(): void {
   <section id="playground">
     <div class="wrap">
       <div class="sec-head">
-        <div class="sec-kicker">02 / Live Taste</div>
-        <h2>6 段已经真实跑通的 Qi 代码</h2>
+        <div class="sec-kicker">04 / Live Taste</div>
+        <h2>6 段真实可编译的 Qi 代码</h2>
         <p class="sec-desc">
-          下面不是 PPT 伪代码——它们全部已由仓库里的自举编译器 <code>build/qi.exe</code> 实测通过（点击顶部标签切换，第 06 页默认展示 AI 最舒服的自包含 <code>TEXT</code> 诊断，也可切换可选 <code>JSON</code>）。
+          不是 PPT 伪代码——每段都对应当前自举编译器 <code>qi</code> 的真实语法与语义（点击顶部标签切换，第 06 页默认展示 AI 最舒服的自包含 <code>TEXT</code> 诊断，也可切换 <code>JSON</code>）。
         </p>
       </div>
 
@@ -1032,7 +1029,7 @@ fun main(): void {
           <button class="play-tab" data-key="option">02 · 无 null 链表 (option)</button>
           <button class="play-tab" data-key="result">03 · !T &amp; ? 开放错误</button>
           <button class="play-tab" data-key="pkgmap">04 · import / pub 包与 map</button>
-          <button class="play-tab" data-key="m4">05 · 现代 M5：for..in、容器与方法</button>
+          <button class="play-tab" data-key="m4">05 · for..in、view、契约与闭包</button>
           <button class="play-tab" data-key="verifier">06 · AI 裁判多错误实战</button>
         </div>
         <div class="play-body">
@@ -1054,52 +1051,55 @@ fun main(): void {
   </section>
 
   <!-- ── ORTHOGONAL TYPES ── -->
-  <section>
+  <section id="core">
     <div class="wrap">
       <div class="sec-head">
-        <div class="sec-kicker">03 / Minimal Orthogonal Core</div>
+        <div class="sec-kicker">05 / Minimal Orthogonal Core</div>
         <h2>内置四件套：全小写、同一套语法、零新增关键字</h2>
         <p class="sec-desc">
-          没有五花八门的后缀符号和大小写混用。四个最高频容器/组合子全部统一为 <code>name[Args...]</code>，而 <code>?</code> 在整门语言里只专职一件事：错误传播。
+          没有五花八门的后缀符号和大小写混用。最高频容器与组合子统一为 <code>name[Args...]</code>，而 <code>?</code> 在整门语言里只专职一件事：错误传播。
         </p>
       </div>
       <div class="ortho-grid">
         <div class="ortho-box">
-          <div class="ortho-sig">list<span>[T]</span></div>
-          <p>动态列表，支持任意嵌套（<code>list[list[i64]]</code>）、空字面量 <code>[]</code> 推导，<code>xs[i]</code> 自带运行期越界捕获。</p>
-          <span class="badge badge-done">M1.5 / M2 已实装</span>
+          <div class="ortho-sig">list<span>[T]</span> &amp; view<span>[T]</span></div>
+          <p><code>list[T]</code> 动态列表自带越界检查与 <code>push/pop/truncate/extend</code>；<code>view(x)</code> 显式创建零拷贝只读窗口，跟随原列表扩容不悬空。</p>
+          <span class="badge badge-done">零隐式转换</span>
         </div>
         <div class="ortho-box">
           <div class="ortho-sig">option<span>[T]</span></div>
-          <p><code>some(v)</code> / <code>none</code> 替代 <code>null</code>。普通类型永远非空，缺失必须显式标注并经 <code>match</code> 解包。</p>
-          <span class="badge badge-done">M2 已实装</span>
+          <p><code>some(v)</code> / <code>none</code> 替代 <code>null</code>。普通类型永远非空，缺失必须显式标注并经 <code>match</code> 或 <code>??</code> 解包。</p>
+          <span class="badge badge-done">彻底无 null</span>
         </div>
         <div class="ortho-box">
-          <div class="ortho-sig">!<span>T</span> <span style="font-size: 16px">/ result[T, E]</span></div>
-          <p>首选开放错误 <code>!T</code>：<code>ret value</code> 成功，<code>err e</code> 失败，<code>?</code> 逐层原样传播；旧式 <code>result[T,E]</code> 仍兼容。</p>
-          <span class="badge badge-done">开放错误已实装</span>
+          <div class="ortho-sig">!<span>T</span> &amp; error</div>
+          <p>开放返回契约 <code>!T</code>：<code>ret value</code> 成功，<code>err e</code> 失败，<code>?</code> 原样传播，<code>? { ... }</code> 选择性兜底，<code>e.message()</code> 惰性格式化。</p>
+          <span class="badge badge-done">不可静默丢弃</span>
         </div>
         <div class="ortho-box">
           <div class="ortho-sig">map<span>[K, V]</span></div>
-          <p>内置 GC 哈希表，<code>{}</code> 空字面量，<code>get(k)</code> 返回 <code>option[V]</code>，键限定为不可变值类型（拒绝可变 struct/list），彻底消灭哈希漂移暗坑。</p>
-          <span class="badge badge-done">M3 已实装</span>
+          <p>内置 GC 哈希表，<code>{}</code> 空字面量，统一用 <code>m[k]: option[V]</code> 与 <code>m[k] = v</code> 读写；键限定为不可变值类型，彻底消灭哈希漂移暗坑。</p>
+          <span class="badge badge-done">纯中括号读写</span>
         </div>
       </div>
 
       <div class="kw-panel">
         <div class="kw-panel-head">
-          <h3>全部内建数据类型也只有 11 种——全小写、零 <code>null</code>、零隐式窄化</h3>
+          <h3>全部内建数据类型也只有 14 种——全小写、零 <code>null</code>、零隐式窄化</h3>
           <span class="kw-panel-meta">非关键字 · 统一 name[Args...] · 用户自定义用 type / enum</span>
         </div>
         <div class="kw-groups">
           <div>
-            <div class="kw-group-title">基础原语类型（5）</div>
+            <div class="kw-group-title">基础原语与错误类型（8）</div>
             <div class="kw-chips">
               <span class="kw-chip">bool</span>
               <span class="kw-chip">i64</span>
               <span class="kw-chip">u8</span>
+              <span class="kw-chip">f32</span>
+              <span class="kw-chip">f64</span>
               <span class="kw-chip">str</span>
               <span class="kw-chip">void</span>
+              <span class="kw-chip">error</span>
             </div>
           </div>
           <div>
@@ -1109,7 +1109,7 @@ fun main(): void {
               <span class="kw-chip builtin">view[T]</span>
               <span class="kw-chip builtin">map[K, V]</span>
               <span class="kw-chip builtin">option[T]</span>
-              <span class="kw-chip builtin">result[T, E]</span>
+              <span class="kw-chip builtin">!T</span>
             </div>
           </div>
           <div>
@@ -1120,7 +1120,7 @@ fun main(): void {
           </div>
         </div>
         <p class="kw-foot">
-          <strong>全是 prelude 类型名而非关键字：</strong> 所有普通类型 100% 非空，只有显式 <code>option[T]</code> 表达缺失；<code>?</code> 与短路回退 <code>??</code> 支持 <code>option[T]</code> 与 <code>!T</code>（也兼容旧式 <code>result[T,E]</code>）；无浮点黑箱与隐式类型转换（<code>u8</code> 可无损宽化为 <code>i64</code>，反之必须显式 <code>u8(x)</code>）。
+          <strong>全是 prelude 类型名而非关键字：</strong> 所有普通类型 100% 非空，只有显式 <code>option[T]</code> 表达缺失；所有数值转换全部显式（<code>i64(x)</code> / <code>u8(x)</code> / <code>f64(x)</code>），整数不会隐式变成浮点；字符串支持无符号字节序 <code>&lt; &lt;= &gt; &gt;=</code> 比较。
         </p>
       </div>
 
@@ -1300,7 +1300,7 @@ fun main(): void {
   <section id="compare">
     <div class="wrap">
       <div class="sec-head">
-        <div class="sec-kicker">04 / Positioning</div>
+        <div class="sec-kicker">06 / Positioning</div>
         <h2>路人必问：已经有 Go / Rust / Python 了，Qi 站在哪？</h2>
         <p class="sec-desc">
           Qi 不打算取代 C++ 写 CUDA 算子，也不打算跟 Rust 拼极限裸机控制。它瞄准的是<strong>“全自动 AI 写系统工具、CLI、后端服务与 Agent 运行时”</strong>的甜蜜区间。
@@ -1323,21 +1323,21 @@ fun main(): void {
               <td>运行期 <code>None</code> / 异常</td>
               <td><code>nil</code> 指针 + 易漏 <code>if err</code></td>
               <td>无 null + <code>Option/Result</code></td>
-              <td class="col-qi">无 null + <code>option/result/?</code> + 穷尽 <code>match</code></td>
+              <td class="col-qi">无 null + <code>option / !T / ?</code> + 穷尽 <code>match</code></td>
             </tr>
             <tr>
               <td>编译反馈速度</td>
               <td>无编译期强校验</td>
               <td>秒级</td>
               <td>大项目较慢（拖慢 Agent 循环）</td>
-              <td class="col-qi">毫秒级（0.87s 完整自举）</td>
+              <td class="col-qi">毫秒级（~0.9 s 单代完整自举）</td>
             </tr>
             <tr>
               <td>AI 心智摩擦</td>
               <td>动态类型易藏隐性 bug</td>
               <td>低（显式直白）</td>
               <td>生命周期 / Trait 体操易陷入死循环</td>
-              <td class="col-qi">极低（内置双端 GC + 零宏零继承）</td>
+              <td class="col-qi">极低（53 行 <code>AI_SPEC</code> + <code>qi doc</code> + 双端 GC）</td>
             </tr>
             <tr>
               <td>AI 诊断舒适度</td>
@@ -1351,7 +1351,7 @@ fun main(): void {
               <td>解释器 + 虚拟环境依赖</td>
               <td>数百 MB 工具链</td>
               <td>GB 级 LLVM + Cargo</td>
-              <td class="col-qi">669 KB 单文件，内置双端 GC，Win/Linux 零依赖直出</td>
+              <td class="col-qi">978 KB 单文件（独立 ZIP 仅 334 KB），内置 23 个 <code>std/</code> 包与双端 GC</td>
             </tr>
           </tbody>
         </table>
@@ -1360,13 +1360,13 @@ fun main(): void {
   </section>
 
   <!-- ── ARCHITECTURE ── -->
-  <section>
+  <section id="pipeline">
     <div class="wrap">
       <div class="sec-head">
-        <div class="sec-kicker">05 / Zero-Dependency Pipeline</div>
+        <div class="sec-kicker">07 / Zero-Dependency Pipeline</div>
         <h2>一条肉眼就能看穿的编译管线</h2>
         <p class="sec-desc">
-          整个自举编译器只有 10 个 <code>.qi</code> 文件，内置 x86-64 汇编器与 PE32+/ELF64 二进制写入器，且把两套 OS 运行时通过 <code>embed()</code> 编进自身。
+          整个自举编译器只有 20 个模块化 <code>.qi</code> 文件（含单态化 <code>mono</code>、链接期死码消除 <code>dce</code> 与 <code>lint</code>），内置 x86-64 汇编器与 PE32+/ELF64 二进制写入器，并把两套 OS 运行时通过 <code>embed()</code> 编进自身。
         </p>
       </div>
       <div class="pipe-box">
@@ -1433,85 +1433,22 @@ fun main(): void {
     </div>
   </section>
 
-  <!-- ── ROADMAP ── -->
-  <section id="roadmap">
-    <div class="wrap">
-      <div class="sec-head">
-        <div class="sec-kicker">06 / Honest Status</div>
-        <h2>不画大饼：哪些已经跑通，哪些正在路上</h2>
-        <p class="sec-desc">
-          每个已勾选项都附带真实端到端测试与 <code>gen1 == gen2</code> 逐字节不动点验证，拒绝“仅存在于 README 的功能”。
-        </p>
-      </div>
-      <div class="road">
-        <div class="mile done">
-          <div class="mile-head"><span>M0 · 种子起仓</span><span class="badge badge-done">DONE</span></div>
-          <p>基于 <code>yi-lang</code> 零依赖双端种子单主线起仓，达成 Windows/Linux 交叉编译与字节级不动点。</p>
-        </div>
-        <div class="mile done">
-          <div class="mile-head"><span>M1 · AI 裁判闭环</span><span class="badge badge-done">DONE</span></div>
-          <p>独立 <code>sema.qi</code>、严格 <code>bool</code>、多错误收集与 <code>qi check</code>、一等 <code>test</code> 块与原生 <code>qi test</code>。</p>
-        </div>
-        <div class="mile done">
-          <div class="mile-head"><span>M1.5 · 信任链加固</span><span class="badge badge-done">DONE</span></div>
-          <p>唯一 <code>binding_id</code> 块作用域隔离、<code>list[T]</code> 越界检查、防 <code>exit(0)</code> 假绿、无损 UTF-8 JSON、O(N) 词法缓冲。</p>
-        </div>
-        <div class="mile done">
-          <div class="mile-head"><span>M2 · 无 null、和类型与自包含诊断</span><span class="badge badge-done">DONE</span></div>
-          <p>全字段结构体字面量、带负载递归 <code>enum</code>、穷尽 <code>match</code>、<code>option/result/?</code>、结构 <code>==</code>、接收者方法与附带 <code>def:</code> 的自包含文本诊断。</p>
-        </div>
-        <div class="mile done">
-          <div class="mile-head"><span>M3 · 包、map 与双端 GC</span><span class="badge badge-done">DONE</span></div>
-          <p>Folder-as-Package 模块系统（<code>import</code> / <code>as</code> / <code>pub</code> + 环与可见性校验）、不可变键 <code>map[K, V]</code>、双端保守式 Mark-and-Sweep GC（180 MiB 压测峰值 12.5 MiB）。</p>
-        </div>
-        <div class="mile done">
-          <div class="mile-head"><span>M4.1–M4.3 · 切片、契约、闭包与彻底去 new</span><span class="badge badge-done">DONE</span></div>
-          <p>取消 4 参数上限、精确基址 <code>view[T]</code>、运行期 <code>pre/post</code>、一等函数与值捕获闭包、禁止隐式 <code>i64→u8</code> 窄化、<code>list_fill</code> 并全仓（含 <code>stage0</code>）彻底删除 <code>new</code>。</p>
-        </div>
-        <div class="mile done">
-          <div class="mile-head"><span>M5.1 · 单语句/发散 match、容器字面量与 if 表达式</span><span class="badge badge-done">DONE</span></div>
-          <p><code>match</code> 分支可直接写赋值或 <code>ret</code>/<code>break</code>/<code>continue</code>，全路径离开的分支可与任意结果类型合并；<code>[a, b]</code> / <code>{k: v}</code> 支持跨行与尾逗号、按上下文推导元素类型；表达式 <code>if</code>（含 <code>else if</code>）；<code>+=</code>/<code>-=</code> 目标只求值一次；<code>parse_i64(str): option[i64]</code>。</p>
-          <p><strong>零样本实测：</strong>仅以 <code>docs/AI_SPEC.md</code> 为规格交付 280 行 JSON 解析器（递归 <code>enum</code> + <code>list</code>/<code>map</code> + <code>result</code>/<code>?</code>），<code>qi check</code> 首轮返回 <code>OK</code>、<code>qi test</code> 全绿；解析 116 KiB JSON（建树 + 双遍历）约 6 ms ≈ 19 MB/s（已扣除进程启动开销）。</p>
-        </div>
-        <div class="mile done">
-          <div class="mile-head"><span>M5.2 · for..in、str 索引与 6 个内建方法、panic</span><span class="badge badge-done">DONE</span></div>
-          <p>上下文词 <code>in</code> 引入半开区间与集合遍历（<code>list</code> / <code>view</code> / <code>str</code>，逐轮快照、体内 <code>push</code> 安全）；只读 <code>s[i]: u8</code> 带越界陷阱；<code>contains</code> / <code>starts_with</code> / <code>ends_with</code> / <code>find</code> / <code>trim</code> / <code>split</code> 六个内建方法；<code>panic(msg): never</code> 作为底类型打通 <code>match</code> / <code>if</code> / <code>ret</code> 位置。</p>
-        </div>
-        <div class="mile done">
-          <div class="mile-head"><span>M5.3 · qi fmt 确定性无损格式化</span><span class="badge badge-done">DONE</span></div>
-          <p><code>qi fmt [--check] [--stdout]</code> 输出唯一标准风格（4 空格缩进、二元运算符两侧单空格、一元 <code>-x</code>/<code>!f</code>、<code>0..n</code>、契约缩进、CRLF→LF、空行折叠）；自带轻量扫描器保留原始字节切片，只重排空白不改 token 文本，<code>fmt(fmt(x)) == fmt(x)</code> 恒成立，语法错误一律拒改。</p>
-        </div>
-        <div class="mile done">
-          <div class="mile-head"><span>M6.1 · 统一 ?、短路 ??、输出与 i64 下界</span><span class="badge badge-done">DONE</span></div>
-          <p><code>?</code> 同时解开 <code>option</code> 与 <code>result</code>；<code>??</code> 右结合短路兜底（值或 <code>ret</code>/<code>break</code>/<code>continue</code>）；<code>println</code>/<code>eprint</code>/<code>eprintln</code>；<code>-9223372036854775808</code> 与无 <code>break</code> 的 <code>for true</code> 满足返回检查。</p>
-        </div>
-        <div class="mile done">
-          <div class="mile-head"><span>M6.2 · Linux syscall 逃生舱与内建体系全景</span><span class="badge badge-done">DONE</span></div>
-          <p>新增 <code>syscall(nr [, a1..a6]): i64</code>（Linux 静态 ELF64 直出 <code>syscall</code> 指令，Windows 运行期 trap 保留单码双端构建），与 Windows <code>extern "*.dll"</code> 形成对称系统逃生舱；公开 <code>os_pid</code>/<code>os_run</code>/<code>os_remove</code>/<code>os_is_dir</code>/<code>os_list_dir</code> 并补齐全部 11 种内建类型展示。</p>
-        </div>
-        <div class="mile next">
-          <div class="mile-head"><span>M6 · 档位 2 极简泛型与真实项目落地</span><span class="badge">GENERICS V0</span></div>
-          <p>极简显式单态化泛型已于 2026-12-05 落地：<code>type Queue[T]</code>、<code>fun swap[T]</code>，Windows/Linux 目标及 Linux VM 验证通过，不引入 Trait 或动态分发。首个独立实用 CLI / 服务项目仍是下一步。</p>
-        </div>
-      </div>
-    </div>
-  </section>
-
   <!-- ── QUICK START ── -->
   <section id="quickstart" style="border-bottom:none;">
     <div class="wrap">
       <div class="sec-head">
-        <div class="sec-kicker">07 / Try It Locally</div>
+        <div class="sec-kicker">08 / Try It Locally</div>
         <h2>30 秒在你的机器上亲眼看它自举</h2>
-        <p class="sec-desc">只需要系统里本来就有的 Python 3（仅标准库，不装任何 pip 包或 C 编译器）。</p>
+        <p class="sec-desc">可直接从 <a href="https://github.com/picasso250/qi-lang/releases" target="_blank" rel="noopener" style="text-decoration:underline;color:var(--seal);">GitHub Releases</a> 下载 334 KB 独立分发包零安装开跑；源码冷启动也只需要系统自带的 Python 3.10+（仅标准库，不装任何 pip 包或 C 编译器）。</p>
       </div>
       <div class="qs-box">
-        <pre class="qs-pre" id="qsCmds">cd C:\Users\MECHREV\projects\qi-lang
-python build.py                                           # 快速编译约 0.9s（不验证不动点）
-python test.py                                            # 跑全套 stage0 / e2e / M1..M6.2 测试
-.\build\qi.exe check examples\00_hello_world.qi           # 通过直接返回 OK
-.\build\qi.exe fmt --check src\fmt.qi                    # 格式已规范则返回 OK
-.\build\qi.exe build --target linux -o hello-linux examples\00_hello_world.qi</pre>
+        <pre class="qs-pre" id="qsCmds">git clone https://github.com/picasso250/qi-lang.git
+cd qi-lang
+python verify.py                                          # 自举并证明 gen2 == gen3 逐字节不动点
+python test.py                                            # 跑全套语言、编译器与 std/ 测试
+./build/qi check examples/00_hello_world.qi               # 通过直接返回 OK
+./build/qi doc std/fs                                     # 实时提取标准库公开签名
+./build/qi build --target linux -o hello-linux examples/00_hello_world.qi</pre>
         <button class="copy-btn" id="copyBtn">复制命令</button>
       </div>
     </div>
@@ -1520,8 +1457,8 @@ python test.py                                            # 跑全套 stage0 / e
 
 <div class="wrap">
   <footer>
-    <span>Qi (契) · MIT License · Local Prototype @ C:\Users\MECHREV\projects\qi-lang</span>
-    <span>Spec: DESIGN.md · docs/AI_SPEC.md</span>
+    <span>Qi (契) · MIT License · github.com/picasso250/qi-lang</span>
+    <span>Docs: <a href="stdlib.html" style="text-decoration:underline;">stdlib.html</a> · AI_SPEC.md · DESIGN.md</span>
   </footer>
 </div>
 
@@ -1597,7 +1534,7 @@ const EXAMPLES = {
 
 <span class="kw">fun</span> <span class="fn">load_config</span>(path: <span class="ty">str</span>): !<span class="ty">json.Value</span> {
     <span class="kw">let</span> data = <span class="fn">fs.read_all</span>(path)?
-    <span class="kw">ret</span> <span class="fn">json.parse</span>(<span class="fn">str_new</span>(data.data, data.len))?
+    <span class="kw">ret</span> <span class="fn">json.parse</span>(<span class="fn">str</span>(<span class="fn">view</span>(data)))?
 }
 
 <span class="kw">test</span> <span class="st">"open !T keeps each error's original type"</span> {
@@ -1632,10 +1569,10 @@ const EXAMPLES = {
 
     <span class="kw">let</span> rect = geom.<span class="ty">Shape</span>.Rect { w: <span class="nu">4</span>, h: <span class="nu">5</span> }
     <span class="kw">let</span> cache: <span class="ty">map</span>[geom.<span class="ty">Shape</span>, <span class="ty">str</span>] = {}
-    cache.<span class="fn">set</span>(rect, <span class="st">"r:4x5"</span>)
+    cache[rect] = <span class="st">"r:4x5"</span>
 
     <span class="cm"># 查找返回 option[str]，零 null；不可变 enum 天然可做键</span>
-    <span class="fn">assert</span>(cache.<span class="fn">get</span>(geom.<span class="ty">Shape</span>.Rect { w: <span class="nu">4</span>, h: <span class="nu">5</span> }) == <span class="fn">some</span>(<span class="st">"r:4x5"</span>))
+    <span class="fn">assert</span>(cache[geom.<span class="ty">Shape</span>.Rect { w: <span class="nu">4</span>, h: <span class="nu">5</span> }] == <span class="fn">some</span>(<span class="st">"r:4x5"</span>))
     <span class="cm"># 若误用私有符号 geom.scale_factor() → 编译期 E0504 附 def: 拦截</span>
 }`,
     out: `  RUN   cross-package pub types &amp; immutable-key map
@@ -1646,10 +1583,10 @@ const EXAMPLES = {
     note: `<strong>看点：</strong> <code>import "geom"</code> 默认以目录名作包前缀（仅遇重名目录冲突才用 <code>as</code> 消歧）；跨包 <code>pub</code> 结构体、递归 <code>enum</code>、方法与 <code>map</code> 键无缝打通；循环导入（<code>E0501</code>）与私有访问（<code>E0504</code>）在 <code>qi check</code> 一眼拦截。`
   },
   m4: {
-    cmd: "$ qi test m5_demo.qi",
+    cmd: "$ qi test modern_demo.qi",
     hasFmt: false,
-    code: `<span class="cm"># M5 现代写法：for..in、容器字面量、if 表达式、str 方法与运行期契约</span>
-<span class="kw">fun</span> <span class="fn">score</span>(words: <span class="ty">list</span>[<span class="ty">str</span>], bonus: <span class="ty">i64</span>): <span class="ty">i64</span>
+    code: `<span class="cm"># 现代 Qi：view[T]、for..in、中括号 map、??、if 表达式、运行期契约与闭包</span>
+<span class="kw">fun</span> <span class="fn">score</span>(words: <span class="ty">view</span>[<span class="ty">str</span>], bonus: <span class="ty">i64</span>): <span class="ty">i64</span>
     pre bonus &gt;= <span class="nu">0</span>
     post result &gt;= bonus
 {
@@ -1665,11 +1602,7 @@ const EXAMPLES = {
     <span class="kw">for</span> piece <span class="cm">in</span> text.<span class="fn">split</span>(<span class="st">","</span>) {
         <span class="kw">let</span> key = piece.<span class="fn">trim</span>()
         <span class="kw">if</span> key.len &gt; <span class="nu">0</span> {
-            <span class="kw">let</span> seen = <span class="kw">match</span> counts.<span class="fn">get</span>(key) {
-                <span class="fn">some</span>(v) =&gt; v
-                none =&gt; <span class="nu">0</span>
-            }
-            counts.<span class="fn">set</span>(key, seen + <span class="nu">1</span>)
+            counts[key] = (counts[key] ?? <span class="nu">0</span>) + <span class="nu">1</span>
         }
     }
     <span class="kw">ret</span> counts
@@ -1683,33 +1616,30 @@ const EXAMPLES = {
     <span class="kw">ret</span> <span class="kw">fun</span>(x: <span class="ty">i64</span>): <span class="ty">i64</span> { <span class="kw">ret</span> x + base }
 }
 
-<span class="kw">test</span> <span class="st">"modern M5 surface"</span> {
+<span class="kw">test</span> <span class="st">"modern Qi surface"</span> {
     <span class="kw">let</span> words = [<span class="st">"  qi "</span>, <span class="st">"契"</span>, <span class="st">"core"</span>]
-    <span class="fn">assert</span>(<span class="fn">score</span>(words, <span class="nu">30</span>) == <span class="nu">39</span>, <span class="st">"for..in over list[str] + trim"</span>)
+    <span class="fn">assert</span>(<span class="fn">score</span>(<span class="fn">view</span>(words), <span class="nu">30</span>) == <span class="nu">39</span>, <span class="st">"view + for..in + trim"</span>)
     <span class="kw">let</span> counts = <span class="fn">tally</span>(<span class="st">"a, b ,a,,c"</span>)
-    <span class="fn">assert</span>(counts.len == <span class="nu">3</span> &amp;&amp; counts.<span class="fn">get</span>(<span class="st">"a"</span>) == <span class="fn">some</span>(<span class="nu">2</span>), <span class="st">"map literal + split"</span>)
-    <span class="fn">assert</span>(<span class="fn">classify</span>(<span class="nu">0</span> - <span class="nu">3</span>) == <span class="st">"neg"</span> &amp;&amp; <span class="fn">classify</span>(<span class="nu">0</span>) == <span class="st">"zero"</span>, <span class="st">"if expression"</span>)
+    <span class="fn">assert</span>(counts.len == <span class="nu">3</span> &amp;&amp; counts[<span class="st">"a"</span>] == <span class="fn">some</span>(<span class="nu">2</span>), <span class="st">"map index + split"</span>)
+    <span class="fn">assert</span>(<span class="fn">classify</span>(-<span class="nu">3</span>) == <span class="st">"neg"</span> &amp;&amp; <span class="fn">classify</span>(<span class="nu">0</span>) == <span class="st">"zero"</span>, <span class="st">"if expression"</span>)
     <span class="kw">let</span> off = <span class="fn">make_offset</span>(<span class="nu">2</span>)
     <span class="fn">assert</span>(<span class="fn">off</span>(<span class="nu">40</span>) == <span class="nu">42</span>, <span class="st">"value-capture closure"</span>)
-    <span class="kw">let</span> bump = <span class="kw">match</span> <span class="fn">parse_i64</span>(<span class="st">"4"</span>) {
-        <span class="fn">some</span>(v) =&gt; v
-        none =&gt; <span class="nu">0</span>
-    }
+    <span class="kw">let</span> bump = <span class="fn">parse_i64</span>(<span class="st">"4"</span>) ?? <span class="nu">0</span>
     <span class="kw">let</span> total = <span class="nu">0</span>
-    <span class="kw">for</span> g <span class="cm">in</span> [<span class="nu">1</span>, <span class="nu">0</span> - <span class="nu">2</span>, <span class="nu">39</span>] {
+    <span class="kw">for</span> g <span class="cm">in</span> [<span class="nu">1</span>, -<span class="nu">2</span>, <span class="nu">39</span>] {
         total += g
     }
     total += bump
-    <span class="fn">assert</span>(total == <span class="nu">42</span>, <span class="st">"+= / -= and parse_i64"</span>)
+    <span class="fn">assert</span>(total == <span class="nu">42</span>, <span class="st">"+= / ?? / parse_i64"</span>)
     <span class="fn">assert</span>(<span class="st">"qi"</span>[<span class="nu">0</span>] == <span class="nu">113</span> &amp;&amp; <span class="st">"qi-lang"</span>.<span class="fn">contains</span>(<span class="st">"lang"</span>), <span class="st">"str index + contains"</span>)
-    <span class="fn">assert</span>(<span class="st">" a "</span>.<span class="fn">trim</span>() == <span class="st">"a"</span> &amp;&amp; <span class="st">"a.b.c"</span>.<span class="fn">split</span>(<span class="st">"."</span>).len == <span class="nu">3</span>, <span class="st">"str methods"</span>)
+    <span class="fn">assert</span>(<span class="st">"a"</span> &lt; <span class="st">"b"</span> &amp;&amp; <span class="st">" a "</span>.<span class="fn">trim</span>() == <span class="st">"a"</span>, <span class="st">"str ordering + trim"</span>)
 }`,
-    out: `  RUN   modern M5 surface
-  PASS  modern M5 surface
+    out: `  RUN   modern Qi surface
+  PASS  modern Qi surface
 
 1 passed, 0 failed
-<span class="t-dim">exit code: 0  (for..in + [a, b] / {k: v} + if expr + str methods + contracts)</span>`,
-    note: `<strong>看点：</strong> <code>for x in coll</code> 覆盖 <code>list</code> / <code>view</code> / <code>str</code> 且逐轮快照（闭包捕获拿到当次值）；<code>in</code> 是上下文词而非全局关键字，<code>for in_word &gt; 0</code> 仍走条件循环；<code>if</code> 是表达式，<code>[a, b]</code> / <code>{k: v}</code> 按上下文推导元素类型；<code>pre</code>/<code>post</code> 在运行期自动插桩，<code>qi fmt</code> 会把这一切排成唯一标准风格。`
+<span class="t-dim">exit code: 0  (view + for..in + m[k] + ?? + if expr + str methods + contracts)</span>`,
+    note: `<strong>看点：</strong> <code>view(words)</code> 显式传只读视图、零拷贝且跟随扩容；<code>counts[key] ?? 0</code> 短路兜底彻底省掉冗长 <code>match</code>；<code>for x in coll</code> 逐轮快照支持体内 <code>push</code>；<code>pre</code>/<code>post</code> 在运行期自动插桩，<code>qi fmt</code> 统一标准风格。`
   },
   verifier: {
     cmd: "$ qi check broken.qi",
