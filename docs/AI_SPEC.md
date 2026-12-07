@@ -20,7 +20,7 @@ qi fetch [--pkg-cache PATH]
 ## Syntax & Types
 
 - Newline-terminated statements (**no `;`**), `#` comments, no ternary `?:`, no `while`.
-- Keywords (17): `fun type enum extern test import pub let ret if else for match break continue true false`.
+- Keywords (19): `fun type enum extern asm test import pub let ret if else for match break continue defer true false`.
 - Functions & methods: `fun f(x: i64): i64 { ret x + 1 }`; `fun (p: Point) len(): i64 { ret p.n }`. Non-`void` functions must explicitly `ret` on all paths (`void` allows bare `ret`). Inner `let` shadows; use `=` to mutate.
 - Control flow: strict `bool` conditions; `if` expressions require `else`. Loops: `for cond { ... }`, `for i in 0..n { ... }` (half-open), `for x in coll { ... }`, `for k, v in m { ... }` (no tuple destructuring).
 - Primitives: `i64`, `u8`, `bool`, `str`, `f32`, `f64`, `void`. All numeric casts are explicit (`i64(x)`, `u8(x)` low byte, `f64(x)`); ints do not implicitly become floats; floats have `+ - * /` (no `%`, bitwise, or map keys); `parse_f32`/`parse_f64` return `option`, `format_f32`/`format_f64` emit exact stored decimals.
@@ -33,7 +33,7 @@ qi fetch [--pkg-cache PATH]
 - Structs & enums: `type P { ... }` (one `field: Type` per line; construct with all fields `P { x: 1, y: 2 }`). `enum E { ... }` (**one variant per line, no commas**; unit, `Tuple(T)`, or `Struct { a: A }`; recursive allowed). Exhaustive `match` arms: `E.V(x) => expr` or `=> { stmts }` (or single `ret`/`err`/`break`/`continue`/assign). `option[T]` uses `some(v)`/`none`.
 - First-class `fun(A): R` and value-capture closures `fun(x: i64): i64 { ret x + n }` (captures are read-only).
 - Explicit Tier-2 generics: `type Box[T] { v: T }`, `fun id[T](x: T): T { ret x }`. **Always pass `[T]` explicitly** (`Box[str]`, `id[i64](1)`). No inference, traits, generic methods, generic enums, or closures inside generic functions.
-- Contracts & `defer`: `pre cond` / `post cond` (`result` = return value) go between return type and `{`. Experimental `defer { expr() }` takes one `void` expression in the outer function body only (runs LIFO on `ret`/`err`/`?`, not `panic`/`exit`; no `?`/`match`/loops/branches inside).
+- Contracts & `defer`: `pre cond` / `post cond` (`result` = return value) go between return type and `{`. Experimental `defer { expr() }` takes one expression (ordinary return values discarded; unhandled results forbidden) in the outer function body only (runs LIFO on `ret`/`err`/`?`, not `panic`/`exit`; no `?`/`match`/loops/branches inside).
 
 ## Errors (`!T` & `error`)
 

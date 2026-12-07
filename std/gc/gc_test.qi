@@ -9,8 +9,8 @@ fun make_garbage(blocks: i64): i64 {
 
 fun scoped_off(): i64 {
     let prev = set_auto(false)
+    defer { set_auto(prev) }
     assert(!stats().auto_enabled)
-    set_auto(prev)
     ret 2
 }
 

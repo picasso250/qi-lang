@@ -38,10 +38,13 @@ def main() -> None:
                                       text=True, timeout=8)
                 assert proc.returncode == 0 and proc.stdout == 'BEFORE\nCLEANUP\n', (proc.stdout, proc.stderr)
         test = qi('test', HERE / 'semantics.qi')
-        assert '2 passed, 0 failed' in test, test
+        assert '3 passed, 0 failed' in test, test
         print('PASS defer: LIFO, ?/err/ret/fallthrough, untouched return payload, and native main on both targets')
 
         negatives = (
+            ('reserved-local', 'fun f(): void { let defer = 14 }', 'E0101'),
+            ('reserved-fn', 'fun defer(): void {}', 'E0101'),
+            ('typed-result', 'fun g(): result[i64, str] { ret ok(1) }\nfun f(): void { defer { g() } }', 'E0422'),
             ('nested', 'fun f(): void {\n    if true { defer { println("x") } }\n}\n', 'E0418'),
             ('loop', 'fun f(): void {\n    for i in 0..2 { defer { println("x") } }\n}\n', 'E0418'),
             ('two', 'fun f(): void {\n    defer { println("x")\n        println("y") }\n}\n', 'E0419'),
@@ -55,7 +58,7 @@ def main() -> None:
             for target in ('windows', 'linux'):
                 output = qi('check', '--target', target, file, expect_ok=False)
                 assert expected in output, (name, target, expected, output)
-        print('PASS defer: six precise negative diagnostics on both targets')
+        print('PASS defer: nine precise negative diagnostics on both targets')
 
         fmt = folder / 'formatted.qi'
         fmt.write_bytes((HERE / 'semantics.qi').read_bytes())

@@ -153,11 +153,7 @@ fun sema_check_stmt(ctx: SemaCtx, stmt: AstStmt): i64 {
             diag_detail(d, "non-returning cleanup expression", "early return", "handle errors with ?? or a helper; cleanup cannot re-enter return")
             ret 0
         }
-        let cleanup_type = sema_check_expr(ctx, deferred)
-        if cleanup_type != "void" && cleanup_type != "<error>" {
-            let d = sema_err_stmt(ctx, "E0421", stmt, "defer cleanup must have void type")
-            diag_detail(d, "void", sema_fmt_type(cleanup_type), "handle cleanup errors explicitly using ?? or a cleanup helper")
-        }
+        sema_check_discarded_expr(ctx, deferred, "")
         ret 0
     }
     if stmt.kind == "Let" {

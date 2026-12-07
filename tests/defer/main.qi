@@ -1,7 +1,30 @@
 # EXIT: 0
 # STDOUT: BEFORE
 # STDOUT: CLEANUP
+import "std/gc"
+
+enum Failure {
+    Bad
+}
+fun fail(): !i64 { err Failure.Bad }
+fun scoped(): !i64 {
+    let prev = gc.set_auto(false)
+    defer { gc.set_auto(prev) }
+    assert(!gc.stats().auto_enabled)
+    ret fail()?
+}
+fun float_cleanup(): f64 {
+    defer { itoa(42) }
+    ret 1.25
+}
 fun main(): void {
+    assert(float_cleanup() == 1.25)
+    assert(gc.stats().auto_enabled)
+    match scoped() {
+        ok(_) => panic("expected failure")
+        err(e) => assert(e.is(Failure))
+    }
+    assert(gc.stats().auto_enabled)
     defer { println("CLEANUP") }
     println("BEFORE")
     ret

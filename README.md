@@ -39,7 +39,7 @@ checksums in `build/release/` from a clean Git checkout.
 
 ## Language At a Glance
 
-- **17 keywords, zero `null`, zero semicolons**: `fun type enum extern test import pub let ret if else for match break continue true false` (contextual words: `as`, `in`, `pre`, `post`, `defer`, `requires`).
+- **19 active keywords, zero `null`, zero semicolons**: `fun type enum extern asm test import pub let ret if else for match break continue defer true false` (contextual words: `as`, `in`, `pre`, `post`, `requires`, `err`).
 - **Explicit types & containers**: `bool`, `i64`, `u8`, `f32`, `f64`, `str`, `void`; `list[T]`, `view[T]`, `map[K, V]` (with `m[k]: option[V]`, `m[k] = v`, `for k, v in m`), `option[T]`, `result[T, E]`, first-class `fun(A): R` value-capture closures, and explicit Tier-2 monomorphized generics (`type Box[T]`, `fun sort_generic[T](...)`).
 - **Open `!T` errors + selective recovery**:
 

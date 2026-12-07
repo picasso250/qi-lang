@@ -575,9 +575,9 @@ import "std/gc"
 
 fun run_batch(): void {
     let prev = gc.set_auto(false)
+    defer { gc.set_auto(prev) }
     # ... allocation-heavy work ...
     gc.collect()
-    gc.set_auto(prev)
 }
 ```
 

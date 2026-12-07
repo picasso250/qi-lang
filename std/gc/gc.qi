@@ -20,8 +20,8 @@ pub fun collect(): void {
 # Enable or disable automatic threshold-triggered GC and return the previous
 # state. Save and restore `prev` around scoped suppression:
 #   let prev = gc.set_auto(false)
+#   defer { gc.set_auto(prev) }
 #   ...
-#   gc.set_auto(prev)
 pub fun set_auto(enabled: bool): bool {
     ret __gc_set_auto(enabled)
 }

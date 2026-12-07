@@ -1,3 +1,5 @@
+import "std/gc"
+
 enum Broken {
     Failed
 }
@@ -78,13 +80,40 @@ test "defer LIFO on ret, error, question, and fallthrough" {
     let post_events: list[i64] = []
     assert(post_checked(post_events) == 99)
     check_events(post_events, [77])
-    # Contextual defer syntax does not reserve the variable name.
-    let defer = 14
-    assert(defer == 14)
 }
 
 test "defer inside native test body" {
     let state = [0]
     defer { assert(state[0] == 1) }
     state[0] = 1
+}
+
+fun restore_after_error(): !i64 {
+    let prev = gc.set_auto(false)
+    defer { gc.set_auto(prev) }
+    assert(!gc.stats().auto_enabled)
+    ret fail()?
+}
+
+fun returns_float(events: list[i64]): f64 {
+    defer { nonvoid_cleanup(events) }
+    ret 1.25
+}
+
+fun nonvoid_cleanup(events: list[i64]): str {
+    push(events, 8)
+    ret "discarded"
+}
+
+test "defer discards ordinary values without clobbering return" {
+    let events: list[i64] = []
+    assert(returns_float(events) == 1.25)
+    check_events(events, [8])
+    let old = gc.set_auto(true)
+    match restore_after_error() {
+        ok(_) => panic("expected error")
+        err(e) => assert(e.is(Broken))
+    }
+    assert(gc.stats().auto_enabled)
+    gc.set_auto(old)
 }

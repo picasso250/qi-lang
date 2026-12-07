@@ -429,3 +429,5 @@ not a safe substitute for push/extend. Use pop/truncate for ordinary removal.
 String ordering (`< <= > >=`) is unsigned byte lexicographic, including embedded NUL; a proper prefix is smaller. No locale, Unicode normalization or implicit type conversion. Equality retains exact byte equality.
 
 Map read/write uses only `m[k]: option[V]` and `m[k] = v`. Builtin map get/set aliases are removed; has/del/keys remain. User-defined methods are unaffected.
+
+2026-12-07: `defer` is now reserved; cleanup may discard ordinary return values, but not unhandled open or typed results. Existing outer-body, single-expression, and early-exit restrictions are unchanged. The active keyword count is 19, including the previously omitted `asm`.
