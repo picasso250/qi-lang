@@ -56,7 +56,7 @@ and the prefix/tail of EVENT_TRACE_LOGFILEW. Every accessed header field
 uses sizeof/offsetof rather than a hand-computed byte index. Two embedded
 aggregate sizes (EVENT_TRACE = 88 and TRACE_LOGFILE_HEADER = 280 bytes)
 remain explicit; no new inline aggregate syntax is required; the foreign
-event is borrowed raw memory, never treated as a managed Qi object.
+event is borrowed through the typed callback parameter, with no GC ownership.
 The process provider's versioned payload offsets remain explicit schema
 facts. ProcessRow is 16 bytes rather than 32; the bounded context is 8240
 rather than 16432 bytes. No callback allocation or GC change is required.
@@ -105,3 +105,8 @@ measured CPU-time, read/write-byte and read/write-operation deltas over
 These results are a short live baseline, not a multi-hour endurance or
 high-rate throughput guarantee. Ring eviction and bounded memory are
 also exercised by the synthetic decoder self-test.
+
+The callback now accepts EventRecord directly through ptr(record) and uses
+ordinary field accesses for its scalar header fields. No GC registration,
+copy or cast is performed. The raw payload and ring still use ffi memory
+helpers. EVENT_RECORD is borrowed only for the duration of the callback.

@@ -22,6 +22,10 @@ NEGATIVE = (
     ('arity', 'fun main(): void { let p = ptr() }', 'E0312'),
     ('arg_str', 'fun bad(s: str): i64 { ret s.len }\nfun main(): void { let p = ptr(bad) }', 'E0312'),
     ('arg_float', 'fun bad(x: f64): i64 { ret 7 }\nfun main(): void { let p = ptr(bad) }', 'E0312'),
+    ('arg_managed_struct', 'type S { name: str }\nfun bad(s: S): i64 { ret 0 }\nfun main(): void { let p = ptr(bad) }', 'E0312'),
+    ('arg_nested_struct', 'type P { n: i64 }\ntype S { p: P }\nfun bad(s: S): i64 { ret 0 }\nfun main(): void { let p = ptr(bad) }', 'E0312'),
+    ('arg_list_struct', 'type S { items: list[i64] }\nfun bad(s: S): i64 { ret 0 }\nfun main(): void { let p = ptr(bad) }', 'E0312'),
+    ('ret_struct', 'type S { n: i64 }\nfun bad(): S { ret S { n: 0 } }\nfun main(): void { let p = ptr(bad) }', 'E0312'),
     ('ret_str', 'fun bad(): str { ret "oops" }\nfun main(): void { let p = ptr(bad) }', 'E0312'),
     ('local_shadow', 'fun f(x: i64): i64 { ret x }\nfun main(): void { let f = 13; let p = ptr(f) }', 'E0312'),
     ('method', 'type S { n: i64 }\nfun (s: S) probe(x: i64): i64 { ret s.n + x }\nfun main(): void { let p = ptr(probe) }', 'E0312'),
@@ -54,6 +58,14 @@ def main() -> None:
                 run = subprocess.run([str(output)], capture_output=True, timeout=10)
                 assert run.returncode == 0 and b'QI_RAW_ADDR_OK' in run.stdout, (run.returncode, run.stdout, run.stderr)
         print('PASS raw top-level function address: PE/ELF compilation and native execution', flush=True)
+
+        for target in ('windows', 'linux'):
+            output = temp / ('borrow.exe' if target == 'windows' else 'borrow')
+            check('build', '--target', target, '-o', str(output), str(Path(__file__).with_name('borrow.qi')))
+            if target == host:
+                run = subprocess.run([str(output)], capture_output=True, timeout=10)
+                assert run.returncode == 0 and b'QI_FOREIGN_STRUCT_OK' in run.stdout, (run.returncode, run.stdout, run.stderr)
+        print('PASS borrowed scalar struct: foreign stack memory, field reads/writes, canary, fifth parameter', flush=True)
 
         # Foreign Win64 call back into Qi without using an interactive desktop.
         if os.name == 'nt':

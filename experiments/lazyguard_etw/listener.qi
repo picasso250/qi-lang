@@ -104,17 +104,17 @@ fun increment(address: i64): void {
     ffi.store_i64(address, ffi.load_i64(address) + 1)
 }
 
-fun record(event: i64): void {
-    let ctx = ffi.load_i64(event + offsetof(EventRecord, user_context))
+fun record(event: EventRecord): void {
+    let ctx = event.user_context
     if ctx == 0 { ret }
     # Microsoft-Windows-Kernel-Process GUID, compared as little-endian words.
-    if ffi.load_i64(event + offsetof(EventRecord, provider_low)) != 0x422b0e7b22fb2cd6 || ffi.load_i64(event + offsetof(EventRecord, provider_high)) != 0x16e7d01fad2fc7a0 { ret }
-    let id = ffi.load_u16(event + offsetof(EventRecord, id))
+    if event.provider_low != 0x422b0e7b22fb2cd6 || event.provider_high != 0x16e7d01fad2fc7a0 { ret }
+    let id = event.id
     if id != 1 && id != 2 { ret }
     increment(ctx + offsetof(Counters, total))
-    let version = ffi.load_u8(event + offsetof(EventRecord, version))
-    let size = ffi.load_u16(event + offsetof(EventRecord, user_length))
-    let data = ffi.load_i64(event + offsetof(EventRecord, user_data))
+    let version = event.version
+    let size = event.user_length
+    let data = event.user_data
     if data == 0 || size < 4 {
         increment(ctx + offsetof(Counters, unsupported))
         ret
@@ -183,12 +183,12 @@ fun self_test(): void {
     put(data, 12, 4, 123)
     put(data, 20, 4, 456)
     event.id = u16(257)
-    record(ptr(event))
+    record(event)
     assert(ffi.load_i64(base + offsetof(Counters, total)) == 0)
     event.id = u16(1)
     for v in 0..4 {
         event.version = u8(v)
-        record(ptr(event))
+        record(event)
         let row = base + sizeof(Counters) + v * sizeof(ProcessRow)
         assert(ffi.load_u32(row + offsetof(ProcessRow, id)) == 1)
         assert(ffi.load_u32(row + offsetof(ProcessRow, pid)) == 0xfedcba98)
@@ -200,23 +200,23 @@ fun self_test(): void {
     event.id = u16(2)
     for v in 0..3 {
         event.version = u8(v)
-        record(ptr(event))
+        record(event)
     }
     assert(ffi.load_i64(base + offsetof(Counters, total)) == 7 && ffi.load_i64(base + offsetof(Counters, starts)) == 4 && ffi.load_i64(base + offsetof(Counters, stops)) == 3)
     event.version = u8(255)
-    record(ptr(event))
+    record(event)
     event.version = u8(0)
     event.user_length = u16(3)
-    record(ptr(event))
+    record(event)
     assert(ffi.load_i64(base + offsetof(Counters, unsupported)) == 2)
     event.user_length = u16(data.len)
     event.provider_low = i64(0)
-    record(ptr(event))
+    record(event)
     assert(ffi.load_i64(base + offsetof(Counters, total)) == 9)
     event.provider_low = i64(0x422b0e7b22fb2cd6)
     for i in 0..600 {
         put(data, 0, 4, i)
-        record(ptr(event))
+        record(event)
     }
     assert(ffi.load_i64(base + offsetof(Counters, stored)) == 512)
     assert(ffi.load_i64(base + offsetof(Counters, overflow)) == 95)

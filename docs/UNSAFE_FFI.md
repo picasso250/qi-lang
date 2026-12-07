@@ -44,7 +44,8 @@ fun compress(state: i64, data: i64, count: i64): void {
 
 - **`std/ffi`**: `let buf = ffi.cstr(s)?` (or `?? panic(...)`) returns a fresh NUL-terminated `list[u8]` (rejecting embedded NUL). Pass `buf.data` to synchronous C/Win32 calls and keep `buf` live until the call returns (GC-managed, not pinned for async retention).
 - **Raw addresses (`ptr`)**:
-  - `ptr(top_level_fun): i64` returns the raw native code entry of a top-level function (no closures, methods, `main`, floats, or aggregates; integer params and integer/void return only).
+  - `ptr(top_level_fun): i64` returns the raw native code entry of a top-level function (no closures, methods, or `main`). Parameters may be integers or nonempty ordinary structs containing only scalar fields (integers, bool, f32, f64). Struct parameters mean a pointer to an existing payload, never a C aggregate passed by value. Return values remain integer/void; floating-point parameters are not supported.
+  - A native callback may declare `fun record(event: EventRecord): void` and read `event.id` directly when the native caller passes a valid pointer to a matching scalar-only C struct. No allocation, conversion, GC registration, or copying takes place. Managed reference fields, including nested structs, strings and containers, are rejected. The caller must guarantee non-null, correct layout, bounds, canonical scalar representations, writability for any mutation, and lifetime for all uses; a borrowed foreign reference must not escape the valid lifetime. GC does not own or trace foreign memory. These are unsafe contracts, not borrow checking.
   - `ptr(value.data): i64` converts a live raw data pointer to `i64` for native struct fields.
   - `ptr(obj): i64` exposes the payload base of an ordinary managed struct; keep the object alive and do not let foreign code retain it beyond the valid lifetime.
   - Owner-thread invocation, ABI matching, and GC safety are the caller's responsibility.

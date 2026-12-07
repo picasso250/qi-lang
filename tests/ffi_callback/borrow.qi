@@ -1,0 +1,27 @@
+asm "./borrow.asm" fun foreign_call(callback: i64): i64
+
+type Packet {
+    tag: u8
+    code: u16
+    value: u32
+    count: i64
+    ratio: f64
+}
+
+fun receive(a: i64, b: i64, c: i64, d: i64, p: Packet): i64 {
+    assert(a == 1 && b == 2 && c == 3 && d == 4)
+    assert(p.tag == 0xab && p.code == 0xcdef && p.value == 0xfedcba98)
+    assert(p.count == -7 && p.ratio == 1.5)
+    p.code = u16(0x1234)
+    p.value = u32(0x87654321)
+    p.count = 42
+    ret 123
+}
+
+fun main(): void {
+    assert(sizeof(Packet) == 24)
+    assert(offsetof(Packet, code) == 2 && offsetof(Packet, value) == 4)
+    assert(offsetof(Packet, count) == 8 && offsetof(Packet, ratio) == 16)
+    assert(foreign_call(ptr(receive)) == 1)
+    println("QI_FOREIGN_STRUCT_OK")
+}

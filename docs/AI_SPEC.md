@@ -54,3 +54,5 @@ qi fetch [--pkg-cache PATH]
 - Unsafe native interfaces (`asm`, `extern`, `syscall`, `std/ffi.cstr`, `ptr`): see `docs/UNSAFE_FFI.md`.
 
 - Ordinary type fields use declaration-order natural alignment (u8/bool 1, u16 2, u32/f32 4, others/references 8); list[u8/u16/u32] packed at 1/2/4 bytes, view/data same stride; other container and call slots unchanged. Compile-time i64 sizeof(T), alignof(T), offsetof(T, field); ptr(struct_value) exposes its payload address under unsafe FFI rules.
+
+- Unsafe ptr(top_level_fun) callback parameters also accept nonempty scalar-only structs by payload address; no C by-value ABI, no foreign ownership or lifetime checking. Native caller supplies valid matching storage; normal field access applies.

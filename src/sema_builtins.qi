@@ -1,4 +1,19 @@
 # Builtin call typechecking (split from sema.qi).
+# Native callbacks may receive a borrowed scalar-only struct by address.
+# Its payload has no GC header, and matches the ordinary field layout.
+fun sema_native_callback_param(program: AstProgram, typ: str): i64 {
+    if sema_is_int(typ) == 1 { ret 1 }
+    let idx = sema_find_struct(program, typ)
+    if idx < 0 { ret 0 }
+    let fields = program.structs[idx].fields
+    if fields.len == 0 { ret 0 }
+    for field in fields {
+        let t = field.type_name
+        if sema_is_int(t) == 0 && t != "bool" && is_float_type(t) == 0 { ret 0 }
+    }
+    ret 1
+}
+
 fun sema_check_builtin_call(ctx: SemaCtx, expr: AstExpr, expected: str): str {
     let name = expr.name
     let argc = expr.args.len
@@ -27,8 +42,8 @@ fun sema_check_builtin_call(ctx: SemaCtx, expr: AstExpr, expected: str): str {
                 var i = 0
                 for i < fn.params.len {
                     let typ = fn.params.data[i].type_name
-                    if sema_is_int(typ) == 0 {
-                        sema_err_expr(ctx, "E0312", expr, "ptr callback parameters must be integers (Win64 integer ABI)")
+                    if sema_native_callback_param(ctx.program, typ) == 0 {
+                        sema_err_expr(ctx, "E0312", expr, "ptr callback parameters must be integers or scalar-only struct references (Win64 ABI)")
                         ret "<error>"
                     }
                     i = i + 1
