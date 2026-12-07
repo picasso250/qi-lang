@@ -231,11 +231,11 @@ def main() -> int:
     if compiled.is_file():
         try:
             b = json.loads(compiled.read_text('utf8'))
-            if b.get('schema') in (1, 2, 3) and b.get('fixed_point') is True:
+            if b.get('schema') in (1, 2, 3, 4) and b.get('fixed_point') is True:
                 report['latest_local_bootstrap'] = b
                 OUTPUT.write_text(json.dumps(report, indent=2, ensure_ascii=False) + chr(10), 'utf8')
                 print(f"Latest measured bootstrap (platform={b['platform']}, not historical): {b['total_seconds']:.3f}s")
-                for key in ('seed', 'stage1', 'stage2_gen1', 'stage2_gen2', 'stage2_gen3'):
+                for key in (*b.get('frozen_stages', ['seed', 'stage1']), 'stage2_gen1', 'stage2_gen2', 'stage2_gen3'):
                     if key not in b['stages']:
                         continue
                     rec = b['stages'][key]

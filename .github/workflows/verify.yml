@@ -15,6 +15,8 @@ jobs:
           python-version: '3.12'
       - name: Verify compiler self-hosting fixed point
         run: python verify.py
+      - name: Verify isolated bootstrap and snapshot integrity
+        run: python tests/metrics/test_bridge.py
       - name: Run language regression tests
         run: python test.py
       - name: Publish measured bootstrap durations and executable sizes
@@ -40,6 +42,8 @@ jobs:
           python-version: '3.12'
       - name: Verify native Linux ELF self-hosting fixed point
         run: python verify.py
+      - name: Verify isolated bootstrap and snapshot integrity
+        run: python tests/metrics/test_bridge.py
       - name: Run native Linux language regression tests
         run: python test.py
       - name: Publish Linux bootstrap timing and ELF sizes

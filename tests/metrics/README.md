@@ -102,11 +102,11 @@ binary, and records sizes/hashes in `build/metrics/compile-perf.json`. This
 as `qi-real-compiler-perf` for each pushed commit. Machine/OS load makes
 wall time noisier than LOC, tokens or binary size.
 
-`python build.py` reuses the verified frozen Stage 1 by default, and
+`python build.py` reuses the verified frozen compiler chain by default, and
 compiles Stage 2 twice, publishing Gen 2. The extra Gen 3 compilation and
 Gen 2 == Gen 3 fixed-point check are reserved for `verify.py`. `test.py` only tests the currently built
 compiler. Cached timing is recorded separately from a genuine
-cold compile (`mode: reused_frozen_stage1` versus `mode: cold`). See
+cold compile (`mode: reused_frozen_bridge` versus `mode: cold`). See
 [`docs/STAGE2.md`](../../docs/STAGE2.md) for the integrity contract.
 
 ## Qi vs GCC, Go and Rust: controlled compiler throughput
