@@ -137,7 +137,8 @@ def malformed_and_reset(exe: Path):
             sock = tcp(port)
             sock.sendall(b"POST /mcp HTTP/1.1\r\nHost: localhost\r\nContent-Length: 80\r\n\r\n")
             try:
-                sock.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("hh", 1, 0))
+                linger_fmt = "hh" if os.name == "nt" else "ii"
+                sock.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack(linger_fmt, 1, 0))
             except OSError:
                 pass
             sock.close()

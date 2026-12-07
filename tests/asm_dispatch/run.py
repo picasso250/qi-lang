@@ -53,7 +53,7 @@ def main() -> None:
 
         asm_text = tmp / "app.asm"
         legacy = tmp / "legacy.exe"
-        ok("build", "--asm", asm_text, "-o", legacy, src)
+        ok("build", "--target", "windows", "--asm", asm_text, "-o", legacy, src)
         text = asm_text.read_text(encoding="utf-8")
         assert "$asm0:" in text and "$asm1:" in text
         assert "_qi_detect_cpu_features:" in text
