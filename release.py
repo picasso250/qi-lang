@@ -21,7 +21,7 @@ def git_bytes(*args: str) -> bytes:
 def main() -> None:
     if git_bytes("status", "--porcelain"):
         raise SystemExit("Release requires a clean tracked source tree")
-    subprocess.run([sys.executable, "verify.py"], cwd=ROOT, check=True)
+    subprocess.run([sys.executable, "verify.py", "--cold"], cwd=ROOT, check=True)
     compiler = BUILD / ("qi" + EXE_EXT)
     dest = BUILD / "release"
     dest.mkdir(parents=True, exist_ok=True)

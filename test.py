@@ -37,8 +37,6 @@ def run_step(title: str, command: list[str], env: dict[str, str] | None = None) 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--skip-stage0", action="store_true",
-                        help="Skip Python stage-0 unit/e2e tests")
     parser.add_argument("--linux-vm", action="store_true",
                         help="Also run real QEMU Linux integration tests")
     parser.add_argument("--core-only", action="store_true",
@@ -49,12 +47,6 @@ def main() -> int:
     args = parser.parse_args()
 
     failed: list[str] = []
-
-    if not args.skip_stage0:
-        if not run_step("stage0 surface tests", [sys.executable, str(ROOT / "stage0" / "test_surface.py")]):
-            failed.append("stage0/test_surface")
-        if not run_step("stage0 bundled e2e", [sys.executable, str(ROOT / "tests" / "stage0_run.py")]):
-            failed.append("tests/stage0_run")
 
     if not COMPILER.is_file():
         print(f"\nMissing compiler: {COMPILER}. Run `python build.py` first.")
@@ -91,9 +83,8 @@ def main() -> int:
         return 1
 
     extra = " + Linux QEMU execution" if args.linux_vm else ""
-    stage0_label = "Stage 0 skipped" if args.skip_stage0 else "Stage 0"
     mode = " + extended random tests" if args.stress else ""
-    print("\nTESTS PASSED (" + stage0_label + " + language suites + Linux VM protocol" + extra + mode + "; metrics separate; no bootstrap performed)")
+    print("\nTESTS PASSED (" + "language suites + Linux VM protocol" + extra + mode + "; metrics separate; no bootstrap performed)")
     return 0
 
 

@@ -1,71 +1,87 @@
-#!/usr/bin/env python3
-"""Validate machine-readable build time and binary size measurements.
-
-Numbers are observations, not pass/fail limits: platform and machine differ.
-"""
-from __future__ import annotations
+"""Check live-seed bootstrap report and cache integrity."""
 import hashlib
 import json
+from pathlib import Path
 import shutil
 import sys
 import tempfile
-from pathlib import Path
+import subprocess
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 
+def test_fallback():
+    """Exercise failure control flow without spending three more cold builds."""
+    import build
+    for case in ("compile_error", "mismatch", "cold_error", "forced_cold"):
+        with tempfile.TemporaryDirectory() as td, patch.object(build, "BUILD", Path(td)):
+            directory = Path(td)
+            # Report paths are relative to ROOT, so use this isolated root.
+            with patch.object(build, "ROOT", directory):
+                final = directory / ("qi" + build.EXE_EXT)
+                final.write_bytes(b"previous")
+                build.atomic_json(directory/"cache/native.json",
+                                  {"target":build.HOST_TARGET,"sha256":build.sha256_file(final)})
+                calls = []
+                def compile_native(compiler, output, sources):
+                    calls.append(compiler)
+                    if compiler == final and case in ("compile_error", "cold_error"):
+                        raise subprocess.CalledProcessError(7, [str(compiler)])
+                    output.parent.mkdir(parents=True, exist_ok=True)
+                    output.write_bytes(b"old-generation" if compiler == final else b"new-generation")
+                    return 0.01
+                def python_seed(args, **kwargs):
+                    if case == "cold_error":
+                        raise subprocess.CalledProcessError(8, args)
+                    Path(args[args.index("-o")+1]).write_bytes(b"new-generation")
+                with patch.object(build,"compile_self",side_effect=compile_native), patch.object(build.subprocess,"run",side_effect=python_seed) as run:
+                    if case == "cold_error":
+                        try:
+                            build.bootstrap()
+                        except subprocess.CalledProcessError:
+                            pass
+                        else:
+                            raise AssertionError("failed cold build accepted")
+                        assert final.read_bytes() == b"previous"
+                        assert not (directory/"metrics/bootstrap.json").exists()
+                    else:
+                        build.bootstrap(cold=case=="forced_cold")
+                        assert final.read_bytes() == b"new-generation"
+                        report=json.loads((directory/"metrics/bootstrap.json").read_text("utf8"))
+                        assert report["mode"]=="cold"
+                        assert (final in calls) == (case!="forced_cold")
+                    assert run.call_count == 1
+    print("PASS fallback control flow: compile failure, mismatch, forced cold, preserve previous on failure")
 
-def main() -> None:
-    record = ROOT / 'build' / 'metrics' / 'bootstrap.json'
-    data = json.loads(record.read_text('utf8'))
-    assert data['schema'] == 4 and data['fixed_point'] in (None, True)
-    assert data['phase_count'] == len(data['frozen_stages']) + (3 if data['fixed_point'] else 2) and data['total_seconds'] > 0
-    assert data.get('mode') in ('cold', 'reused_frozen_bridge')
-    stages = data['stages']
-    frozen = data['frozen_stages']
-    assert frozen == ['seed', 'stage1', *(f'bridge_{i+1}' for i in range(len(data['bridge_commits'])))]
-    expected = set(frozen) | {'stage2_gen1', 'stage2_gen2', 'stage2_final'}
-    if data['fixed_point'] is True:
-        expected.add('stage2_gen3')
+
+def main():
+    data = json.loads((ROOT / "build/metrics/bootstrap.json").read_text("utf8"))
+    assert data["schema"] == 4 and data["fixed_point"] in (None, True)
+    assert data["phase_count"] == (3 if data["fixed_point"] else 2)
+    assert data["mode"] in ("cold", "native")
+    assert data["frozen_stages"] == data["bridge_commits"] == []
+    stages = data["stages"]
+    expected = {"stage2_gen1", "stage2_gen2", "stage2_final"}
+    if data["fixed_point"]: expected.add("stage2_gen3")
     assert set(stages) == expected
-    for key, value in stages.items():
-        path = ROOT / value['binary']
-        actual = path.read_bytes()
-        assert value['bytes'] == len(actual) > 0, key
-        assert hashlib.sha256(actual).hexdigest() == value['sha256'], key
-        if value.get('cached', False):
-            assert key in frozen and value['seconds'] is None, key
-        elif key != 'stage2_final':
-            assert value['seconds'] > 0 and value['seconds'] <= data['total_seconds'], key
-    assert all(stages[k]['cached'] for k in frozen) == data['reused_stage1']
-    published = 'stage2_gen2'
-    assert stages[published]['sha256'] == stages['stage2_final']['sha256']
-    assert stages[published]['bytes'] == stages['stage2_final']['bytes']
-    if data['fixed_point'] is True:
-        assert stages['stage2_gen2']['sha256'] == stages['stage2_gen3']['sha256']
-    # Plain and verified builds publish Gen 2; verification checks Gen 3.
-    # Do not report an unverified ordinary build as having passed the fixed point.
-    # Cache reuse is the verified default; tampered or mismatched
-    # binaries / input fingerprints must never count as cache hits.
+    for name, stage in stages.items():
+        raw = (ROOT / stage["binary"]).read_bytes()
+        assert len(raw) == stage["bytes"] > 0
+        assert hashlib.sha256(raw).hexdigest() == stage["sha256"]
+    assert len({stage["sha256"] for stage in stages.values()}) == 1
+    assert not any(s["cached"] for s in stages.values())
+    assert data["failed_native_seconds"] >= 0
     sys.path.insert(0, str(ROOT))
-    from build import stage1_cache_key, frozen_stage1_cached
-    seed = ROOT / stages['seed']['binary']
-    stage1 = ROOT / stages['stage1']['binary']
-    snapshots = tuple(ROOT / stages[k]['binary'] for k in frozen[2:])
-    key = stage1_cache_key()
-    assert frozen_stage1_cached(seed, stage1, key, snapshots)
-    assert not frozen_stage1_cached(seed, stage1, key + '-changed', snapshots)
-    with tempfile.TemporaryDirectory(dir=ROOT / 'build', prefix='qi-cache-test-',
-                                     ignore_cleanup_errors=True) as td:
-        modified = Path(td) / 'seed.exe'
-        shutil.copyfile(seed, modified)
-        with modified.open('ab') as stream:
-            stream.write(b'X')
-        assert not frozen_stage1_cached(modified, stage1, key, snapshots)
-        if snapshots:
-            assert not frozen_stage1_cached(seed, stage1, key, (*snapshots[:-1], modified))
-    proof = 'fixed point verified' if data['fixed_point'] else 'fixed point not requested'
-    print(f'PASS build metrics: real stage sizes/hashes, {proof}; stale or tampered cache refused')
+    from build import reusable_native
+    compiler = ROOT / stages["stage2_final"]["binary"]
+    assert reusable_native(compiler)
+    with tempfile.TemporaryDirectory(dir=ROOT/"build") as td:
+        modified = Path(td)/"seed"
+        shutil.copyfile(compiler,modified)
+        with modified.open("ab") as out: out.write(b"X")
+        assert not reusable_native(modified)
+        assert not reusable_native(Path(td)/"absent")
+    print("PASS native bootstrap: byte-identical stages, validated metrics and cache")
+    test_fallback()
 
-
-if __name__ == '__main__':
-    main()
+if __name__ == "__main__": main()

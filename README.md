@@ -103,14 +103,13 @@ Non-`std` packages in `lib/` (experimental or tool-adjacent): `lib/http`, `lib/n
 
 ## Architecture & Repository Layout
 
-Bootstrapping follows a three-stage chain: **Stage 0 (Python, `stage0/`) → frozen hash-locked Stage 1 (`stage1/`) → locked source snapshots (`bridges/`) → evolving modular Stage 2 (`src/`)**. `build.py` caches the verified frozen compiler chain and builds Gen 1 and then publishes Gen 2; `verify.py` proves `Gen 2 == Gen 3` byte-identical self-hosting.
+Experimental bootstrap: **Python live-source translator (`bootstrap/seed.py`) → native Qi Gen 1 → native Qi Gen 2**. No frozen source copies, prebuilt Qi or external compiler. The seed runs the live Qi compiler code in Python; the released compiler is byte-identical to the old bootstrap output. Daily builds reuse the last hash-checked native Qi, even after source edits; failed warm builds retry Python. `verify.py --cold` and releases require a source-only bootstrap. `verify.py` checks Gen 2 == Gen 3.
 
 | Directory | Contents |
 | --- | --- |
 | `src/` | Stage 2 self-hosted compiler (`qi.qi`, `lexer.qi`, `parser.qi`, `sema_types.qi`, `sema_builtins.qi`, `sema_expr.qi`, `sema.qi`, `mono.qi`, `dce.qi`, `lint.qi`, `codegen_core.qi`, `codegen_expr.qi`, `codegen.qi`, `asm.qi`, `pe.qi`, `elf.qi`, `fmt.qi`, `diag.qi`, `decimal.qi`, `common.qi`) |
 | `runtime/` | Dual-OS assembly runtime (Windows & Linux OS shims, conservative GC, maps, strings, floats, CPUID) |
-| `stage0/` & `stage1/` | Cold-start Python bootstrapper and frozen Stage 1 snapshot (`SNAPSHOT.json`) |
-| `bridges/` | SHA-256-locked rolling source-only compiler snapshots with dependencies |
+| `bootstrap/` | Small Python live-compiler translator, source-only seed |
 | `std/` & `lib/` | Standard library packages and non-`std` libraries |
 | `tests/` | Language, compiler, stdlib, Linux QEMU VM, and metric/benchmark suites |
 | `experiments/` | Standalone R&D prototypes (e.g. `gpu_sm89` pure-Qi SM89 CUBIN generator, `ai_quota_gui`, `qi_win32_callback`) |
