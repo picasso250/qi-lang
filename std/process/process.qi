@@ -26,14 +26,36 @@ pub type Child {
 # Executable must be an explicit path. args does NOT include argv[0].
 # The child inherits the current working directory and environment.
 # stdout, stderr, stdin are not captured.
-pub fun spawn(executable: str, args: list[str]): !Child {
+fun validate_arguments(executable: str, args: list[str]): !void {
     if executable.len == 0 { err Error.InvalidArgument }
     for b in bytes(executable) { if b == u8(0) { err Error.InvalidArgument } }
     for arg in args {
         for b in bytes(arg) { if b == u8(0) { err Error.InvalidArgument } }
     }
-    let raw = platform_spawn(executable, args)?
+    ret
+}
+
+pub fun spawn(executable: str, args: list[str]): !Child {
+    validate_arguments(executable, args)?
+    let raw = platform_spawn(executable, args, false)?
     ret Child { raw: raw, finished: false, exit_code: 0, closed: false }
+}
+
+# Synchronous direct execution, no shell or capture. Inherits standard
+# streams, cwd and environment; arguments exclude argv[0]. Nonzero exit
+# status is a value, not an OS error (Linux exec failure is status 127).
+pub fun run(executable: str, args: list[str]): !i64 {
+    validate_arguments(executable, args)?
+    let raw = platform_spawn(executable, args, true)?
+    let code = match platform_wait(raw, true) {
+        ok(v) => v ?? panic("blocking wait returned no status")
+        err(e) => {
+            platform_close(raw) ?? panic("close failed")
+            err e
+        }
+    }
+    platform_close(raw)?
+    ret code
 }
 
 # None = still running. Some(status) = finished (also cached on subsequent calls).

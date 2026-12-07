@@ -748,6 +748,7 @@ type DriverOptions {
     fmt_stdout: i64
     lint_exact_only: i64
     inputs: str[]
+    run_args: str[]
 }
 fun parse_driver_options(): DriverOptions {
     let args = __os_args()
@@ -767,17 +768,22 @@ fun parse_driver_options(): DriverOptions {
         fmt_stdout: 0,
         lint_exact_only: 0,
         inputs: [],
+        run_args: [],
     }
     let i = 1
     if args.len > 1 {
         let cmd = args.data[1]
-        if cmd == "build" || cmd == "check" || cmd == "test" || cmd == "fmt" || cmd == "doc" || cmd == "lint" || cmd == "fetch" {
+        if cmd == "build" || cmd == "run" || cmd == "check" || cmd == "test" || cmd == "fmt" || cmd == "doc" || cmd == "lint" || cmd == "fetch" {
             options.mode = cmd
             i = 2
         }
     }
     for i < args.len {
         let arg = args.data[i]
+        if arg == "--" && options.mode == "run" {
+            for j in i + 1..args.len { push(options.run_args, args[j]) }
+            break
+        }
         if arg == "-o" {
             i = i + 1
             if i >= args.len {
@@ -855,10 +861,19 @@ fun parse_driver_options(): DriverOptions {
         die_driver("--asm-only requires build mode and --asm <output-path>")
     }
     if options.inputs.len == 0 && options.mode != "fetch" {
-        die_driver("usage: qi [build|check|test|fmt|doc|lint|fetch] [--target windows|linux] [--std-root dir] [--pkg-cache dir] <input.qi>...")
+        die_driver("usage: qi [build|run|check|test|fmt|doc|lint|fetch] [--target windows|linux] [--std-root dir] [--pkg-cache dir] <input.qi>...")
     }
     if options.mode == "fetch" && options.inputs.len != 0 {
         die_driver("usage: qi fetch [--pkg-cache dir] (run from the directory containing qi.json)")
+    }
+    if options.mode == "run" {
+        if options.target != __os_platform() { die_driver("qi run cannot execute a foreign target; use qi build") }
+        if options.output_path.len > 0 || options.asm_only != 0 || options.emit_only != 0 || options.asm_path.len > 0 || options.filter.len > 0 {
+            die_driver("qi run does not accept output or test options")
+        }
+        for input in options.inputs {
+            if qi_file_is_test(input) == 1 { die_driver("qi run cannot execute a test source; use qi test") }
+        }
     }
     if options.mode == "build" && options.output_path.len == 0 {
         if options.target == "linux" {
@@ -1367,7 +1382,7 @@ fun load_program_packages(inputs: str[], options: DriverOptions, bag: DiagBag): 
         root_is_dir = 1
         root_dir = path_normalize(inputs.data[0])
         let inc_tests = 1
-        if options.mode == "build" || options.mode == "doc" {
+        if options.mode == "build" || options.mode == "run" || options.mode == "doc" {
             inc_tests = 0
         }
         root_files = list_qi_files_in_dir(root_dir, inc_tests, options.target)
@@ -1587,11 +1602,11 @@ fun build_test_program(ast: AstProgram, filter: str, status_path: str): TestBuil
     push(out.funcs, main_fn)
     ret TestBuildResult { program: out, matched_count: matched_count }
 }
-fun unique_tmp_base(target: str): str {
+fun unique_tmp_base(target: str, purpose: str): str {
     let pid = __os_pid()
-    let prefix = ".qi_test_"
+    let prefix = ".qi_" + purpose + "_"
     if target == "linux" {
-        prefix = "./.qi_test_"
+        prefix = "./" + prefix
     }
     let seq = 0
     for seq < 10000 {
@@ -1601,12 +1616,12 @@ fun unique_tmp_base(target: str): str {
             exe_p = base
         }
         let st_p = base + ".ok"
-        if __fs_exists(exe_p) == 0 && __fs_exists(st_p) == 0 {
+        if __fs_exists(exe_p) == 0 && __fs_is_dir(exe_p) == 0 && __fs_exists(st_p) == 0 && __fs_is_dir(st_p) == 0 {
             ret base
         }
         seq = seq + 1
     }
-    die_driver("could not allocate unique temporary test path")
+    die_driver("could not allocate unique temporary executable path")
     ret ""
 }
 # Compile the text runtime with the ordinary front/back end only when referenced.
@@ -1922,7 +1937,7 @@ fun main(): void {
         exit(0)
     }
     let require_main = 0
-    if options.mode == "build" {
+    if options.mode == "build" || options.mode == "run" {
         require_main = 1
     }
     sema_check_program(ast, bag, require_main)
@@ -1960,7 +1975,7 @@ fun main(): void {
         if options.emit_only == 0 && options.target != __os_platform() {
             die_driver("cannot execute --target " + options.target + " test binary on " + __os_platform() + " (pass --emit-only to cross-compile)")
         }
-        let tmp_base = unique_tmp_base(options.target)
+        let tmp_base = unique_tmp_base(options.target, "test")
         let runner_path = options.output_path
         let cleanup_runner = 0
         if runner_path.len == 0 {
@@ -2008,6 +2023,18 @@ fun main(): void {
         }
         exit(rc)
     }
+    if options.mode == "run" {
+        let runner = unique_tmp_base(options.target, "run")
+        if options.target == "windows" { runner += ".exe" }
+        compile_ast_to_exe(ast, options.target, "", runner, 0, options.legacy_asm)
+        let rc = match process.run(runner, options.run_args) {
+            ok(v) => v
+            err(e) => -1
+        }
+        if __fs_remove(runner) != 0 { eprintln("qi: could not remove temporary executable: " + runner) }
+        if rc < 0 { die_driver("failed to execute program: " + runner) }
+        exit(rc)
+    }
     compile_ast_to_exe(ast, options.target, options.asm_path, options.output_path, options.asm_only, options.legacy_asm)
     if options.asm_only == 1 {
         print(options.asm_path)
@@ -2018,6 +2045,7 @@ fun main(): void {
 }
 import "../std/encoding/json"
 import "../lib/qi_fetch"
+import "../std/process"
 # The fetch command is deliberately isolated from compilation and uses Git
 # as a subprocess. Its in-progress marker makes interrupted downloads fail
 # closed for build/check/test instead of exposing an incomplete source tree.

@@ -9,12 +9,13 @@ qi check [--error-format=json] <file.qi | dir>...
 qi lint [--exact-only] [--error-format=json] <file.qi | dir>... # advisory exact/near duplicate warnings
 qi test [--filter text] [--emit-only] <file.qi | dir>
 qi build [--target windows|linux] [-o out] <file.qi | dir>
+qi run <file.qi | dir> [-- args...]
 qi fmt [--check] <file.qi | dir>...
 qi doc [--target windows|linux] std/<package>
 qi fetch [--pkg-cache PATH]
 ```
 
-- `qi build` requires `fun main(): void`; `qi test` runs `test "name" { ... }` (including `*_test.qi`).
+- `qi build` and `qi run` require `fun main(): void`; run compiles a temporary native executable, inherits stdio/cwd/env, forwards arguments after `--` and returns its exit status; `qi test` runs `test "name" { ... }` (including `*_test.qi`).
 - Optional root `qi.json`: `{"deps":{"pkg":{"repo":"...","rev":"<40-hex>"}}}` (`qi fetch` downloads offline cache `<root>/.qi/pkg/`; `import "./pkg"` disambiguates a local dir).
 
 ## Syntax & Types

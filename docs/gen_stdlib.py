@@ -20,7 +20,7 @@ GROUPS = [
         ("std/path", "path", "目标平台词法路径处理", "纯词法操作（clean/join/dir/base/ext/is_absolute），不访问文件系统或解析符号链接。"),
         ("std/io", "io", "同步字节流 Reader / Writer", "基于一等函数值的流适配器（内存、文件、TCP、stdin），支持 read_into、read_exact、read_all、write_all 与 copy。"),
         ("std/os", "os", "进程、环境与子进程捕获", "提供 platform、pid、args、getenv、cwd、chdir、mkdir、sleep_ms、stdin，以及显式区分平台的 capture_argv / capture_command_line。"),
-        ("std/process", "process", "可轮询子进程管理", "非阻塞轮询子进程生命周期：spawn、try_wait、kill 与 close。"),
+        ("std/process", "process", "同步执行与可轮询子进程管理", "run 继承标准流并等待退出；spawn、try_wait、kill 与 close 支持非阻塞子进程生命周期。"),
         ("std/gc", "gc", "显式 GC 控制与堆指标", "显式触发回收 collect()、单布尔开关 set_auto(bool): bool（配合 defer 恢复）以及堆计数器快照 stats()。"),
         ("std/ffi", "ffi", "原生内存与 C / Win32 字符串边界", "cstr/wstr 拒绝嵌入 NUL，load/store 提供不安全的定宽裸内存访问。"),
     ]),

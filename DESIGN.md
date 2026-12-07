@@ -219,6 +219,7 @@ fun describe(e: Expr): str {
 ```text
 qi check  [--error-format=text|json] <path>   # 毫秒级只检不编，核心 AI 反馈环
 qi build  [--target windows|linux] [-o out] [--asm out.asm] <path>
+qi run    <path> [-- args...]
 qi test   [--filter name] [--error-format=text|json] <path>
 qi fmt    [--check] [--stdout] <path>          # 单一标准格式，消除代码风格熵
 ```

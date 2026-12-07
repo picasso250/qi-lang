@@ -9,3 +9,4 @@ qi-docs-*/
 
 # Offline external Qi package source cache (never commit downloaded repositories)
 .qi/pkg/
+.qi_run_*

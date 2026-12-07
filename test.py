@@ -24,7 +24,7 @@ CORE_SUITES = (
 )
 STD_AND_TOOL_SUITES = (
     "stdlib", "bytes", "sha256", "sha256_asm", "process", "os_capture",
-    "deps", "file_modules", "docs", "doc_cli", "lint",
+    "deps", "file_modules", "run_cli", "docs", "doc_cli", "lint",
 )
 EXPERIMENTAL_SUITES = (
     "kv", "http", "netpoll", "coophttp", "http_coop", "mcp_probe", "mcp_shell",
@@ -250,9 +250,15 @@ def main() -> int:
 
     if args.linux_vm:
         ok, dt = run_step_streaming(
+            "Linux VM qi run (QEMU)",
+            [sys.executable, str(ROOT / "tests/run_cli/vm.py")], env=env,
+        )
+        timings.append(("run_cli/linux_vm", dt, ok))
+        if not ok:
+            failed.append("run_cli/linux_vm")
+        ok, dt = run_step_streaming(
             "Linux VM subprocess capture (QEMU)",
-            [sys.executable, str(ROOT / "tests/os_capture/run.py"), "--linux-vm"],
-            env=env,
+            [sys.executable, str(ROOT / "tests/os_capture/run.py"), "--linux-vm"], env=env,
         )
         timings.append(("os_capture/linux_vm", dt, ok))
         if not ok:

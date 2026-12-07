@@ -111,9 +111,9 @@ fractions beyond three digits are truncated. `format_rfc3339(ms)` emits
 named time zones, DST, or locale-dependent formats. `-00:00` is interpreted as
 zero offset for instant conversion; no original offset metadata is retained.
 
-## `std/process`: nonblocking child lifetime
+## `std/process`: synchronous execution and nonblocking child lifetime
 
-`import "std/process"` provides `spawn(executable, args)`,
+`import "std/process"` provides synchronous `run(executable, args): !i64` and nonblocking `spawn(executable, args)`,
 `Child.try_wait(): !option[i64]`, `Child.kill()` and `Child.close()`.
 A child must be reaped before it can be closed. This is a minimal pollable
 process handle, **not** asynchronous stdout capture, a job scheduler, or a

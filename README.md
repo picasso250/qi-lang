@@ -2,7 +2,7 @@
 
 > **契（契约与静态护栏）· 器（全自动 AI 时代的原生利器）**
 
-An AI-first, explicit, zero-dependency, self-hosting native x86-64 programming language and compiler targeting **Windows (PE32+)** and **Linux (static zero-libc ELF64)**, with a portable conservative Mark-and-Sweep GC, built-in assembler, formatter, test runner, and doc extractor in a single native binary under 1 MiB.
+An AI-first, explicit, zero-dependency, self-hosting native x86-64 programming language and compiler targeting **Windows (PE32+)** and **Linux (static zero-libc ELF64)**, with a portable conservative Mark-and-Sweep GC, built-in assembler, formatter, test runner, and doc extractor in a single native binary around 1 MiB.
 
 No GCC, no LLVM, no NASM, no MSVC, no libc.
 
@@ -30,9 +30,12 @@ python test.py --linux-vm                                 # optional: also execu
 .\build\qi.exe test std\hash\sha256
 .\build\qi.exe fmt --check src\fmt.qi
 .\build\qi.exe doc std\net
+.\build\qi.exe run examples\00_hello_world.qi
 .\build\qi.exe build -o hello.exe examples\00_hello_world.qi
 .\build\qi.exe build --target linux -o hello-linux examples\00_hello_world.qi
 ```
+
+`qi run` uses a temporary executable in the current working directory (which must be writable), forwards arguments after `--`, and returns the child's exit status. It does not use a shell or build cache. Normal completion removes the executable; abrupt termination may leave it behind. Use `qi build` for cross-target output.
 
 For maintainers, `python release.py` builds verified archives and SHA-256
 checksums in `build/release/` from a clean Git checkout.
@@ -62,6 +65,7 @@ fun load_config(path: str): !str {
 Unmatched error variants propagate automatically; wildcards are disallowed so unknown errors are never silently swallowed.
 
 - **Ergonomic tooling in one binary**:
+  - `qi run main.qi -- args...` (compile, execute, return child exit status, remove temporary executable)
   - `qi check` (self-contained typed diagnostics + JSON mode)
   - `qi lint` (advisory exact/near function-clone detector `W1001`/`W1002`; `--exact-only`, JSON mode)
   - `qi test` (native test runner that detects early `exit(0)` false-greens)
@@ -87,7 +91,7 @@ Shipped under `std/` (resolved automatically next to `qi.exe`; override with `--
 | `std/strings` | Bytewise `compare`, `lower_ascii`, `upper_ascii` |
 | `std/time` | UTC wall-clock `now_ms`, bounded RFC 3339 `parse_rfc3339` / `format_rfc3339` |
 | `std/net` | Blocking IPv4 TCP (`listen`, `connect`, `accept`, `read`, `write_some`, `write_all`, `close`) |
-| `std/process` | Pollable child processes (`spawn`, `try_wait`, `kill`, `close`) |
+| `std/process` | Synchronous `run` and pollable child processes (`spawn`, `try_wait`, `kill`, `close`) |
 | `std/flag` | Typed CLI flag parser (`.bool`, `.i64`, `.str`, `.parse`, `.parse_or_exit`) |
 | `std/sort` | In-place heapsort `by[T](xs, less)` (`bool` comparator), `i64s`, `strs` |
 | `std/encoding/{json,csv,base64}` | RFC 8259 JSON, RFC 4180 CSV, RFC 4648 Base64 |

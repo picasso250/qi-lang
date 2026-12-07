@@ -38,3 +38,15 @@ First Windows observations on 2026-12-05:
 | Pollable process | 10.045 s | 0.015 s |
 
 These measurements only establish feasibility for this workload, not the absence of other coroutine use cases.
+
+## Synchronous run
+
+`process.run(executable, args): !i64` starts an explicit executable path
+directly and blocks until exit. Arguments exclude argv[0]. No shell or
+PATH lookup. Standard input/output/error, environment and current directory
+are inherited; there is no stdout capture or timeout. Nonzero exit status
+is a successful return value. Windows uses CRT-style quoting and
+CreateProcessW with inheritable handles; Linux uses execve and blocking
+wait4 with EINTR retry. Linux execve failure produces status 127, as with
+spawn. Windows programs with a nonstandard command-line parser may interpret
+arguments differently.

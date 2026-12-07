@@ -329,7 +329,7 @@ class Translate:
             t=self.take()
             if t=="import":
                 path=ast.literal_eval(self.take())
-                if path not in ("../std/encoding/json","../lib/qi_fetch"):
+                if path not in ("../std/encoding/json","../lib/qi_fetch","../std/process"):
                     self.fail(f"bootstrap import not supported: {path}")
             elif t=="type":
                 name=self.take();self.need("{");self.nl();fields=[]
@@ -363,7 +363,7 @@ def environment(argv):
         "__os_platform":lambda:S(b"windows" if os.name=="nt" else b"linux"),
         "__os_args":lambda:L(S(x.encode("utf8")) for x in argv),
         "exit":sys.exit, "assert":qassert, "q_assert":qassert,
-        "json":UnavailableModule(), "qi_fetch":UnavailableModule(),
+        "json":UnavailableModule(), "qi_fetch":UnavailableModule(), "process":UnavailableModule(),
     })
 
 def main():

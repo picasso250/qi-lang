@@ -6,6 +6,7 @@ extern "kernel32.dll" fun GetExitCodeProcess(handle: i64, exit_out: i64): i64
 extern "kernel32.dll" fun TerminateProcess(handle: i64, code: i64): i64
 extern "kernel32.dll" fun CloseHandle(handle: i64): i64
 extern "kernel32.dll" fun GetLastError(): i64
+extern "kernel32.dll" fun GetStdHandle(kind: i64): i64
 
 fun get_u64(buf: list[u8], at: i64): i64 {
     let value = 0
@@ -54,7 +55,7 @@ fun quoted(s: str): str {
     ret str(view(out))
 }
 
-fun platform_spawn(executable: str, args: list[str]): !i64 {
+fun platform_spawn(executable: str, args: list[str], inherit_stdio: bool): !i64 {
     let command = quoted(executable)
     for arg in args { command += " " + quoted(arg) }
     let app = utf16(executable)?
@@ -64,7 +65,19 @@ fun platform_spawn(executable: str, args: list[str]): !i64 {
     let info = list_fill(24, u8(0))
     # CREATE_NO_WINDOW=0x08000000: avoid opening a console for each child.
     # bInheritHandles=0: do not leak server socket handles into child.
-    if CreateProcessW(app.data, line.data, 0, 0, 0, 134217728, 0, 0, startup.data, info.data) == 0 {
+    let inherit = 0
+    let flags = 134217728
+    if inherit_stdio {
+        inherit = 1
+        flags = 0
+        # STARTF_USESTDHANDLES, preserve redirection and the console.
+        startup[61] = u8(1)
+        let handles = [GetStdHandle(-10), GetStdHandle(-11), GetStdHandle(-12)]
+        for i in 0..3 {
+            for j in 0..8 { startup[80 + i * 8 + j] = u8(handles[i] >> (j * 8)) }
+        }
+    }
+    if CreateProcessW(app.data, line.data, 0, 0, inherit, flags, 0, 0, startup.data, info.data) == 0 {
         err Error.Os(-GetLastError())
     }
     let thread = get_u64(info, 8)
@@ -73,7 +86,12 @@ fun platform_spawn(executable: str, args: list[str]): !i64 {
 }
 
 fun platform_try_wait(handle: i64): !option[i64] {
-    let result = WaitForSingleObject(handle, 0)
+    ret platform_wait(handle, false)
+}
+fun platform_wait(handle: i64, blocking: bool): !option[i64] {
+    let timeout = 0
+    if blocking { timeout = 4294967295 }
+    let result = WaitForSingleObject(handle, timeout)
     if result == 258 { ret none }  # WAIT_TIMEOUT
     if result != 0 { err Error.Os(-GetLastError()) }
     let code = list_fill(8, u8(0))

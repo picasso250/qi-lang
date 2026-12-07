@@ -17,7 +17,7 @@ fun get_u32(buf: list[u8], at: i64): i64 {
     ret value
 }
 
-fun platform_spawn(executable: str, args: list[str]): !i64 {
+fun platform_spawn(executable: str, args: list[str], inherit_stdio: bool): !i64 {
     # Keep all C strings and pointer array live until fork / execve.
     let keep: list[list[u8]] = []
     let exe = cstring(executable)
@@ -40,9 +40,15 @@ fun platform_spawn(executable: str, args: list[str]): !i64 {
 }
 
 fun platform_try_wait(pid: i64): !option[i64] {
+    ret platform_wait(pid, false)
+}
+fun platform_wait(pid: i64, blocking: bool): !option[i64] {
     let raw = list_fill(8, u8(0))
-    let rc = syscall(61, pid, raw.data, 1, 0)  # wait4(..., WNOHANG)
-    if rc == 0 || rc == -4 { ret none }  # still running or EINTR
+    let flags = 1  # WNOHANG
+    if blocking { flags = 0 }
+    let rc = syscall(61, pid, raw.data, flags, 0)
+    for blocking && rc == -4 { rc = syscall(61, pid, raw.data, flags, 0) }
+    if rc == 0 || rc == -4 { ret none }
     if rc < 0 { err Error.Os(rc) }
     let status = get_u32(raw, 0)
     let signal = status & 127

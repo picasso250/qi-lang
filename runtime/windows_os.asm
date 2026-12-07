@@ -288,11 +288,11 @@ _file_exists_done:
 
 ; ── _argv_init: parse UTF-8 conversion of GetCommandLineW into argv: str[] ──
 ; returns: rax = pointer to { data: &&str, len: i64, cap: i64 }
-; Whitespace separates args; double quotes group one argument.
+; CRT-style quote/backslash decoding, in-place compaction of each argument.
 _argv_init:
     push rbp
     mov rbp, rsp
-    sub rsp, 96
+    sub rsp, 128
     call GetCommandLineW
     mov [rbp-32], rax       ; UTF-16 command line
     ; Count WCHARs, including trailing NUL. A UTF-8 encoding needs at most
@@ -311,6 +311,7 @@ _argv_utf16_allocate:
     mov [rbp-40], rcx       ; capacity in UTF-8 bytes
     call _rt_alloc
     mov [rbp-8], rax        ; UTF-8 cursor
+    mov [rbp-48], rax       ; exact GC root for the entire UTF-8 allocation
     mov ecx, 65001         ; CP_UTF8
     xor edx, edx
     mov r8, [rbp-32]
@@ -339,57 +340,87 @@ _argv_skip_ws:
     je _argv_advance_ws
     cmp al, 9
     je _argv_advance_ws
-    cmp al, 13
-    je _argv_advance_ws
-    cmp al, 10
-    je _argv_advance_ws
     jmp _argv_arg_start
 _argv_advance_ws:
     inc qword [rbp-8]
     jmp _argv_skip_ws
 _argv_arg_start:
-    mov r8, [rbp-8]
-    mov al, [r8]
-    xor r11, r11            ; quoted flag
-    cmp al, 34
-    jne _argv_start_plain
-    mov r11, 1
-    inc r8
-    mov [rbp-8], r8
-_argv_start_plain:
-    mov [rbp-24], r8        ; arg start
-    xor r10, r10            ; len
+    mov r8, [rbp-8]         ; read cursor
+    mov r9, r8              ; write cursor (never ahead of read)
+    mov [rbp-24], r8        ; compacted argument start
+    xor r11, r11            ; inside quotes
 _argv_scan:
     mov al, [r8]
     cmp al, 0
     je _argv_emit
     test r11, r11
-    jnz _argv_scan_quoted
+    jnz _argv_scan_char
     cmp al, 32
     je _argv_emit
     cmp al, 9
     je _argv_emit
-    cmp al, 13
-    je _argv_emit
-    cmp al, 10
-    je _argv_emit
-    jmp _argv_take
-_argv_scan_quoted:
-    cmp al, 34
-    je _argv_emit_quoted
-_argv_take:
+_argv_scan_char:
+    xor r10, r10
+_argv_count_slashes:
+    cmp byte [r8], 92
+    jne _argv_after_slashes
     inc r8
     inc r10
+    jmp _argv_count_slashes
+_argv_after_slashes:
+    cmp byte [r8], 34
+    jne _argv_copy_slashes
+    ; Before a quote, each pair of backslashes emits one backslash.
+_argv_pair_slashes:
+    cmp r10, 2
+    jl _argv_quote
+    mov byte [r9], 92
+    inc r9
+    sub r10, 2
+    jmp _argv_pair_slashes
+_argv_quote:
+    inc r8
+    test r10, r10
+    jnz _argv_literal_quote
+    test r11, r11
+    jz _argv_toggle_quote
+    cmp byte [r8], 34
+    jne _argv_toggle_quote
+    inc r8                  ; doubled quote inside a quoted argument
+_argv_literal_quote:
+    mov byte [r9], 34
+    inc r9
     jmp _argv_scan
-_argv_emit_quoted:
-    mov [rbp-8], r8
-    inc qword [rbp-8]       ; skip closing quote
-    jmp _argv_store
+_argv_toggle_quote:
+    xor r11, 1
+    jmp _argv_scan
+_argv_copy_slashes:
+    test r10, r10
+    jz _argv_after_copy
+    mov byte [r9], 92
+    inc r9
+    dec r10
+    jmp _argv_copy_slashes
+_argv_after_copy:
+    mov al, [r8]
+    cmp al, 0
+    je _argv_emit
+    test r11, r11
+    jnz _argv_take
+    cmp al, 32
+    je _argv_emit
+    cmp al, 9
+    je _argv_emit
+_argv_take:
+    mov [r9], al
+    inc r8
+    inc r9
+    jmp _argv_scan
 _argv_emit:
     mov [rbp-8], r8
-_argv_store:
     mov rcx, [rbp-24]
-    mov rdx, r10
+    mov rdx, r9
+    sub rdx, rcx
     call _str_alloc
     mov rcx, [rbp-16]
     mov rdx, rax
