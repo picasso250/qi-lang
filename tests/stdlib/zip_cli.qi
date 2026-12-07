@@ -1,11 +1,9 @@
+import "./batch_worker"
 import "std/archive/zip"
 import "std/encoding/base64"
 import "std/os"
 
-fun main(): void {
-    let args = os.args()
-    let input = os.read_stdin_all() ?? panic("stdin")
-    let text = str_new(input.data, input.len)
+fun run_case(args: list[str], text: str): void {
     if args[1] == "pack" {
         let lines = text.split("\n")
         let count = parse_i64(lines[0]) ?? panic("count")
@@ -34,4 +32,14 @@ fun main(): void {
         }
         err(e) => println("ERR:" + e.message())
     }
+}
+
+fun main(): void {
+    let args = os.args()
+    if args.len == 2 && args[1] == "--batch" {
+        batch_worker.serve(run_case)
+        ret
+    }
+    let input = os.read_stdin_all() ?? panic("stdin")
+    run_case(args, str_new(input.data, input.len))
 }
