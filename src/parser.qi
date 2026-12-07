@@ -2381,6 +2381,21 @@ fun parse_primary(p: Parser): AstExpr {
         set_expr_span(node, p.source_path, t)
         node.name = name
         if check(p, "LPAREN") == 1 {
+            if t.text == "sizeof" || t.text == "alignof" || t.text == "offsetof" {
+                node.kind = "LayoutQuery"
+                skip_newlines(p)
+                node.type_name = parse_type(p)
+                skip_newlines(p)
+                if t.text == "offsetof" {
+                    expect(p, "COMMA")
+                    skip_newlines(p)
+                    let field = expect(p, "ID")
+                    node.value = field.text
+                    skip_newlines(p)
+                }
+                expect(p, "RPAREN")
+                ret parse_postfix(p, node)
+            }
             if t.text == "embed" {
                 let path = expect(p, "STRING")
                 expect(p, "RPAREN")

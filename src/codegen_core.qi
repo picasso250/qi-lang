@@ -896,6 +896,20 @@ fun add_func_infos(e: EmitterState, ast: AstProgram): i64 {
     }
     ret 0
 }
+fun emit_field_load(e: EmitterState, field: FieldInfo, dst: str, dst32: str, base: str): i64 {
+    let width = struct_field_width(type_str_repr(field.typ))
+    let addr = "[" + base + "+" + itoa(field.offset) + "]"
+    if width == 1 { ret emit_inst(e, "movzx " + dst + ", byte " + addr) }
+    if width == 4 { ret emit_mov(e, dst32, addr) }
+    ret emit_mov(e, dst, addr)
+}
+fun emit_field_store(e: EmitterState, field: FieldInfo, base: str, src: str, src32: str, src8: str): i64 {
+    let width = struct_field_width(type_str_repr(field.typ))
+    let addr = "[" + base + "+" + itoa(field.offset) + "]"
+    if width == 1 { ret emit_mov(e, addr, src8) }
+    if width == 4 { ret emit_mov(e, addr, src32) }
+    ret emit_mov(e, addr, src)
+}
 fun add_field(info: StructInfo, name: str, typ: TypeInfo, offset: i64): i64 {
     let f = FieldInfo { name: name, typ: typ, offset: offset }
     push(info.fields, f)
@@ -964,10 +978,11 @@ fun compute_struct_layouts(e: EmitterState, ast: AstProgram): i64 {
     let i = 0
     for i < ast.structs.len {
         let node = ast.structs.data[i]
-        s = add_struct_info(e, node.name, node.fields.len * 8)
+        let layout = natural_struct_layout(node.fields)
+        s = add_struct_info(e, node.name, layout.size)
         let j = 0
         for j < node.fields.len {
-            add_field(s, node.fields.data[j].name, user_type(node.fields.data[j].type_name), j * 8)
+            add_field(s, node.fields.data[j].name, user_type(node.fields.data[j].type_name), layout.offsets[j])
             j = j + 1
         }
         a = add_struct_info(e, array_layout_name(node.name), 24)

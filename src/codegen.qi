@@ -229,21 +229,13 @@ fun emit_compound_assign(e: EmitterState, stmt: AstStmt): i64 {
         let field = find_field_on_type(e, obj_type, stmt.name)
         emit_expr(e, stmt.object)
         let obj = temp_save_rax(e)
-        if type_is_u8(field.typ) == 1 {
-            emit_inst(e, "movzx rax, byte [rax+" + itoa(field.offset) + "]")
-        } else {
-            emit_mov(e, "rax", "[rax+" + itoa(field.offset) + "]")
-        }
+        emit_field_load(e, field, "rax", "eax", "rax")
         emit_compound_value(e, stmt, field.typ)
         emit_stack_load(e, "rcx", obj)
         if obj_type.kind == "array" && stmt.name == "len" {
             ret emit_list_length_store(e, stmt.object)
         }
-        if type_is_u8(field.typ) == 1 {
-            emit_mov(e, "[rcx+" + itoa(field.offset) + "]", "al")
-        } else {
-            emit_mov(e, "[rcx+" + itoa(field.offset) + "]", "rax")
-        }
+        emit_field_store(e, field, "rcx", "rax", "eax", "al")
     } else {
         let bt = expr_type(e, stmt.base)
         let typ = user_type(bt.name)
@@ -340,15 +332,7 @@ fun emit_field_set(e: EmitterState, stmt: AstStmt): i64 {
         ret emit_list_length_store(e, stmt.object)
     }
     emit_stack_load(e, "rcx", val_slot)
-    if type_is_u8(field.typ) == 1 {
-        out_s(e, "    mov [rax+")
-        out_i(e, field.offset)
-        out_line(e, "], cl")
-    } else {
-        out_s(e, "    mov [rax+")
-        out_i(e, field.offset)
-        out_line(e, "], rcx")
-    }
+    emit_field_store(e, field, "rax", "rcx", "ecx", "cl")
     ret 0
 }
 fun emit_if(e: EmitterState, stmt: AstStmt): i64 {
@@ -948,21 +932,9 @@ fun emit_eq_one_helper(e: EmitterState, id: i64, typ_str: str, reflexive: i64): 
         for fi < st.fields.len {
             let f = st.fields.data[fi]
             emit_mov(e, "rax", "[rbp-8]")
-            if type_is_u8(f.typ) == 1 {
-                out_s(e, "    movzx rcx, byte [rax+")
-            } else {
-                out_s(e, "    mov rcx, [rax+")
-            }
-            out_i(e, f.offset)
-            out_line(e, "]")
+            emit_field_load(e, f, "rcx", "ecx", "rax")
             emit_mov(e, "rax", "[rbp-16]")
-            if type_is_u8(f.typ) == 1 {
-                out_s(e, "    movzx rdx, byte [rax+")
-            } else {
-                out_s(e, "    mov rdx, [rax+")
-            }
-            out_i(e, f.offset)
-            out_line(e, "]")
+            emit_field_load(e, f, "rdx", "edx", "rax")
             emit_eq_val_check(e, type_str_repr(f.typ), false_id)
             fi = fi + 1
         }

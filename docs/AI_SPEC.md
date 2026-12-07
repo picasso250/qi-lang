@@ -51,3 +51,5 @@ qi fetch [--pkg-cache PATH]
 - Key OS/CLI rules: process args come from `os.args(): list[str]` (e.g. `flag_set.parse(os.args()[1..])`; there is no global `argv`). Subprocess stdout capture is platform-explicit: Linux `os.capture_argv(exe, argv, max_bytes, timeout_ms)` vs Windows `os.capture_command_line(exe, cmdline, max_bytes, timeout_ms)` (both return `!os.Captured` with `stdout`/`exit_code`). Prefer `std/fs` over legacy `read_file`/`os_list_dir`.
 - Global builtins: `print`/`println`/`eprint`/`eprintln`, `itoa`, `parse_i64` (`option[i64]`), `bytes(str)`, `str(view[u8])`, unsafe `str_new(ptr, len)`, `push`, `extend(dst: list[T], src: view[T] | list[T])` (same element type; str also accepted for byte lists), `list_fill`, `assert(bool[, str])`, `panic(str)`, `exit(i64)`.
 - Unsafe native interfaces (`asm`, `extern`, `syscall`, `std/ffi.cstr`, `ptr`): see `docs/UNSAFE_FFI.md`.
+
+- Ordinary type fields use declaration-order natural alignment (u8/bool 1, f32 4, others/references 8); references/containers/call ABI unchanged. Compile-time i64 sizeof(T), alignof(T), offsetof(T, field); ptr(struct_value) exposes its payload address under unsafe FFI rules.

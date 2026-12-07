@@ -1007,15 +1007,7 @@ fun emit_field_access(e: EmitterState, expr: AstExpr): i64 {
         ret emit_view_data(e, expr, obj_type.name)
     }
     let field = find_field_on_type(e, obj_type, expr.name)
-    if type_is_u8(field.typ) == 1 {
-        out_s(e, "    movzx rax, byte [rax+")
-        out_i(e, field.offset)
-        out_line(e, "]")
-    } else {
-        out_s(e, "    mov rax, [rax+")
-        out_i(e, field.offset)
-        out_line(e, "]")
-    }
+    emit_field_load(e, field, "rax", "eax", "rax")
     ret 0
 }
 fun emit_fail_exit(e: EmitterState, msg: str): i64 {
@@ -1198,15 +1190,7 @@ fun emit_struct_lit(e: EmitterState, expr: AstExpr): i64 {
         let field = find_field_info(e, expr.name, init.name)
         emit_expr(e, init.value)
         emit_stack_load(e, "rcx", obj_slot)
-        if type_is_u8(field.typ) == 1 {
-            out_s(e, "    mov [rcx+")
-            out_i(e, field.offset)
-            out_line(e, "], al")
-        } else {
-            out_s(e, "    mov [rcx+")
-            out_i(e, field.offset)
-            out_line(e, "], rax")
-        }
+        emit_field_store(e, field, "rcx", "rax", "eax", "al")
         i = i + 1
     }
     emit_stack_load(e, "rax", obj_slot)

@@ -1219,3 +1219,73 @@ fun sema_check_field_inits(ctx: SemaCtx, owner: str, decl_fields: AstStructField
     }
     ret 0
 }
+
+# Natural layout of ordinary managed struct payloads, not of stack slots or
+# list elements. All managed references remain aligned eight-byte words.
+type NaturalLayout {
+    size: i64
+    alignment: i64
+    offsets: list[i64]
+}
+fun struct_field_width(name: str): i64 {
+    if name == "u8" || name == "bool" { ret 1 }
+    if name == "f32" { ret 4 }
+    ret 8
+}
+fun natural_struct_layout(fields: AstStructField[]): NaturalLayout {
+    let offsets: list[i64] = []
+    let size = 0
+    let alignment = 1
+    for field in fields {
+        let width = struct_field_width(field.type_name)
+        if width > alignment { alignment = width }
+        size = bin_align(size, width)
+        push(offsets, size)
+        size = size + width
+    }
+    ret NaturalLayout { size: bin_align(size, alignment), alignment: alignment, offsets: offsets }
+}
+
+# The parser stores the type operand in type_name, so the existing generic
+# substitution and instantiation pass handles layout-only specializations.
+fun sema_layout_query(ctx: SemaCtx, expr: AstExpr): str {
+    let typ = sema_resolve_type(ctx.program, ctx.current_file, expr.type_name)
+    let value = 0
+    let idx = sema_find_struct(ctx.program, typ)
+    if idx >= 0 {
+        sema_check_generic_arg_visibility(ctx, expr, expr.type_name)
+        let st = ctx.program.structs[idx]
+        let hidden = sema_first_private_type(ctx.program, ctx.current_pkg, typ)
+        if hidden.len > 0 {
+            let inherited = 0
+            for arg in ctx.current_mono_args {
+                if arg == hidden || sema_first_private_type(ctx.program, ctx.current_pkg, arg) == hidden { inherited = 1 }
+            }
+            if inherited == 0 {
+                sema_err_expr(ctx, "E0504", expr, "layout query of private type '" + sema_display_name(hidden) + "'")
+                ret "<error>"
+            }
+        }
+        let layout = natural_struct_layout(st.fields)
+        if expr.name == "sizeof" { value = layout.size }
+        else if expr.name == "alignof" { value = layout.alignment }
+        else {
+            let i = 0
+            for i < st.fields.len && st.fields[i].name != expr.value { i = i + 1 }
+            if i == st.fields.len {
+                sema_err_expr(ctx, "E0203", expr, "unknown field '" + expr.value + "' in layout query")
+                ret "<error>"
+            }
+            value = layout.offsets[i]
+        }
+    } else if expr.name != "offsetof" && (typ == "u8" || typ == "bool" || typ == "f32" || typ == "f64" || typ == "i64") {
+        value = struct_field_width(typ)
+    } else {
+        sema_err_expr(ctx, "E0312", expr, "layout query requires an ordinary struct type or scalar (offsetof requires a struct)")
+        ret "<error>"
+    }
+    expr.kind = "Literal"
+    expr.value = itoa(value)
+    expr.type_name = ""
+    ret "i64"
+}

@@ -61,7 +61,7 @@ fun sema_is_builtin_value(name: str): i64 {
     if name == "some" || name == "ok" || name == "err" || name == "none" {
         ret 1
     }
-    if name == "panic" || name == "ptr" {
+    if name == "panic" || name == "ptr" || name == "sizeof" || name == "alignof" || name == "offsetof" {
         ret 1
     }
     ret 0
@@ -1682,6 +1682,9 @@ fun sema_check_consumed_expr(ctx: SemaCtx, expr: AstExpr, expected: str): str {
 fun sema_check_expr_expect_inner(ctx: SemaCtx, expr: AstExpr, expected: str): str {
     if expr.kind == "" {
         ret sema_set_type(expr, "<error>")
+    }
+    if expr.kind == "LayoutQuery" {
+        ret sema_set_type(expr, sema_layout_query(ctx, expr))
     }
     if expr.kind == "Float" {
         let width = "f64"

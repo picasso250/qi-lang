@@ -1,0 +1,81 @@
+import "std/ffi"
+import "std/gc"
+
+type Packet {
+    tag: u8
+    ready: bool
+    value: f32
+    serial: i64
+    end: u8
+}
+type Compact {
+    a: u8
+    b: bool
+    c: u8
+}
+type Child {
+    text: str
+}
+type Parent {
+    a: u8
+    ready: bool
+    child: Child
+    fraction: f32
+    tail: u8
+}
+type Box[T] {
+    tag: u8
+    value: T
+}
+fun size_of[T](): i64 { ret sizeof(T) }
+fun make_parent(): Parent {
+    ret Parent { a: 9, ready: true, child: Child { text: "kept-" + itoa(42) }, fraction: 0.5, tail: 77 }
+}
+fun main(): void {
+    assert(sizeof(Packet) == 24 && alignof(Packet) == 8)
+    assert(offsetof(Packet, tag) == 0 && offsetof(Packet, ready) == 1)
+    assert(offsetof(Packet, value) == 4 && offsetof(Packet, serial) == 8 && offsetof(Packet, end) == 16)
+    assert(sizeof(Compact) == 3 && alignof(Compact) == 1 && offsetof(Compact, c) == 2)
+    assert(sizeof(u8) == 1 && sizeof(bool) == 1 && sizeof(f32) == 4 && sizeof(i64) == 8)
+    assert(alignof(f64) == 8 && alignof(f32) == 4)
+    assert(sizeof(Box[u8]) == 2 && offsetof(Box[u8], value) == 1)
+    assert(sizeof(Box[f32]) == 8 && offsetof(Box[f32], value) == 4)
+    assert(size_of[Box[i64]]() == 16)
+    assert(size_of[u8]() == 1)
+    let p = Packet { tag: 99, ready: true, value: 1.25, serial: 1234, end: 77 }
+    let q = Packet { end: 77, serial: 1234, value: 1.25, ready: true, tag: 99 }
+    assert(p == q)
+    let addr = ptr(p)
+    assert(addr % alignof(Packet) == 0)
+    assert(ffi.load_u8(addr) == 99 && ffi.load_u8(addr + 1) == 1)
+    assert(ffi.load_u32(addr + 4) == f32_bits(p.value))
+    assert(ffi.load_i64(addr + 8) == 1234 && ffi.load_u8(addr + 16) == 77)
+    ffi.store_u8(addr + 2, 255)
+    ffi.store_u8(addr + 17, 255)
+    assert(p == q, "padding must not affect equality")
+    p.tag += 1
+    p.ready = false
+    p.value += 0.5
+    p.serial += 3
+    assert(p.tag == u8(100) && !p.ready && p.value == f32(1.75) && p.serial == 1237 && p.end == u8(77))
+    assert(p != q)
+    ffi.store_u32(addr + 4, 0x80000000)
+    assert(f32_bits(p.value) == 0x80000000)
+    p.value = f32_from_bits(0x7fc00000)
+    assert(p != p, "NaN equality")
+    let c = Compact { a: 1, b: true, c: 3 }
+    let alias = c
+    alias.b = false
+    alias.c = 8
+    assert(!c.b && c.c == u8(8))
+    assert(ffi.load_u8(ptr(c) + 2) == 8)
+    assert(sizeof(Parent) == 24 && offsetof(Parent, child) == 8 && offsetof(Parent, fraction) == 16)
+    let parent = make_parent()
+    for i in 0..8 {
+        let garbage = list_fill(16384, i)
+        gc.collect()
+        assert(garbage[0] == i)
+        assert(parent.child.text == "kept-42" && parent.fraction == f32(0.5) && parent.tail == u8(77))
+    }
+    println("QI_NATURAL_LAYOUT_OK")
+}

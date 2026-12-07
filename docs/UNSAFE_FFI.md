@@ -46,6 +46,7 @@ fun compress(state: i64, data: i64, count: i64): void {
 - **Raw addresses (`ptr`)**:
   - `ptr(top_level_fun): i64` returns the raw native code entry of a top-level function (no closures, methods, `main`, floats, or aggregates; `i64`/`u8` params and `i64`/`u8`/`void` return only).
   - `ptr(value.data): i64` converts a live raw data pointer to `i64` for native struct fields.
+  - `ptr(obj): i64` exposes the payload base of an ordinary managed struct; keep the object alive and do not let foreign code retain it beyond the valid lifetime.
   - Owner-thread invocation, ABI matching, and GC safety are the caller's responsibility.
 
 
@@ -75,3 +76,16 @@ Use std/encoding/binary for checked byte-buffer access.
 `ffi.wstr(text)` returns a fresh NUL-terminated UTF-16LE byte list,
 rejecting embedded NUL and malformed UTF-8. As with cstr, this is a
 synchronous FFI buffer, not a pin or ownership transfer.
+
+### Ordinary struct payload layout
+
+Fields are in declaration order with natural alignment, u8/bool 1, f32 4,
+i64/f64 and managed references 8. Tail padding rounds up to the largest
+alignment. sizeof(T), alignof(T), offsetof(T, field) are compile-time i64
+queries; sizeof(struct) measures the payload, not a reference or a GC
+allocation class. Generic concrete structs follow the same rule.
+Only matching scalar-only C structs with default target alignment can be
+passed by address. Nested Qi structs are references, not embedded C
+structs. Do not overwrite managed reference fields or write invalid scalar
+representations (e.g. noncanonical bool values). No packing, unions,
+inline arrays, by-value C aggregate ABI or asynchronous pinning is implied.

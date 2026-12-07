@@ -45,14 +45,14 @@ fun sema_check_builtin_call(ctx: SemaCtx, expr: AstExpr, expected: str): str {
         # Raw .data pointers may also be converted to i64 for native ABI
         # structs. The caller must keep the backing allocation alive.
         let t = sema_check_expr(ctx, target)
-        if sema_is_any_ptr(t) == 1 {
+        if sema_is_any_ptr(t) == 1 || sema_find_struct(ctx.program, t) >= 0 {
             expr.kind = "RawPtrAddr"
             expr_set_right(expr, target)
             expr.args = []
             ret "i64"
         }
         if sema_is_err(t) == 0 {
-            sema_err_expr(ctx, "E0312", expr, "ptr requires a top-level function or a raw .data pointer, not a closure/value")
+            sema_err_expr(ctx, "E0312", expr, "ptr requires a top-level function, ordinary struct or raw .data pointer, not a closure/other value")
         }
         ret "<error>"
     }
