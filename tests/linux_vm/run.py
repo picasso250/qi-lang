@@ -204,7 +204,15 @@ def standard_sources(work: Path) -> list[tuple[str, Path, bytes]]:
     path_spec.loader.exec_module(path_module)
     path_oracle = work / "path_oracle.qi"
     path_oracle.write_text(path_module.guest_program(), encoding="utf8")
+    order_spec = importlib.util.spec_from_file_location("qi_str_order_vectors", ROOT / "tests/str_order/run.py")
+    if order_spec is None or order_spec.loader is None:
+        raise VMError("Could not import string order test generator")
+    order_module = importlib.util.module_from_spec(order_spec)
+    order_spec.loader.exec_module(order_module)
+    order_oracle = work / "str_order_oracle.qi"
+    order_oracle.write_text(order_module.guest_program(), encoding="utf8")
     return [
+        ("str_order_oracle", order_oracle, b"QI_STR_ORDER_OK"),
         ("core_closure", ROOT / "tests/core_closure/features.qi", b"QI_CORE_CLOSURE_OK"),
         ("path_oracle", path_oracle, b"QI_PATH_OK"),
         ("tar_oracle", tar_oracle, b"QI_TAR_VM_OK"),

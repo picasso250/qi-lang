@@ -425,3 +425,5 @@ Legacy direct list length assignments (including compound assignments)
 check 0 <= new length <= capacity, but retain backing contents for scratch
 buffer reuse; direct growth may expose stale or uninitialized slots and is
 not a safe substitute for push/extend. Use pop/truncate for ordinary removal.
+
+String ordering (`< <= > >=`) is unsigned byte lexicographic, including embedded NUL; a proper prefix is smaller. No locale, Unicode normalization or implicit type conversion. Equality retains exact byte equality.

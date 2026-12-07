@@ -1221,13 +1221,12 @@ fun sema_check_binary(ctx: SemaCtx, expr: AstExpr, expected: str): str {
         ret "bool"
     }
     if op == "<" || op == "<=" || op == ">" || op == ">=" {
-        if sema_is_err(lt) == 0 && sema_is_int(lt) == 0 {
-            let d = sema_err_expr(ctx, "E0313", expr_left(expr), "ordering operator '" + op + "' requires integer operand")
-            diag_detail(d, "i64 | u8", sema_fmt_type(lt), "")
-        }
-        if sema_is_err(rt) == 0 && sema_is_int(rt) == 0 {
-            let d = sema_err_expr(ctx, "E0313", expr_right(expr), "ordering operator '" + op + "' requires integer operand")
-            diag_detail(d, "i64 | u8", sema_fmt_type(rt), "")
+        if lt == "str" && rt == "str" { ret "bool" }
+        if sema_is_err(lt) == 0 && sema_is_err(rt) == 0 && rt != "<never>" {
+            if sema_is_int(lt) == 0 || sema_is_int(rt) == 0 {
+                let d = sema_err_expr(ctx, "E0313", expr, "ordering requires integer operands or two strings")
+                diag_detail(d, "i64 | u8, or str with str", sema_fmt_type(lt) + " " + op + " " + sema_fmt_type(rt), "")
+            }
         }
         ret "bool"
     }
