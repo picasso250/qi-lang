@@ -63,6 +63,16 @@ def main() -> None:
                 result = subprocess.run([str(image)], cwd=work, capture_output=True, text=True, timeout=15)
                 assert result.returncode == 0 and result.stdout.strip() == 'QI_MAP_INDEX_OK', (result.stdout, result.stderr)
         print('PASS map indexing: get option, insert/overwrite, nested map, u8 keys/values on both targets')
+        error_case(compiler, work, 'removed-get.qi', """fun f(): void {
+    let m: map[str, i64] = {}
+    let x = m.get("x")
+}
+""", 'E0311', 'use m[k] instead')
+        error_case(compiler, work, 'removed-set.qi', """fun f(): void {
+    let m: map[str, i64] = {}
+    m.set("x", 1)
+}
+""", 'E0311', 'use m[k] = v instead')
         error_case(compiler, work, 'index-wrong-key.qi', '''fun f(): void {
     let m: map[str, i64] = {}
     let x = m[3]

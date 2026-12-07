@@ -92,10 +92,10 @@ test "enum u8 truncation matches as values and map keys" {
     assert(E.B(u8(257)) == E.B(1), "tuple trunc")
     assert(E.S { v: u8(257) } == E.S { v: 1 }, "struct trunc")
     let m: map[E, i64] = {}
-    m.set(E.B(u8(257)), 7)
-    assert(m.get(E.B(1)) == some(7), "tuple key")
-    m.set(E.S { v: u8(257) }, 8)
-    assert(m.get(E.S { v: 1 }) == some(8), "struct key")
+    m[E.B(u8(257))] = 7
+    assert(m[E.B(1)] == some(7), "tuple key")
+    m[E.S { v: u8(257) }] = 8
+    assert(m[E.S { v: 1 }] == some(8), "struct key")
 }
 
 test "calls with 5, 6 and 8 arguments, methods, and nested alloc" {
@@ -389,8 +389,8 @@ test "function values in containers" {
     push(cbs, fun(x: i64): i64 { ret x + 1 })
     assert(cbs[0](41) == 42, "list")
     let m: map[str, fun(i64, i64): i64] = {}
-    m.set("add", fun(a: i64, b: i64): i64 { ret a + b })
-    let got = m.get("add")
+    m["add"] = fun(a: i64, b: i64): i64 { ret a + b }
+    let got = m["add"]
     let n = match got {
         some(f) => f(20, 22)
         none => 0
@@ -569,8 +569,8 @@ fun bad(n: i64): void {
     push(xs, n)
     xs[0] = n
     let m: map[u8, u8] = {}
-    m.set(n, n)
-    m.get(n)
+    m[n] = n
+    m[n]
 }
 """
 
@@ -616,8 +616,8 @@ test "lossless literals and explicit conversions" {
     xs[0] = u8(258)
     assert(xs[0] == 2, "list")
     let m: map[u8, u8] = {}
-    m.set(u8(n), u8(258))
-    assert(m.get(1) == some(2), "map")
+    m[u8(n)] = u8(258)
+    assert(m[1] == some(2), "map")
     let f = fun(x: u8): u8 { ret x }
     assert(f(u8(n)) == 1, "indirect call")
 }
@@ -731,7 +731,7 @@ def main() -> int:
 
         if not expect_codes(compiler, work, "bad.qi", BAD_SRC, ["E0317", "E0317", "E0312", "E0313", "E0316"]):
             failed = True
-        if not expect_codes(compiler, work, "narrow_bad.qi", NARROW_BAD, ["E0305", "E0304", "E0304", "E0311", "E0311", "E0304", "E0304", "E0311", "E0312", "E0304", "E0311", "E0311", "E0311"]):
+        if not expect_codes(compiler, work, "narrow_bad.qi", NARROW_BAD, ["E0305", "E0304", "E0304", "E0311", "E0311", "E0304", "E0304", "E0311", "E0312", "E0304", "E0310", "E0304", "E0310"]):
             failed = True
         if not expect_codes(compiler, work, "narrow_tagged_bad.qi", NARROW_TAGGED_BAD, ["E0406", "E0304", "E0304", "E0304", "E0304", "E0304", "E0304", "E0304", "E0304", "E0304", "E0312", "E0312"]):
             failed = True

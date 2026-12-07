@@ -113,7 +113,7 @@ pub fun parse_request(raw: str): !Request {
                 length = length * 10 + digit
             }
         }
-        headers.set(key, value)
+        headers[key] = value
     }
     if host.len == 0 { err Error.BadRequest }
     # Preserve the old GET/HEAD contract: bodies are only supported for POST.

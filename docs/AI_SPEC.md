@@ -29,7 +29,7 @@ qi fetch [--pkg-cache PATH]
 - Containers:
   - `list[T]`: `[]`, `xs.len`, `xs[i]`, `push(xs, v)`, `pop(xs): option[T]`, `truncate(xs,n)` (shrink only, clears removed slots), `list_fill(n, v)`.
   - `view[T]`: explicit zero-copy read-only window: `view(xs)`, `xs[a..b]`, `view(s): view[u8]`; `view(v)` returns v. Fixed range, follows owner buffer on growth; reads beyond current owner length fail. No implicit conversions. `bytes(s)` copies into a mutable list; `str(view[u8])` copies raw bytes into an immutable string (no UTF-8 validation); `s[a..b]` returns str.
-  - `map[K, V]`: `{}`, `m.len`, `m[k]: option[V]`, `m[k] = v`, methods `m.get(k)`, `m.set(k, v)`, `m.has(k)`, `m.del(k)`, `m.keys()`. Empty `[]`/`{}`/`none` need type context.
+  - `map[K, V]`: `{}`, `m.len`, `m[k]: option[V]`, `m[k] = v`, methods `m.has(k)`, `m.del(k)`, `m.keys()`. Empty `[]`/`{}`/`none` need type context.
 - Structs & enums: `type P { ... }` (one `field: Type` per line; construct with all fields `P { x: 1, y: 2 }`). `enum E { ... }` (**one variant per line, no commas**; unit, `Tuple(T)`, or `Struct { a: A }`; recursive allowed). Exhaustive `match` arms: `E.V(x) => expr` or `=> { stmts }` (or single `ret`/`err`/`break`/`continue`/assign). `option[T]` uses `some(v)`/`none`.
 - First-class `fun(A): R` and value-capture closures `fun(x: i64): i64 { ret x + n }` (captures are read-only).
 - Explicit Tier-2 generics: `type Box[T] { v: T }`, `fun id[T](x: T): T { ret x }`. **Always pass `[T]` explicitly** (`Box[str]`, `id[i64](1)`). No inference, traits, generic methods, generic enums, or closures inside generic functions.

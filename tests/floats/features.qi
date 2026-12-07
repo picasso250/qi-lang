@@ -73,7 +73,7 @@ fun main(): void {
     }
     assert(total == 4.0)
     let m: map[str, f32] = {"x": x}
-    assert(m.get("x") == some(x))
+    assert(m["x"] == some(x))
     let tagged = Value.Double { number: nan }
     assert(tagged != tagged && Value.Single(negzero) == Value.Single(0.0))
     let pair: result[f64, str] = ok(nan)

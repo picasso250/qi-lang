@@ -1281,18 +1281,7 @@ fun emit_map_method(e: EmitterState, expr: AstExpr): i64 {
     if sema_map_key(expr.type_name) == "u8" {
         key_u8 = 1
     }
-    if expr.name == "set" {
-        ret emit_map_set(e, expr.type_name, slots)
-    }
     emit_stack_load(e, "rcx", slots.data[0])
-    if expr.name == "get" {
-        emit_stack_load(e, "rdx", slots.data[1])
-        if key_u8 == 1 {
-            emit_inst(e, "movzx edx, dl")
-        }
-        emit_call_inst(e, "_map_get")
-        ret 0
-    }
     if expr.name == "has" {
         emit_stack_load(e, "rdx", slots.data[1])
         if key_u8 == 1 {

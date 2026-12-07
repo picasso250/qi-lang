@@ -51,10 +51,10 @@ fun (f: FlagSet) register(name: str, kind: str, def: str, help: str): void {
     } else {
         push(f.order, name)
     }
-    f.kinds.set(name, kind)
-    f.defs.set(name, def)
-    f.values.set(name, def)
-    f.help.set(name, help)
+    f.kinds[name] = kind
+    f.defs[name] = def
+    f.values[name] = def
+    f.help[name] = help
 }
 
 pub fun (f: FlagSet) bool(name: str, def: bool, help: str): void {
@@ -85,18 +85,18 @@ fun (f: FlagSet) assign(name: str, kind: str, text: str): !void {
             some(_) => {}
             none => err Error.InvalidValue { flag: name, value: text, want: "i64" }
         }
-        f.values.set(name, text)
+        f.values[name] = text
     } else if kind == "bool" {
         if !is_bool_text(text) {
             err Error.InvalidValue { flag: name, value: text, want: "bool" }
         }
         if text == "true" || text == "1" {
-            f.values.set(name, "true")
+            f.values[name] = "true"
         } else {
-            f.values.set(name, "false")
+            f.values[name] = "false"
         }
     } else {
-        f.values.set(name, text)
+        f.values[name] = text
     }
     ret
 }
@@ -106,7 +106,7 @@ fun (f: FlagSet) assign(name: str, kind: str, text: str): !void {
 fun (f: FlagSet) reset(): void {
     f.pos = []
     for name in f.order {
-        f.values.set(name, f.defs.get(name) ?? "")
+        f.values[name] = f.defs[name] ?? ""
     }
 }
 
@@ -166,14 +166,14 @@ pub fun (f: FlagSet) parse(items: view[str]): !void {
         if name.len == 0 {
             err Error.BadSyntax(arg)
         }
-        match f.kinds.get(name) {
+        match f.kinds[name] {
             none => err Error.UnknownFlag(name)
             some(k) => {
                 if k == "bool" {
                     if has_inline {
                         f.assign(name, k, inline)?
                     } else {
-                        f.values.set(name, "true")
+                        f.values[name] = "true"
                     }
                 } else if has_inline {
                     f.assign(name, k, inline)?
@@ -211,7 +211,7 @@ pub fun (f: FlagSet) parse_or_exit(prog: str, items: view[str]): void {
 # A wrong name or a wrong getter is a programming error, not user input, so it
 # panics with the fully qualified reason instead of returning an option.
 fun (f: FlagSet) text_of(name: str, want: str): str {
-    match f.kinds.get(name) {
+    match f.kinds[name] {
         some(k) => {
             if k != want {
                 panic(f"flag \"{name}\" is a {k} flag, not a {want} flag")
@@ -219,7 +219,7 @@ fun (f: FlagSet) text_of(name: str, want: str): str {
         }
         none => panic(f"flag \"{name}\" is not defined")
     }
-    ret f.values.get(name) ?? ""
+    ret f.values[name] ?? ""
 }
 
 pub fun (f: FlagSet) get_bool(name: str): bool {
@@ -248,7 +248,7 @@ pub fun (f: FlagSet) usage(prog: str): str {
     }
     out += "\nOptions:\n"
     for name in f.order {
-        let kind = f.kinds.get(name) ?? "str"
+        let kind = f.kinds[name] ?? "str"
         out += "  -" + name
         if kind == "i64" {
             out += " <i64>"
@@ -256,8 +256,8 @@ pub fun (f: FlagSet) usage(prog: str): str {
             out += " <str>"
         }
         out += "\n"
-        let line = f.help.get(name) ?? ""
-        let def = f.defs.get(name) ?? ""
+        let line = f.help[name] ?? ""
+        let def = f.defs[name] ?? ""
         let shown = ""
         if kind == "bool" {
             if def == "true" {

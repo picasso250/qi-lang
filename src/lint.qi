@@ -123,9 +123,9 @@ fun lint_run(ast: AstProgram, bag: DiagBag): void {
         let f = ast.funcs.data[i]
         let key = lint_function(f)
         if key.len > 0 {
-            let found = seen.get(key) ?? 0
+            let found = seen[key] ?? 0
             if found == 0 {
-                seen.set(key, i+1)
+                seen[key] = i+1
             } else {
                 let other = ast.funcs.data[found-1]
                 # Do not report duplicates exclusively inside dependencies.
@@ -238,7 +238,7 @@ fun lint_near_run(ast: AstProgram, bag: DiagBag): void {
             let start = 0
             for start+3 <= b.keys.len {
                 let key = lint_window_key(b, start)
-                let cursor = heads.get(key) ?? 0
+                let cursor = heads[key] ?? 0
                 let attempts = 0
                 for cursor > 0 && attempts < 32 {
                     let w = windows.data[cursor-1]
@@ -269,9 +269,9 @@ fun lint_near_run(ast: AstProgram, bag: DiagBag): void {
             start = 0
             for start+3 <= b.keys.len {
                 let key = lint_window_key(b, start)
-                let previous = heads.get(key) ?? 0
+                let previous = heads[key] ?? 0
                 push(windows, LintWindow { body_index: bodies.len, start: start, previous: previous })
-                heads.set(key, windows.len)
+                heads[key] = windows.len
                 start = start + 1
             }
             push(bodies, b)

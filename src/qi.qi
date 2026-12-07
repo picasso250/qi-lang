@@ -931,7 +931,7 @@ fun qi_read_deps(root_dir: str): QiDep[] {
         if qi_dep_identifier(alias) == 0 || alias == "std" {
             die_driver("invalid " + path + ": invalid dependency alias '" + alias + "'")
         }
-        let def = obj.get(alias) ?? panic("existing dep")
+        let def = obj[alias] ?? panic("existing dep")
         if def.kind() != "object" { die_driver("invalid " + path + ": '" + alias + "' must be object") }
         let properties = def.as_object() ?? panic("validated dep")
         for key in properties.keys() {

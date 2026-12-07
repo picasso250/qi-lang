@@ -235,7 +235,7 @@ pub fun (v: Value) as_f64(): option[f64] {
 # is absent. A member whose value is null is `some(Value.Null)`.
 pub fun (v: Value) get(name: str): option[Value] {
     ret match v {
-        Value.Object(fields) => fields.get(name)
+        Value.Object(fields) => fields[name]
         _ => none
     }
 }
@@ -300,9 +300,9 @@ fun objects_equal(xs: map[str, Value], ys: map[str, Value]): bool {
         ret false
     }
     for name in xs.keys() {
-        match ys.get(name) {
+        match ys[name] {
             some(other) => {
-                if !equal(xs.get(name) ?? Value.Null, other) {
+                if !equal(xs[name] ?? Value.Null, other) {
                     ret false
                 }
             }
@@ -1065,7 +1065,7 @@ fun emit_object(fields: map[str, Value], out: list[u8], indent: i64, level: i64)
         if indent > 0 {
             push(out, u8(32))
         }
-        emit(fields.get(names[i]) ?? Value.Null, out, indent, level + 1)?
+        emit(fields[names[i]] ?? Value.Null, out, indent, level + 1)?
     }
     newline_indent(out, indent, level)
     extend(out, "}")

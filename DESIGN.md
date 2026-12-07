@@ -427,3 +427,5 @@ buffer reuse; direct growth may expose stale or uninitialized slots and is
 not a safe substitute for push/extend. Use pop/truncate for ordinary removal.
 
 String ordering (`< <= > >=`) is unsigned byte lexicographic, including embedded NUL; a proper prefix is smaller. No locale, Unicode normalization or implicit type conversion. Equality retains exact byte equality.
+
+Map read/write uses only `m[k]: option[V]` and `m[k] = v`. Builtin map get/set aliases are removed; has/del/keys remain. User-defined methods are unaffected.
