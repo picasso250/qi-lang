@@ -1,32 +1,29 @@
 import "std/os"
+import "std/ffi"
 
 extern "advapi32.dll" fun OpenTraceW(logfile: i64): i64
 extern "advapi32.dll" fun ProcessTrace(handles: i64, count: i64, start: i64, end: i64): i64
 extern "advapi32.dll" fun CloseTrace(handle: i64): i64
 extern "kernel32.dll" fun GetLastError(): i64
 
-asm "./memory.asm" fun load16(address: i64): i64
-asm "./memory.asm" fun load32(address: i64): i64
-asm "./memory.asm" fun load64(address: i64): i64
-asm "./memory.asm" fun store64(address: i64, value: i64): void
 
 # Win64 layouts measured by layout.c. Context: total/start/stop/unsupported/
 # stored/overflow counters, followed by 512 records of four i64 values.
 fun increment(address: i64): void {
-    store64(address, load64(address) + 1)
+    ffi.store_i64(address, ffi.load_i64(address) + 1)
 }
 
 fun record(event: i64): void {
-    let ctx = load64(event + 104)
+    let ctx = ffi.load_i64(event + 104)
     if ctx == 0 { ret }
     # Microsoft-Windows-Kernel-Process GUID, compared as little-endian words.
-    if load64(event + 24) != 0x422b0e7b22fb2cd6 || load64(event + 32) != 0x16e7d01fad2fc7a0 { ret }
-    let id = load16(event + 40)
+    if ffi.load_i64(event + 24) != 0x422b0e7b22fb2cd6 || ffi.load_i64(event + 32) != 0x16e7d01fad2fc7a0 { ret }
+    let id = ffi.load_u16(event + 40)
     if id != 1 && id != 2 { ret }
     increment(ctx)
-    let version = load16(event + 42) & 255
-    let size = load16(event + 86)
-    let data = load64(event + 96)
+    let version = ffi.load_u16(event + 42) & 255
+    let size = ffi.load_u16(event + 86)
+    let data = ffi.load_i64(event + 96)
     if data == 0 || size < 4 {
         increment(ctx + 24)
         ret
@@ -34,9 +31,9 @@ fun record(event: i64): void {
     let parent = 0
     if id == 1 {
         if version <= 2 && size >= 16 {
-            parent = load32(data + 12)
+            parent = ffi.load_u32(data + 12)
         } else if version == 3 && size >= 24 {
-            parent = load32(data + 20)
+            parent = ffi.load_u32(data + 20)
         } else {
             increment(ctx + 24)
             ret
@@ -49,16 +46,16 @@ fun record(event: i64): void {
         }
         increment(ctx + 16)
     }
-    let count = load64(ctx + 32)
+    let count = ffi.load_i64(ctx + 32)
     if count >= 512 {
         increment(ctx + 40)
         ret
     }
     let row = ctx + 48 + count * 32
-    store64(row, id)
-    store64(row + 8, load32(data))
-    store64(row + 16, parent)
-    store64(row + 24, version)
+    ffi.store_i64(row, id)
+    ffi.store_i64(row + 8, ffi.load_u32(data))
+    ffi.store_i64(row + 16, parent)
+    ffi.store_i64(row + 24, version)
     increment(ctx + 32)
 }
 
@@ -68,7 +65,7 @@ fun put(buf: list[u8], at: i64, n: i64, value: i64): void {
 
 fun self_test(): void {
     let event = list_fill(112, u8(0))
-    let data = list_fill(64, u8(0))
+    let data = list_fill(256, u8(0))
     let ctx = list_fill(48 + 512 * 32, u8(0))
     let base = ptr(ctx.data)
     put(event, 24, 8, 0x422b0e7b22fb2cd6)
@@ -79,39 +76,42 @@ fun self_test(): void {
     put(data, 0, 4, 123456)
     put(data, 12, 4, 123)
     put(data, 20, 4, 456)
+    put(event, 40, 2, 257)
+    record(ptr(event.data))
+    assert(ffi.load_i64(base) == 0)
     put(event, 40, 2, 1)
     for v in 0..4 {
         put(event, 42, 1, v)
         record(ptr(event.data))
         let row = base + 48 + v * 32
-        assert(load64(row) == 1)
-        assert(load64(row + 8) == 123456)
+        assert(ffi.load_i64(row) == 1)
+        assert(ffi.load_i64(row + 8) == 123456)
         let expected = 123
         if v == 3 { expected = 456 }
-        assert(load64(row + 16) == expected)
-        assert(load64(row + 24) == v)
+        assert(ffi.load_i64(row + 16) == expected)
+        assert(ffi.load_i64(row + 24) == v)
     }
     put(event, 40, 2, 2)
     for v in 0..3 {
         put(event, 42, 1, v)
         record(ptr(event.data))
     }
-    assert(load64(base) == 7 && load64(base + 8) == 4 && load64(base + 16) == 3)
+    assert(ffi.load_i64(base) == 7 && ffi.load_i64(base + 8) == 4 && ffi.load_i64(base + 16) == 3)
     put(event, 42, 1, 255)
     record(ptr(event.data))
     put(event, 42, 1, 0)
     put(event, 86, 2, 3)
     record(ptr(event.data))
-    assert(load64(base + 24) == 2)
+    assert(ffi.load_i64(base + 24) == 2)
     put(event, 86, 2, data.len)
     put(event, 24, 8, 0)
     record(ptr(event.data))
-    assert(load64(base) == 9)
+    assert(ffi.load_i64(base) == 9)
     put(event, 24, 8, 0x422b0e7b22fb2cd6)
     for i in 0..600 { record(ptr(event.data)) }
-    assert(load64(base + 32) == 512)
-    assert(load64(base + 40) == 95)
-    assert(load64(base) == 609)
+    assert(ffi.load_i64(base + 32) == 512)
+    assert(ffi.load_i64(base + 40) == 95)
+    assert(ffi.load_i64(base) == 609)
     println("QI_ETW_DECODER_OK")
 }
 
@@ -125,14 +125,7 @@ fun main(): void {
         eprintln("usage: listener <existing-session-name>")
         exit(2)
     }
-    let name: list[u8] = []
-    for b in bytes(args[1]) {
-        assert(b > u8(0) && b < u8(128))
-        push(name, b)
-        push(name, u8(0))
-    }
-    push(name, u8(0))
-    push(name, u8(0))
+    let name = ffi.wstr(args[1]) ?? panic("invalid session name")
     let log = list_fill(448, u8(0))
     let ctx = list_fill(48 + 512 * 32, u8(0))
     let handles = list_fill(8, u8(0))
@@ -153,10 +146,10 @@ fun main(): void {
     let status = ProcessTrace(handles.data, 1, 0, 0)
     let close = CloseTrace(handle)
     let address = ptr(ctx.data)
-    println("SUMMARY " + itoa(load64(address)) + " " + itoa(load64(address + 8)) + " " + itoa(load64(address + 16)) + " " + itoa(load64(address + 24)) + " " + itoa(load64(address + 40)))
-    for i in 0..load64(address + 32) {
+    println("SUMMARY " + itoa(ffi.load_i64(address)) + " " + itoa(ffi.load_i64(address + 8)) + " " + itoa(ffi.load_i64(address + 16)) + " " + itoa(ffi.load_i64(address + 24)) + " " + itoa(ffi.load_i64(address + 40)))
+    for i in 0..ffi.load_i64(address + 32) {
         let row = address + 48 + i * 32
-        println("EVENT " + itoa(load64(row)) + " " + itoa(load64(row + 8)) + " " + itoa(load64(row + 16)) + " " + itoa(load64(row + 24)))
+        println("EVENT " + itoa(ffi.load_i64(row)) + " " + itoa(ffi.load_i64(row + 8)) + " " + itoa(ffi.load_i64(row + 16)) + " " + itoa(ffi.load_i64(row + 24)))
     }
     println("STATUS " + itoa(status) + " " + itoa(close))
     assert(name.len > 0 && handles.len == 8)

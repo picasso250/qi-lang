@@ -15,8 +15,8 @@ Ordinary-user decoder test:
 
 For ABI verification, layout.c can be built with an x64 Windows C compiler;
 it prints the Windows header structure sizes/offsets used by the listener.
-The C file is a development oracle only; the listener is Qi and four
-scalar assembly memory helpers, with no linked C/C++ or .NET dependency.
+The C file is a development oracle only; the listener uses Qi and the
+standard library's native memory helpers, with no linked C/C++ or .NET dependency.
 The local provider manifest was inspected with Get-WinEvent -ListProvider.
 Supported process-start versions: 0 through 3; stop versions: 0 through 2.
 Unknown/truncated layouts are counted, not guessed. Start events include

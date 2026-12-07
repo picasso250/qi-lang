@@ -69,6 +69,10 @@ def main() -> None:
                                   cwd=ROOT, capture_output=True, text=True, timeout=180)
     assert binary_suite.returncode == 0, (binary_suite.stdout, binary_suite.stderr)
     print(binary_suite.stdout.strip())
+    ffi_utf16 = subprocess.run([sys.executable, str(SRC.with_name('ffi_utf16_run.py'))],
+                               cwd=ROOT, capture_output=True, text=True, timeout=180)
+    assert ffi_utf16.returncode == 0, (ffi_utf16.stdout, ffi_utf16.stderr)
+    print(ffi_utf16.stdout.strip())
     crc_suite = subprocess.run([sys.executable, str(SRC.with_name('crc32_run.py'))],
                                cwd=ROOT, capture_output=True, text=True, timeout=120)
     assert crc_suite.returncode == 0, (crc_suite.stdout, crc_suite.stderr)

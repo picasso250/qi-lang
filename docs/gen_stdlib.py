@@ -22,7 +22,7 @@ GROUPS = [
         ("std/os", "os", "进程、环境与子进程捕获", "提供 platform、pid、args、getenv、cwd、chdir、mkdir、sleep_ms、stdin，以及显式区分平台的 capture_argv / capture_command_line。"),
         ("std/process", "process", "可轮询子进程管理", "非阻塞轮询子进程生命周期：spawn、try_wait、kill 与 close。"),
         ("std/gc", "gc", "显式 GC 控制与堆指标", "显式触发回收 collect()、单布尔开关 set_auto(bool): bool（配合 defer 恢复）以及堆计数器快照 stats()。"),
-        ("std/ffi", "ffi", "同步 C / Win32 字符串边界", "显式构造 NUL 结尾字节缓冲 cstr(str)，拒绝嵌入 NUL 字节。"),
+        ("std/ffi", "ffi", "原生内存与 C / Win32 字符串边界", "cstr/wstr 拒绝嵌入 NUL，load/store 提供不安全的定宽裸内存访问。"),
     ]),
     ("数据与工具", [
         ("std/bytes", "bytes", "纯 Qi 可增长字节缓冲区", "轻量 growable Buffer，支持 append(view[u8])、append_byte、to_text、snapshot、clear。"),
@@ -38,6 +38,7 @@ GROUPS = [
         ("std/encoding/json", "json", "RFC 8259 JSON 解析与生成", "严格 UTF-8、无尾随内容、深度限制、保留原始数字文本，带精确行/列/偏移错误定位。"),
         ("std/encoding/csv", "csv", "RFC 4180 CSV 读写", "严格引号转义与行/列错误定位，支持 parse 与 stringify。"),
         ("std/encoding/base64", "base64", "RFC 4648 严格标准 Base64", "拒绝非规范尾位，encode 统一接收 view[u8]，提供 decode 与 decode_text。"),
+        ("std/encoding/utf16", "utf16", "严格 UTF-8 与 UTF-16 字节转换", "显式 LE/BE，验证代理对与 Unicode 标量，不隐式处理 BOM 或 NUL。"),
         ("std/encoding/binary", "binary", "显式大小端定长整数编解码", "显式 _le / _be 读写 u16 / u32 / i64，所有读取接收 view[u8] 并做边界检查。"),
         ("std/hash/sha256", "sha256", "FIPS 180-4 SHA-256（含 SHA-NI）", "启动期 CPUID 自动分发原生 SHA-NI 汇编与纯 Qi 回退，输入统一为 view[u8]。"),
         ("std/hash/crc32", "crc32", "IEEE CRC-32 / ISO-HDLC", "纯 Qi 256 项查表实现，支持流式 update(crc, view[u8]) 与单次 checksum(view[u8])。"),
@@ -50,7 +51,7 @@ GROUPS = [
     ]),
 ]
 
-KW = {"pub", "fun", "type", "enum", "let", "ret", "err", "if", "else", "for", "match", "defer", "true", "false"}
+KW = {"pub", "asm", "fun", "type", "enum", "let", "ret", "err", "if", "else", "for", "match", "defer", "true", "false"}
 TY = {"bool", "i64", "u8", "f32", "f64", "str", "void", "error", "list", "view", "map", "option", "result"}
 TOK_RE = re.compile(r'("(?:\\.|[^"\\])*")|(\b[A-Za-z_][A-Za-z0-9_]*\b)')
 
@@ -113,6 +114,9 @@ def block_kind_and_name(block: str) -> tuple[str, str]:
     if m:
         return "method", f"{m.group(1)}.{m.group(2)}"
     m = re.match(r"^pub fun ([A-Za-z0-9_]+(?:\[[^\]]+\])?)", first)
+    if m:
+        return "fun", m.group(1)
+    m = re.match(r'^pub asm "[^"]+" fun ([A-Za-z0-9_]+)', first)
     if m:
         return "fun", m.group(1)
     return "decl", first

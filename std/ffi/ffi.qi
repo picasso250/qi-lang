@@ -23,3 +23,16 @@ pub fun cstr(text: str): !list[u8] {
     push(data, u8(0))
     ret data
 }
+
+# Windows wide C string, UTF-16LE with exactly one terminating zero unit.
+pub fun wstr(text: str): !list[u8] {
+    for i in 0..text.len {
+        if text[i] == u8(0) { err Error.InteriorNul(i) }
+    }
+    let out = utf16.encode_le(text)?
+    push(out, u8(0))
+    push(out, u8(0))
+    ret out
+}
+
+import "std/encoding/utf16"

@@ -58,3 +58,19 @@ resize or replace its buffer while using the pointer. Do not retain it
 across calls, mutate through it, or use it asynchronously.
 
 For safe byte-to-string copying, use `str(view(buf))` or `str(buf[a..b])`; reserve `str_new(ptr, len)` for raw memory. Direct list length assignment is a low-level capacity-bounded operation that does not initialize/clear slots. Prefer `pop` and `truncate` for deletion.
+
+### Native scalar memory access
+
+`ffi.load_u8/u16/u32/i64(address: i64)` returns an i64. The unsigned
+loads zero-extend; the 64-bit load preserves the entire bit pattern.
+`ffi.store_u8/u16/u32/i64(address: i64, value: i64)` writes exactly
+the specified width, truncating narrower stores to the low bits.
+These x86-64 native-endian accesses support unaligned ordinary memory.
+They are unsafe, not atomic or synchronization primitives: callers must
+guarantee a valid readable/writable range, stable lifetime and proper
+synchronization. Never use them to mutate read-only storage or a view.
+Use std/encoding/binary for checked byte-buffer access.
+
+`ffi.wstr(text)` returns a fresh NUL-terminated UTF-16LE byte list,
+rejecting embedded NUL and malformed UTF-8. As with cstr, this is a
+synchronous FFI buffer, not a pin or ownership transfer.

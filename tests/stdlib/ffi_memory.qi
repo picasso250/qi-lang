@@ -1,0 +1,23 @@
+import "std/ffi"
+
+fun main(): void {
+    let data = list_fill(16, u8(170))
+    let p = ptr(data.data) + 1
+    ffi.store_u8(p, -1)
+    assert(ffi.load_u8(p) == 255)
+    assert(data[0] == u8(170) && data[2] == u8(170))
+    ffi.store_u16(p, 0x1234fedc)
+    assert(ffi.load_u16(p) == 0xfedc)
+    assert(data[1] == u8(220) && data[2] == u8(254) && data[3] == u8(170))
+    ffi.store_u32(p, 0x123489abcdef)
+    assert(ffi.load_u32(p) == 0x89abcdef)
+    assert(data[1] == u8(239) && data[2] == u8(205) && data[3] == u8(171) && data[4] == u8(137) && data[5] == u8(170))
+    ffi.store_i64(p, -9223372036854775807 - 1)
+    assert(ffi.load_i64(p) == -9223372036854775807 - 1)
+    for i in 1..8 { assert(data[i] == u8(0)) }
+    assert(data[8] == u8(128) && data[9] == u8(170) && data[0] == u8(170))
+    ffi.store_i64(p, -1)
+    assert(ffi.load_u8(p) == 255 && ffi.load_u16(p) == 65535 && ffi.load_u32(p) == 4294967295 && ffi.load_i64(p) == -1)
+    assert(data[0] == u8(170) && data[9] == u8(170))
+    println("QI_FFI_MEMORY_OK")
+}

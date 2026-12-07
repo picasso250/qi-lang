@@ -1,0 +1,11 @@
+# Unsafe native-endian x86-64 memory access, including unaligned addresses.
+# Caller owns bounds, lifetime, writability and synchronization.
+# Loads zero-extend unsigned widths; stores truncate to the low bits.
+pub asm "./memory.asm" fun load_u8(address: i64): i64
+pub asm "./memory.asm" fun load_u16(address: i64): i64
+pub asm "./memory.asm" fun load_u32(address: i64): i64
+pub asm "./memory.asm" fun load_i64(address: i64): i64
+pub asm "./memory.asm" fun store_u8(address: i64, value: i64): void
+pub asm "./memory.asm" fun store_u16(address: i64, value: i64): void
+pub asm "./memory.asm" fun store_u32(address: i64, value: i64): void
+pub asm "./memory.asm" fun store_i64(address: i64, value: i64): void

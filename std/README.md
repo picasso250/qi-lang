@@ -617,3 +617,14 @@ fun run_batch(): void {
   `auto_enabled` before allocating the returned record.
 - `set_auto(false)` does not exempt programs from OS OOM or the 1 GiB small-slab
   arena cap, and is not a substitute for FFI pointer lifetime discipline.
+
+## std/encoding/utf16 and std/ffi
+
+UTF-16 has explicit byte-order APIs: encode_le/be(str): !list[u8] and
+decode_le/be(view[u8]): !str. Strict Unicode scalar validation rejects
+malformed UTF-8, odd UTF-16 length and unpaired surrogates, with byte offsets.
+BOM is an ordinary U+FEFF character; embedded NUL is preserved. No implicit
+terminator, byte-order detection or replacement characters.
+ffi.wstr adds exactly one UTF-16LE zero unit and rejects embedded NUL.
+Raw ffi.load_* / store_* are unsafe x86-64 scalar memory operations; see
+docs/UNSAFE_FFI.md for the lifetime and bounds contract.
