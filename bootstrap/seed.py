@@ -358,6 +358,7 @@ def environment(argv):
         "view":lambda a:a, "some":lambda a:a,
         "file_exists":lambda p:int(Path(os.fsdecode(p)).is_file()),
         "os_is_dir":lambda p:int(Path(os.fsdecode(p)).is_dir()),
+        "__os_cwd":lambda:S(os.getcwd().encode("utf8")),
         "os_pid":os.getpid, "os_run":unsupported,
         "host_os":lambda:S(b"windows" if os.name=="nt" else b"linux"),
         "__os_args":lambda:L(S(x.encode("utf8")) for x in argv),

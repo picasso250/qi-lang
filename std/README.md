@@ -19,7 +19,7 @@ applies to root directory packages and imported relative packages. `qi fmt`
 operates on source files independently, without target filtering. Explicitly
 named individual root source files are compiled as requested.
 
-Relative folder imports remain ordinary folder-as-package imports outside `std/`.
+An extensionless import `path/name` resolves either `path/name.qi` or a directory `path/name/`. Both present is an ambiguity error, even if the directory is empty. The same rule applies to relative imports, the std namespace, cached dependency submodules and logical paths passed to `qi doc`. A directory package owns its immediate selected source files; do not import one of those files as another module in the same compilation. Use a single entry file when importing sibling file modules.
 
 ## `qi doc`: public API signatures
 

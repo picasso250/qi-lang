@@ -1,0 +1,142 @@
+#!/usr/bin/env python3
+"""One module namespace, two physical representations; no network."""
+from __future__ import annotations
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[2]
+QI = ROOT / "build" / ("qi.exe" if sys.platform == "win32" else "qi")
+HOST = "windows" if sys.platform == "win32" else "linux"
+
+def put(p: Path, text: str) -> Path:
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(text, encoding="utf8", newline="\n")
+    return p
+
+def run(*args, cwd=ROOT, code=None, contains=None):
+    p = subprocess.run([str(QI), *map(str, args)], cwd=cwd,
+                       capture_output=True, text=True, encoding="utf8", timeout=30)
+    assert (p.returncode == 0) == (code is None), (args,p.stdout,p.stderr)
+    if code:
+        assert code in p.stdout, (args,p.stdout,p.stderr)
+    if contains:
+        assert contains in p.stdout, (args,p.stdout)
+    return p.stdout
+
+def build_native(entry, out, expected):
+    for target in ("windows","linux"):
+        exe = out / ("probe.exe" if target == "windows" else "probe-elf")
+        run("build","--target",target,"-o",exe,entry)
+        assert exe.read_bytes().startswith(b"MZ" if target == "windows" else b"\x7fELF")
+        if target == HOST:
+            p = subprocess.run([str(exe)],capture_output=True,text=True,timeout=5)
+            assert p.returncode == 0 and p.stdout.strip() == expected, p
+
+def main():
+    with tempfile.TemporaryDirectory(prefix="qi-file-modules-",ignore_cleanup_errors=True) as td:
+        r = Path(td)
+        app = r / "app"
+        entry = put(app / "main.qi", 'import "./math"\nfun main(): void { println(itoa(math.answer())) }\n')
+        body = 'pub let base = 40\nfun private(): i64 { ret 2 }\npub fun answer(): i64 { ret base + private() }\n'
+        source = put(app / "math.qi", body)
+        run("check", entry)
+        run("check", "main.qi", cwd=app)
+        build_native(entry, r, "42")
+        doc = run("doc", app / "math")
+        assert "pub let base: i64" in doc and "pub fun answer(): i64" in doc and "private(" not in doc
+        assert doc == run("doc",source)
+        # Same imports and API, physical representation can change freely.
+        source.unlink()
+        sub = put(app / "math" / "impl.qi", body)
+        assert doc == run("doc",app/"math")
+        build_native(entry,r,"42")
+        # Ambiguity is physical even when the directory is empty.
+        sub.unlink()
+        put(source,body)
+        run("check",entry,code="E0505",contains="ambiguous module")
+        run("doc",app/"math",code="E0505",contains="ambiguous module")
+        (app/"math").rmdir()
+        print("PASS file/dir interchange, same API, Windows/ELF builds, empty-dir ambiguity")
+        # Import privacy and normalized identity, relative vs absolute aliases.
+        put(entry, 'import "math" as m\nimport "./math" as n\nimport "'+(app/"math").as_posix()+'" as p\nfun main(): void { assert(m.answer() == n.answer() && n.answer() == p.answer()) }\n')
+        run("check","main.qi",cwd=app)
+        put(entry,'import "math"\nfun main(): void { println(itoa(math.private())) }\n')
+        run("check",entry,code="E0504")
+        put(entry,'import "math"\nfun main(): void { println(itoa(math.answer())) }\n')
+        run("check",app,code="E0505",contains="source file belongs to more than one module")
+        # A file cannot import itself, nor a directory containing itself.
+        put(source,'import "./math"\npub fun answer(): i64 { ret 1 }\n')
+        run("check",entry,code="E0501")
+        run("check",source,code="E0501")
+        put(source,'import "other"\npub fun answer(): i64 { ret 1 }\n')
+        put(app/"other.qi",'import "math"\npub fun other(): i64 { ret 1 }\n')
+        run("check",entry,code="E0501")
+        put(source,body)
+        # A directory can import another file module; no overlapping sources.
+        put(app/"outer"/"main.qi",'import "../math"\npub fun answer(): i64 { ret math.answer() }\n')
+        put(entry,'import "outer"\nfun main(): void { println(itoa(outer.answer())) }\n')
+        build_native(entry,r,"42")
+        # A real .qi filename is used for asm relative resolution.
+        put(app/"native.qi",'pub asm "./answer.asm" fun answer(): i64\n')
+        put(app/"answer.asm",'answer:\n    mov eax, 42\n    ret\n')
+        put(entry,'import "native"\nfun main(): void { println(itoa(native.answer())) }\n')
+        build_native(entry,r,"42")
+        print("PASS private exports, normalized aliases, overlap, cycles, nested/ASM imports")
+        # File names still obey target and test exclusions.
+        put(app/"only_windows.qi",'pub fun answer(): i64 { ret 42 }\n')
+        put(entry,'import "only_windows"\nfun main(): void { println(itoa(only_windows.answer())) }\n')
+        run("check","--target","windows",entry)
+        run("check","--target","linux",entry,code="E0502",contains="target linux")
+        run("doc","--target","linux",app/"only_windows",code="doc:",contains="target linux")
+        put(app/"helper_test.qi",body)
+        put(entry,'import "helper_test"\nfun main(): void {}\n')
+        run("check",entry,code="E0502")
+        # Test inline in a single module, not as imported test.
+        put(app/"testable.qi",'fun internal(): i64 { ret 42 }\ntest "internal" { assert(internal() == 42) }\n')
+        run("test",app/"testable.qi",contains="1 passed")
+        print("PASS target filtering, test exclusions, inline private test")
+        # std path and std doc use same resolver.
+        std = r/"std"
+        stdmod=put(std/"encoding"/"sample.qi",body)
+        put(entry,'import "std/encoding/sample"\nfun main(): void { println(itoa(sample.answer())) }\n')
+        run("check","--std-root",std,entry)
+        assert run("doc","--std-root",std,"std/encoding/sample") == doc
+        (std/"encoding"/"sample").mkdir()
+        run("check","--std-root",std,entry,code="E0505")
+        run("doc","--std-root",std,"std/encoding/sample",code="E0505")
+        (std/"encoding"/"sample").rmdir()
+        stdmod.unlink()
+        run("check","--std-root",std,entry,code="E0502")
+        print("PASS std module and doc shared selection, no fallback")
+        # GitHub manifests resolve cached repositories (no fetch).
+        rev="1"*40
+        repo="github.com/example/repo"
+        put(app/"qi.json",json.dumps({"deps":{"remote":{"repo":repo,"rev":rev}}}))
+        cache=app/".qi"/"pkg"/(repo+"@"+rev)
+        put(cache/"root.qi",'pub fun answer(): i64 { ret 42 }\n')
+        put(cache/"sub.qi",body)
+        put(entry,'import "remote/sub"\nfun main(): void { println(itoa(sub.answer())) }\n')
+        build_native(entry,r,"42")
+        (cache/"sub").mkdir()
+        run("check",entry,code="E0505",contains="ambiguous module")
+        (cache/"sub").rmdir()
+        put(app/"remote"/"sub.qi",body)
+        run("check",entry,code="E0505",contains="local module")
+        put(entry,'import "./remote/sub"\nfun main(): void { println(itoa(sub.answer())) }\n')
+        build_native(entry,r,"42")
+        put(entry,'import "remote"\nfun main(): void { println(itoa(remote.answer())) }\n')
+        # A bare dependency root is a directory containing every immediate .qi.
+        (cache/"sub.qi").unlink()
+        (app/"remote"/"sub.qi").unlink()
+        (app/"remote").rmdir()
+        build_native(entry,r,"42")
+        put(cache/".qi-incomplete","incomplete")
+        run("check",entry,code="E0502",contains="fetch incomplete")
+        print("PASS GitHub cached file submodules, collisions, explicit local, root directory, incomplete fetch")
+    print("PASS file modules")
+
+if __name__=="__main__":
+    main()

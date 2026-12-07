@@ -83,7 +83,7 @@ def main() -> None:
         (alpha/'qi.json').unlink()
         put(alpha/'main.qi','import "helper"\npub fun answer(): i64 { ret helper.number() }\n')
         put(app/'helper'/'helper.qi','pub fun number(): i64 { ret 999 }\n')
-        run('check',main_qi,ok=False,message='imported package directory not found')
+        run('check',main_qi,ok=False,message='imported module not found')
         put(alpha/'helper'/'helper.qi','pub fun number(): i64 { ret 69 }\n')
         run('check',main_qi)
         print('PASS local package import inside dependency confined to its own repo')

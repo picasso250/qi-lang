@@ -223,6 +223,30 @@ fun list_qi_files_in_dir(dir: str, include_tests: i64, target: str): str[] {
     sort_strs(out)
     ret out
 }
+# A logical module path has either a directory or a single .qi file.
+# Test for both before choosing; an empty or target-incompatible directory
+# still conflicts with a file of the same logical name.
+fun module_kind(path: str): i64 {
+    let kind = os_is_dir(path)
+    let source = path + ".qi"
+    if file_exists(source) == 1 && os_is_dir(source) == 0 { kind += 2 }
+    ret kind
+}
+fun module_source(bag: DiagBag, path: str, kind: i64, imp: AstImport): str {
+    if kind == 1 { ret path }
+    if kind == 2 { ret path + ".qi" }
+    let d = diag_new("E0502", imp.file, imp.line, imp.col)
+    if kind == 3 {
+        d.code = "E0505"
+        diag_msg(d, imp.end_col, "ambiguous module '" + imp.path + "': both '" + path + "/' and '" + path + ".qi' exist")
+        diag_detail(d, "one module representation", imp.path, "remove or rename one of the two module sources")
+    } else {
+        diag_msg(d, imp.end_col, "imported module not found: '" + imp.path + "'")
+        diag_detail(d, "directory or .qi file", imp.path, "check the module path (for std/ imports, use --std-root if installed separately)")
+    }
+    diag_push(bag, d)
+    ret ""
+}
 # Import paths rooted at std/ never search or fall back to user folders.
 fun std_import_path_valid(path: str): i64 {
     if path.len <= 4 {
@@ -995,18 +1019,24 @@ type PkgLoader {
     deps: QiDep[]
     dep_roots: str[]
     pkg_cache: str
-    pkg_dirs: str[]
+    cwd: str
+    file_keys: str[]
+    pkg_paths: str[]
     pkg_ids: str[]
     pkg_syms: str[]
     pkg_states: i64[]
-    stack_dirs: str[]
+    stack_paths: str[]
     stack_ids: str[]
 }
 fun make_pkg_loader(bag: DiagBag, root_dir: str, options: DriverOptions): PkgLoader {
     let project_dir = qi_project_root(root_dir)
     let cache = qi_dep_cache_root(project_dir)
     if options.pkg_cache.len > 0 { cache = options.pkg_cache }
+    let cwd = __os_cwd()
+    if cwd.len <= 0 { cwd = "." }
     ret PkgLoader {
+        cwd: path_normalize(cwd),
+        file_keys: [],
         out: ast_program(),
         bag: bag,
         root_dir: path_normalize(root_dir),
@@ -1017,11 +1047,11 @@ fun make_pkg_loader(bag: DiagBag, root_dir: str, options: DriverOptions): PkgLoa
         deps: qi_read_deps(project_dir),
         dep_roots: [project_dir],
         pkg_cache: cache,
-        pkg_dirs: [],
+        pkg_paths: [],
         pkg_ids: [],
         pkg_syms: [],
         pkg_states: [],
-        stack_dirs: [],
+        stack_paths: [],
         stack_ids: [],
     }
 }
@@ -1062,20 +1092,30 @@ fun qi_register_scope(loader: PkgLoader, dir: str): i64 {
     push(loader.dep_roots, dir)
     ret 0
 }
-fun pkg_find_dir(loader: PkgLoader, norm_dir: str): i64 {
+fun pkg_find_path(loader: PkgLoader, key: str): i64 {
     let i = 0
-    for i < loader.pkg_dirs.len {
-        if path_key_eq(loader.pkg_dirs.data[i], norm_dir) == 1 {
+    for i < loader.pkg_paths.len {
+        if path_key_eq(loader.pkg_paths.data[i], key) == 1 {
             ret i
         }
         i = i + 1
     }
     ret 0 - 1
 }
-fun pkg_register_file(out: AstProgram, file: str, pkg_id: str): i64 {
-    let fp = AstFilePkg { file: file, pkg: pkg_id }
-    push(out.file_pkgs, fp)
-    ret 0
+fun pkg_register_file(loader: PkgLoader, file: str, pkg_id: str): bool {
+    let key = path_join(loader.cwd, file)
+    for prior in loader.file_keys {
+        if path_key_eq(prior, key) == 1 {
+            let d = diag_new("E0505", file, 1, 1)
+            diag_msg(d, 1, "source file belongs to more than one module or was supplied twice: '" + file + "'")
+            diag_detail(d, "one module per source file", file, "build the entry file instead of its containing directory, or move the imported module outside the directory module")
+            diag_push(loader.bag, d)
+            ret false
+        }
+    }
+    push(loader.file_keys, key)
+    push(loader.out.file_pkgs, AstFilePkg { file: file, pkg: pkg_id })
+    ret true
 }
 fun pkg_tag_ast(ast: AstProgram, pkg_id: str, pkg_sym: str): i64 {
     for g in ast.globals {
@@ -1134,8 +1174,8 @@ fun pkg_cycle_chain(loader: PkgLoader, target_dir: str): str {
     let buf: list[u8] = []
     let started = 0
     let i = 0
-    for i < loader.stack_dirs.len {
-        if path_key_eq(loader.stack_dirs.data[i], target_dir) == 1 {
+    for i < loader.stack_paths.len {
+        if path_key_eq(loader.stack_paths.data[i], target_dir) == 1 {
             started = 1
         }
         if started == 1 {
@@ -1151,7 +1191,7 @@ fun pkg_cycle_chain(loader: PkgLoader, target_dir: str): str {
         i = i + 1
     }
     let end_lbl = target_dir
-    let idx = pkg_find_dir(loader, target_dir)
+    let idx = pkg_find_path(loader, target_dir)
     if idx >= 0 {
         end_lbl = loader.pkg_ids.data[idx]
         if end_lbl.len == 0 {
@@ -1162,11 +1202,14 @@ fun pkg_cycle_chain(loader: PkgLoader, target_dir: str): str {
     extend(buf, end_lbl)
     ret str_new(buf.data, buf.len)
 }
-fun pkg_load_imported_dir(loader: PkgLoader, norm_dir: str, imp: AstImport): str {
-    let existing = pkg_find_dir(loader, norm_dir)
+fun pkg_load_imported_module(loader: PkgLoader, path: str, kind: i64, imp: AstImport): str {
+    let source = module_source(loader.bag, path, kind, imp)
+    if source.len == 0 { ret "" }
+    let key = path_join(loader.cwd, source)
+    let existing = pkg_find_path(loader, key)
     if existing >= 0 {
         if loader.pkg_states.data[existing] == 1 {
-            let chain = pkg_cycle_chain(loader, norm_dir)
+            let chain = pkg_cycle_chain(loader, key)
             let d = diag_new("E0501", imp.file, imp.line, imp.col)
             diag_msg(d, imp.end_col, "cyclic import detected: " + chain)
             diag_detail(d, "acyclic package graph", chain, "break the circular import between these packages")
@@ -1175,30 +1218,38 @@ fun pkg_load_imported_dir(loader: PkgLoader, norm_dir: str, imp: AstImport): str
         }
         ret loader.pkg_ids.data[existing]
     }
-    let files = list_qi_files_in_dir(norm_dir, 0, loader.target)
+    let files: list[str] = []
+    if kind == 1 {
+        files = list_qi_files_in_dir(source, 0, loader.target)
+    } else if qi_file_for_target(source, loader.target) == 1 && qi_file_is_test(source) == 0 {
+        push(files, source)
+    }
     if files.len == 0 {
         let d = diag_new("E0502", imp.file, imp.line, imp.col)
         diag_msg(d, imp.end_col, "imported package '" + imp.path + "' contains no .qi files for target " + loader.target)
         diag_push(loader.bag, d)
         ret ""
     }
-    let idx = loader.pkg_dirs.len
-    let pkg_id = sanitize_pkg_id(norm_dir, loader.root_dir)
+    let idx = loader.pkg_paths.len
+    let pkg_id = sanitize_pkg_id(path_join(loader.cwd, path), path_join(loader.cwd, loader.root_dir))
     if pkg_id.len == 0 || pkg_id == "." {
         pkg_id = "pkg" + itoa(idx)
     }
     let pkg_sym = "$p" + itoa(idx) + "$"
-    push(loader.pkg_dirs, norm_dir)
+    push(loader.pkg_paths, key)
     push(loader.pkg_ids, pkg_id)
     push(loader.pkg_syms, pkg_sym)
     push(loader.pkg_states, 1)
-    push(loader.stack_dirs, norm_dir)
+    push(loader.stack_paths, key)
     push(loader.stack_ids, pkg_id)
     let pending_imports: list[AstImport] = []
     let i = 0
     for i < files.len {
         let fpath = files.data[i]
-        pkg_register_file(loader.out, fpath, pkg_id)
+        if !pkg_register_file(loader, fpath, pkg_id) {
+            i += 1
+            continue
+        }
         let ast = parse_file_diags(fpath, loader.bag)
         pkg_tag_ast(ast, pkg_id, pkg_sym)
         ast.tests = []
@@ -1212,7 +1263,7 @@ fun pkg_load_imported_dir(loader: PkgLoader, norm_dir: str, imp: AstImport): str
     }
     pkg_process_imports(loader, pending_imports)
     loader.pkg_states.data[idx] = 2
-    loader.stack_dirs.len = loader.stack_dirs.len - 1
+    loader.stack_paths.len = loader.stack_paths.len - 1
     loader.stack_ids.len = loader.stack_ids.len - 1
     ret pkg_id
 }
@@ -1249,7 +1300,7 @@ fun pkg_process_imports(loader: PkgLoader, imps: AstImport[]): i64 {
             } else {
                 let scope = qi_scope_for_file(loader, imp.file)
                 cand = path_join(path_dirname(imp.file), imp.path)
-                if os_is_dir(cand) == 0 {
+                if module_kind(cand) == 0 {
                     let local_root = scope
                     if path_key_eq(scope, loader.project_dir) == 1 { local_root = loader.root_dir }
                     cand = path_join(local_root, imp.path)
@@ -1258,10 +1309,10 @@ fun pkg_process_imports(loader: PkgLoader, imps: AstImport[]): i64 {
                 if !explicit_local {
                     match qi_dep_lookup(loader.deps, scope, imp.path) {
                         some(dep) => {
-                            if os_is_dir(cand) == 1 {
+                            if module_kind(cand) != 0 {
                                 let d = diag_new("E0505", imp.file, imp.line, imp.col)
-                                diag_msg(d, imp.end_col, "ambiguous import '" + imp.path + "': both local directory and qi.json dependency '" + dep.alias + "' exist")
-                                diag_detail(d, "unambiguous import", imp.path, "use './" + imp.path + "' for local, or rename/remove the conflicting directory")
+                                diag_msg(d, imp.end_col, "ambiguous import '" + imp.path + "': both local module and qi.json dependency '" + dep.alias + "' exist")
+                                diag_detail(d, "unambiguous import", imp.path, "use './" + imp.path + "' for local, or rename/remove the conflicting module")
                                 diag_push(loader.bag, d)
                                 invalid_std = 1
                             } else {
@@ -1280,7 +1331,7 @@ fun pkg_process_imports(loader: PkgLoader, imps: AstImport[]): i64 {
                                         diag_msg(d, imp.end_col, "dependency fetch incomplete for '" + dep.alias + "'; rerun qi fetch")
                                         diag_push(loader.bag, d)
                                         invalid_std = 1
-                                    } else if os_is_dir(cand) == 0 {
+                                    } else if os_is_dir(root) == 0 || module_kind(cand) == 0 {
                                         let d = diag_new("E0502", imp.file, imp.line, imp.col)
                                         diag_msg(d, imp.end_col, "missing cached dependency '" + dep.alias + "' (" + dep.repo + "@" + dep.rev + ")")
                                         diag_detail(d, "offline source cache", cand, "populate .qi/pkg or pass --pkg-cache PATH; compilation never downloads")
@@ -1297,17 +1348,10 @@ fun pkg_process_imports(loader: PkgLoader, imps: AstImport[]): i64 {
                 }
             }
             if invalid_std == 0 {
-                if os_is_dir(cand) == 0 {
-                    let d = diag_new("E0502", imp.file, imp.line, imp.col)
-                    diag_msg(d, imp.end_col, "imported package directory not found: '" + imp.path + "'")
-                    diag_detail(d, "directory containing .qi files", imp.path, "check the package path (for std/ imports, use --std-root if the library is installed separately)")
-                    diag_push(loader.bag, d)
-                } else {
-                    let target_pkg = pkg_load_imported_dir(loader, cand, imp)
-                    if target_pkg.len > 0 {
-                        imp.target_pkg = target_pkg
-                        push(loader.out.imports, imp)
-                    }
+                let target_pkg = pkg_load_imported_module(loader, cand, module_kind(cand), imp)
+                if target_pkg.len > 0 {
+                    imp.target_pkg = target_pkg
+                    push(loader.out.imports, imp)
                 }
             }
         }
@@ -1340,17 +1384,24 @@ fun load_program_packages(inputs: str[], options: DriverOptions, bag: DiagBag): 
         }
     }
     let loader = make_pkg_loader(bag, root_dir, options)
-    push(loader.pkg_dirs, loader.root_dir)
+    let root_key = path_join(loader.cwd, loader.root_dir)
+    if root_is_dir == 0 && root_files.len == 1 {
+        root_key = path_join(loader.cwd, root_files[0])
+    }
+    push(loader.pkg_paths, root_key)
     push(loader.pkg_ids, "")
     push(loader.pkg_syms, "")
     push(loader.pkg_states, 1)
-    push(loader.stack_dirs, loader.root_dir)
+    push(loader.stack_paths, root_key)
     push(loader.stack_ids, "")
     let root_imports: list[AstImport] = []
     let i = 0
     for i < root_files.len {
         let fpath = root_files.data[i]
-        pkg_register_file(loader.out, fpath, "")
+        if !pkg_register_file(loader, fpath, "") {
+            i += 1
+            continue
+        }
         let ast = parse_file_diags(fpath, bag)
         let is_main = 0
         if root_is_dir == 1 || i == 0 {
@@ -1366,7 +1417,7 @@ fun load_program_packages(inputs: str[], options: DriverOptions, bag: DiagBag): 
     }
     pkg_process_imports(loader, root_imports)
     loader.pkg_states.data[0] = 2
-    loader.stack_dirs.len = 0
+    loader.stack_paths.len = 0
     loader.stack_ids.len = 0
     ret loader.out
 }
@@ -1567,7 +1618,7 @@ fun link_float_text(ast: AstProgram, bag: DiagBag): i64 {
     diag_register_source(bag, file, text)
     let rt = parse_program(make_parser_diags(lex_with_diags(text, file, bag), file, bag))
     pkg_tag_ast(rt, "$float", "$float$")
-    pkg_register_file(rt, file, "$float")
+    push(rt.file_pkgs, AstFilePkg { file: file, pkg: "$float" })
     sema_check_program(rt, bag, 0)
     let i = 0
     for i < rt.funcs.len {
@@ -1813,8 +1864,19 @@ fun main(): void {
             if std_import_path_valid(path) == 0 {
                 die_driver("doc: invalid std package path: " + path)
             }
-            options.inputs[0] = path_join(options.std_root, str_new(path.data + 4, path.len - 4))
+            path = path_join(options.std_root, str_new(path.data + 4, path.len - 4))
         }
+        if str_ends_with(path, ".qi") == 0 {
+            path = path_normalize(path)
+            let imp = AstImport { path: options.inputs[0], alias: "", target_pkg: "", file: options.inputs[0], line: 1, col: 1, end_col: 1 }
+            let kind = module_kind(path)
+            path = module_source(bag, path, kind, imp)
+            if path.len == 0 { print_diags_and_exit(bag, options.error_format) }
+            if kind == 2 && (qi_file_for_target(path, options.target) == 0 || qi_file_is_test(path) == 1) {
+                die_driver("doc: module has no source for target " + options.target)
+            }
+        }
+        options.inputs[0] = path
     }
     let ast = load_program_packages(options.inputs, options, bag)
     if options.mode == "doc" {

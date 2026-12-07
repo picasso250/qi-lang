@@ -46,7 +46,7 @@ qi fetch [--pkg-cache PATH]
 
 ## Packages, `std/` & Builtins
 
-- Folder-as-package; export with `pub`. `import "rel/dir"` or `import "std/pkg"` (imports may appear anywhere at file scope; `qi fmt` hoists them). Target files `*_windows.qi` / `*_linux.qi` auto-select by `--target`.
+- Modules: extensionless `import "path/name"` resolves either `path/name.qi` or directory `path/name/` (both exist = error); same rule for std and cached dependency submodules. Directory modules own their immediate selected .qi files; a source cannot belong to two modules. Export with `pub`. Imports may appear anywhere at file scope; `qi fmt` hoists them. Target files `*_windows.qi` / `*_linux.qi` auto-select by `--target`.
 - Shipped `std/` packages (use **`qi doc std/<pkg>`** for exact signatures):
   `std/fs`, `std/path`, `std/io`, `std/os`, `std/gc`, `std/bytes`, `std/strings`, `std/time`, `std/net`, `std/process`, `std/flag`, `std/sort`, `std/encoding/json`, `std/encoding/csv`, `std/encoding/base64`, `std/encoding/utf16`, `std/encoding/binary`, `std/compress/flate`, `std/compress/gzip`, `std/archive/zip`, `std/archive/tar`, `std/hash/sha256`, `std/hash/crc32`, `std/ffi`.
 - Key OS/CLI rules: process args come from `os.args(): list[str]` (e.g. `flag_set.parse(os.args()[1..])`; there is no global `argv`). Subprocess stdout capture is platform-explicit: Linux `os.capture_argv(exe, argv, max_bytes, timeout_ms)` vs Windows `os.capture_command_line(exe, cmdline, max_bytes, timeout_ms)` (both return `!os.Captured` with `stdout`/`exit_code`). Prefer `std/fs` over legacy `read_file`/`os_list_dir`.

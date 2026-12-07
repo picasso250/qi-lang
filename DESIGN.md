@@ -17,7 +17,7 @@
 2. **编译期即裁判（Verifier-First）**
    彻底移除 `null`，用带负载的 `enum`（Tagged Union）+ 穷尽 `match` 在编译期堵死空指针与漏判错误。
 3. **高局部性（Locality）**
-   目录即包（Folder-as-Package），显式 `import` 与 `pub` 可见性，避免 AI 为改一个文件不得不把全仓库塞进上下文。
+   单文件或目录均可作为包，显式 `import` 与 `pub` 可见性，避免 AI 为改一个文件不得不把全仓库塞进上下文。
 4. **毫秒级自包含反馈闭环（Fast & Self-Contained Feedback）**
    单文件原生编译器，内置汇编器与 PE/ELF 输出，默认 `qi check` 通过即输出极简 `OK`（退出码 `0`），报错即以**高密度自包含文本**一次性输出全部独立错误（原样源码行 + `at:` 精确出错片段 + 关联类型/函数/枚举 `def:` 声明 + `hint`，摒弃对 BPE 分词器不友好的二维空格 `^^^` 对齐），让 AI 无需额外 `read_file`/`rg` 即可一轮修净；同时保留 `--error-format=json` 供外部脚本/工具按需接入。
 5. **低语料税 + 自回归友好（Minimal Orthogonal Core & Progressive Commitment）**
@@ -164,11 +164,11 @@ fun describe(e: Expr): str {
 - 循环：`for cond { ... }`、整数半开区间 `for i in 0..n { ... }` 与集合遍历 `for x in collection`（`list[T]` / `view[T]` / `str`），支持 `break` / `continue`；`in` 为上下文词，不是词法关键字。
 - 突破 `yi-lang` 的 4 参数限制，支持任意数量函数参数（Windows x64 / System V 统一内部调用约定，外部 FFI 边界按目标 OS ABI 适配）。
 
-### 3.6 模块与可见性（Folder-as-Package）
+### 3.6 模块与可见性（文件或目录）
 
-- **目录即包**：同一目录下的所有 `.qi` 文件共享同一包命名空间；禁止循环依赖。
+- **一种模块，两种物理形式**：无扩展名的 `import "path/name"` 查找 `path/name.qi` 或 `path/name/`；两者同时存在报 E0505，不存在报 E0502。目录模块仍包含其直接子文件中符合目标平台的非测试源码；一个源文件不能同时属于两个模块。单文件入口使用 `qi build main.qi`；构建目录仍按目录模块的成员规则，不自动剔除已导入的文件。禁止循环依赖。
 - **显式导出**：默认包内私有，加 `pub` 对外可见（比 Go 首字母大小写规则更显式、无歧义）。
-- **显式导入**（默认直接用目录末段作包名；仅在引入两个同名目录冲突时使用 `as` 消歧，不鼓励为省字做无意义缩写）：
+- **显式导入**（默认直接用逻辑路径末段作包名；仅在引入两个同名模块冲突时使用 `as` 消歧，不鼓励为省字做无意义缩写）：
   ```qi
   import "std/fs"
   import "lexer"
@@ -183,7 +183,7 @@ fun describe(e: Expr): str {
 #### 第三方源码包：`qi.json`（M11，离线解析已实现）
 
 - `import "std/net"` 始终是随附标准库；`import "./local"` / `import "../lib"` 是显式本地路径。
-- 其他裸路径保持已有本地目录导入语义；**仅在该作用域的 `qi.json` 中有相同短名登记**时才解析为外部依赖。若本地目录也存在，报 `E0505`，不设静默覆盖优先级。明确使用 `./local` 可选择本地。
+- 其他裸路径保持已有本地查找顺序；**仅在该作用域的 `qi.json` 中有相同短名登记**时才解析为外部依赖。若本地模块也存在，报 `E0505`，不设静默覆盖优先级。明确使用 `./local` 可选择本地。依赖仓库根仍为缓存目录，子模块同样支持单文件或目录。
 - 项目根 `qi.json` 是严格 JSON，只允许 `deps` 映射，每项仅允许 `repo` 与 `rev`：
   ```json
   {"deps":{"http":{"repo":"github.com/example/qi-http","rev":"0123456789abcdef0123456789abcdef01234567"}}}
