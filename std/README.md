@@ -414,7 +414,9 @@ Raw RFC 1951 DEFLATE (no zlib/gzip headers or preset dictionary).
   streaming API.
 - `decompress(data: view[u8], max_output: i64): !list[u8]`: accepts stored,
   fixed and dynamic blocks; uses up to 9-bit Huffman prefix tables with a
-  canonical fallback for longer codes; checks trees, back-references, truncation,
+  canonical fallback for longer codes. Long LZ77 matches use bulk extension
+  of existing history and double the available periodic prefix as needed.
+  Checks trees, back-references, truncation,
   and output limit. Rejects trailing bytes; ignores padding bits in the last
   byte. Empty uncompressed data is valid; empty encoded input is not.
 - `decompress_prefix(data, max_output): !Decoded`: returns bytes and

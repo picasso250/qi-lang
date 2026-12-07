@@ -29,6 +29,54 @@ def corpus():
     return samples
 
 
+def match_fixture(distances, lengths):
+    # Hand-encode a fixed-Huffman block, including deliberately overlapping
+    # matches which a normal encoder might choose not to emit.
+    acc = 0
+    count = 0
+    def put(value, width):
+        nonlocal acc, count
+        acc |= value << count
+        count += width
+    def reverse(value, width):
+        return int(f"{value:0{width}b}"[::-1], 2)
+    def lit(sym):
+        if sym < 144:
+            code, width = sym + 48, 8
+        elif sym < 256:
+            code, width = sym - 144 + 400, 9
+        elif sym < 280:
+            code, width = sym - 256, 7
+        else:
+            code, width = sym - 280 + 192, 8
+        put(reverse(code, width), width)
+    bases = [3,4,5,6,7,8,9,10,11,13,15,17,19,23,27,31,35,43,51,59,67,83,99,115,131,163,195,227,258]
+    extras = [0]*8 + [1]*4 + [2]*4 + [3]*4 + [4]*4 + [5]*4 + [0]
+    put(3, 3)
+    want = bytearray(random.Random(258).randbytes(max(distances)))
+    for b in want:
+        lit(b)
+    for distance in distances:
+        for length in lengths:
+            idx = max(i for i,b in enumerate(bases) if b <= length)
+            lit(257 + idx)
+            put(length - bases[idx], extras[idx])
+            ds = 0
+            for i in range(30):
+                extra = 0 if i < 4 else i//2 - 1
+                base = i+1 if i < 4 else ((2+(i&1)) << extra)+1
+                if base <= distance:
+                    ds, db, de = i, base, extra
+            put(reverse(ds,5),5)
+            put(distance-db,de)
+            for _ in range(length):
+                want.append(want[-distance])
+    lit(256)
+    packed = acc.to_bytes((count+7)//8, "little")
+    assert zlib.decompress(packed,-15) == want
+    return packed, bytes(want)
+
+
 def guest_program():
     rng = random.Random(66)
     vectors = [b"", b"abc", bytes(range(256)), b"abcde"*2000,
@@ -51,6 +99,8 @@ def guest_program():
             continue
         for level, strategy in [(0,zlib.Z_DEFAULT_STRATEGY),(6,zlib.Z_FIXED),(6,zlib.Z_DEFAULT_STRATEGY)]:
             lines.append('    verify("' + base64.b64encode(raw(data,level,strategy)).decode() + '", "' + base64.b64encode(data).decode() + '")')
+    packed, want = match_fixture([1,2,3,7,8,15,16,31,32,33], [3,7,8,9,16,33,257,258])
+    lines.append('    verify("' + base64.b64encode(packed).decode() + '", "' + base64.b64encode(want).decode() + '")')
     lines += ['    let large = list_fill(70000, u8(65))',
               '    let zipped = flate.compress(large[..])',
               '    assert(zipped.len < 1000)',
@@ -104,6 +154,12 @@ def main():
                 assert decode(encoded,len(data)) == (len(encoded),data), (len(data),level,strategy)
                 count+=1
         assert kinds=={0,1,2},kinds
+        distances = [1,2,3,4,7,8,9,15,16,17,31,32,33,63,64,65,127,128,129,257,258,32768]
+        lengths = [3,4,7,8,9,15,16,17,31,32,33,63,64,65,127,128,129,257,258]
+        packed, want = match_fixture(distances, lengths)
+        assert decode(packed,len(want)) == (len(packed),want)
+        assert decode(packed,len(want)-1).startswith(b"ERR:")
+        print(f"PASS LZ77: {len(distances)*len(lengths)} crafted matches; overlap, short/bulk boundary, max distance and output limit")
         # Construct a legal fixed block with the maximum distance (32768).
         # An initial stored block supplies the full history. The last block
         # references its first three bytes.

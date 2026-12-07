@@ -206,6 +206,21 @@ fun room(out: list[u8], n: i64, limit: i64): !void {
     if n > limit - out.len { err Error.LimitExceeded }
     ret
 }
+# The first segment is already in history. Each subsequent segment
+# can reuse the periodic bytes just appended, doubling the available
+# prefix without reading beyond the current logical output.
+fun copy_match(out: list[u8], length: i64, distance: i64): void {
+    let start = out.len - distance
+    let remaining = length
+    let available = distance
+    for remaining > 0 {
+        let n = remaining
+        if n > available { n = available }
+        extend(out, out[start..start + n])
+        remaining -= n
+        available += n
+    }
+}
 fun inflate_block(b: Bits, t: Trees, table: Lengths, out: list[u8], limit: i64): !void {
     for true {
         let s = symbol(b, t.lit)?
@@ -223,7 +238,12 @@ fun inflate_block(b: Bits, t: Trees, table: Lengths, out: list[u8], limit: i64):
             let distance = distance_base(ds) + take(b, distance_extra(ds))?
             if distance > out.len { err Error.InvalidDistance }
             room(out, length, limit)?
-            for i in 0..length { push(out, out[out.len - distance]) }
+            # Short matches cost less than allocating a view descriptor.
+            if length < 8 {
+                for i in 0..length { push(out, out[out.len - distance]) }
+            } else {
+                copy_match(out, length, distance)
+            }
         }
     }
 }
