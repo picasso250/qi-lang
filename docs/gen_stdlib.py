@@ -1,0 +1,523 @@
+#!/usr/bin/env python3
+"""Generate docs/stdlib.html directly from `qi doc` across all shipped std/ packages."""
+from __future__ import annotations
+
+from html import escape
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+QI = ROOT / "build" / ("qi.exe" if sys.platform.startswith("win") else "qi")
+OUT = ROOT / "docs" / "stdlib.html"
+GH_BASE = "https://github.com/picasso250/qi-lang/tree/master/"
+
+# (group_title, [(pkg_path, short_label, tagline, note)])
+GROUPS = [
+    ("系统与运行时", [
+        ("std/fs", "fs", "持久文件句柄与目录操作", "支持 File 持久句柄（open/read/write/seek/truncate/sync/close）以及 read_all、write_all、append、list_names、stat、rename。"),
+        ("std/path", "path", "目标平台词法路径处理", "纯词法操作（clean/join/dir/base/ext/is_absolute），不访问文件系统或解析符号链接。"),
+        ("std/io", "io", "同步字节流 Reader / Writer", "基于一等函数值的流适配器（内存、文件、TCP、stdin），支持 read_into、read_exact、read_all、write_all 与 copy。"),
+        ("std/os", "os", "进程、环境与子进程捕获", "提供 platform、pid、args、getenv、cwd、chdir、mkdir、sleep_ms、stdin，以及显式区分平台的 capture_argv / capture_command_line。"),
+        ("std/process", "process", "可轮询子进程管理", "非阻塞轮询子进程生命周期：spawn、try_wait、kill 与 close。"),
+        ("std/gc", "gc", "显式 GC 控制与堆指标", "显式触发回收 collect()、单布尔开关 set_auto(bool): bool（配合 defer 恢复）以及堆计数器快照 stats()。"),
+        ("std/ffi", "ffi", "同步 C / Win32 字符串边界", "显式构造 NUL 结尾字节缓冲 cstr(str)，拒绝嵌入 NUL 字节。"),
+    ]),
+    ("数据与工具", [
+        ("std/bytes", "bytes", "纯 Qi 可增长字节缓冲区", "轻量 growable Buffer，支持 append(view[u8])、append_byte、to_text、snapshot、clear。"),
+        ("std/strings", "strings", "字节序比较与 ASCII 大小写", "提供三路字节比较 compare 以及无区域设置的 lower_ascii / upper_ascii。"),
+        ("std/time", "time", "UTC 毫秒时钟与 RFC 3339", "唯一规范墙上时钟 now_ms()，以及有界公元 0001..9999 年 RFC 3339 解析与格式化。"),
+        ("std/sort", "sort", "原地堆排序（泛型 + 常用特化）", "O(n log n) 最坏复杂度、O(1) 额外空间、零递归：by[T](xs, less)（bool 比较器）、i64s 与 strs。"),
+        ("std/flag", "flag", "无全局状态命令行参数解析", "先注册 .bool / .i64 / .str，再 .parse(os.args()[1..]) 或 .parse_or_exit，无反射与隐藏全局状态。"),
+    ]),
+    ("网络", [
+        ("std/net", "net", "同步阻塞 IPv4 TCP", "Windows 直连 ws2_32.dll，Linux 走零 libc 原生 syscall；写接口统一接收 view[u8]。"),
+    ]),
+    ("编码与哈希", [
+        ("std/encoding/json", "json", "RFC 8259 JSON 解析与生成", "严格 UTF-8、无尾随内容、深度限制、保留原始数字文本，带精确行/列/偏移错误定位。"),
+        ("std/encoding/csv", "csv", "RFC 4180 CSV 读写", "严格引号转义与行/列错误定位，支持 parse 与 stringify。"),
+        ("std/encoding/base64", "base64", "RFC 4648 严格标准 Base64", "拒绝非规范尾位，encode 统一接收 view[u8]，提供 decode 与 decode_text。"),
+        ("std/encoding/binary", "binary", "显式大小端定长整数编解码", "显式 _le / _be 读写 u16 / u32 / i64，所有读取接收 view[u8] 并做边界检查。"),
+        ("std/hash/sha256", "sha256", "FIPS 180-4 SHA-256（含 SHA-NI）", "启动期 CPUID 自动分发原生 SHA-NI 汇编与纯 Qi 回退，输入统一为 view[u8]。"),
+        ("std/hash/crc32", "crc32", "IEEE CRC-32 / ISO-HDLC", "纯 Qi 256 项查表实现，支持流式 update(crc, view[u8]) 与单次 checksum(view[u8])。"),
+    ]),
+    ("压缩与归档", [
+        ("std/compress/flate", "flate", "RFC 1951 原始 DEFLATE", "9-bit 前缀表 + 批量 LZ77 解码，强制 max_output 上界防解压炸弹。"),
+        ("std/compress/gzip", "gzip", "RFC 1952 Gzip 封装与校验", "确定性单成员压缩与带 CRC32 / ISIZE 校验的有界解码。"),
+        ("std/archive/zip", "zip", "内存 ZIP 打包与有界解包", "支持 stored/DEFLATE、严格相对路径校验、防目录穿越与总输出/条目数上界。"),
+        ("std/archive/tar", "tar", "内存 POSIX ustar 归档", "与 zip 对称的 Entry / pack / unpack 接口，可与 std/compress/gzip 组合出 .tar.gz。"),
+    ]),
+]
+
+KW = {"pub", "fun", "type", "enum", "let", "ret", "err", "if", "else", "for", "match", "defer", "true", "false"}
+TY = {"bool", "i64", "u8", "f32", "f64", "str", "void", "error", "list", "view", "map", "option", "result"}
+TOK_RE = re.compile(r'("(?:\\.|[^"\\])*")|(\b[A-Za-z_][A-Za-z0-9_]*\b)')
+
+
+def highlight_qi(src: str) -> str:
+    out = []
+    pos = 0
+    for m in TOK_RE.finditer(src):
+        if m.start() > pos:
+            out.append(escape(src[pos:m.start()]))
+        if m.group(1):
+            out.append(f'<span class="st">{escape(m.group(1))}</span>')
+        else:
+            w = m.group(2)
+            if w in KW:
+                out.append(f'<span class="kw">{w}</span>')
+            elif w in TY or (w[0].isupper() and any(c.islower() for c in w)):
+                out.append(f'<span class="ty">{w}</span>')
+            elif m.end() < len(src) and src[m.end()] == "(":
+                out.append(f'<span class="fn">{w}</span>')
+            else:
+                out.append(escape(w))
+        pos = m.end()
+    if pos < len(src):
+        out.append(escape(src[pos:]))
+    return "".join(out)
+
+
+def split_blocks(doc_text: str) -> list[str]:
+    """Split `qi doc` output into logical top-level declaration blocks."""
+    blocks: list[str] = []
+    cur: list[str] = []
+    depth = 0
+    for line in doc_text.splitlines():
+        if not line.strip():
+            if cur and depth == 0:
+                blocks.append("\n".join(cur))
+                cur = []
+            continue
+        cur.append(line)
+        depth += line.count("{") - line.count("}")
+        if depth <= 0 and not line.strip().endswith("{"):
+            blocks.append("\n".join(cur))
+            cur = []
+            depth = 0
+    if cur:
+        blocks.append("\n".join(cur))
+    return blocks
+
+
+def block_kind_and_name(block: str) -> tuple[str, str]:
+    first = block.splitlines()[0].strip()
+    m = re.match(r"^pub type ([A-Za-z0-9_]+)", first)
+    if m:
+        return "type", m.group(1)
+    m = re.match(r"^pub enum ([A-Za-z0-9_]+)", first)
+    if m:
+        return "enum", m.group(1)
+    m = re.match(r"^pub fun \([^)]*:\s*([A-Za-z0-9_]+)\)\s+([A-Za-z0-9_]+)", first)
+    if m:
+        return "method", f"{m.group(1)}.{m.group(2)}"
+    m = re.match(r"^pub fun ([A-Za-z0-9_]+(?:\[[^\]]+\])?)", first)
+    if m:
+        return "fun", m.group(1)
+    return "decl", first
+
+
+def run_doc(pkg: str, target: str) -> list[str]:
+    proc = subprocess.run(
+        [str(QI), "doc", pkg, "--target", target],
+        cwd=ROOT, capture_output=True, text=True, timeout=30,
+    )
+    if proc.returncode != 0:
+        raise RuntimeError(f"qi doc {pkg} --target {target} failed:\n{proc.stdout}\n{proc.stderr}")
+    return split_blocks(proc.stdout)
+
+
+def merge_target_blocks(win_blocks: list[str], lin_blocks: list[str]) -> list[tuple[str, str]]:
+    """Return list of (block_text, platform_tag) where tag is '', 'windows', or 'linux'."""
+    lin_set = set(lin_blocks)
+    win_set = set(win_blocks)
+    merged: list[tuple[str, str]] = []
+    for b in win_blocks:
+        merged.append((b, "" if b in lin_set else "windows"))
+    for b in lin_blocks:
+        if b not in win_set:
+            merged.append((b, "linux"))
+    return merged
+
+
+def slug(pkg: str) -> str:
+    return pkg.removeprefix("std/").replace("/", "-")
+
+
+def build_html() -> str:
+    if not QI.is_file():
+        raise SystemExit(f"Missing compiler binary: {QI} (run `python build.py` first)")
+
+    nav_parts: list[str] = []
+    page_parts: list[str] = []
+    total_pkgs = 0
+    total_decls = 0
+
+    for group_title, items in GROUPS:
+        nav_parts.append(f'<div class="side-group"><div class="side-label">{escape(group_title)}</div>')
+        for pkg, short, tagline, note in items:
+            total_pkgs += 1
+            pid = slug(pkg)
+            decls = merge_target_blocks(run_doc(pkg, "windows"), run_doc(pkg, "linux"))
+            total_decls += len(decls)
+            active = " active" if total_pkgs == 1 else ""
+            nav_parts.append(
+                f'<a class="pkg-link{active}" data-pkg-link="{pid}" href="#{pid}">'
+                f'<span class="pkg-name">{escape(pkg.removeprefix("std/"))}</span>'
+                f'<span class="pkg-count">{len(decls)}</span></a>'
+            )
+
+            types_html: list[str] = []
+            funs_html: list[str] = []
+            chips_html: list[str] = []
+            for block, plat in decls:
+                kind, name = block_kind_and_name(block)
+                sym_id = f"{pid}--{re.sub(r'[^A-Za-z0-9_.-]+', '-', name)}"
+                plat_badge = f'<span class="plat-badge plat-{plat}">{plat} only</span>' if plat else ""
+                card = (
+                    f'<section class="api" id="{sym_id}" data-symbol="{escape(short + "." + name)}">'
+                    f'<div class="api-head"><span class="kind kind-{kind}">{kind}</span>'
+                    f'<h3><a href="#{sym_id}">{escape(name)}</a></h3>{plat_badge}</div>'
+                    f'<pre class="sig"><code>{highlight_qi(block)}</code></pre>'
+                    f'</section>'
+                )
+                chips_html.append(f'<a class="sym-chip" href="#{sym_id}">{escape(name)}</a>')
+                if kind in ("type", "enum"):
+                    types_html.append(card)
+                else:
+                    funs_html.append(card)
+
+            sections = []
+            if types_html:
+                sections.append(f'<div class="decl-group"><h2>Types &amp; Enums</h2>{"".join(types_html)}</div>')
+            if funs_html:
+                sections.append(f'<div class="decl-group"><h2>Functions &amp; Methods</h2>{"".join(funs_html)}</div>')
+
+            page_parts.append(
+                f'<article class="page{active}" id="{pid}" data-package="{pid}" data-pkg-path="{escape(pkg)}">'
+                f'<div class="page-hero">'
+                f'<div class="eyebrow">PACKAGE · {escape(group_title)}</div>'
+                f'<h1 class="pkg-title">{escape(pkg)} <small>{escape(tagline)}</small></h1>'
+                f'<p class="lead">{escape(note)}</p>'
+                f'<div class="meta-bar">'
+                f'<code class="import-pill">import "{escape(pkg)}"</code>'
+                f'<code class="cli-pill">$ qi doc {escape(pkg)}</code>'
+                f'<a class="src-link" href="{GH_BASE}{escape(pkg)}" target="_blank" rel="noopener">GitHub Source ↗</a>'
+                f'</div>'
+                f'<div class="sym-index">{"".join(chips_html)}</div>'
+                f'</div>'
+                f'{"".join(sections)}'
+                f'</article>'
+            )
+        nav_parts.append("</div>")
+
+    return f"""<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Qi（契）标准库 API 参考：由 qi doc 从当前源码自动提取，覆盖全部 {total_pkgs} 个 std/ 包。">
+  <title>标准库 · Qi Documentation</title>
+  <style>
+    :root {{
+      --paper: #F7F5F0; --paper-2: #EFECE4; --panel: #FDFBF7;
+      --ink: #17171A; --ink-soft: #4B4B52; --ink-muted: #76767F;
+      --seal: #C63B29; --seal-soft: rgba(198, 59, 41, 0.09);
+      --jade: #1F6E58; --jade-soft: rgba(31, 110, 88, 0.11);
+      --line: #DED9CE;
+      --code-bg: #141619; --code-surface: #1C1F24; --code-border: #2A2E36; --code-fg: #E6E8EC;
+      --syn-kw: #FF7B6B; --syn-type: #7DD3FC; --syn-str: #A7F3D0; --syn-fn: #C4B5FD;
+      --serif: "Songti SC", "Noto Serif SC", Georgia, serif;
+      --sans: "PingFang SC", "Microsoft YaHei UI", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --mono: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
+    }}
+    html.dark {{
+      --paper: #111317; --paper-2: #181B21; --panel: #15181D;
+      --ink: #EEF0F4; --ink-soft: #B4BAC6; --ink-muted: #7D8596;
+      --seal: #FF7B6B; --seal-soft: rgba(255, 123, 107, 0.13);
+      --jade: #6EE7B7; --jade-soft: rgba(110, 231, 183, 0.12);
+      --line: #272B35; --code-bg: #0C0E12; --code-surface: #14171D; --code-border: #252A34;
+    }}
+    * {{ box-sizing: border-box; margin: 0; padding: 0; }}
+    html {{ scroll-behavior: smooth; scroll-padding-top: 84px; }}
+    body {{
+      background: var(--paper); color: var(--ink); font: 15px/1.68 var(--sans);
+      -webkit-font-smoothing: antialiased;
+    }}
+    a {{ color: inherit; text-decoration: none; }}
+    .topbar {{
+      position: sticky; top: 0; z-index: 40; height: 64px;
+      background: var(--panel); border-bottom: 1px solid var(--line);
+    }}
+    .top-inner {{
+      max-width: 1380px; height: 100%; margin: 0 auto; padding: 0 24px;
+      display: flex; align-items: center; gap: 20px;
+    }}
+    .brand {{ display: flex; align-items: center; gap: 11px; font-weight: 700; white-space: nowrap; }}
+    .seal {{
+      width: 30px; height: 30px; border: 1.8px solid var(--seal); color: var(--seal);
+      background: var(--seal-soft); border-radius: 5px; display: grid; place-items: center;
+      font: 700 16px var(--serif); transform: rotate(-2deg);
+    }}
+    .brand-name {{ font: 700 17px var(--mono); }}
+    .brand-sub {{ font: 400 12px var(--mono); color: var(--ink-muted); padding-left: 11px; border-left: 1px solid var(--line); }}
+    .search-shell {{ position: relative; flex: 1; max-width: 420px; }}
+    .search {{
+      width: 100%; height: 36px; padding: 0 36px 0 14px; border-radius: 8px;
+      border: 1px solid var(--line); background: var(--paper-2); color: var(--ink);
+      font: 13px var(--sans); outline: 0;
+    }}
+    .search:focus {{ border-color: var(--seal); }}
+    .search-kbd {{
+      position: absolute; right: 10px; top: 8px; font: 11px var(--mono);
+      color: var(--ink-muted); border: 1px solid var(--line); border-radius: 4px; padding: 1px 6px;
+    }}
+    .search-results {{
+      position: absolute; top: 42px; left: 0; right: 0; max-height: 380px; overflow-y: auto;
+      background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+      box-shadow: 0 16px 36px rgba(0,0,0,0.18); padding: 6px; z-index: 60;
+    }}
+    .search-results[hidden] {{ display: none; }}
+    .search-item {{ display: flex; justify-content: space-between; gap: 12px; padding: 9px 12px; border-radius: 7px; font-size: 13px; }}
+    .search-item:hover {{ background: var(--seal-soft); }}
+    .search-item strong {{ font: 600 13px var(--mono); color: var(--ink); }}
+    .search-item span {{ font-size: 12px; color: var(--ink-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }}
+    .search-empty {{ padding: 12px; font-size: 13px; color: var(--ink-muted); }}
+    .top-links {{ display: flex; align-items: center; gap: 18px; margin-left: auto; font-size: 13px; color: var(--ink-soft); white-space: nowrap; }}
+    .top-links a:hover {{ color: var(--seal); }}
+    .theme-btn {{
+      border: 1px solid var(--line); background: var(--paper-2); color: var(--ink);
+      border-radius: 7px; padding: 5px 10px; cursor: pointer; font: 13px var(--mono);
+    }}
+    .layout {{
+      max-width: 1380px; margin: 0 auto; padding: 0 24px;
+      display: grid; grid-template-columns: 256px minmax(0, 1fr); gap: 36px; align-items: start;
+    }}
+    .sidebar {{
+      position: sticky; top: 64px; height: calc(100vh - 64px); overflow-y: auto;
+      padding: 24px 16px 36px 0; border-right: 1px solid var(--line);
+    }}
+    .side-group {{ margin-bottom: 18px; }}
+    .side-label {{
+      font: 700 11px var(--mono); text-transform: uppercase; letter-spacing: 0.08em;
+      color: var(--ink-muted); margin: 0 0 6px 10px;
+    }}
+    .pkg-link {{
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 6px 10px; border-radius: 7px; font: 500 13.5px var(--mono); color: var(--ink-soft);
+    }}
+    .pkg-link:hover {{ background: var(--paper-2); color: var(--ink); }}
+    .pkg-link.active {{ background: var(--seal-soft); color: var(--seal); font-weight: 700; }}
+    .pkg-count {{ font-size: 11px; color: var(--ink-muted); }}
+    .pkg-link.active .pkg-count {{ color: var(--seal); }}
+    .side-foot {{
+      margin-top: 20px; padding: 14px 10px 0; border-top: 1px dashed var(--line);
+      font: 12px/1.7 var(--mono); color: var(--ink-muted);
+    }}
+    main {{ min-width: 0; padding: 32px 0 96px; }}
+    .js-enabled .page {{ display: none; }}
+    .js-enabled .page.active {{ display: block; }}
+    .page-hero {{ padding-bottom: 24px; border-bottom: 1px solid var(--line); margin-bottom: 28px; }}
+    .eyebrow {{ font: 700 11.5px var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--seal); margin-bottom: 8px; }}
+    .pkg-title {{ font: 700 clamp(26px, 3.6vw, 38px)/1.2 var(--mono); letter-spacing: -0.02em; margin-bottom: 10px; }}
+    .pkg-title small {{ font: 500 16px var(--sans); color: var(--ink-muted); margin-left: 10px; }}
+    .lead {{ font-size: 15.5px; color: var(--ink-soft); max-width: 780px; margin-bottom: 16px; }}
+    .meta-bar {{ display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 16px; }}
+    .import-pill, .cli-pill {{
+      font: 12.5px var(--mono); padding: 6px 11px; border-radius: 7px;
+      border: 1px solid var(--line); background: var(--paper-2); color: var(--ink);
+    }}
+    .src-link {{
+      font: 600 12.5px var(--mono); color: var(--jade); padding: 6px 11px;
+      border-radius: 7px; background: var(--jade-soft);
+    }}
+    .src-link:hover {{ text-decoration: underline; }}
+    .sym-index {{ display: flex; flex-wrap: wrap; gap: 6px; }}
+    .sym-chip {{
+      font: 12px var(--mono); padding: 3px 9px; border-radius: 6px;
+      border: 1px solid var(--line); background: var(--panel); color: var(--ink-soft);
+    }}
+    .sym-chip:hover {{ border-color: var(--seal); color: var(--seal); }}
+    .decl-group {{ margin-top: 28px; }}
+    .decl-group h2 {{
+      font: 700 13px var(--mono); text-transform: uppercase; letter-spacing: 0.07em;
+      color: var(--ink-muted); margin-bottom: 14px;
+    }}
+    .api {{ margin-bottom: 16px; scroll-margin-top: 88px; }}
+    .api-head {{ display: flex; align-items: center; gap: 10px; margin-bottom: 7px; }}
+    .api-head h3 {{ font: 700 15.5px var(--mono); color: var(--ink); }}
+    .api-head h3 a:hover {{ color: var(--seal); }}
+    .kind {{
+      font: 700 10.5px var(--mono); text-transform: uppercase; padding: 2px 7px;
+      border-radius: 5px; letter-spacing: 0.04em;
+    }}
+    .kind-type, .kind-enum {{ background: var(--seal-soft); color: var(--seal); }}
+    .kind-fun, .kind-method {{ background: var(--jade-soft); color: var(--jade); }}
+    .plat-badge {{
+      font: 700 11px var(--mono); padding: 2px 8px; border-radius: 999px;
+      border: 1px solid var(--line); background: var(--paper-2); color: var(--ink-soft);
+    }}
+    .sig {{
+      background: var(--code-bg); color: var(--code-fg); border: 1px solid var(--code-border);
+      border-radius: 9px; padding: 13px 16px; font: 13px/1.68 var(--mono);
+      white-space: pre; overflow-x: auto;
+    }}
+    .kw {{ color: var(--syn-kw); }}
+    .ty {{ color: var(--syn-type); }}
+    .st {{ color: var(--syn-str); }}
+    .fn {{ color: var(--syn-fn); }}
+    @media (max-width: 860px) {{
+      .layout {{ grid-template-columns: 1fr; gap: 18px; }}
+      .sidebar {{
+        position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--line);
+        padding: 14px 0; display: flex; flex-wrap: wrap; gap: 6px;
+      }}
+      .side-group {{ display: contents; }}
+      .side-label, .side-foot, .brand-sub, .top-links a:not(:last-of-type) {{ display: none; }}
+      .pkg-link {{ border: 1px solid var(--line); padding: 4px 9px; font-size: 12px; }}
+      .pkg-count {{ display: none; }}
+    }}
+  </style>
+</head>
+<body>
+<header class="topbar">
+  <div class="top-inner">
+    <a class="brand" href="showcase.html"><span class="seal">契</span><span class="brand-name">qi-lang</span><span class="brand-sub">std/ · {total_pkgs} packages</span></a>
+    <div class="search-shell">
+      <input id="search" class="search" type="search" placeholder="搜索全部 {total_pkgs} 个包、函数、类型…" aria-label="搜索标准库" autocomplete="off">
+      <span class="search-kbd">/</span>
+      <div id="search-results" class="search-results" hidden></div>
+    </div>
+    <nav class="top-links">
+      <a href="showcase.html">首页</a>
+      <a href="AI_SPEC.md">AI Spec</a>
+      <a href="https://github.com/picasso250/qi-lang" target="_blank" rel="noopener">GitHub ↗</a>
+      <button id="theme" class="theme-btn" type="button" title="切换深浅色">◐</button>
+    </nav>
+  </div>
+</header>
+<div class="layout">
+  <aside class="sidebar" aria-label="标准库包列表">
+    {"".join(nav_parts)}
+    <div class="side-foot">由 <code>qi doc</code> 自动生成<br>{total_pkgs} 个包 · {total_decls} 条公开声明<br>零漂移 · Win/Linux 双目标</div>
+  </aside>
+  <main id="content">
+    {"".join(page_parts)}
+  </main>
+</div>
+<script>
+(() => {{
+  'use strict';
+  const pages = [...document.querySelectorAll('.page')];
+  const links = [...document.querySelectorAll('[data-pkg-link]')];
+  const pkgIds = new Set(pages.map(p => p.dataset.package));
+  const defaultPkg = pages[0]?.dataset.package || 'fs';
+  const search = document.getElementById('search');
+  const results = document.getElementById('search-results');
+  const themeBtn = document.getElementById('theme');
+  const root = document.documentElement;
+
+  let stored = null;
+  try {{ stored = localStorage.getItem('qi-docs-theme'); }} catch (_) {{}}
+  if (stored === 'dark' || (!stored && window.matchMedia?.('(prefers-color-scheme: dark)').matches)) {{
+    root.classList.add('dark');
+  }}
+  themeBtn?.addEventListener('click', () => {{
+    root.classList.toggle('dark');
+    try {{ localStorage.setItem('qi-docs-theme', root.classList.contains('dark') ? 'dark' : 'light'); }} catch (_) {{}}
+  }});
+
+  document.body.classList.add('js-enabled');
+
+  const norm = s => (s || '').toLowerCase().replace(/\\s+/g, ' ').trim();
+  const index = [];
+  for (const page of pages) {{
+    const pid = page.dataset.package;
+    const pkgPath = page.dataset.pkgPath || pid;
+    const lead = page.querySelector('.lead')?.textContent || '';
+    index.push({{ href: '#' + pid, title: pkgPath, desc: lead, hay: norm(pkgPath + ' ' + lead) }});
+    for (const api of page.querySelectorAll('.api')) {{
+      const sym = api.dataset.symbol || api.querySelector('h3')?.textContent || '';
+      const sig = api.querySelector('.sig')?.textContent || '';
+      index.push({{ href: '#' + api.id, title: sym, desc: sig.split('\\n')[0], hay: norm(pkgPath + ' ' + sym + ' ' + sig) }});
+    }}
+  }}
+
+  function closeSearch() {{ results.hidden = true; results.replaceChildren(); }}
+  function renderSearch() {{
+    const q = norm(search.value);
+    if (!q) {{ closeSearch(); return; }}
+    const terms = q.split(' ').filter(Boolean);
+    const hits = index.filter(e => terms.every(t => e.hay.includes(t))).slice(0, 14);
+    results.replaceChildren();
+    if (!hits.length) {{
+      const div = document.createElement('div');
+      div.className = 'search-empty';
+      div.textContent = '没有匹配的 API，试试 read_all、set_auto、unpack 或 view。';
+      results.append(div);
+    }} else {{
+      for (const hit of hits) {{
+        const a = document.createElement('a');
+        a.className = 'search-item';
+        a.href = hit.href;
+        const strong = document.createElement('strong'); strong.textContent = hit.title;
+        const span = document.createElement('span'); span.textContent = hit.desc;
+        a.append(strong, span);
+        a.addEventListener('click', () => {{ search.value = ''; closeSearch(); }});
+        results.append(a);
+      }}
+    }}
+    results.hidden = false;
+  }}
+
+  search.addEventListener('input', renderSearch);
+  search.addEventListener('keydown', e => {{
+    if (e.key === 'Escape') {{ closeSearch(); search.blur(); }}
+    if (e.key === 'Enter') {{
+      const first = results.querySelector('a');
+      if (first) {{ e.preventDefault(); location.hash = first.getAttribute('href'); search.value = ''; closeSearch(); }}
+    }}
+  }});
+  document.addEventListener('keydown', e => {{
+    if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey && !['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) {{
+      e.preventDefault(); search.focus(); search.select();
+    }}
+    if (e.key === 'Escape') closeSearch();
+  }});
+  document.addEventListener('click', e => {{ if (!e.target.closest('.search-shell')) closeSearch(); }});
+
+  function pkgForHash(hashId) {{
+    if (pkgIds.has(hashId)) return hashId;
+    const base = hashId.split('--')[0];
+    return pkgIds.has(base) ? base : defaultPkg;
+  }}
+
+  function navigate(initial = false) {{
+    const hashId = decodeURIComponent(location.hash.slice(1)) || defaultPkg;
+    const pkg = pkgForHash(hashId);
+    for (const p of pages) p.classList.toggle('active', p.dataset.package === pkg);
+    for (const a of links) a.classList.toggle('active', a.dataset.pkgLink === pkg);
+    const target = document.getElementById(hashId) || document.getElementById(pkg);
+    if (target && (!initial || location.hash)) {{
+      requestAnimationFrame(() => target.scrollIntoView({{ block: 'start', behavior: 'instant' }}));
+    }}
+  }}
+
+  window.addEventListener('hashchange', () => navigate(false));
+  navigate(true);
+}})();
+</script>
+</body>
+</html>
+"""
+
+
+def main() -> None:
+    html = build_html()
+    OUT.write_text(html, encoding="utf-8", newline="\n")
+    print(f"Generated {OUT} ({len(html):,} bytes)")
+
+
+if __name__ == "__main__":
+    main()

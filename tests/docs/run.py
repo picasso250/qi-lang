@@ -1,15 +1,9 @@
 #!/usr/bin/env python3
-"""Ensure the self-contained Go-like stdlib HTML tracks real Qi APIs.
-
-No HTML dependency or external network access required.
-"""
+"""Verify docs/stdlib.html matches live `qi doc` output and showcase/AI_SPEC stay valid."""
 from __future__ import annotations
 
-from collections import Counter
-from html import unescape
 from html.parser import HTMLParser
 from pathlib import Path
-import re
 import subprocess
 import sys
 import tempfile
@@ -17,10 +11,8 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[2]
 PAGE = ROOT / 'docs/stdlib.html'
 COMPILER = ROOT / 'build' / ('qi.exe' if sys.platform.startswith('win') else 'qi')
-SOURCES = ('std/fs/fs.qi', 'std/fs/file.qi', 'std/os/os.qi', 'std/os/os_windows.qi',
-           'std/os/os_linux.qi', 'std/bytes/bytes.qi', 'std/flag/flag.qi', 'std/net/net.qi',
-           'std/encoding/csv/csv.qi', 'std/encoding/base64/base64.qi',
-           'std/encoding/json/json.qi', 'std/strings/strings.qi', 'std/time/time.qi', 'std/io/io.qi')
+sys.path.insert(0, str(ROOT / 'docs'))
+import gen_stdlib  # noqa: E402
 
 
 class Document(HTMLParser):
@@ -29,13 +21,6 @@ class Document(HTMLParser):
         self.ids: set[str] = set()
         self.duplicate_ids: set[str] = set()
         self.fragment_targets: list[str] = []
-        self.source_links: list[tuple[str, int]] = []
-        self.signatures: list[str] = []
-        self.examples: list[str] = []
-        self.in_signature = False
-        self.in_pre = False
-        self.in_code = False
-        self.buffer = ''
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         a = dict(attrs)
@@ -45,90 +30,22 @@ class Document(HTMLParser):
             self.ids.add(a['id'])
         if tag == 'a' and (a.get('href') or '').startswith('#'):
             self.fragment_targets.append(a['href'][1:])
-        if tag == 'a':
-            link = a.get('href') or ''
-            prefix = 'https://github.com/picasso250/qi-lang/blob/master/'
-            if link.startswith(prefix):
-                match = re.fullmatch(r'([^#]+)#L(\d+)', link[len(prefix):])
-                if match:
-                    self.source_links.append((match.group(1), int(match.group(2))))
-        if tag == 'div' and 'signature' in (a.get('class') or '').split():
-            self.in_signature = True
-            self.buffer = ''
-        if tag == 'pre':
-            self.in_pre = True
-        if tag == 'code' and self.in_pre:
-            self.in_code = True
-            self.buffer = ''
-
-    def handle_data(self, data: str) -> None:
-        if self.in_signature or self.in_code:
-            self.buffer += data
-
-    def handle_endtag(self, tag: str) -> None:
-        if tag == 'div' and self.in_signature:
-            self.signatures.append(self.buffer.strip())
-            self.in_signature = False
-        if tag == 'code' and self.in_code:
-            self.examples.append(self.buffer)
-            self.in_code = False
-        if tag == 'pre':
-            self.in_pre = False
 
 
 def main() -> None:
     source = PAGE.read_text(encoding='utf8')
+    expected = gen_stdlib.build_html()
+    assert source == expected, 'docs/stdlib.html is out of sync; run `python docs/gen_stdlib.py`'
     assert '<script src=' not in source and '<link rel="stylesheet"' not in source
     assert '<meta name="viewport"' in source and '<html lang="zh-CN">' in source
-    assert 'import "std/net"' in source
     doc = Document()
     doc.feed(source)
     assert not doc.duplicate_ids, doc.duplicate_ids
     assert set(doc.fragment_targets).issubset(doc.ids), set(doc.fragment_targets) - doc.ids
-    for package in ('fs', 'os', 'bytes', 'net', 'flag', 'csv', 'base64', 'json', 'strings', 'time', 'io'):
+    expected_pkgs = [gen_stdlib.slug(pkg) for _, items in gen_stdlib.GROUPS for pkg, *_ in items]
+    for package in expected_pkgs:
         assert package in doc.ids, package
-    print('PASS docs HTML: offline, responsive, 11 packages and valid anchors')
-
-    # Check in both directions: newly exported APIs must appear in the docs,
-    # and documentation must not retain signatures removed from source.
-    public_functions: set[str] = set()
-    public_types: list[str] = []
-    for relative in SOURCES:
-        text = (ROOT / relative).read_text(encoding='utf8')
-        for line in text.splitlines():
-            line = line.strip()
-            if line.startswith('pub fun '):
-                public_functions.add(line.split(' {', 1)[0].strip())
-            if line.startswith(('pub enum ', 'pub type ')):
-                public_types.append(line.split('{')[0].strip())
-    documented_functions = {x for x in doc.signatures if x.startswith('pub fun ')}
-    documented_types = [x.split('{')[0].strip() for x in doc.signatures
-                        if x.startswith(('pub enum ', 'pub type '))]
-    assert public_functions == documented_functions, (
-        'missing docs', public_functions - documented_functions,
-        'stale docs', documented_functions - public_functions)
-    assert Counter(public_types) == Counter(documented_types), (
-        'source types', public_types, 'documented types', documented_types)
-    for relative, line in doc.source_links:
-        path = ROOT / relative
-        assert path.is_file(), relative
-        lines = path.read_text(encoding='utf8').splitlines()
-        assert 1 <= line <= len(lines), (relative, line)
-        assert lines[line - 1].strip().startswith(('pub fun ', 'pub enum ', 'pub type ')), (relative, line)
-    print('PASS docs API: every exported function, method, enum and type matches source; source links valid')
-
-    # All complete Qi examples must compile with the real self-hosted compiler.
-    full_examples = [x for x in doc.examples if x.lstrip().startswith('import ')]
-    assert len(full_examples) == 12, len(full_examples)
-    with tempfile.TemporaryDirectory(dir=ROOT, prefix='qi-docs-',
-                                     ignore_cleanup_errors=True) as work_name:
-        for i, example in enumerate(full_examples):
-            file = Path(work_name) / f'example{i}.qi'
-            file.write_text(example, encoding='utf8')
-            result = subprocess.run([str(COMPILER), 'check', str(file)], cwd=ROOT,
-                                    capture_output=True, text=True, timeout=25)
-            assert result.returncode == 0, (file, result.stdout, result.stderr)
-    print('PASS docs examples: fs, os, bytes, net, flag, csv, base64, json checked by actual Qi compiler')
+    print(f'PASS docs stdlib.html: offline, zero-drift from qi doc, {len(expected_pkgs)} packages, valid anchors')
     # Verify the showcase's companion example programs still check, format, and run.
     demo = ROOT / 'examples/showcase_open_error.qi'
     for target in ('windows', 'linux'):
