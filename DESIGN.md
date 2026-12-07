@@ -268,7 +268,7 @@ error[E0204] broken.qi:13:13: missing field 'label' in 'Item' literal
 - **可移植核心 (`runtime/gc.asm`)**：
   - 8 / 16 / 24 / 32 字节小对象 Slab（64 KiB 页按需 commit + 空闲链表）+ 大对象侧表；
   - 起始触发阈值 8 MiB，后续自适应 `max(8 MiB, 2 * live_bytes)`；
-  - 入口记录 `_gc_stack_high`，触发时保守扫描栈帧与注册全局根（`argv`、包常量外无用户可变全局根），精确基址匹配，对象永不移动。
+  - 入口记录 `_gc_stack_high`，触发时保守扫描栈帧与注册全局根（内部 argv，无用户可变全局根），精确基址匹配，对象永不移动。
 - **极简 OS 适配层**：
   - `runtime/windows_os.asm`：`VirtualAlloc` / `HeapAlloc` / `HeapFree`（通过 `kernel32.dll`）；
   - `runtime/linux_os.asm`：`mmap` / `munmap` raw `syscall`（零 `libc`）。
@@ -438,3 +438,9 @@ Map read/write uses only `m[k]: option[V]` and `m[k] = v`. Builtin map get/set a
 2026-12-07: reserve `err` (20 active keywords). Failure statement `err value`, legacy constructor `err(value)`, and match patterns keep their existing semantics; user identifiers named err must be renamed.
 
 2026-12-07: reserve `var` (21 active keywords). Local `let` bindings cannot be rebound (including compound assignments); `var` allows rebinding. Neither changes the mutability of referenced objects. Existing implicit parameter/receiver/loop/match bindings and zero-initialization behavior are unchanged; captures remain read-only snapshots. `qi lint` reports W0318 for a var with no rebinding. E0318 locates an illegal reassignment and its original declaration.
+
+### Package-scope let
+
+Package let is an immutable compile-time value, not a runtime variable. Scalar and str literals, other package constants, layout queries, integer/boolean/string operators, and floating literals with unary sign are supported. Evaluation is independent of declaration order and checks cycles, type compatibility, division and shift errors. Integer arithmetic follows existing i64 wrap and signed division semantics. Local bindings shadow package bindings; imported constants require pub. No global var, aggregate initializers, runtime calls, float arithmetic or runtime initialization. The semantic pass substitutes typed literals; codegen and GC need no changes.
+
+The Python cold-bootstrap translator still accepts its existing restricted compiler-source subset; do not use top-level let inside src/ until that seed also supports it. qi doc includes inferred or annotated types for public constants.

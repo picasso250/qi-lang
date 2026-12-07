@@ -522,6 +522,9 @@ fun mono_expand_program(program: AstProgram, bag: DiagBag): i64 {
         }
         i = i + 1
     }
+    for g in program.globals {
+        mono_scan_expr(state, g.decl.value_expr)
+    }
     # Growth is intentional: a specialization can reference another template.
     i = 0
     for i < program.structs.len {

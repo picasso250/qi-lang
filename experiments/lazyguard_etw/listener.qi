@@ -1,6 +1,11 @@
 import "std/os"
 import "std/ffi"
 
+let ring_capacity = 512
+let trace_mode = 0x10000000 | 0x100
+let provider_low = 0x422b0e7b22fb2cd6
+let provider_high = 0x16e7d01fad2fc7a0
+
 extern "advapi32.dll" fun OpenTraceW(logfile: i64): i64
 extern "advapi32.dll" fun ProcessTrace(handles: i64, count: i64, start: i64, end: i64): i64
 extern "advapi32.dll" fun CloseTrace(handle: i64): i64
@@ -75,7 +80,7 @@ type ProcessRow {
 # These sizes are checked against the actual C headers by --layout.
 fun trace_tail_offset(): i64 { ret sizeof(TracePrefix) + 88 + 280 }
 fun trace_size(): i64 { ret trace_tail_offset() + sizeof(TraceTail) }
-fun context_size(): i64 { ret sizeof(Counters) + 512 * sizeof(ProcessRow) }
+fun context_size(): i64 { ret sizeof(Counters) + ring_capacity * sizeof(ProcessRow) }
 
 fun layout_report(): void {
     println("EVENT_TRACE_LOGFILEW size=" + itoa(trace_size()))
@@ -108,7 +113,7 @@ fun record(event: EventRecord): void {
     let ctx = event.user_context
     if ctx == 0 { ret }
     # Microsoft-Windows-Kernel-Process GUID, compared as little-endian words.
-    if event.provider_low != 0x422b0e7b22fb2cd6 || event.provider_high != 0x16e7d01fad2fc7a0 { ret }
+    if event.provider_low != provider_low || event.provider_high != provider_high { ret }
     let id = event.id
     if id != 1 && id != 2 { ret }
     increment(ctx + offsetof(Counters, total))
@@ -139,13 +144,13 @@ fun record(event: EventRecord): void {
     }
     let count = ffi.load_i64(ctx + offsetof(Counters, stored))
     let overwritten = ffi.load_i64(ctx + offsetof(Counters, overflow))
-    let slot = (count + overwritten) % 512
+    let slot = (count + overwritten) % ring_capacity
     let row = ctx + sizeof(Counters) + slot * sizeof(ProcessRow)
     ffi.store_u32(row + offsetof(ProcessRow, id), id)
     ffi.store_u32(row + offsetof(ProcessRow, pid), ffi.load_u32(data))
     ffi.store_u32(row + offsetof(ProcessRow, parent), parent)
     ffi.store_u8(row + offsetof(ProcessRow, version), version)
-    if count < 512 {
+    if count < ring_capacity {
         increment(ctx + offsetof(Counters, stored))
     } else {
         increment(ctx + offsetof(Counters, overflow))
@@ -154,7 +159,7 @@ fun record(event: EventRecord): void {
 
 fun recent_row(ctx: i64, i: i64): i64 {
     let overwritten = ffi.load_i64(ctx + offsetof(Counters, overflow))
-    ret ctx + sizeof(Counters) + ((overwritten + i) % 512) * sizeof(ProcessRow)
+    ret ctx + sizeof(Counters) + ((overwritten + i) % ring_capacity) * sizeof(ProcessRow)
 }
 
 fun put(buf: list[u8], at: i64, n: i64, value: i64): void {
@@ -173,7 +178,7 @@ fun self_test(): void {
     let event = EventRecord {
         size: 80, header_type: 0, flags: 0, event_property: 0,
         thread_id: 0, process_id: 0, timestamp: 0,
-        provider_low: 0x422b0e7b22fb2cd6, provider_high: 0x16e7d01fad2fc7a0,
+        provider_low: provider_low, provider_high: provider_high,
         id: 257, version: 0, channel: 0, level: 0, opcode: 0, task: 0,
         keyword: 0, processor_time: 0, activity_low: 0, activity_high: 0,
         buffer_context: 0, extended_count: 0, user_length: u16(data.len),
@@ -213,15 +218,15 @@ fun self_test(): void {
     event.provider_low = i64(0)
     record(event)
     assert(ffi.load_i64(base + offsetof(Counters, total)) == 9)
-    event.provider_low = i64(0x422b0e7b22fb2cd6)
+    event.provider_low = provider_low
     for i in 0..600 {
         put(data, 0, 4, i)
         record(event)
     }
-    assert(ffi.load_i64(base + offsetof(Counters, stored)) == 512)
+    assert(ffi.load_i64(base + offsetof(Counters, stored)) == ring_capacity)
     assert(ffi.load_i64(base + offsetof(Counters, overflow)) == 95)
     assert(ffi.load_i64(base + offsetof(Counters, total)) == 609)
-    for i in 0..512 {
+    for i in 0..ring_capacity {
         let row = recent_row(base, i)
         assert(ffi.load_u32(row + offsetof(ProcessRow, pid)) == 88 + i)
     }
@@ -248,7 +253,7 @@ fun main(): void {
     let ctx = list_fill(context_size(), u8(0))
     let handles = list_fill(1, i64(0))
     ffi.store_i64(ptr(log.data) + offsetof(TracePrefix, logger_name), ptr(name.data))
-    ffi.store_u32(ptr(log.data) + offsetof(TracePrefix, mode), 0x10000100)
+    ffi.store_u32(ptr(log.data) + offsetof(TracePrefix, mode), trace_mode)
     ffi.store_i64(ptr(log.data) + trace_tail_offset() + offsetof(TraceTail, event_callback), ptr(record))
     ffi.store_i64(ptr(log.data) + trace_tail_offset() + offsetof(TraceTail, context), ptr(ctx.data))
     let handle = OpenTraceW(log.data)

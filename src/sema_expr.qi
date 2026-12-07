@@ -1804,6 +1804,10 @@ fun sema_check_expr_expect_inner(ctx: SemaCtx, expr: AstExpr, expected: str): st
     }
     if expr.kind == "Var" {
         let lidx = sema_resolve_var(ctx, expr.name)
+        if lidx < 0 {
+            let gi = sema_find_global(ctx.program, sema_qualify_name(ctx.current_pkg, expr.name))
+            if gi >= 0 { ret sema_use_global(ctx, expr, gi) }
+        }
         if lidx < 0 && expr.name == "none" {
             if sema_is_err(expected) == 1 {
                 ret sema_set_type(expr, "<error>")
@@ -2016,6 +2020,8 @@ fun sema_check_expr_expect_inner(ctx: SemaCtx, expr: AstExpr, expected: str): st
         if expr_object(expr).kind == "Var" && sema_lookup_local_index(ctx, expr_object(expr).name) < 0 {
             let alias_pkg = sema_find_import_pkg(ctx.program, ctx.current_file, expr_object(expr).name)
             if alias_pkg.len > 0 {
+                let gi = sema_find_global(ctx.program, sema_qualify_name(alias_pkg, expr.name))
+                if gi >= 0 { ret sema_use_global(ctx, expr, gi) }
                 let fidx = sema_find_func(ctx.program, sema_qualify_name(alias_pkg, sema_resolve_generic_name(ctx.program, ctx.current_file, expr.name)))
                 if fidx >= 0 {
                     ret sema_set_type(expr, sema_use_func_value(ctx, expr, ctx.program.funcs.data[fidx], 1))

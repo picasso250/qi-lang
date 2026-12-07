@@ -221,6 +221,10 @@ fun sema_check_stmt(ctx: SemaCtx, stmt: AstStmt): i64 {
         let lidx = sema_resolve_var(ctx, stmt.name)
         if lidx < 0 {
             sema_check_expr(ctx, stmt.value_expr)
+            if sema_find_global(ctx.program, sema_qualify_name(ctx.current_pkg, stmt.name)) >= 0 {
+                sema_err_stmt(ctx, "E0318", stmt, "cannot rebind global let '" + stmt.name + "'")
+                ret 0
+            }
             let d = sema_err_stmt(ctx, "E0308", stmt, "assignment to undefined variable '" + stmt.name + "'")
             diag_detail(d, "declared variable", stmt.name, "declare it first with 'let " + stmt.name + " = ...'")
             ret 0
@@ -848,10 +852,8 @@ fun sema_check_tests(ctx: SemaCtx): i64 {
     }
     ret 0
 }
-fun sema_check_program(program: AstProgram, bag: DiagBag, require_main: i64, warn_unused_var: i64): i64 {
-    mono_expand_program(program, bag)
-    sema_resolve_all_decl_types(program)
-    let ctx = SemaCtx {
+fun sema_new_context(program: AstProgram, bag: DiagBag, warn_unused_var: i64): SemaCtx {
+    ret SemaCtx {
         program: program,
         bag: bag,
         locals: [],
@@ -869,6 +871,11 @@ fun sema_check_program(program: AstProgram, bag: DiagBag, require_main: i64, war
         cap_frames: [],
         warn_unused_var: warn_unused_var,
     }
+}
+fun sema_check_program(program: AstProgram, bag: DiagBag, require_main: i64, warn_unused_var: i64): i64 {
+    mono_expand_program(program, bag)
+    sema_resolve_all_decl_types(program)
+    let ctx = sema_new_context(program, bag, warn_unused_var)
     if require_main == 1 && sema_find_func(program, "main") < 0 {
         let d = diag_new("E0204", "", 1, 1)
         diag_msg(d, 1, "program has no 'main' function")
@@ -877,6 +884,7 @@ fun sema_check_program(program: AstProgram, bag: DiagBag, require_main: i64, war
     }
     sema_check_struct_decls(ctx)
     sema_check_enum_decls(ctx)
+    sema_check_globals(ctx)
     sema_check_func_decls_and_bodies(ctx)
     sema_check_tests(ctx)
     ret 0

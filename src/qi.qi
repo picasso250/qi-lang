@@ -633,6 +633,7 @@ fun extern_abi_equal(a: AstExternDef, b: AstExternDef): bool {
     ret true
 }
 fun merge_one_diags(out: AstProgram, ast: AstProgram, is_main_file: i64, bag: DiagBag): i64 {
+    extend(out.globals, ast.globals)
     var i = 0
     for i < ast.externs.len {
         let decl = ast.externs.data[i]
@@ -1077,6 +1078,10 @@ fun pkg_register_file(out: AstProgram, file: str, pkg_id: str): i64 {
     ret 0
 }
 fun pkg_tag_ast(ast: AstProgram, pkg_id: str, pkg_sym: str): i64 {
+    for g in ast.globals {
+        g.pkg = pkg_id
+        g.name = sema_qualify_name(pkg_id, g.name)
+    }
     var i = 0
     for i < ast.structs.len {
         let s = ast.structs.data[i]
@@ -1450,6 +1455,7 @@ type TestBuildResult {
 }
 fun build_test_program(ast: AstProgram, filter: str, status_path: str): TestBuildResult {
     let out = ast_program()
+    out.globals = ast.globals
     out.structs = ast.structs
     out.enums = ast.enums
     out.externs = ast.externs
@@ -1714,23 +1720,24 @@ fun doc_params(params: AstParam[]): str {
     }
     ret out
 }
-fun doc_run(ast: AstProgram): void {
+fun doc_text(ast: AstProgram): str {
+    var out = ""
     # The package loader has already combined all target-selected files.
     # Imported declarations carry another pkg and are never exposed here.
     for i in 0..ast.structs.len {
         let s = ast.structs[i]
         if s.pkg != "" || s.is_pub != 1 { continue }
-        print("pub type " + s.name + doc_type_params(s.type_params) + " {\n")
+        out = out + ("pub type " + s.name + doc_type_params(s.type_params) + " {\n")
         for j in 0..s.fields.len {
             let f = s.fields[j]
-            print("    " + f.name + ": " + sema_fmt_type(f.type_name) + "\n")
+            out = out + ("    " + f.name + ": " + sema_fmt_type(f.type_name) + "\n")
         }
-        print("}\n\n")
+        out = out + ("}\n\n")
     }
     for i in 0..ast.enums.len {
         let e = ast.enums[i]
         if e.pkg != "" || e.is_pub != 1 { continue }
-        print("pub enum " + e.name + " {\n")
+        out = out + ("pub enum " + e.name + " {\n")
         for j in 0..e.variants.len {
             let v = e.variants[j]
             var line = "    " + v.name
@@ -1745,9 +1752,9 @@ fun doc_run(ast: AstProgram): void {
                 }
                 line = line + " }"
             }
-            print(line + "\n")
+            out = out + (line + "\n")
         }
-        print("}\n\n")
+        out = out + ("}\n\n")
     }
     for i in 0..ast.funcs.len {
         let f = ast.funcs[i]
@@ -1759,7 +1766,7 @@ fun doc_run(ast: AstProgram): void {
                 if j == 0 { prefix = "pub asm " }
                 var req = ""
                 if ch.feature.len > 0 { req = " requires(\"" + ch.feature + "\")" }
-                print(prefix + "\"" + ch.path + "\"" + req + "\n")
+                out = out + (prefix + "\"" + ch.path + "\"" + req + "\n")
             }
         }
         var signature = "pub fun "
@@ -1768,18 +1775,20 @@ fun doc_run(ast: AstProgram): void {
         }
         signature = signature + f.name + doc_type_params(f.type_params)
         signature = signature + "(" + doc_params(f.params) + "): " + sema_fmt_type(f.type_name)
-        print(signature + "\n")
+        out = out + (signature + "\n")
     }
     for i in 0..ast.externs.len {
         let e = ast.externs[i]
         if e.pkg != "" || e.is_pub != 1 { continue }
         if text_starts_with(e.library, "asm:") == 1 {
-            print("pub asm \"" + str_new(e.library.data + 4, e.library.len - 4) + "\" fun " + e.name + "(" + doc_params(e.params) + "): " + sema_fmt_type(e.type_name) + "\n")
+            out = out + ("pub asm \"" + str_new(e.library.data + 4, e.library.len - 4) + "\" fun " + e.name + "(" + doc_params(e.params) + "): " + sema_fmt_type(e.type_name) + "\n")
         } else {
-            print("pub extern \"" + e.library + "\" fun " + e.name + "(" + doc_params(e.params) + "): " + sema_fmt_type(e.type_name) + "\n")
+            out = out + ("pub extern \"" + e.library + "\" fun " + e.name + "(" + doc_params(e.params) + "): " + sema_fmt_type(e.type_name) + "\n")
         }
     }
+    ret out
 }
+
 fun main(): void {
     let options = parse_driver_options()
     if options.mode == "fetch" {
@@ -1812,7 +1821,22 @@ fun main(): void {
         if diag_has_errors(bag) == 1 {
             print_diags_and_exit(bag, options.error_format)
         }
-        doc_run(ast)
+        let api = doc_text(ast)
+        if ast.globals.len > 0 {
+            mono_expand_program(ast, bag)
+            sema_resolve_all_decl_types(ast)
+            let ctx = sema_new_context(ast, bag, 0)
+            sema_check_globals(ctx)
+            if diag_has_errors(bag) == 1 {
+                print_diags_and_exit(bag, options.error_format)
+            }
+            for g in ast.globals {
+                if g.pkg == "" && g.is_pub == 1 {
+                    println("pub let " + g.name + ": " + sema_fmt_type(g.typ))
+                }
+            }
+        }
+        print(api)
         exit(0)
     }
     var require_main = 0

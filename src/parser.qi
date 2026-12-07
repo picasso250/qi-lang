@@ -213,7 +213,16 @@ type AstFilePkg {
     file: str
     pkg: str
 }
+type AstGlobalLet {
+    name: str
+    pkg: str
+    is_pub: i64
+    decl: AstStmt
+    state: i64
+    typ: str
+}
 type AstProgram {
+    globals: AstGlobalLet[]
     funcs: AstFunDef[]
     structs: AstStructDef[]
     enums: AstEnumDef[]
@@ -366,6 +375,7 @@ fun ast_block(): AstBlock {
 }
 fun ast_program(): AstProgram {
     ret AstProgram {
+        globals: [],
         funcs: [],
         structs: [],
         enums: [],
@@ -1105,6 +1115,9 @@ fun parse_program(p: Parser): AstProgram {
                 fn.pkg = ""
                 fn.is_pub = is_pub
                 push(node.funcs, fn)
+            } else if peek_kind(p, "LET") == 1 {
+                let decl = parse_let_stmt(p)
+                push(node.globals, AstGlobalLet { name: decl.name, pkg: "", is_pub: is_pub, decl: decl, state: 0, typ: "" })
             } else if peek_kind(p, "ASM") == 1 {
                 parse_asm_declaration(p, node, is_pub)
             } else if peek_kind(p, "EXTERN") == 1 {
@@ -1132,7 +1145,7 @@ fun parse_program(p: Parser): AstProgram {
             } else {
                 let t = peek(p)
                 if is_pub == 1 {
-                    parser_err_tok(p, "E0118", pub_tok, "'pub' must precede fun, type, enum, or extern")
+                    parser_err_tok(p, "E0118", pub_tok, "'pub' must precede fun, type, enum, extern, or let")
                 } else if t.kind == "ID" && (t.text == "pre" || t.text == "post" || t.text == "requires" || t.text == "ensures") {
                     let d = parser_err_tok(p, "E0114", t, "contract clause must appear before the function body '{'")
                     diag_detail(d, "pre / post before '{'", t.text, "keep both contract clauses together with the function header")
