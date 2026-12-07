@@ -18,3 +18,8 @@ The early `lib/fs/` and `lib/os/` prototypes have been promoted to `std/fs` and
 `std/os` and removed.
 
 - `lib/gui/`: experimental native Windows immediate-mode GUI; DPI-aware, double-buffered GDI, layout and basic widgets. See its README.
+
+## Testing convention
+
+- Pure-Qi white-box unit tests belong alongside the package in `*_test.qi` (or inline `test` blocks) and are automatically discovered and executed by `python test.py` (or `python test.py pkg_tests` / `qi test lib/<pkg>`). `qi build` and `qi doc` automatically exclude `*_test.qi`.
+- Multi-process, network, fault-injection, Python-differential, or black-box `pub`-surface integration suites live in their own `tests/<name>/` directories.

@@ -91,7 +91,6 @@ def main() -> None:
         ("gzip", lambda: run_script("gzip", HERE / "gzip_run.py", [], 240)),
         ("zip", lambda: run_script("zip", HERE / "zip_run.py", [], 240)),
         ("tar", lambda: run_script("tar", HERE / "tar_run.py", [], 240)),
-        ("kv", lambda: run_script("kv", ROOT / "tests/kv/run.py", [], 240)),
         ("os", lambda: run_script("os", HERE / "os_run.py", [], 120)),
         ("ffi_utf16", lambda: run_script("ffi_utf16", HERE / "ffi_utf16_run.py", [], 180)),
         ("strings_time", lambda: run_script("strings_time", HERE / "strings_time_run.py", [], 180)),

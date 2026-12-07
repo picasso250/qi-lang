@@ -30,6 +30,11 @@ not a separate documentation database. Function bodies and private declarations
 are omitted. `qi doc` is a parse-level API view, not a substitute for `qi check`
 or runtime tests. For details, read the shipped `std/` source directly.
 
+## Testing convention
+
+- Pure-Qi in-package unit tests live in `*_test.qi` inside the package directory (e.g. `std/sort/sort_test.qi`, `std/gc/gc_test.qi`, `std/hash/sha256/sha256_test.qi`). `qi build` and `qi doc` skip them automatically; `qi test std/<pkg>` and `python test.py` discover and run them automatically.
+- Black-box `pub`-boundary unit tests, cross-target PE/ELF checks, and Python/RFC differential suites live under `tests/`.
+
 ## `std/io`: synchronous byte streams
 
 `Reader { read: fun(list[u8]): !i64 }` and

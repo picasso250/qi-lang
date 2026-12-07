@@ -7,6 +7,7 @@ import argparse
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import time
@@ -26,15 +27,38 @@ STD_AND_TOOL_SUITES = (
     "deps", "file_modules", "docs", "doc_cli", "lint",
 )
 EXPERIMENTAL_SUITES = (
-    "http", "netpoll", "coophttp", "http_coop", "mcp_probe", "mcp_shell",
+    "kv", "http", "netpoll", "coophttp", "http_coop", "mcp_probe", "mcp_shell",
 )
 SELF_HOSTED_SUITES = CORE_SUITES + STD_AND_TOOL_SUITES + EXPERIMENTAL_SUITES
+SPECIAL_SUITES = ("pkg_tests",)
 
 # Dispatch slower suites first so parallel execution minimizes tail latency.
 SLOW_PRIORITY = (
     "mcp_shell", "stdlib", "netpoll", "coophttp", "m8", "http_coop",
-    "deps/fetch", "unsigned_widths", "str_order", "lazyguard_etw",
+    "deps/fetch", "kv", "unsigned_widths", "str_order", "lazyguard_etw",
 )
+
+
+def qi_file_matches_host(path: Path, host: str) -> bool:
+    stem = path.stem
+    other = "linux" if host == "windows" else "windows"
+    if stem.endswith(f"_{other}") or stem.endswith(f"_{other}_test") or stem.endswith(f"_test_{other}"):
+        return False
+    return True
+
+
+def discover_pkg_test_dirs(host: str) -> list[str]:
+    """Find every std/ or lib/ package containing native `qi test` cases for this host."""
+    dirs: set[str] = set()
+    for base in (ROOT / "std", ROOT / "lib"):
+        if not base.is_dir():
+            continue
+        for qi in sorted(base.rglob("*.qi")):
+            if not qi_file_matches_host(qi, host):
+                continue
+            if qi.stem.endswith("_test") or re.search(r'(?m)^test\s+"', qi.read_text(encoding="utf-8", errors="replace")):
+                dirs.add(qi.parent.relative_to(ROOT).as_posix())
+    return sorted(dirs)
 
 
 def run_step_streaming(title: str, command: list[str], env: dict[str, str] | None = None) -> tuple[bool, float]:
@@ -68,12 +92,13 @@ def run_step_captured(
 def build_steps(
     selected_suites: tuple[str, ...],
     stress: bool,
+    include_pkg_tests: bool,
     include_vm_protocol: bool,
     base_env: dict[str, str],
     jobs: int,
 ) -> list[tuple[str, str, list[str], dict[str, str]]]:
     steps: list[tuple[str, str, list[str], dict[str, str]]] = []
-    stdlib_jobs = jobs if len(selected_suites) == 1 else max(1, min(4, jobs // 2))
+    stdlib_jobs = jobs if len(selected_suites) == 1 and not include_pkg_tests else max(1, min(4, jobs // 2))
     for suite in selected_suites:
         command = [sys.executable, str(ROOT / "tests" / suite / "run.py")]
         step_env = base_env
@@ -87,6 +112,15 @@ def build_steps(
                 "deps/fetch",
                 "qi fetch: pinned Git integration",
                 [sys.executable, str(ROOT / "tests" / "deps" / "fetch_run.py")],
+                base_env,
+            ))
+    if include_pkg_tests:
+        host = "linux" if sys.platform.startswith("linux") else "windows"
+        for pkg_dir in discover_pkg_test_dirs(host):
+            steps.append((
+                f"pkg:{pkg_dir}",
+                f"qi test: {pkg_dir}",
+                [str(COMPILER), "test", pkg_dir],
                 base_env,
             ))
     if include_vm_protocol:
@@ -154,22 +188,26 @@ def main() -> int:
         return 1
 
     if args.suites:
-        unknown = [s for s in args.suites if s not in SELF_HOSTED_SUITES]
+        valid_names = SELF_HOSTED_SUITES + SPECIAL_SUITES
+        unknown = [s for s in args.suites if s not in valid_names]
         if unknown:
             print(f"Unknown suite(s): {', '.join(unknown)}")
-            print(f"Available: {', '.join(SELF_HOSTED_SUITES)}")
+            print(f"Available: {', '.join(valid_names)}")
             return 2
-        selected = tuple(dict.fromkeys(args.suites))
+        deduped = tuple(dict.fromkeys(args.suites))
+        include_pkg_tests = "pkg_tests" in deduped
+        selected = tuple(s for s in deduped if s != "pkg_tests")
         include_vm_protocol = False
     else:
         selected = CORE_SUITES if args.core_only else SELF_HOSTED_SUITES
+        include_pkg_tests = not args.core_only
         include_vm_protocol = True
 
     env = os.environ.copy()
     env["QI_TEST_COMPILER"] = str(COMPILER)
 
     workers = max(1, args.jobs)
-    steps = build_steps(selected, args.stress, include_vm_protocol, env, workers)
+    steps = build_steps(selected, args.stress, include_pkg_tests, include_vm_protocol, env, workers)
     effective_workers = min(workers, len(steps)) if steps else 1
 
     failed: list[str] = []
@@ -236,7 +274,7 @@ def main() -> int:
 
     extra = " + Linux QEMU execution" if args.linux_vm else ""
     mode = " + extended random tests" if args.stress else ""
-    scope = f"selected suites ({len(selected)})" if args.suites else "language suites + Linux VM protocol"
+    scope = f"selected suites ({len(args.suites)})" if args.suites else "language suites + Linux VM protocol"
     print(f"\nTESTS PASSED ({scope}{extra}{mode}; metrics separate; no bootstrap performed)")
     return 0
 
