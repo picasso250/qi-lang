@@ -1,0 +1,82 @@
+extern "kernel32.dll" fun GetFileInformationByHandle(handle: i64, info: i64): i64
+extern "kernel32.dll" fun FlushFileBuffers(handle: i64): i64
+
+fun file_open(path: str, mode: Mode): !i64 {
+    let name = native_path(path)?
+    let access = 2147483648
+    if mode != Mode.Read { access |= 1073741824 }
+    let creation = 3
+    if mode == Mode.Create { creation = 4 }
+    if mode == Mode.CreateNew { creation = 1 }
+    # FILE_FLAG_OPEN_REPARSE_POINT | FILE_ATTRIBUTE_NORMAL.
+    let raw = CreateFileW(name.data, access, 7, 0, creation, 2097280, 0)
+    if raw == -1 { err from_os_error(-GetLastError()) }
+    if GetFileType(raw) != 1 {
+        CloseHandle(raw)
+        err Error.Io
+    }
+    let info = list_fill(52, u8(0))
+    if GetFileInformationByHandle(raw, info.data) == 0 {
+        let failure = -GetLastError()
+        CloseHandle(raw)
+        err from_os_error(failure)
+    }
+    let attr = read_uint(info, 0, 4)
+    if (attr & 1040) != 0 {
+        CloseHandle(raw)
+        if (attr & 16) != 0 { err Error.IsDirectory }
+        err Error.Io
+    }
+    ret raw
+}
+
+fun file_read(f: File, buf: list[u8]): !i64 {
+    if ReadFile(f.raw, buf.data, buf.len, f.scratch.data, 0) == 0 {
+        let failure = -GetLastError()
+        if failure == -38 { ret 0 }
+        err from_os_error(failure)
+    }
+    ret read_uint(f.scratch, 0, 4)
+}
+
+fun file_write(f: File, data: view[u8]): !i64 {
+    let addr = ptr(data.data)
+    let done = 0
+    for done < data.len {
+        let nmax = data.len - done
+        if nmax > 2147483647 { nmax = 2147483647 }
+        if WriteFile(f.raw, addr + done, nmax, f.scratch.data, 0) == 0 {
+            err from_os_error(-GetLastError())
+        }
+        let n = read_uint(f.scratch, 0, 4)
+        if n == 0 { err Error.Io }
+        done += n
+    }
+    ret done
+}
+
+fun file_seek(f: File, offset: i64): !void {
+    if SetFilePointerEx(f.raw, offset, 0, 0) == 0 { err from_os_error(-GetLastError()) }
+    ret
+}
+
+fun file_size(f: File): !i64 {
+    if GetFileSizeEx(f.raw, f.scratch.data) == 0 { err from_os_error(-GetLastError()) }
+    ret read_uint(f.scratch, 0, 8)
+}
+
+fun file_truncate(f: File, size: i64): !void {
+    file_seek(f, size)?
+    if SetEndOfFile(f.raw) == 0 { err from_os_error(-GetLastError()) }
+    ret
+}
+
+fun file_sync(f: File): !void {
+    if FlushFileBuffers(f.raw) == 0 { err from_os_error(-GetLastError()) }
+    ret
+}
+
+fun file_close(raw: i64): !void {
+    if CloseHandle(raw) == 0 { err from_os_error(-GetLastError()) }
+    ret
+}

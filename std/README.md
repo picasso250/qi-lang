@@ -66,6 +66,35 @@ handle API. Metadata does not guarantee unchanged content. `read_at` opens the
 path anew and provides no snapshot of concurrent changes. Concurrent append
 calls may interleave. `list_names` returns entry names, not full paths.
 
+### Persistent file handles
+
+`fs.open(path, mode: fs.Mode): !File` starts at byte zero. Modes Read and
+ReadWrite require an existing file; Create opens or creates without
+truncation; CreateNew exclusively creates. Regular files only, final symlink
+or reparse point rejected. Explicit owner, no GC finalizer; aliases share
+the same state. Treat fields as internal.
+
+- `f.read(buf: list[u8]): !i64`: read up to buffer length, advance cursor,
+  no resize. Nonempty read returning zero means EOF; short reads are legal.
+- `f.write(data: view[u8]): !i64`: all bytes or error, advances cursor;
+  failure may leave a partial write. Not atomic append.
+- `f.seek(offset: i64): !void`: absolute nonnegative byte offset, may seek
+  beyond EOF without extending. A subsequent write may extend.
+- `f.size(): !i64`: current file size, cursor unchanged.
+- `f.truncate(size: i64): !void`: shrink only, cursor at new EOF.
+- `f.sync(): !void`: fsync/FlushFileBuffers on writable handles;
+  no parent-directory sync or promise about dishonest storage hardware.
+- `f.close(): !void`: idempotent; all aliases invalidated even on close
+  failure. Other operations reject closed handles; writes/truncate/sync
+  reject read-only handles.
+
+Explicitly handle/propagate close errors; a cleanup helper can be used
+with `defer`. No automatic close on GC, no locking, no concurrent cursor
+operations. Use trusted paths. Windows old `fs.read(path)` uses read-only
+sharing and can fail while a writable File is open; use that handle or
+`fs.read_at`. `io.file_handle_reader(f)` and `io.file_handle_writer(f)`
+borrow a File, unlike the older path-based adapters.
+
 ## `std/strings` and `std/time`
 
 `strings.compare(a, b)` returns -1, 0 or 1 by unsigned UTF-8 byte order.

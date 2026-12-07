@@ -162,3 +162,12 @@ pub fun file_appender(path: str): Writer {
         ret fs.append(path, data)
     } }
 }
+
+# Borrow an existing file handle. The caller closes it.
+pub fun file_handle_reader(file: fs.File): Reader {
+    ret Reader { read: fun(buf: list[u8]): !i64 { ret file.read(buf) } }
+}
+
+pub fun file_handle_writer(file: fs.File): Writer {
+    ret Writer { write: fun(data: view[u8]): !i64 { ret file.write(data) } }
+}

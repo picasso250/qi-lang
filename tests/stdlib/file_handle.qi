@@ -1,0 +1,98 @@
+import "std/fs"
+import "std/io"
+import "std/os"
+import "std/gc"
+
+fun run(path: str): !void {
+    match fs.open(path, fs.Mode.Read) {
+        ok(_) => panic("missing file opened")
+        err(e) => assert(e.as (fs.Error) == some(fs.Error.NotFound))
+    }
+    let f = fs.open(path, fs.Mode.CreateNew)?
+    let alias = f
+    let buf = list_fill(4, u8(0))
+    assert((f.size()?) == 0)
+    assert((f.read(buf)?) == 0)
+    assert((f.write(view("abcdef"))?) == 6)
+    assert((f.write(view(""))?) == 0)
+    assert((f.size()?) == 6)
+    assert((f.read(buf)?) == 0)
+    gc.collect()
+    f.seek(1)?
+    assert((alias.read(buf)?) == 4)
+    assert(str(view(buf)) == "bcde")
+    assert((f.read(buf)?) == 1 && buf[0] == 'f')
+    assert((f.read(buf)?) == 0)
+    f.seek(2)?
+    assert((f.write(view("!"))?) == 1)
+    f.seek(0)?
+    assert((f.read(buf)?) == 4 && str(view(buf)) == "ab!d")
+    f.seek(100)?
+    assert((f.size()?) == 6 && (f.read(buf)?) == 0)
+    match f.seek(-1) {
+        ok(_) => panic("negative seek")
+        err(e) => assert(e.as (fs.Error) == some(fs.Error.InvalidRange))
+    }
+    match f.truncate(7) {
+        ok(_) => panic("truncate grew file")
+        err(e) => assert(e.as (fs.Error) == some(fs.Error.InvalidRange))
+    }
+    f.truncate(3)?
+    assert((f.write(view("Z"))?) == 1)
+    f.sync()?
+    match fs.open(path, fs.Mode.CreateNew) {
+        ok(_) => panic("exclusive create overwrote")
+        err(e) => assert(e.as (fs.Error) == some(fs.Error.AlreadyExists))
+    }
+    alias.close()?
+    f.close()?
+    match f.read(buf) {
+        ok(_) => panic("closed alias read")
+        err(e) => assert(e.as (fs.Error) == some(fs.Error.Closed))
+    }
+    match f.write(view("")) {
+        ok(_) => panic("closed alias write")
+        err(e) => assert(e.as (fs.Error) == some(fs.Error.Closed))
+    }
+    let existing = fs.open(path, fs.Mode.Create)?
+    assert((existing.size()?) == 4)
+    assert((existing.read(buf)?) == 4 && str(view(buf)) == "ab!Z")
+    existing.seek(0)?
+    let output: list[u8] = []
+    assert((io.copy(io.memory_writer(output), io.file_handle_reader(existing))?) == 4)
+    assert(str(view(output)) == "ab!Z")
+    let writer = io.file_handle_writer(existing)
+    io.write_all(writer, view("x"))?
+    existing.close()?
+    let ro = fs.open(path, fs.Mode.Read)?
+    assert((ro.size()?) == 5)
+    match ro.write(view("x")) {
+        ok(_) => panic("read-only write")
+        err(e) => assert(e.as (fs.Error) == some(fs.Error.ReadOnly))
+    }
+    match ro.truncate(0) {
+        ok(_) => panic("read-only truncate")
+        err(e) => assert(e.as (fs.Error) == some(fs.Error.ReadOnly))
+    }
+    match ro.sync() {
+        ok(_) => panic("read-only sync")
+        err(e) => assert(e.as (fs.Error) == some(fs.Error.ReadOnly))
+    }
+    ro.close()?
+    fs.remove(path)?
+    ret
+}
+
+fun main(): void {
+    let dir = "build"
+    if !fs.is_dir(dir) { dir = "/" }
+    match fs.open(dir, fs.Mode.Read) {
+        ok(_) => panic("directory accepted")
+        err(_) => {}
+    }
+    match run(dir + "/qi-file-测试-" + itoa(os.pid())) {
+        ok(_) => {}
+        err(e) => panic(e.message())
+    }
+    println("QI_FS_FILE_OK")
+}

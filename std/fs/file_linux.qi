@@ -1,0 +1,76 @@
+# Linux x86-64. O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK.
+fun file_open(path: str, mode: Mode): !i64 {
+    let name = native_path(path)?
+    let flags = 657408
+    if mode != Mode.Read { flags |= 2 }
+    if mode == Mode.Create || mode == Mode.CreateNew { flags |= 64 }
+    if mode == Mode.CreateNew { flags |= 128 }
+    let fd = syscall(2, name.data, flags, 438)
+    if fd < 0 { err from_os_error(fd) }
+    let info = list_fill(144, u8(0))
+    let rc = syscall(5, fd, info.data)
+    let kind = read_uint(info, 24, 4) & 61440
+    if rc < 0 || kind != 32768 {
+        syscall(3, fd)
+        if rc < 0 { err from_os_error(rc) }
+        if kind == 16384 { err Error.IsDirectory }
+        err Error.Io
+    }
+    ret fd
+}
+
+fun file_read(f: File, buf: list[u8]): !i64 {
+    for true {
+        let n = syscall(0, f.raw, buf.data, buf.len)
+        if n == -4 { continue }
+        if n < 0 { err from_os_error(n) }
+        ret n
+    }
+    ret 0
+}
+
+fun file_write(f: File, data: view[u8]): !i64 {
+    let addr = ptr(data.data)
+    let done = 0
+    for done < data.len {
+        let n = syscall(1, f.raw, addr + done, data.len - done)
+        if n == -4 { continue }
+        if n < 0 { err from_os_error(n) }
+        if n == 0 { err Error.Io }
+        done += n
+    }
+    ret done
+}
+
+fun file_seek(f: File, offset: i64): !void {
+    let n = syscall(8, f.raw, offset, 0)
+    if n < 0 { err from_os_error(n) }
+    ret
+}
+
+fun file_size(f: File): !i64 {
+    let rc = syscall(5, f.raw, f.scratch.data)
+    if rc < 0 { err from_os_error(rc) }
+    ret read_uint(f.scratch, 48, 8)
+}
+
+fun file_truncate(f: File, size: i64): !void {
+    let rc = syscall(77, f.raw, size)
+    if rc < 0 { err from_os_error(rc) }
+    ret file_seek(f, size)
+}
+
+fun file_sync(f: File): !void {
+    for true {
+        let rc = syscall(74, f.raw)
+        if rc == -4 { continue }
+        if rc < 0 { err from_os_error(rc) }
+        ret
+    }
+}
+
+fun file_close(raw: i64): !void {
+    let rc = syscall(3, raw)
+    if rc < 0 { err from_os_error(rc) }
+    ret
+}

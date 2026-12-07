@@ -32,6 +32,7 @@ type Entry {
 # One exclusively owned active handle per path. Do not mutate internal fields.
 pub type DB {
     file: str
+    handle: fs.File
     end: i64
     index: map[str, Entry]
     ready: bool
@@ -56,22 +57,39 @@ fun absolute(filename: str): !str {
     ret cwd + "/" + filename
 }
 
-fun file_size(filename: str): !i64 {
-    let info = fs.stat(filename)?
-    if !info.is_file || info.size < 0 { err Error.InvalidFile }
-    ret info.size
-}
-
-fun exact(filename: str, offset: i64, size: i64): !list[u8] {
-    let data = fs.read_at(filename, offset, size)?
-    if data.len != size { err Error.Changed }
+fun exact(handle: fs.File, offset: i64, size: i64): !list[u8] {
+    handle.seek(offset)?
+    let data = list_fill(size, u8(0))
+    let n = handle.read(data)?
+    if n == size { ret data }
+    if n == 0 { err Error.Changed }
+    let done = n
+    let tail = list_fill(size - n, u8(0))
+    for done < size {
+        tail.len = size - done
+        let count = handle.read(tail)?
+        if count == 0 { err Error.Changed }
+        for i in 0..count { data[done + i] = tail[i] }
+        done += count
+    }
     ret data
 }
 
-fun create_header(filename: str): !void {
-    let n = fs.create(filename, view("QIKV0001"))?
-    assert(n == 8)
-    ret
+fun ignore_close(handle: fs.File): void {
+    match handle.close() {
+        ok(_) => {}
+        err(_) => {}
+    }
+}
+
+fun open_handle(name: str): !fs.File {
+    match fs.open(name, fs.Mode.ReadWrite) {
+        ok(f) => ret f
+        err(e) => {
+            if e.as (fs.Error) != some(fs.Error.NotFound) { err e }
+            ret fs.open(name, fs.Mode.CreateNew)
+        }
+    }
 }
 
 fun check_key(key: str): !void {
@@ -101,15 +119,15 @@ fun encode(key: str, value: view[u8], deleted: bool): !list[u8] {
 
 # Only a structurally plausible, incomplete final record is recoverable.
 # Full headers and complete records with incorrect checksums are corruption.
-fun read_record(filename: str, at: i64, remaining: i64): !option[Record] {
+fun read_record(handle: fs.File, at: i64, remaining: i64): !option[Record] {
     if remaining < 24 {
-        let prefix = exact(filename, at, remaining)?
+        let prefix = exact(handle, at, remaining)?
         let n = remaining
         if n > 4 { n = 4 }
         if str(prefix[..n]) != "QKR1"[..n] { err Error.Corrupt(at) }
         ret none
     }
-    let head = exact(filename, at, 24)?
+    let head = exact(handle, at, 24)?
     let h = view(head)
     if str(h[..4]) != "QKR1" { err Error.Corrupt(at) }
     let hc = binary.read_u32_le(h, 20)?
@@ -122,7 +140,7 @@ fun read_record(filename: str, at: i64, remaining: i64): !option[Record] {
     }
     let size = 24 + kn + vn
     if size > remaining { ret none }
-    let body = exact(filename, at + 24, kn + vn)?
+    let body = exact(handle, at + 24, kn + vn)?
     let bc = binary.read_u32_le(h, 16)?
     if crc32.checksum(view(body)) != bc { err Error.Corrupt(at) }
     ret some(Record { key: str(body[..kn]), deleted: op == 2, body: body, size: size })
@@ -130,31 +148,32 @@ fun read_record(filename: str, at: i64, remaining: i64): !option[Record] {
 
 pub fun open(filename: str): !DB {
     let name = absolute(filename)?
-    let size = 0
-    match fs.stat(name) {
-        ok(info) => {
-            if !info.is_file || info.size < 0 { err Error.InvalidFile }
-            size = info.size
-        }
+    let handle = open_handle(name)?
+    match recover(name, handle) {
+        ok(db) => ret db
         err(e) => {
-            if e.as (fs.Error) != some(fs.Error.NotFound) { err e }
-            create_header(name)?
-            size = 8
+            ignore_close(handle)
+            err e
         }
     }
+}
+
+fun recover(name: str, handle: fs.File): !DB {
+    let size = handle.size()?
+    if size < 0 { err Error.InvalidFile }
     if size < 8 {
-        let head = exact(name, 0, size)?
+        let head = exact(handle, 0, size)?
         if str(view(head)) != "QIKV0001"[..size] { err Error.InvalidFile }
-        let n = fs.append(name, view("QIKV0001")[size..])?
+        let n = handle.write(view("QIKV0001")[size..])?
         assert(n == 8 - size)
         size = 8
     } else {
-        let head = exact(name, 0, 8)?
+        let head = exact(handle, 0, 8)?
         if str(view(head)) != "QIKV0001" { err Error.InvalidFile }
     }
-    let db = DB { file: name, end: 8, index: {}, ready: true }
+    let db = DB { file: name, handle: handle, end: 8, index: {}, ready: true }
     for db.end < size {
-        let record = read_record(name, db.end, size - db.end)?
+        let record = read_record(handle, db.end, size - db.end)?
         match record {
             some(rec) => {
                 if rec.deleted { db.index.del(rec.key) }
@@ -164,19 +183,29 @@ pub fun open(filename: str): !DB {
             none => { break }
         }
     }
-    if file_size(name)? != size { err Error.Changed }
-    if db.end < size { fs.truncate(name, db.end)? }
+    if handle.size()? != size { err Error.Changed }
+    if db.end < size { handle.truncate(db.end)? }
     ret db
+}
+
+pub fun close(db: DB): !void {
+    db.ready = false
+    ret db.handle.close()
+}
+
+pub fun sync(db: DB): !void {
+    check(db)?
+    ret db.handle.sync()
 }
 
 fun check(db: DB): !void {
     if !db.ready { err Error.ReopenRequired }
-    if file_size(db.file)? != db.end { err Error.Changed }
+    if db.handle.size()? != db.end { err Error.Changed }
     ret
 }
 
 fun lookup(db: DB, key: str, entry: Entry): !Record {
-    let rec = read_record(db.file, entry.offset, entry.size)? ?? err Error.Corrupt(entry.offset)
+    let rec = read_record(db.handle, entry.offset, entry.size)? ?? err Error.Corrupt(entry.offset)
     if rec.deleted || rec.key != key || rec.size != entry.size { err Error.Corrupt(entry.offset) }
     ret rec
 }
@@ -195,7 +224,8 @@ pub fun get(db: DB, key: str): !option[list[u8]] {
 fun append_record(db: DB, raw: view[u8]): !Entry {
     if db.end > 9223372036854775807 - raw.len { err Error.TooLarge }
     db.ready = false
-    let n = fs.append(db.file, raw)?
+    db.handle.seek(db.end)?
+    let n = db.handle.write(raw)?
     assert(n == raw.len)
     let entry = Entry { offset: db.end, size: n }
     db.end += n
@@ -227,22 +257,26 @@ pub fun del(db: DB, key: str): !bool {
 pub fun compact(db: DB): !void {
     check(db)?
     let temp = db.file + ".qi-kv-compact"
-    create_header(temp)?
+    let handle = fs.open(temp, fs.Mode.CreateNew)?
+    defer { ignore_close(handle) }
     let next: map[str, Entry] = {}
     let end = 8
+    handle.write(view("QIKV0001"))?
     for key, entry in db.index {
         let rec = lookup(db, key, entry)?
         let raw = encode(key, rec.body[rec.key.len..], false)?
         if end > 9223372036854775807 - raw.len { err Error.TooLarge }
-        let n = fs.append(temp, view(raw))?
-        assert(n == raw.len)
+        let n = handle.write(view(raw))?
         next[key] = Entry { offset: end, size: n }
         end += n
     }
     check(db)?
-    if file_size(temp)? != end { err Error.Changed }
+    if handle.size()? != end { err Error.Changed }
+    handle.close()?
     db.ready = false
+    db.handle.close()?
     fs.rename(temp, db.file)?
+    db.handle = fs.open(db.file, fs.Mode.ReadWrite)?
     db.index = next
     db.end = end
     db.ready = true
