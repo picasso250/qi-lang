@@ -1,6 +1,6 @@
 fun main(): void {
     let body = bytes.new_buffer()
-    body.append_text("Hello, Qi!")
+    body.append(view("Hello, Qi!"))
     println(body.to_text())
 }
 

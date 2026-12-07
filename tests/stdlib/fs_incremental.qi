@@ -12,9 +12,9 @@ fun main(): void {
         ok(_) => panic("unexpected file")
         err(e) => assert(e.as(fs.Error) == some(fs.Error.NotFound))
     }
-    assert((fs.append(a, bytes("abc")) ?? panic("create")) == 3)
-    assert((fs.append(a, bytes("def")) ?? panic("append")) == 3)
-    assert((fs.append(a, []) ?? panic("empty append")) == 0)
+    assert((fs.append(a, view("abc")) ?? panic("create")) == 3)
+    assert((fs.append(a, view("!def?")[1..4]) ?? panic("append")) == 3)
+    assert((fs.append(a, view("")) ?? panic("empty append")) == 0)
     let info = fs.stat(a) ?? panic("stat")
     assert(info.size == 6 && info.is_file && !info.is_dir)
     let now = os.unix_ms() ?? panic("clock")
@@ -43,7 +43,7 @@ fun main(): void {
         ok(_) => panic("empty path accepted")
         err(_) => {}
     }
-    assert((fs.append(b, bytes("old")) ?? panic("target")) == 3)
+    assert((fs.append(b, view("old")) ?? panic("target")) == 3)
     fs.rename(a, b) ?? panic("replace")
     assert(!fs.exists(a))
     let final = fs.read_at(b, 0, 20) ?? panic("renamed")
@@ -53,7 +53,7 @@ fun main(): void {
         err(_) => {}
     }
     assert((fs.stat(b) ?? panic("target lost")).size == 6)
-    assert((fs.write(b, bytes("x")) ?? panic("truncate")) == 1)
+    assert((fs.write(b, view("x")) ?? panic("truncate")) == 1)
     assert((fs.stat(b) ?? panic("truncated")).size == 1)
     fs.remove(b) ?? panic("cleanup")
     println("QI_FS_INCREMENTAL_OK")

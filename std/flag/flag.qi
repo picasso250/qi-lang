@@ -124,7 +124,7 @@ fun (f: FlagSet) reset(): void {
     }
 }
 
-pub fun (f: FlagSet) parse(items: slice[str]): !void {
+pub fun (f: FlagSet) parse(items: view[str]): !void {
     # Names must be expressible as -name or --name; reject unreachable
     # registrations instead of allowing a permanently unusable flag.
     for name in f.order {
@@ -206,7 +206,7 @@ pub fun (f: FlagSet) parse(items: slice[str]): !void {
 # Convenience for programs whose only reaction to bad input is to complain
 # and exit with the conventional usage exit code 2. The open error is narrowed
 # back to Error so the message is the readable one, not the default type name.
-pub fun (f: FlagSet) parse_or_exit(prog: str, items: slice[str]): void {
+pub fun (f: FlagSet) parse_or_exit(prog: str, items: view[str]): void {
     match f.parse(items) {
         ok(_) => {}
         err(e) => {

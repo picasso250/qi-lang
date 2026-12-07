@@ -988,7 +988,7 @@
           <div class="error-panel-head">AI 一次向后输出 <span>先主体 → 后依赖 · 可直接编译</span></div>
           <pre><code data-tail-import="before">fun main(): void {
     let body = bytes.new_buffer()
-    body.append_text("Hello, Qi!")
+    body.append(view("Hello, Qi!"))
     println(body.to_text())
 }
 
@@ -1000,7 +1000,7 @@ import "std/bytes"</code></pre>
 
 fun main(): void {
     let body = bytes.new_buffer()
-    body.append_text("Hello, Qi!")
+    body.append(view("Hello, Qi!"))
     println(body.to_text())
 }</code></pre>
         </div>
@@ -1106,7 +1106,7 @@ fun main(): void {
             <div class="kw-group-title">内建泛型容器与组合子（5）</div>
             <div class="kw-chips">
               <span class="kw-chip builtin">list[T]</span>
-              <span class="kw-chip builtin">slice[T]</span>
+              <span class="kw-chip builtin">view[T]</span>
               <span class="kw-chip builtin">map[K, V]</span>
               <span class="kw-chip builtin">option[T]</span>
               <span class="kw-chip builtin">result[T, E]</span>
@@ -1459,7 +1459,7 @@ fun main(): void {
         </div>
         <div class="mile done">
           <div class="mile-head"><span>M4.1–M4.3 · 切片、契约、闭包与彻底去 new</span><span class="badge badge-done">DONE</span></div>
-          <p>取消 4 参数上限、精确基址 <code>slice[T]</code>、运行期 <code>pre/post</code>、一等函数与值捕获闭包、禁止隐式 <code>i64→u8</code> 窄化、<code>list_fill</code> 并全仓（含 <code>stage0</code>）彻底删除 <code>new</code>。</p>
+          <p>取消 4 参数上限、精确基址 <code>view[T]</code>、运行期 <code>pre/post</code>、一等函数与值捕获闭包、禁止隐式 <code>i64→u8</code> 窄化、<code>list_fill</code> 并全仓（含 <code>stage0</code>）彻底删除 <code>new</code>。</p>
         </div>
         <div class="mile done">
           <div class="mile-head"><span>M5.1 · 单语句/发散 match、容器字面量与 if 表达式</span><span class="badge badge-done">DONE</span></div>
@@ -1468,7 +1468,7 @@ fun main(): void {
         </div>
         <div class="mile done">
           <div class="mile-head"><span>M5.2 · for..in、str 索引与 6 个内建方法、panic</span><span class="badge badge-done">DONE</span></div>
-          <p>上下文词 <code>in</code> 引入半开区间与集合遍历（<code>list</code> / <code>slice</code> / <code>str</code>，逐轮快照、体内 <code>push</code> 安全）；只读 <code>s[i]: u8</code> 带越界陷阱；<code>contains</code> / <code>starts_with</code> / <code>ends_with</code> / <code>find</code> / <code>trim</code> / <code>split</code> 六个内建方法；<code>panic(msg): never</code> 作为底类型打通 <code>match</code> / <code>if</code> / <code>ret</code> 位置。</p>
+          <p>上下文词 <code>in</code> 引入半开区间与集合遍历（<code>list</code> / <code>view</code> / <code>str</code>，逐轮快照、体内 <code>push</code> 安全）；只读 <code>s[i]: u8</code> 带越界陷阱；<code>contains</code> / <code>starts_with</code> / <code>ends_with</code> / <code>find</code> / <code>trim</code> / <code>split</code> 六个内建方法；<code>panic(msg): never</code> 作为底类型打通 <code>match</code> / <code>if</code> / <code>ret</code> 位置。</p>
         </div>
         <div class="mile done">
           <div class="mile-head"><span>M5.3 · qi fmt 确定性无损格式化</span><span class="badge badge-done">DONE</span></div>
@@ -1702,7 +1702,7 @@ const EXAMPLES = {
 
 1 passed, 0 failed
 <span class="t-dim">exit code: 0  (for..in + [a, b] / {k: v} + if expr + str methods + contracts)</span>`,
-    note: `<strong>看点：</strong> <code>for x in coll</code> 覆盖 <code>list</code> / <code>slice</code> / <code>str</code> 且逐轮快照（闭包捕获拿到当次值）；<code>in</code> 是上下文词而非全局关键字，<code>for in_word &gt; 0</code> 仍走条件循环；<code>if</code> 是表达式，<code>[a, b]</code> / <code>{k: v}</code> 按上下文推导元素类型；<code>pre</code>/<code>post</code> 在运行期自动插桩，<code>qi fmt</code> 会把这一切排成唯一标准风格。`
+    note: `<strong>看点：</strong> <code>for x in coll</code> 覆盖 <code>list</code> / <code>view</code> / <code>str</code> 且逐轮快照（闭包捕获拿到当次值）；<code>in</code> 是上下文词而非全局关键字，<code>for in_word &gt; 0</code> 仍走条件循环；<code>if</code> 是表达式，<code>[a, b]</code> / <code>{k: v}</code> 按上下文推导元素类型；<code>pre</code>/<code>post</code> 在运行期自动插桩，<code>qi fmt</code> 会把这一切排成唯一标准风格。`
   },
   verifier: {
     cmd: "$ qi check broken.qi",

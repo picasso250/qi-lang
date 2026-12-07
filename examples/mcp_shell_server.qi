@@ -88,8 +88,8 @@ fun snapshot(job: Job): json.Value {
     if job.finished { fields.set("exit_code", json.int(job.code)) }
     fields.set("stdout", json.Value.String(ascii_preview(out)))
     fields.set("stderr", json.Value.String(ascii_preview(err)))
-    fields.set("stdout_base64", json.Value.String(base64.encode(out)))
-    fields.set("stderr_base64", json.Value.String(base64.encode(err)))
+    fields.set("stdout_base64", json.Value.String(base64.encode(view(out))))
+    fields.set("stderr_base64", json.Value.String(base64.encode(view(err))))
     fields.set("stdout_bytes", json.int(out.len))
     fields.set("stderr_bytes", json.int(err.len))
     ret json.Value.Object(fields)
@@ -172,10 +172,10 @@ fun start_shell(id: json.Value, state: State, args: json.Value): http.Response {
     wrapper_text += "& '" + source + "' 1> '" + out_path + "' 2> '" + err_path + "'\n"
     wrapper_text += "if ($null -ne $global:LASTEXITCODE) { exit $global:LASTEXITCODE }\n"
     wrapper_text += "if ($?) { exit 0 } else { exit 1 }\n"
-    if (fs.write(source, bytes(command + "\n")) ?? -1) < 0 { ret tool_failure(id, "cannot write command file") }
-    if (fs.write(wrapper, bytes(wrapper_text)) ?? -1) < 0 { ret tool_failure(id, "cannot write wrapper file") }
-    if (fs.write(out_path, []) ?? -1) < 0 { ret tool_failure(id, "cannot create stdout file") }
-    if (fs.write(err_path, []) ?? -1) < 0 { ret tool_failure(id, "cannot create stderr file") }
+    if (fs.write(source, view(command + "\n")) ?? -1) < 0 { ret tool_failure(id, "cannot write command file") }
+    if (fs.write(wrapper, view(wrapper_text)) ?? -1) < 0 { ret tool_failure(id, "cannot write wrapper file") }
+    if (fs.write(out_path, view("")) ?? -1) < 0 { ret tool_failure(id, "cannot create stdout file") }
+    if (fs.write(err_path, view("")) ?? -1) < 0 { ret tool_failure(id, "cannot create stderr file") }
 
     let child = match process.spawn(state.shell_exe, ["-NoLogo", "-NoProfile", "-NonInteractive", "-File", wrapper]) {
         ok(value) => value

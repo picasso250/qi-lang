@@ -161,7 +161,7 @@ fun describe(e: Expr): str {
   }
   ```
 - 函数体采用**显式 `ret`**（单义直白，降低 AI 混淆隐式尾返回值与语句的可能）；`match` 分支与三元/表达式 `if` 直接产出值。
-- 循环：`for cond { ... }`、整数半开区间 `for i in 0..n { ... }` 与集合遍历 `for x in collection`（`list[T]` / `slice[T]` / `str`），支持 `break` / `continue`；`in` 为上下文词，不是词法关键字。
+- 循环：`for cond { ... }`、整数半开区间 `for i in 0..n { ... }` 与集合遍历 `for x in collection`（`list[T]` / `view[T]` / `str`），支持 `break` / `continue`；`in` 为上下文词，不是词法关键字。
 - 突破 `yi-lang` 的 4 参数限制，支持任意数量函数参数（Windows x64 / System V 统一内部调用约定，外部 FFI 边界按目标 OS ABI 适配）。
 
 ### 3.6 模块与可见性（Folder-as-Package）
@@ -278,7 +278,7 @@ error[E0204] broken.qi:13:13: missing field 'label' in 'Item' literal
 
 - `str`（16B 不可变描述符）：`{ data: &u8, len: i64 }`，切片 `s[start..end]` 通过 `_str_slice` 拷贝出独立不可变字节，不产生 GC 内部指针。
 - `list[T]`（24B）：`{ data: &T, len: i64, cap: i64 }`。
-- `slice[T]`（24B 零拷贝只读视图）：`{ backing: &T, len: i64, start: i64 }`，`backing` 始终保留底层缓冲区的精确分配基址以兼容保守式精确基址 GC。
+- `view[T]`（24B 零拷贝只读视图）：`{ owner: &descriptor, len: i64, start: i64 }`。`view(list)` 和 `view(str)` 分配描述符、不复制元素；`view(view)` 原样返回。owner 为原始 list/str 的精确描述符基址。固定区间跟随 owner 扩容及元素修改；访问检查 view 与 owner 当前长度，缩短导致的越界失败。重新切片保留 owner，叠加 start。`str[a..b]` 仍复制为 str。
 - `enum` / `option[T]` / `result[T, E]`（固定堆/值描述符）：`{ tag: i64, payload... }`（初期优先简单统一与零 Bug，后续再考虑将非空指针 `option[T]` 优化为 0-tag niche）。
 
 ---
@@ -310,7 +310,7 @@ error[E0204] broken.qi:13:13: missing field 'label' in 'Item' literal
 | **M3：局部性 + 内置 `map` + 双端 GC** | 实现 Folder-as-Package 模块系统（`import` / `as` / `pub`，含循环依赖与可见性校验）；内置不可变键哈希表 `map[K, V]`（`{}`、`set`/`get`/`has`/`del`/`keys`/`len`，拒绝可变键 `E0316`）；落地双端可移植保守式 Mark-and-Sweep GC（8 档 8–256B Slab + 大对象 `HeapAlloc`/`mmap` + 无符号指针边界 + 全寄存器压栈） | `tests/m3/run.py` 全绿：180+ MiB 压力峰值工作集 12.5 MiB 且活环/切片/map 零误收；跨包编译、可见性 `E0504` 与循环导入 `E0501` 全部生效；`gen1 == gen2` 字节不动点成立（已完成） |
 | **M4：实用化与 AI 压测** | 突破 4 参数限制；不可变切片 `str`/`list[T]`；值捕获闭包；轻量 `pre`/`post`；按需评估档位 2 极简泛型；基于 `docs/AI_SPEC.md`（≤ 4k tokens）用真实 Agent 零样本端到端写程序压测 | 仅喂 `AI_SPEC.md`，Agent 借助 `qi check` + `qi test` 一次任务交付可运行 Win/Linux 双端原生程序 |
 
-M4.1（已完成）：普通函数与方法取消 4 参数上限；`slice[T]` 与 `x[start..end]`（可省略端点，视图保存缓冲区精确基址）；运行期 `pre` / `post`；`enum` 元组与结构变体的 `u8` 负载截断。
+M4.1（已完成）：普通函数与方法取消 4 参数上限；`view[T]` 与 `x[start..end]`（可省略端点，视图保存缓冲区精确基址）；运行期 `pre` / `post`；`enum` 元组与结构变体的 `u8` 负载截断。
 
 M4.2（已完成）：一等函数类型 `fun(A, B): R` 与值捕获闭包。捕获是创建时的只读快照（禁止给捕获名重新赋值，`E0317`）；函数类型不可比较（`E0313`）、不可作 `map` 键（`E0316`）。命名函数与跨包 `pub fun` 自动包成 0 捕获闭包，运行期与闭包共用 `{ fn_ptr, captures... }` 布局和 `call r10` 间接调用（第 0 参为 env 指针）。编译器源码与 `stage0/` 不使用闭包语法。
 
@@ -329,7 +329,7 @@ M4.2.1 / M4.3（已完成）：禁止隐式有损 `i64 -> u8` 窄化并新增显
 ## M5.2 · `for..in`、`str` 索引与内建方法、`panic`
 
 - **上下文 `in`**：`for <name> in ...` 仅在 token 序列为 `ID ID("in")` 时进入遍历头，`for i in a..b` 生成 `ForRange`，`for x in coll` 生成 `ForIn`；其余仍是 `for cond` 条件循环，`in`、`in_word` 等标识符与旧语法零变化，全局关键字仍为 17 个。
-- **语义**：区间两端须为整数（起点 `E0310`、终点 `E0304`），循环变量在子作用域内绑定为 `i64`；`ForIn` 接受 `list[T]` / `slice[T]`（当次元素为 `T`）与 `str`（`u8`），其余类型 `E0310`。循环不保证返回，`ForRange` / `ForIn` 恒返回 `0`。
+- **语义**：区间两端须为整数（起点 `E0310`、终点 `E0304`），循环变量在子作用域内绑定为 `i64`；`ForIn` 接受 `list[T]` / `view[T]`（当次元素为 `T`）与 `str`（`u8`），其余类型 `E0310`。循环不保证返回，`ForRange` / `ForIn` 恒返回 `0`。
 - **代码生成**：`continue` 一律跳到隐藏的 `step` 标签（先推进计数器再重判条件）。`ForRange` 只求值两端各一次，隐藏游标每轮拷入用户变量槽，故循环体内改写循环变量既不破坏计数，闭包捕获也拿到当次快照。`ForIn` 把集合指针与初始长度各存一次（体内 `push` 不会造成死循环），每轮从表头**重新读取** `data` 缓冲（扩容后仍正确），再按 `list` / `slice` / `str` 三种布局取元素。
 - **`s[i]: u8`**：只读下标带运行期越界检查（`RUNTIME ERROR: str index out of bounds`，退出码 1）；`s[i] = ...` / `s[i] += ...` 编译期 `E0317`，不再级联 `E0304`。
 - **6 个内建 `str` 方法**（`runtime/str_methods.asm`，全部 `_str_alloc` 出全新副本，零内部指针）：`contains` / `starts_with` / `ends_with` / `find`（`option[i64]`）/ `trim`（32/9/13/10）/ `split`（左到右非重叠；空分隔符按字节切分）。`split` 的输出 `list[str]` 表头与 `s`、`sep`、每个元素全程驻留 `[rbp-...]` 栈槽，分配与 `_arr_push` 期间均可被保守 GC 精确定位。

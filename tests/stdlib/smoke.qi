@@ -21,7 +21,7 @@ fun main(): void {
         file = "/qi-stdlib-smoke.tmp"
     }
     let data = bytes("Qi standard library prototype!")
-    match fs.write(file, data) {
+    match fs.write(file, view(data)) {
         ok(n) => assert(n == data.len, "fs.write length"),
         err(_) => panic("fs.write failure")
     }
@@ -40,7 +40,7 @@ fun main(): void {
         ok(_) => panic("fs.remove missing should fail"),
         err(_) => {}
     }
-    match fs.write("missing-dir-qi-test/file", data) {
+    match fs.write("missing-dir-qi-test/file", view(data)) {
         ok(_) => panic("fs.write invalid directory should fail"),
         err(_) => {}
     }

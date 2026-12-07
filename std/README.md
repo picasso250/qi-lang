@@ -33,7 +33,7 @@ or runtime tests. For details, read the shipped `std/` source directly.
 ## `std/io`: synchronous byte streams
 
 `Reader { read: fun(list[u8]): !i64 }` and
-`Writer { write: fun(slice[u8]): !i64 }` use ordinary Qi function values;
+`Writer { write: fun(view[u8]): !i64 }` use ordinary Qi function values;
 no implicit conversion, interface, trait, or new language type is involved.
 
 Nonempty reads return 0 at EOF, or a count within the buffer length. A short
@@ -263,9 +263,8 @@ Python's `csv` module, 7 pinned divergences, 120 randomised round trips).
 
 ## M9.6: `std/encoding/base64`
 
-`base64` is RFC 4648 standard Base64 in plain Qi: `encode(list[u8])` returns
-padded text, `decode(str)` returns `!list[u8]`, and `encode_text` /
-`decode_text` are thin conveniences for UTF-8 payloads. Bytes are the real
+`base64` is RFC 4648 standard Base64 in plain Qi: `encode(view[u8])` returns
+padded text, `decode(str)` returns `!list[u8]`, and `decode_text` returns str without UTF-8 validation. Use `encode(view(s))` for strings. Bytes are the real
 interface, so any value from `fs.read` round-trips, including NUL and bytes that
 are not valid UTF-8.
 
@@ -273,7 +272,7 @@ are not valid UTF-8.
 import "std/encoding/base64"
 
 fun main(): void {
-    let coded = base64.encode_text("hello, 世界")
+    let coded = base64.encode(view("hello, 世界"))
     assert(coded == "aGVsbG8sIOS4lueVjA==")
     let raw = base64.decode(coded) ?? panic("bad base64")
     println(str_new(raw.data, raw.len))
@@ -290,7 +289,7 @@ Rules worth remembering:
 - The unused low bits of the last character must be zero, so one text spelling
   maps to one byte string. Go's default decoder and Python's `b64decode` accept
   non-canonical input; this package rejects it, like Go's `Encoding.Strict()`.
-- Empty input is valid in both directions: `encode([])` is `""`, `decode("")`
+- Empty input is valid in both directions: `encode(view(""))` is `""`, `decode("")`
   is an empty list.
 - `base64.Error` has four variants (`InvalidCharacter`, `InvalidLength`,
   `InvalidPadding`, `NonZeroTrailingBits`) with 0-based `offset()` (`-1` for a
@@ -380,7 +379,7 @@ See `tests/generics/cross_scope` for cross-package examples.
 ## `std/bytes`: binary accumulation
 
 `bytes.new_buffer(): bytes.Buffer` provides a small, pure Qi growable byte
-buffer, with `append_byte`, `append(slice[u8])`, `append_text`, `ends_with`,
+buffer, with `append_byte`, `append(view[u8])`, `ends_with`,
 `to_text`, `snapshot`, `clear`, and `len`. `Buffer.data` is a mutable list;
 copying `Buffer` does **not** transfer ownership. `snapshot()` creates an
 independent byte list. `to_text()` does not validate UTF-8 and is intended
@@ -395,7 +394,7 @@ Explicit little-endian (`_le`) and big-endian (`_be`) operations for
 `u16`, `u32` and `i64` (suffixes describe the serialized width and signedness,
 not additional language types). For each combination:
 
-- `read_*(data: slice[u8], offset: i64): !i64` reads an integer.
+- `read_*(data: view[u8], offset: i64): !i64` reads an integer.
 - `put_*(data: list[u8], offset: i64, value: i64): !void` overwrites existing bytes.
 - `append_*(data: list[u8], value: i64)` appends bytes; u16/u32 return
   `!void`, i64 returns `void`.
@@ -409,11 +408,11 @@ No implicit byte order, stream I/O, varints or native dependencies.
 
 Raw RFC 1951 DEFLATE (no zlib/gzip headers or preset dictionary).
 
-- `compress(data: slice[u8]): list[u8]`: fixed Huffman and a greedy,
+- `compress(data: view[u8]): list[u8]`: fixed Huffman and a greedy,
   one-candidate LZ77 search with a 32 KiB window; falls back to stored blocks
   when smaller. No dynamic Huffman encoder, compression-level option or
   streaming API.
-- `decompress(data: slice[u8], max_output: i64): !list[u8]`: accepts stored,
+- `decompress(data: view[u8], max_output: i64): !list[u8]`: accepts stored,
   fixed and dynamic blocks; checks code trees, back-references, truncation,
   and output limit. Rejects trailing bytes; ignores padding bits in the last
   byte. Empty uncompressed data is valid; empty encoded input is not.
@@ -426,9 +425,9 @@ limit for untrusted compressed data; no wall-clock limit is implied.
 
 ## `std/compress/gzip`
 
-- `compress(data: slice[u8]): list[u8]`: deterministic single gzip member
+- `compress(data: view[u8]): list[u8]`: deterministic single gzip member
   (MTIME=0, OS=255, no optional metadata), using `std/compress/flate`.
-- `decompress(data: slice[u8], max_output: i64): !list[u8]`: decode one or
+- `decompress(data: view[u8], max_output: i64): !list[u8]`: decode one or
   more concatenated RFC 1952 members, checking the header, optional fields
   (FEXTRA/FNAME/FCOMMENT/FHCRC), CRC32 and ISIZE modulo 2^32 for each member.
   FTEXT, MTIME, XFL and OS are accepted but not returned. The output limit
@@ -436,6 +435,6 @@ limit for untrusted compressed data; no wall-clock limit is implied.
   padding, are rejected. Raw DEFLATE errors propagate unchanged.
 
 In-memory only, no streaming API or metadata encoding. CRC32 detects
-accidental corruption, not malicious modification. CRC32 now also exposes
-`update_slice(crc, data: slice[u8])` and `checksum_slice(data: slice[u8])`;
-the existing list-based APIs retain their signatures.
+accidental corruption, not malicious modification. CRC32 exposes
+`update(crc, data: view[u8])` and `checksum(data: view[u8])`.
+Read-only binary inputs use views; use `view(list)`, `view(str)` or a subrange.

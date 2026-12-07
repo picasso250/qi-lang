@@ -24,7 +24,7 @@
 #     text spelling maps to each byte string. Go's default decoder and Python's
 #     `base64.b64decode` accept non-canonical input; this package rejects it,
 #     like Go's `Encoding.Strict()`.
-#   * Empty input is valid: `encode([])` is "" and `decode("")` is `[]`.
+#   * Empty input is valid: `encode(view(""))` is "" and `decode("")` is `[]`.
 
 pub enum Error {
     InvalidCharacter { offset: i64, byte: i64 }
@@ -79,8 +79,8 @@ fun value_of(b: u8): i64 {
     ret -1
 }
 
-# Encodes bytes as padded standard Base64. `encode([])` is "".
-pub fun encode(data: list[u8]): str {
+# Encodes bytes as padded standard Base64. `encode(view(""))` is "".
+pub fun encode(data: view[u8]): str {
     let a = alphabet()
     let n = data.len
     let out: list[u8] = []
@@ -187,11 +187,6 @@ pub fun decode(text: str): !list[u8] {
         push(out, u8(((v1 & 15) << 4) | (v2 >> 2)))
     }
     ret out
-}
-
-# Convenience for text payloads: encodes the UTF-8 bytes of `text`.
-pub fun encode_text(text: str): str {
-    ret encode(bytes(text))
 }
 
 # Convenience for text payloads: returns the decoded bytes as a str without

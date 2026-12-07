@@ -6,20 +6,21 @@
 
 test "empty input is zero" {
     let empty: list[u8] = []
-    assert(checksum(empty) == 0)
-    assert(checksum_str("") == 0)
+    assert(checksum(view(empty)) == 0)
+    assert(checksum(view("")) == 0)
 }
 
 test "single byte matches the IEEE vector" {
     let one: list[u8] = [u8(97)]
-    assert(checksum(one) == 3904355907)
-    assert(checksum_str("a") == 3904355907)
+    assert(checksum(view(one)) == 3904355907)
+    assert(checksum(view("a")) == 3904355907)
 }
 
 test "the standard check value 123456789" {
     # CRC-32/ISO-HDLC check value: 0xCBF43926 = 3421780262.
-    assert(checksum_str("123456789") == 3421780262)
-    assert(checksum(bytes("123456789")) == 3421780262)
+    assert(checksum(view("123456789")) == 3421780262)
+    let padded = bytes("x123456789y")
+    assert(checksum(padded[1..10]) == 3421780262)
 }
 
 test "all 0xff at several lengths" {
@@ -27,27 +28,28 @@ test "all 0xff at several lengths" {
     let four: list[u8] = list_fill(4, u8(255))
     let eight: list[u8] = list_fill(8, u8(255))
     let sixteen: list[u8] = list_fill(16, u8(255))
-    assert(checksum(one) == 4278190080)
-    assert(checksum(four) == 4294967295)
-    assert(checksum(eight) == 558161692)
-    assert(checksum(sixteen) == 1068746266)
+    assert(checksum(view(one)) == 4278190080)
+    assert(checksum(view(four)) == 4294967295)
+    assert(checksum(view(eight)) == 558161692)
+    assert(checksum(view(sixteen)) == 1068746266)
 }
 
 test "four zero bytes" {
     let zeros: list[u8] = list_fill(4, u8(0))
-    assert(checksum(zeros) == 558161692)
+    assert(checksum(view(zeros)) == 558161692)
 }
 
 test "incremental update equals one shot" {
     let head = bytes("1234")
     let tail = bytes("56789")
     let whole = bytes("123456789")
-    assert(update(0, head) == checksum(head))
-    assert(update(update(0, head), tail) == checksum(whole))
-    assert(update(0, bytes("")) == 0)
+    assert(update(0, view(head)) == checksum(view(head)))
+    assert(update(update(0, view(head)), view(tail)) == checksum(view(whole)))
+    assert(update(0, view("")) == 0)
 }
 
 test "text hashes its utf-8 bytes" {
-    assert(checksum_str("世界") == checksum(bytes("世界")))
-    assert(checksum_str("hello, world") == 4289425978)
+    let copied = bytes("世界")
+    assert(checksum(view("世界")) == checksum(view(copied)))
+    assert(checksum(view("hello, world")) == 4289425978)
 }

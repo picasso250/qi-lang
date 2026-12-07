@@ -17,7 +17,7 @@ fun main(): void {
     assert(QueryPerformanceCounter(tick_start.data) != 0, "t0")
     let out: list[u8] = []
     for i in 0..n {
-        out = sha256.digest(data)
+        out = sha256.digest(view(data))
     }
     assert(QueryPerformanceCounter(tick_end.data) != 0, "t1")
     let elapsed_ns = (tick_end[0] - tick_start[0]) * 1000000000 / frequency[0]

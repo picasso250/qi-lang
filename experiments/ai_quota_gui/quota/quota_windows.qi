@@ -141,7 +141,7 @@ pub fun refresh(): bool {
                         eprintln("quota.refresh: missing generated_at")
                         ret false
                     }
-                    match fs.write(snapshot_path(), bytes(raw)) {
+                    match fs.write(snapshot_path(), view(raw)) {
                         ok(n) => {
                             if n == raw.len { ret true }
                             eprintln("quota.refresh: partial snapshot write")

@@ -49,7 +49,7 @@ fun sema_is_builtin_value(name: str): i64 {
     if is_float_builtin(name) == 1 || name == "u8" || name == "i64" || name == "list_fill" || name == "print" || name == "println" || name == "eprint" || name == "eprintln" || name == "exit" || name == "itoa" || name == "assert" || name == "push" || name == "extend" {
         ret 1
     }
-    if name == "bytes" || name == "parse_i64" || name == "str_slice" || name == "str_new" || name == "file_exists" || name == "read_file" || name == "__fs_read_checked" || name == "write_file" {
+    if name == "view" || name == "bytes" || name == "parse_i64" || name == "str_slice" || name == "str_new" || name == "file_exists" || name == "read_file" || name == "__fs_read_checked" || name == "write_file" {
         ret 1
     }
     if name == "__net_tcp_listen" || name == "__net_tcp_connect" || name == "__net_tcp_accept" || name == "__net_tcp_local_port" || name == "__net_tcp_recv" || name == "__net_tcp_send" || name == "__net_tcp_close" {
@@ -2082,13 +2082,13 @@ fun sema_check_expr_expect_inner(ctx: SemaCtx, expr: AstExpr, expected: str): st
             ret sema_set_type(expr, "str")
         }
         if sema_is_array(bt) == 1 {
-            ret sema_set_type(expr, "slice[" + sema_array_elem(bt) + "]")
+            ret sema_set_type(expr, "view[" + sema_array_elem(bt) + "]")
         }
         if sema_is_slice(bt) == 1 {
             ret sema_set_type(expr, bt)
         }
         let d = sema_err_expr(ctx, "E0310", expr, "cannot slice type '" + sema_fmt_type(bt) + "'")
-        diag_detail(d, "str | list[T] | slice[T]", sema_fmt_type(bt), "")
+        diag_detail(d, "str | list[T] | view[T]", sema_fmt_type(bt), "")
         ret sema_set_type(expr, "<error>")
     }
     if expr.kind == "Subscript" {
@@ -2123,7 +2123,7 @@ fun sema_check_expr_expect_inner(ctx: SemaCtx, expr: AstExpr, expected: str): st
             ret sema_set_type(expr, sema_ptr_elem(bt))
         }
         let d = sema_err_expr(ctx, "E0310", expr, "cannot index into type '" + sema_fmt_type(bt) + "'")
-        diag_detail(d, "list[T] | slice[T] | ptr", sema_fmt_type(bt), "")
+        diag_detail(d, "list[T] | view[T] | ptr", sema_fmt_type(bt), "")
         ret sema_set_type(expr, "<error>")
     }
     ret sema_set_type(expr, "<error>")

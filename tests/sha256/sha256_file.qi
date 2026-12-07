@@ -9,5 +9,5 @@ fun main(): void {
         ret
     }
     let data = fs.read(args[1]) ?? panic("cannot read input")
-    println(sha256.hex_digest(data))
+    println(sha256.hex_digest(view(data)))
 }

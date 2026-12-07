@@ -65,7 +65,7 @@ pub fun list_dir(path: str): !list[str] {
     ret raw
 }
 
-pub fun write(path: str, data: list[u8]): !i64 {
+pub fun write(path: str, data: view[u8]): !i64 {
     ret platform_write(path, data, false)
 }
 
@@ -89,7 +89,7 @@ pub fun read_at(path: str, offset: i64, limit: i64): !list[u8] {
 }
 
 # Append all bytes, creating a missing file. Never truncate existing content.
-pub fun append(path: str, data: list[u8]): !i64 {
+pub fun append(path: str, data: view[u8]): !i64 {
     ret platform_write(path, data, true)
 }
 

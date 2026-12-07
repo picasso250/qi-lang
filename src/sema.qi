@@ -261,9 +261,11 @@ fun sema_check_stmt(ctx: SemaCtx, stmt: AstStmt): i64 {
             sema_check_expr(ctx, stmt.value_expr)
             ret 0
         }
-        if sema_is_slice(ot) == 1 && stmt.name == "len" {
-            let d = sema_err_stmt(ctx, "E0317", stmt, "cannot assign to 'len' of " + sema_fmt_type(ot))
-            diag_detail(d, "read-only slice length", "assignment", "slice[T] is an immutable view")
+        if sema_is_slice(ot) == 1 {
+            let d = sema_err_stmt(ctx, "E0317", stmt, "cannot assign to '" + stmt.name + "' of view")
+            diag_detail(d, "read-only view", "assignment", "view[T] does not grant write access")
+            sema_check_expr(ctx, stmt.value_expr)
+            ret 0
         }
         let ft = sema_lookup_field(ctx, ot, stmt.name, stmt.object)
         let vt = sema_assign_rhs(ctx, stmt, ft)
@@ -311,8 +313,8 @@ fun sema_check_stmt(ctx: SemaCtx, stmt: AstStmt): i64 {
             sema_check_expr(ctx, stmt.value_expr)
             ret 0
         } else if sema_is_slice(bt) == 1 {
-            let d = sema_err_stmt(ctx, "E0317", stmt, "cannot assign through immutable slice")
-            diag_detail(d, "writable list[T]", sema_fmt_type(bt), "slice[T] is read-only; write the backing list instead")
+            let d = sema_err_stmt(ctx, "E0317", stmt, "cannot assign through read-only view")
+            diag_detail(d, "writable list[T]", sema_fmt_type(bt), "view[T] is read-only; write the backing list instead")
             sema_check_expr(ctx, stmt.value_expr)
             ret 0
         } else if sema_is_array(bt) == 1 {
@@ -424,7 +426,7 @@ fun sema_check_stmt(ctx: SemaCtx, stmt: AstStmt): i64 {
                 elem_t = "u8"
             } else {
                 let d = sema_err_expr(ctx, "E0310", stmt.expr, "cannot iterate over type '" + sema_fmt_type(ct) + "'")
-                diag_detail(d, "list[T] | slice[T] | str", sema_fmt_type(ct), "iterate a list, a slice or a str")
+                diag_detail(d, "list[T] | view[T] | str", sema_fmt_type(ct), "iterate a list, a view or a str")
             }
         }
         let mark = ctx.locals.len

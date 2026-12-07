@@ -70,7 +70,8 @@ fun platform_read_at(path: str, offset: i64, limit: i64): !list[u8] {
     ret out
 }
 
-fun platform_write(path: str, data: list[u8], append_mode: bool): !i64 {
+fun platform_write(path: str, data: view[u8], append_mode: bool): !i64 {
+    let addr = ptr(data.data)
     let name = native_path(path)?
     # FILE_APPEND_DATA alone ensures append rather than overwriting.
     let access = 1073741824
@@ -91,7 +92,7 @@ fun platform_write(path: str, data: list[u8], append_mode: bool): !i64 {
     for done < data.len {
         let chunk = data.len - done
         if chunk > 2147483647 { chunk = 2147483647 }
-        if WriteFile(handle, ptr(data.data) + done, chunk, cell.data, 0) == 0 {
+        if WriteFile(handle, addr + done, chunk, cell.data, 0) == 0 {
             failure = -GetLastError()
             break
         }

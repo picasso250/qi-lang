@@ -202,7 +202,7 @@ BAD_SRC = """fun bad(): void {
     sl.len = 2
     push(sl, 1)
     let eq = sl == sl
-    let m: map[slice[i64], i64] = {}
+    let m: map[view[i64], i64] = {}
 }
 """
 
@@ -283,7 +283,7 @@ STR_OOB = """fun main(): void {
 }
 """
 
-GC_SRC = """fun make_view(): slice[i64] {
+GC_SRC = """fun make_view(): view[i64] {
     let xs: list[i64] = []
     let i = 0
     for i < 64 {
@@ -750,9 +750,9 @@ def main() -> int:
             failed = True
         if not expect_run(compiler, work, "list_oob.qi", LIST_OOB, 1, "RUNTIME ERROR: list slice out of bounds"):
             failed = True
-        if not expect_run(compiler, work, "slice_oob.qi", SLICE_OOB, 1, "RUNTIME ERROR: slice range out of bounds"):
+        if not expect_run(compiler, work, "slice_oob.qi", SLICE_OOB, 1, "RUNTIME ERROR: view range out of bounds"):
             failed = True
-        if not expect_run(compiler, work, "index_oob.qi", INDEX_OOB, 1, "RUNTIME ERROR: slice index out of bounds"):
+        if not expect_run(compiler, work, "index_oob.qi", INDEX_OOB, 1, "RUNTIME ERROR: view index out of bounds"):
             failed = True
         if not expect_run(compiler, work, "str_oob.qi", STR_OOB, 1, ""):
             failed = True

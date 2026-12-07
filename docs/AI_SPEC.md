@@ -28,7 +28,7 @@ qi fetch [--pkg-cache PATH]
 - Strings: immutable byte-indexed UTF-8 `str`; `s.len`, `s[i]: u8`, `s[a..b]`, `+`/`+=`, `'x'` byte char; methods `contains`, `starts_with`, `ends_with`, `find` (`option[i64]`), `trim`, `split`. No `<`/`>` on `str` (`==`/`!=` work). Opt-in interpolation: `f"hi {x}"` (`str`/numeric/`bool` only; `{{` escapes `{`; no format specifiers).
 - Containers:
   - `list[T]`: `[]`, `xs.len`, `xs[i]`, `push(xs, v)`, `list_fill(n, v)`.
-  - `slice[T]`: read-only view `xs[..]` / `xs[a..b]`; **`list[T]` does not auto-convert to `slice[T]`**.
+  - `view[T]`: explicit zero-copy read-only window: `view(xs)`, `xs[a..b]`, `view(s): view[u8]`; `view(v)` returns v. Fixed range, follows owner buffer on growth; reads beyond current owner length fail. No implicit conversions. `bytes(s)` copies into a mutable list; `s[a..b]` returns str.
   - `map[K, V]`: `{}`, `m.len`, `m[k]: option[V]`, `m[k] = v`, methods `m.get(k)`, `m.set(k, v)`, `m.has(k)`, `m.del(k)`, `m.keys()`. Empty `[]`/`{}`/`none` need type context.
 - Structs & enums: `type P { ... }` (one `field: Type` per line; construct with all fields `P { x: 1, y: 2 }`). `enum E { ... }` (**one variant per line, no commas**; unit, `Tuple(T)`, or `Struct { a: A }`; recursive allowed). Exhaustive `match` arms: `E.V(x) => expr` or `=> { stmts }` (or single `ret`/`err`/`break`/`continue`/assign). `option[T]` uses `some(v)`/`none`.
 - First-class `fun(A): R` and value-capture closures `fun(x: i64): i64 { ret x + n }` (captures are read-only).

@@ -123,7 +123,7 @@
 fun main(): void {
     let path = "hello.txt"
     let data = bytes("Hello, Qi!")
-    match fs.write(path, data) {
+    match fs.write(path, view(data)) {
         ok(n) => println("wrote " + itoa(n) + " bytes")
         err(_) => panic("write failed")
     }
@@ -136,7 +136,7 @@ fun main(): void {
         err(_) => panic("remove failed")
     }
 }</code></pre></div>
-    <div class="note"><strong>与 M9.2 结合：</strong>在返回 <code>!i64</code> 的函数里，可直接写 <code>let n = fs.write(path, data)?</code>；调用方使用 <code>match { ok(v) =&gt; ...; err(e) =&gt; ... }</code> 处理，必要时用 <code>e.as(fs.Error)</code> 取回具体枚举。旧 <code>result[T,E]</code> 仅作迁移兼容。</div>
+    <div class="note"><strong>与 M9.2 结合：</strong>在返回 <code>!i64</code> 的函数里，可直接写 <code>let n = fs.write(path, view(data))?</code>；调用方使用 <code>match { ok(v) =&gt; ...; err(e) =&gt; ... }</code> 处理，必要时用 <code>e.as(fs.Error)</code> 取回具体枚举。旧 <code>result[T,E]</code> 仅作迁移兼容。</div>
   </section>
   <section class="doc-section" id="fs-index"><h2>索引</h2><div class="index-label" style="margin-bottom:12px">TYPES</div><div class="index-grid">
     <a class="index-card" href="#fs-error"><strong>Error</strong><span>文件系统错误枚举</span></a>
@@ -167,14 +167,14 @@ fun main(): void {
       <div class="api-description"><p>读取完整文件并返回 <code>!list[u8]</code>。空文件为成功结果；失败返回有类型的错误，不发生检查后再打开的竞态。主要支持普通、可 seek 的文件；特殊伪文件可能返回系统错误。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/fs/fs.qi#L55" target="_blank" rel="noopener">Source · std/fs/fs.qi:55</a></section>
     <section class="api" id="fs-list-dir"><h3><a href="#fs-list-dir">fun list_dir</a></h3><div class="signature">pub fun list_dir(path: str): !list[str]</div>
       <div class="api-description"><p>列出目录下的条目名称，返回 <code>!list[str]</code>。空目录成功返回空列表。Windows/Linux 的返回顺序未定义。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/fs/fs.qi#L62" target="_blank" rel="noopener">Source · std/fs/fs.qi:62</a></section>
-    <section class="api" id="fs-write"><h3><a href="#fs-write">fun write</a></h3><div class="signature">pub fun write(path: str, data: list[u8]): !i64</div>
+    <section class="api" id="fs-write"><h3><a href="#fs-write">fun write</a></h3><div class="signature">pub fun write(path: str, data: view[u8]): !i64</div>
       <div class="api-description"><p>创建或截断普通文件，写入全部字节或返回错误；不保证原子写入。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/fs/fs.qi#L68" target="_blank" rel="noopener">Source · std/fs/fs.qi:68</a></section>
     <section class="api" id="fs-remove"><h3><a href="#fs-remove">fun remove</a></h3><div class="signature">pub fun remove(path: str): !void</div>
       <div class="api-description"><p>删除文件；失败返回类型化错误，不删除目录。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/fs/fs.qi#L72" target="_blank" rel="noopener">Source · std/fs/fs.qi:72</a></section>
     <section class="api" id="fs-stat-type"><h3><a href="#fs-stat-type">Stat</a></h3><div class="signature">pub type Stat</div><div class="api-description"><p>文件大小、UTC 修改时间（毫秒）、是否目录、是否普通文件。最终路径是符号链接（Windows reparse point）时返回错误。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/fs/fs.qi#L77" target="_blank" rel="noopener">Source · std/fs/fs.qi:77</a></section>
     <section class="api" id="fs-stat"><h3><a href="#fs-stat">stat</a></h3><div class="signature">pub fun stat(path: str): !Stat</div><div class="api-description"><p>获取元数据快照，不读取文件内容；大小与修改时间不能单独证明内容没有变化。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/fs/fs.qi#L102" target="_blank" rel="noopener">Source · std/fs/fs.qi:102</a></section>
     <section class="api" id="fs-read-at"><h3><a href="#fs-read-at">read_at</a></h3><div class="signature">pub fun read_at(path: str, offset: i64, limit: i64): !list[u8]</div><div class="api-description"><p>按字节偏移读取至多 limit 字节；到达 EOF 返回短列表或空列表。仅普通文件，单次最多 2^31−1 字节。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/fs/fs.qi#L86" target="_blank" rel="noopener">Source · std/fs/fs.qi:86</a></section>
-    <section class="api" id="fs-append"><h3><a href="#fs-append">append</a></h3><div class="signature">pub fun append(path: str, data: list[u8]): !i64</div><div class="api-description"><p>追加全部字节；不存在则创建，不截断。失败前可能已经写入部分字节；并发写入可能交错。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/fs/fs.qi#L92" target="_blank" rel="noopener">Source · std/fs/fs.qi:92</a></section>
+    <section class="api" id="fs-append"><h3><a href="#fs-append">append</a></h3><div class="signature">pub fun append(path: str, data: view[u8]): !i64</div><div class="api-description"><p>追加全部字节；不存在则创建，不截断。失败前可能已经写入部分字节；并发写入可能交错。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/fs/fs.qi#L92" target="_blank" rel="noopener">Source · std/fs/fs.qi:92</a></section>
     <section class="api" id="fs-rename"><h3><a href="#fs-rename">rename</a></h3><div class="signature">pub fun rename(source: str, destination: str): !void</div><div class="api-description"><p>同一文件系统内移动或替换目标，不进行跨卷复制回退；不承诺断电持久性。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/fs/fs.qi#L98" target="_blank" rel="noopener">Source · std/fs/fs.qi:98</a></section>
   </section>
   <p class="footer">Qi · Standard Library / fs　 ·　 源码是最终依据。</p>
@@ -188,11 +188,11 @@ fun main(): void {
     <section class="api" id="io-error"><h3><a href="#io-error">Error</a></h3><div class="signature">pub enum Error</div><div class="api-description"><p>流操作错误。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/io/io.qi#L16" target="_blank" rel="noopener">Source · std/io/io.qi:16</a></section>
     <section class="api" id="io-message"><h3><a href="#io-message">message</a></h3><div class="signature">pub fun (e: Error) message(): str</div><div class="api-description"><p>英文错误描述。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/io/io.qi#L24" target="_blank" rel="noopener">Source · std/io/io.qi:24</a></section>
     <section class="api" id="io-read_into"><h3><a href="#io-read_into">read_into</a></h3><div class="signature">pub fun read_into(src: Reader, buf: list[u8]): !i64</div><div class="api-description"><p>读取一次并检查返回计数；空缓冲区直接返回 0。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/io/io.qi#L34" target="_blank" rel="noopener">Source · std/io/io.qi:34</a></section>
-    <section class="api" id="io-write_all"><h3><a href="#io-write_all">write_all</a></h3><div class="signature">pub fun write_all(dst: Writer, data: slice[u8]): !void</div><div class="api-description"><p>处理短写；零进度返回错误。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/io/io.qi#L42" target="_blank" rel="noopener">Source · std/io/io.qi:42</a></section>
+    <section class="api" id="io-write_all"><h3><a href="#io-write_all">write_all</a></h3><div class="signature">pub fun write_all(dst: Writer, data: view[u8]): !void</div><div class="api-description"><p>处理短写；零进度返回错误。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/io/io.qi#L42" target="_blank" rel="noopener">Source · std/io/io.qi:42</a></section>
     <section class="api" id="io-read_exact"><h3><a href="#io-read_exact">read_exact</a></h3><div class="signature">pub fun read_exact(src: Reader, buf: list[u8]): !void</div><div class="api-description"><p>填满缓冲区，否则返回错误。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/io/io.qi#L55" target="_blank" rel="noopener">Source · std/io/io.qi:55</a></section>
     <section class="api" id="io-read_all"><h3><a href="#io-read_all">read_all</a></h3><div class="signature">pub fun read_all(src: Reader, max_bytes: i64): !list[u8]</div><div class="api-description"><p>读取至 EOF，必须指定最大字节数。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/io/io.qi#L72" target="_blank" rel="noopener">Source · std/io/io.qi:72</a></section>
     <section class="api" id="io-copy"><h3><a href="#io-copy">copy</a></h3><div class="signature">pub fun copy(dst: Writer, src: Reader): !i64</div><div class="api-description"><p>使用 64 KiB 缓冲区复制至 EOF，返回复制字节数。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/io/io.qi#L90" target="_blank" rel="noopener">Source · std/io/io.qi:90</a></section>
-    <section class="api" id="io-memory_reader"><h3><a href="#io-memory_reader">memory_reader</a></h3><div class="signature">pub fun memory_reader(data: slice[u8]): Reader</div><div class="api-description"><p>复制输入作为快照。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/io/io.qi#L108" target="_blank" rel="noopener">Source · std/io/io.qi:108</a></section>
+    <section class="api" id="io-memory_reader"><h3><a href="#io-memory_reader">memory_reader</a></h3><div class="signature">pub fun memory_reader(data: view[u8]): Reader</div><div class="api-description"><p>复制输入作为快照。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/io/io.qi#L108" target="_blank" rel="noopener">Source · std/io/io.qi:108</a></section>
     <section class="api" id="io-memory_writer"><h3><a href="#io-memory_writer">memory_writer</a></h3><div class="signature">pub fun memory_writer(out: list[u8]): Writer</div><div class="api-description"><p>追加到调用者的列表。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/io/io.qi#L122" target="_blank" rel="noopener">Source · std/io/io.qi:122</a></section>
     <section class="api" id="io-stdin"><h3><a href="#io-stdin">stdin</a></h3><div class="signature">pub fun stdin(): Reader</div><div class="api-description"><p>标准输入适配器。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/io/io.qi#L129" target="_blank" rel="noopener">Source · std/io/io.qi:129</a></section>
     <section class="api" id="io-tcp_reader"><h3><a href="#io-tcp_reader">tcp_reader</a></h3><div class="signature">pub fun tcp_reader(stream: net.TcpStream): Reader</div><div class="api-description"><p>借用 TCP 流读取，不拥有连接。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/io/io.qi#L133" target="_blank" rel="noopener">Source · std/io/io.qi:133</a></section>
@@ -283,8 +283,8 @@ fun main(): void {
 
 fun main(): void {
     let buf = bytes.new_buffer()
-    buf.append_text("GET / HTTP/1.1\r\n")
-    buf.append_text("Host: localhost\r\n\r\n")
+    buf.append(view("GET / HTTP/1.1\r\n"))
+    buf.append(view("Host: localhost\r\n\r\n"))
     assert(buf.ends_with("\r\n\r\n"))
     println(itoa(buf.len()))
 }</code></pre></div>
@@ -293,8 +293,7 @@ fun main(): void {
 <a class="index-card" href="#bytes-new-buffer"><strong>new_buffer</strong><span>pub fun new_buffer(): Buffer</span></a>
 <a class="index-card" href="#bytes-len"><strong>Buffer.len</strong><span>pub fun (b: Buffer) len(): i64</span></a>
 <a class="index-card" href="#bytes-append-byte"><strong>Buffer.append_byte</strong><span>pub fun (b: Buffer) append_byte(value: u8): void</span></a>
-<a class="index-card" href="#bytes-append"><strong>Buffer.append</strong><span>pub fun (b: Buffer) append(chunk: slice[u8]): void</span></a>
-<a class="index-card" href="#bytes-append-text"><strong>Buffer.append_text</strong><span>pub fun (b: Buffer) append_text(text: str): void</span></a>
+<a class="index-card" href="#bytes-append"><strong>Buffer.append</strong><span>pub fun (b: Buffer) append(chunk: view[u8]): void</span></a>
 <a class="index-card" href="#bytes-clear"><strong>Buffer.clear</strong><span>pub fun (b: Buffer) clear(): void</span></a>
 <a class="index-card" href="#bytes-ends-with"><strong>Buffer.ends_with</strong><span>pub fun (b: Buffer) ends_with(suffix: str): bool</span></a>
 <a class="index-card" href="#bytes-to-text"><strong>Buffer.to_text</strong><span>pub fun (b: Buffer) to_text(): str</span></a>
@@ -304,12 +303,11 @@ fun main(): void {
 <section class="api" id="bytes-new-buffer"><h3><a href="#bytes-new-buffer">new_buffer</a></h3><div class="signature">pub fun new_buffer(): Buffer</div><div class="api-description"><p>纯 Qi 的二进制缓冲区操作；详见上方说明与源代码。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/bytes/bytes.qi#L6" target="_blank" rel="noopener">Source · std/bytes/bytes.qi:6</a></section>
 <section class="api" id="bytes-len"><h3><a href="#bytes-len">Buffer.len</a></h3><div class="signature">pub fun (b: Buffer) len(): i64</div><div class="api-description"><p>纯 Qi 的二进制缓冲区操作；详见上方说明与源代码。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/bytes/bytes.qi#L10" target="_blank" rel="noopener">Source · std/bytes/bytes.qi:10</a></section>
 <section class="api" id="bytes-append-byte"><h3><a href="#bytes-append-byte">Buffer.append_byte</a></h3><div class="signature">pub fun (b: Buffer) append_byte(value: u8): void</div><div class="api-description"><p>纯 Qi 的二进制缓冲区操作；详见上方说明与源代码。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/bytes/bytes.qi#L14" target="_blank" rel="noopener">Source · std/bytes/bytes.qi:14</a></section>
-<section class="api" id="bytes-append"><h3><a href="#bytes-append">Buffer.append</a></h3><div class="signature">pub fun (b: Buffer) append(chunk: slice[u8]): void</div><div class="api-description"><p>纯 Qi 的二进制缓冲区操作；详见上方说明与源代码。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/bytes/bytes.qi#L18" target="_blank" rel="noopener">Source · std/bytes/bytes.qi:18</a></section>
-<section class="api" id="bytes-append-text"><h3><a href="#bytes-append-text">Buffer.append_text</a></h3><div class="signature">pub fun (b: Buffer) append_text(text: str): void</div><div class="api-description"><p>纯 Qi 的二进制缓冲区操作；详见上方说明与源代码。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/bytes/bytes.qi#L22" target="_blank" rel="noopener">Source · std/bytes/bytes.qi:22</a></section>
-<section class="api" id="bytes-clear"><h3><a href="#bytes-clear">Buffer.clear</a></h3><div class="signature">pub fun (b: Buffer) clear(): void</div><div class="api-description"><p>纯 Qi 的二进制缓冲区操作；详见上方说明与源代码。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/bytes/bytes.qi#L26" target="_blank" rel="noopener">Source · std/bytes/bytes.qi:26</a></section>
-<section class="api" id="bytes-ends-with"><h3><a href="#bytes-ends-with">Buffer.ends_with</a></h3><div class="signature">pub fun (b: Buffer) ends_with(suffix: str): bool</div><div class="api-description"><p>纯 Qi 的二进制缓冲区操作；详见上方说明与源代码。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/bytes/bytes.qi#L31" target="_blank" rel="noopener">Source · std/bytes/bytes.qi:31</a></section>
-<section class="api" id="bytes-to-text"><h3><a href="#bytes-to-text">Buffer.to_text</a></h3><div class="signature">pub fun (b: Buffer) to_text(): str</div><div class="api-description"><p>纯 Qi 的二进制缓冲区操作；详见上方说明与源代码。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/bytes/bytes.qi#L40" target="_blank" rel="noopener">Source · std/bytes/bytes.qi:40</a></section>
-<section class="api" id="bytes-snapshot"><h3><a href="#bytes-snapshot">Buffer.snapshot</a></h3><div class="signature">pub fun (b: Buffer) snapshot(): list[u8]</div><div class="api-description"><p>纯 Qi 的二进制缓冲区操作；详见上方说明与源代码。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/bytes/bytes.qi#L45" target="_blank" rel="noopener">Source · std/bytes/bytes.qi:45</a></section>
+<section class="api" id="bytes-append"><h3><a href="#bytes-append">Buffer.append</a></h3><div class="signature">pub fun (b: Buffer) append(chunk: view[u8]): void</div><div class="api-description"><p>纯 Qi 的二进制缓冲区操作；详见上方说明与源代码。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/bytes/bytes.qi#L18" target="_blank" rel="noopener">Source · std/bytes/bytes.qi:18</a></section>
+<section class="api" id="bytes-clear"><h3><a href="#bytes-clear">Buffer.clear</a></h3><div class="signature">pub fun (b: Buffer) clear(): void</div><div class="api-description"><p>纯 Qi 的二进制缓冲区操作；详见上方说明与源代码。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/bytes/bytes.qi#L22" target="_blank" rel="noopener">Source · std/bytes/bytes.qi:22</a></section>
+<section class="api" id="bytes-ends-with"><h3><a href="#bytes-ends-with">Buffer.ends_with</a></h3><div class="signature">pub fun (b: Buffer) ends_with(suffix: str): bool</div><div class="api-description"><p>纯 Qi 的二进制缓冲区操作；详见上方说明与源代码。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/bytes/bytes.qi#L27" target="_blank" rel="noopener">Source · std/bytes/bytes.qi:27</a></section>
+<section class="api" id="bytes-to-text"><h3><a href="#bytes-to-text">Buffer.to_text</a></h3><div class="signature">pub fun (b: Buffer) to_text(): str</div><div class="api-description"><p>纯 Qi 的二进制缓冲区操作；详见上方说明与源代码。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/bytes/bytes.qi#L36" target="_blank" rel="noopener">Source · std/bytes/bytes.qi:36</a></section>
+<section class="api" id="bytes-snapshot"><h3><a href="#bytes-snapshot">Buffer.snapshot</a></h3><div class="signature">pub fun (b: Buffer) snapshot(): list[u8]</div><div class="api-description"><p>纯 Qi 的二进制缓冲区操作；详见上方说明与源代码。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/bytes/bytes.qi#L41" target="_blank" rel="noopener">Source · std/bytes/bytes.qi:41</a></section>
 </section>
 <p class="footer">Qi · Standard Library / bytes · <a href="../std/README.md">标准库说明</a></p></article>
 <article class="page" id="net" data-package="net">
@@ -398,8 +396,8 @@ match stream.read(buffer) {
     <section class="api" id="net-accept"><h3><a href="#net-accept">method TcpListener.accept</a></h3><div class="signature">pub fun (l: TcpListener) accept(): !TcpStream</div><div class="api-description"><p>阻塞等待并接受一条新 TCP 连接，成功时返回用于通信的 <code>TcpStream</code>。</p><p>调用完成后，监听器仍然存在；接收得到的流需要单独关闭。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/net/net.qi#L94" target="_blank" rel="noopener">Source · std/net/net.qi:94</a></section>
     <section class="api" id="net-listener-close"><h3><a href="#net-listener-close">method TcpListener.close</a></h3><div class="signature">pub fun (l: TcpListener) close(): !void</div><div class="api-description"><p>关闭监听 socket，并在成功后将当前接收对象的 <code>fd</code> 置为 <code>-1</code>。在同一个对象上重复关闭会返回 <code>Error.Closed</code>。</p><p>不要对复制出来的别名分别调用 <code>close</code>。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/net/net.qi#L101" target="_blank" rel="noopener">Source · std/net/net.qi:101</a></section>
     <section class="api" id="net-read"><h3><a href="#net-read">method TcpStream.read</a></h3><div class="signature">pub fun (s: TcpStream) read(buf: list[u8]): !i64</div><div class="api-description"><p>向可写的字节列表 <code>buf</code> 中接收最多 <code>buf.len</code> 个字节，返回实际接收数量。<strong>成功结果为 <code>0</code> 表示 EOF</strong>；一次读取可能少于缓冲区长度。</p><ul><li>缓冲区为空：<code>Error.InvalidBuffer</code>。</li><li>连接已关闭：<code>Error.Closed</code>。</li><li>要构造缓冲区，可用 <code>list_fill(4096, u8(0))</code>。</li></ul></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/net/net.qi#L109" target="_blank" rel="noopener">Source · std/net/net.qi:109</a></section>
-    <section class="api" id="net-write-some"><h3><a href="#net-write-some">method TcpStream.write_some</a></h3><div class="signature">pub fun (s: TcpStream) write_some(buf: slice[u8]): !i64</div><div class="api-description"><p>尝试发送一个字节切片，返回本次实际发送数量。<strong>可能短写</strong>，调用方必须检查返回值。</p><p>传入字节列表时使用 <code>data[..]</code> 创建切片；例如 <code>stream.write_some(bytes("ping")[..])</code>。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/net/net.qi#L117" target="_blank" rel="noopener">Source · std/net/net.qi:117</a></section>
-    <section class="api" id="net-write-all"><h3><a href="#net-write-all">method TcpStream.write_all</a></h3><div class="signature">pub fun (s: TcpStream) write_all(buf: slice[u8]): !void</div><div class="api-description"><p>循环调用 <code>write_some</code>，直到整个切片发送完成或者遇到错误。若某次发送数量为零，会返回 <code>Error.ZeroProgress</code>，避免死循环。</p><p>适用于需要“全部发送”的场景；成功时直接返回，不返回字节数。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/net/net.qi#L124" target="_blank" rel="noopener">Source · std/net/net.qi:124</a></section>
+    <section class="api" id="net-write-some"><h3><a href="#net-write-some">method TcpStream.write_some</a></h3><div class="signature">pub fun (s: TcpStream) write_some(buf: view[u8]): !i64</div><div class="api-description"><p>尝试发送一个字节切片，返回本次实际发送数量。<strong>可能短写</strong>，调用方必须检查返回值。</p><p>传入字节列表时使用 <code>data[..]</code> 创建切片；例如 <code>stream.write_some(bytes("ping")[..])</code>。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/net/net.qi#L117" target="_blank" rel="noopener">Source · std/net/net.qi:117</a></section>
+    <section class="api" id="net-write-all"><h3><a href="#net-write-all">method TcpStream.write_all</a></h3><div class="signature">pub fun (s: TcpStream) write_all(buf: view[u8]): !void</div><div class="api-description"><p>循环调用 <code>write_some</code>，直到整个切片发送完成或者遇到错误。若某次发送数量为零，会返回 <code>Error.ZeroProgress</code>，避免死循环。</p><p>适用于需要“全部发送”的场景；成功时直接返回，不返回字节数。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/net/net.qi#L124" target="_blank" rel="noopener">Source · std/net/net.qi:124</a></section>
     <section class="api" id="net-stream-close"><h3><a href="#net-stream-close">method TcpStream.close</a></h3><div class="signature">pub fun (s: TcpStream) close(): !void</div><div class="api-description"><p>关闭 TCP 连接，成功后将当前接收对象的句柄置为 <code>-1</code>；之后在同一个对象上进行读写或再次关闭，都会返回 <code>Error.Closed</code>。</p><p>不会自动关闭复制句柄的其他别名，也没有析构器。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/net/net.qi#L134" target="_blank" rel="noopener">Source · std/net/net.qi:134</a></section>
   </section>
   <section class="doc-section" id="net-limitations"><h2>当前尚不支持</h2><p>DNS、域名连接、IPv6、UDP、TLS、异步 I/O、用户可配置的超时、完整的 socket 所有权检查以及自动资源释放。此处的 <code>net</code> 只提供同步、阻塞的 IPv4 TCP 操作；上层纯 Qi <a href="../lib/http/README.md">lib/http</a> 另提供一个仅支持 GET/HEAD、每次响应关闭连接的 HTTP/1.1 实验性服务器。</p><p>Windows 通过 WinSock <code>ws2_32.dll</code>；Linux 使用不依赖 libc 的原生系统调用。这些实现细节不属于公共 API。</p></section>
@@ -509,12 +507,12 @@ fun main(): void {
       <div class="api-description"><p>注册 64 位整数参数，默认值按十进制写入帮助文本。解析使用 <code>parse_i64</code>，接受可选负号与前导零之外的普通十进制写法，溢出视为错误。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/flag/flag.qi#L82" target="_blank" rel="noopener">Source · std/flag/flag.qi:82</a></section>
     <section class="api" id="flag-string"><h3><a href="#flag-string">method FlagSet.string</a></h3><div class="signature">pub fun (f: FlagSet) string(name: str, def: str, help: str): void</div>
       <div class="api-description"><p>注册字符串参数。值原样保存，不做引号处理或转义解释。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/flag/flag.qi#L86" target="_blank" rel="noopener">Source · std/flag/flag.qi:86</a></section>
-    <section class="api" id="flag-parse"><h3><a href="#flag-parse">method FlagSet.parse</a></h3><div class="signature">pub fun (f: FlagSet) parse(items: slice[str]): !void</div>
+    <section class="api" id="flag-parse"><h3><a href="#flag-parse">method FlagSet.parse</a></h3><div class="signature">pub fun (f: FlagSet) parse(items: view[str]): !void</div>
       <div class="api-description"><p>解析参数切片，通常来自 <code>os.args()</code> 的 <code>args[1..]</code>（下标 0 是程序路径）。成功时 <code>!void</code> 直接返回，位置参数通过 <code>args()</code> 获取；失败时返回 <code>flag.Error</code> 之一。</p><p>可重复调用：每次先恢复到注册时的默认值并清空位置参数。注册名不得为空、以连字符开头，或包含空白字符、等号、控制字符；违规则解析时返回 BadSyntax。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/flag/flag.qi#L127" target="_blank" rel="noopener">Source · std/flag/flag.qi:127</a></section>
-    <section class="api" id="flag-parse-or-exit"><h3><a href="#flag-parse-or-exit">method FlagSet.parse_or_exit</a></h3><div class="signature">pub fun (f: FlagSet) parse_or_exit(prog: str, items: slice[str]): void</div>
+    <section class="api" id="flag-parse-or-exit"><h3><a href="#flag-parse-or-exit">method FlagSet.parse_or_exit</a></h3><div class="signature">pub fun (f: FlagSet) parse_or_exit(prog: str, items: view[str]): void</div>
       <div class="api-description"><p>解析失败时向 stderr 打印 <code>prog: 原因</code> 与 <code>usage(prog)</code>，然后以退出码 <code>2</code> 结束。成功时行为与 <code>parse</code> 相同。适合不需要自定义错误处理的普通 CLI。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/flag/flag.qi#L209" target="_blank" rel="noopener">Source · std/flag/flag.qi:209</a></section>
     <section class="api" id="flag-get-bool"><h3><a href="#flag-get-bool">method FlagSet.get_bool</a></h3><div class="signature">pub fun (f: FlagSet) get_bool(name: str): bool</div>
-      <div class="api-description"><p>读取布尔参数。名字未注册或类型不是 <code>bool</code> 时 <code>panic</code>：这是代码错误，不是用户输入错误，消息会同时指出参数名和实际类型。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/flag/flag.qi#L251" target="_blank" rel="noopener">Source · std/flag/flag.qi:251</a></section>
+      <div class="api-description"><p>读取布尔参数。名字未注册或类型不是 <code>bool</code> 时 <code>panic</code>：这是代码错误，不是用户输入错误，消息会同时指出参数名和实际类型。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/flag/flag.qi#L239" target="_blank" rel="noopener">Source · std/flag/flag.qi:239</a></section>
     <section class="api" id="flag-get-i64"><h3><a href="#flag-get-i64">method FlagSet.get_i64</a></h3><div class="signature">pub fun (f: FlagSet) get_i64(name: str): i64</div>
       <div class="api-description"><p>读取整数参数。类型或名字不匹配时 <code>panic</code>，与 <code>get_bool</code> 一致。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/flag/flag.qi#L243" target="_blank" rel="noopener">Source · std/flag/flag.qi:243</a></section>
     <section class="api" id="flag-get-str"><h3><a href="#flag-get-str">method FlagSet.get_str</a></h3><div class="signature">pub fun (f: FlagSet) get_str(name: str): str</div>
@@ -649,7 +647,7 @@ fun main(): void {
   </div>
   <section class="doc-section" id="base64-overview"><h2>概览</h2>
     <p>本包只做字节 ↔ 文本的转换：不读文件、不流式处理、不做 MIME 折行、不做 URL 安全变体。文件由 <a href="#fs">fs</a> 读写，读到的 <code>list[u8]</code> 可以直接交给 <code>encode</code>，解码结果也是 <code>list[u8]</code>，任何字节值都能原样往返，包括 <code>0x00</code> 和不是合法 UTF-8 的字节。</p>
-    <p>字母表固定为标准表 <code>A-Z a-z 0-9 + /</code>，输出补位到 4 的倍数：尾部剩 1 字节补 <code>==</code>，剩 2 字节补 <code>=</code>，正好 3 字节不补。空输入合法：<code>encode([])</code> 是 <code>""</code>，<code>decode("")</code> 是空列表。</p>
+    <p>字母表固定为标准表 <code>A-Z a-z 0-9 + /</code>，输出补位到 4 的倍数：尾部剩 1 字节补 <code>==</code>，剩 2 字节补 <code>=</code>，正好 3 字节不补。空输入合法：<code>encode(view(""))</code> 是 <code>""</code>，<code>decode("")</code> 是空列表。</p>
     <div class="note"><strong>为什么默认严格：</strong>宽松解码会把损坏的数据变成“看起来合理”的字节。这里宁可报错，也不猜调用者的意图，因此换行、空格、URL 安全字母表和缺失补位都不会被自动容忍。</div>
   </section>
   <section class="doc-section" id="base64-boundaries"><h2>边界语义</h2>
@@ -669,14 +667,14 @@ fun main(): void {
 
 fun main(): void {
     let raw = bytes("hello, 世界")
-    let coded = base64.encode(raw)
+    let coded = base64.encode(view(raw))
     assert(coded == "aGVsbG8sIOS4lueVjA==", coded)
 
     let back = base64.decode(coded) ?? panic("bad base64")
     assert(back.len == raw.len, "round trip")
     println(str_new(back.data, back.len))
 }</code></pre></div>
-    <p>处理文本时可以用更短的 <code>encode_text</code> / <code>decode_text</code>：它们只是对 UTF-8 字节的包装。<code>decode_text</code> 不校验 UTF-8，字节会原样放进 <code>str</code>；需要检查内容时用 <code>decode</code> 拿字节。</p>
+    <p>处理文本时使用 <code>encode(view(text))</code>；<code>decode_text</code> 返回字符串。<code>decode_text</code> 不校验 UTF-8，字节会原样放进 <code>str</code>；需要检查内容时用 <code>decode</code> 拿字节。</p>
   </section>
   <section class="doc-section" id="base64-example-errors"><h2>示例：报告解码错误</h2>
     <div class="code-wrap"><div class="code-top"><span>example/base64_errors.qi</span><button class="copy" type="button">复制代码</button></div><pre><code>import "std/encoding/base64"
@@ -703,7 +701,6 @@ fun main(): void {
   </div><div class="index-label" style="margin:22px 0 12px">FUNCTIONS</div><div class="index-grid">
     <a class="index-card" href="#base64-encode"><strong>encode</strong><span>字节 → 带补位的 Base64 文本</span></a>
     <a class="index-card" href="#base64-decode"><strong>decode</strong><span>Base64 文本 → 字节（严格）</span></a>
-    <a class="index-card" href="#base64-encode-text"><strong>encode_text</strong><span>文本 → Base64 文本</span></a>
     <a class="index-card" href="#base64-decode-text"><strong>decode_text</strong><span>Base64 文本 → 文本</span></a>
   </div></section>
   <section class="doc-section" id="base64-reference"><h2>API 参考</h2>
@@ -720,14 +717,12 @@ fun main(): void {
       <div class="api-description"><p>生成单行英文说明，例如 <code>invalid base64 character (byte 33) at offset 2</code>。文本稳定，可直接展示或写入日志。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/encoding/base64/base64.qi#L36" target="_blank" rel="noopener">Source · std/encoding/base64/base64.qi:36</a></section>
     <section class="api" id="base64-error-offset"><h3><a href="#base64-error-offset">method Error.offset</a></h3><div class="signature">pub fun (e: Error) offset(): i64</div>
       <div class="api-description"><p>返回 0 起的字节偏移；长度错误没有单一位置，返回 <code>-1</code>。偏移按字节计，不是字符：Base64 文本本身是 ASCII，所以两者在这里一致。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/encoding/base64/base64.qi#L47" target="_blank" rel="noopener">Source · std/encoding/base64/base64.qi:47</a></section>
-    <section class="api" id="base64-encode"><h3><a href="#base64-encode">fun encode</a></h3><div class="signature">pub fun encode(data: list[u8]): str</div>
+    <section class="api" id="base64-encode"><h3><a href="#base64-encode">fun encode</a></h3><div class="signature">pub fun encode(data: view[u8]): str</div>
       <div class="api-description"><p>把任意字节编码为标准 Base64 文本，补位到 4 的倍数。空列表返回空串。输出只含 ASCII 字符，可以安全写入只接受文本的通道。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/encoding/base64/base64.qi#L83" target="_blank" rel="noopener">Source · std/encoding/base64/base64.qi:83</a></section>
     <section class="api" id="base64-decode"><h3><a href="#base64-decode">fun decode</a></h3><div class="signature">pub fun decode(text: str): !list[u8]</div>
       <div class="api-description"><p>把 Base64 文本解码为字节，成功返回 <code>ok(bytes)</code>，失败返回 <code>base64.Error</code>，可用 <code>e.as(base64.Error)</code> 取回。</p><p>解码是严格的：长度必须是 4 的倍数，<code>=</code> 只能是结尾的一到两个，其余字节必须属于标准字母表，且末尾字符的低位必须为 0。空文本成功返回空列表。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/encoding/base64/base64.qi#L121" target="_blank" rel="noopener">Source · std/encoding/base64/base64.qi:121</a></section>
-    <section class="api" id="base64-encode-text"><h3><a href="#base64-encode-text">fun encode_text</a></h3><div class="signature">pub fun encode_text(text: str): str</div>
-      <div class="api-description"><p><code>encode(bytes(text))</code> 的简写，用于 UTF-8 文本载荷。二进制数据请直接用 <code>encode</code>。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/encoding/base64/base64.qi#L193" target="_blank" rel="noopener">Source · std/encoding/base64/base64.qi:193</a></section>
     <section class="api" id="base64-decode-text"><h3><a href="#base64-decode-text">fun decode_text</a></h3><div class="signature">pub fun decode_text(text: str): !str</div>
-      <div class="api-description"><p>解码后把字节放进 <code>str</code>，<strong>不校验 UTF-8</strong>：字节原样保留，与 <code>str_new</code> 的行为一致。载荷可能是任意二进制时，请用 <code>decode</code> 并自行检查。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/encoding/base64/base64.qi#L200" target="_blank" rel="noopener">Source · std/encoding/base64/base64.qi:200</a></section>
+      <div class="api-description"><p>解码后把字节放进 <code>str</code>，<strong>不校验 UTF-8</strong>：字节原样保留，与 <code>str_new</code> 的行为一致。载荷可能是任意二进制时，请用 <code>decode</code> 并自行检查。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/encoding/base64/base64.qi#L195" target="_blank" rel="noopener">Source · std/encoding/base64/base64.qi:195</a></section>
   </section>
   <section class="doc-section" id="base64-differences"><h2>与 Go、Python 的差异</h2>
     <p>这里是刻意的选择，不是遗漏：</p>

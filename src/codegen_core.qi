@@ -459,7 +459,7 @@ fun type_str_repr(t: TypeInfo): str {
         ret t.name
     }
     if t.kind == "slice" {
-        ret "slice[" + t.name + "]"
+        ret "view[" + t.name + "]"
     }
     if t.kind == "array" {
         ret sema_list_type(t.name)
@@ -647,7 +647,7 @@ fun collect_expr_strings(e: EmitterState, node: AstExpr): i64 {
         }
     } else if node.kind == "String" || node.kind == "Embed" {
         get_string_id(e, node.value)
-    } else if node.kind == "Unary" || node.kind == "OptSome" || node.kind == "ResOk" || node.kind == "ResErr" || node.kind == "EnumTuple" || node.kind == "Try" {
+    } else if node.kind == "Unary" || node.kind == "OptSome" || node.kind == "ResOk" || node.kind == "ResErr" || node.kind == "EnumTuple" || node.kind == "Try" || node.kind == "RawPtrAddr" {
         collect_expr_strings(e, expr_right(node))
     } else if node.kind == "Coalesce" {
         collect_expr_strings(e, expr_left(node))
@@ -700,6 +700,9 @@ fun collect_expr_strings(e: EmitterState, node: AstExpr): i64 {
             i = i + 1
         }
     } else if node.kind == "Call" || node.kind == "ListLit" || node.kind == "MapLit" {
+        if node.name == "__net_tcp_send" {
+            get_string_id(e, runtime_error_expr("RUNTIME ERROR: view range out of bounds", node))
+        }
         if node.name == "assert" {
             get_string_id(e, assert_prefix(node))
             get_string_id(e, "condition was false")
@@ -718,6 +721,9 @@ fun collect_expr_strings(e: EmitterState, node: AstExpr): i64 {
             i = i + 1
         }
     } else if node.kind == "FieldAccess" {
+        if node.name == "data" && sema_is_slice(expr_object(node).resolved_type) == 1 {
+            get_string_id(e, runtime_error_expr("RUNTIME ERROR: view range out of bounds", node))
+        }
         collect_expr_strings(e, expr_object(node))
     } else if node.kind == "Subscript" {
         if sema_is_map(expr_base(node).resolved_type) == 1 {
@@ -728,7 +734,7 @@ fun collect_expr_strings(e: EmitterState, node: AstExpr): i64 {
         if expr_base(node).resolved_type == "str" {
             get_string_id(e, runtime_error_expr("RUNTIME ERROR: str index out of bounds", node))
         } else if sema_is_slice(expr_base(node).resolved_type) == 1 {
-            get_string_id(e, runtime_error_expr("RUNTIME ERROR: slice index out of bounds", node))
+            get_string_id(e, runtime_error_expr("RUNTIME ERROR: view index out of bounds", node))
         } else {
             get_string_id(e, runtime_error_expr("RUNTIME ERROR: list index out of bounds", node))
         }
@@ -738,7 +744,7 @@ fun collect_expr_strings(e: EmitterState, node: AstExpr): i64 {
         if sema_is_array(expr_base(node).resolved_type) == 1 {
             get_string_id(e, runtime_error_expr("RUNTIME ERROR: list slice out of bounds", node))
         } else if sema_is_slice(expr_base(node).resolved_type) == 1 {
-            get_string_id(e, runtime_error_expr("RUNTIME ERROR: slice range out of bounds", node))
+            get_string_id(e, runtime_error_expr("RUNTIME ERROR: view range out of bounds", node))
         }
         collect_expr_strings(e, expr_base(node))
         collect_expr_strings(e, expr_index(node))
@@ -782,6 +788,9 @@ fun collect_stmt_strings(e: EmitterState, node: AstStmt): i64 {
         collect_expr_strings(e, node.value_expr)
         collect_block_strings(e, node.body)
     } else if node.kind == "ForIn" || node.kind == "ForMap" {
+        if sema_is_slice(node.expr.resolved_type) == 1 {
+            get_string_id(e, runtime_error_expr("RUNTIME ERROR: view index out of bounds", node.expr))
+        }
         collect_expr_strings(e, node.expr)
         collect_block_strings(e, node.body)
     }

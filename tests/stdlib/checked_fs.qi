@@ -8,7 +8,7 @@ fun main(): void {
     let full = root + "/full.bin"
     let missing = root + "/absent.bin"
     let subdir = root + "/empty-dir"
-    match fs.write(empty, []) {
+    match fs.write(empty, view("")) {
         ok(n) => assert(n == 0, "write empty"),
         err(_) => panic("write empty failed")
     }
@@ -16,7 +16,7 @@ fun main(): void {
         ok(data) => assert(data.len == 0, "empty file returns success"),
         err(_) => panic("empty file reported error")
     }
-    match fs.write(full, bytes("Qi FS checked")) {
+    match fs.write(full, view("Qi FS checked")) {
         ok(n) => assert(n == 13, "write full length"),
         err(_) => panic("write full failed")
     }

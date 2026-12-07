@@ -60,7 +60,7 @@ ERRORS = [
     ('let x = {\n"a": [1 2],\n"b": [3]\n}', "E0101"),
     ('let x = {"a" 1}', "E0101"),
 ]
-PREFIX = """fun check(n: i64, b: u8, s: str, xs: list[i64], sl: slice[i64], m: map[str, i64], maybe: option[i64]): void {
+PREFIX = """fun check(n: i64, b: u8, s: str, xs: list[i64], sl: view[i64], m: map[str, i64], maybe: option[i64]): void {
 """
 
 

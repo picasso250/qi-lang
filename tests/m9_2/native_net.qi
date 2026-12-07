@@ -4,7 +4,7 @@ import "std/net"
 # Both error types retain their nominal identities inside open !T values.
 # Internal calls can gain new error sources without changing this signature.
 fun write_then_connect(path: str): !i64 {
-    let n = fs.write(path, bytes("network-probe"))?
+    let n = fs.write(path, view("network-probe"))?
     let stream = net.connect("not-ip", 80)?
     stream.close()?
     ret n
@@ -13,7 +13,7 @@ fun write_then_connect(path: str): !i64 {
 fun reverse(path: str): !i64 {
     let stream = net.connect("not-ip", 80)?
     stream.close()?
-    let n = fs.write(path, bytes("network-probe"))?
+    let n = fs.write(path, view("network-probe"))?
     ret n
 }
 

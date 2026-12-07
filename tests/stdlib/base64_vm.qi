@@ -14,26 +14,26 @@ fun eq_bytes(a: list[u8], b: list[u8]): bool {
 }
 
 fun main(): void {
-    assert(base64.encode(bytes("")) == "", "empty encode")
-    assert(base64.encode(bytes("f")) == "Zg==", "one byte")
-    assert(base64.encode(bytes("fo")) == "Zm8=", "two bytes")
-    assert(base64.encode(bytes("foo")) == "Zm9v", "three bytes")
-    assert(base64.encode(bytes("foobar")) == "Zm9vYmFy", "six bytes")
+    assert(base64.encode(view("")) == "", "empty encode")
+    assert(base64.encode(view("f")) == "Zg==", "one byte")
+    assert(base64.encode(view("fo")) == "Zm8=", "two bytes")
+    assert(base64.encode(view("foo")) == "Zm9v", "three bytes")
+    assert(base64.encode(view("foobar")) == "Zm9vYmFy", "six bytes")
 
     let all: list[u8] = []
     for v in 0..256 {
         push(all, u8(v))
     }
-    let text = base64.encode(all)
+    let text = base64.encode(view(all))
     assert(text.len == 344, "256 bytes pad to 344 characters: " + itoa(text.len))
     assert(eq_bytes(base64.decode(text) ?? panic("decode failed"), all), "all byte values")
 
     let binary: list[u8] = [u8(0), u8(255), u8(251), u8(254)]
-    let coded = base64.encode(binary)
+    let coded = base64.encode(view(binary))
     assert(coded == "AP/7/g==", coded)
     assert(eq_bytes(base64.decode(coded) ?? panic("binary decode failed"), binary), "binary bytes")
 
-    assert(base64.encode_text("你好, base64") == "5L2g5aW9LCBiYXNlNjQ=", "utf-8 text")
+    assert(base64.encode(view("你好, base64")) == "5L2g5aW9LCBiYXNlNjQ=", "utf-8 text")
     assert((base64.decode_text("5L2g5aW9LCBiYXNlNjQ=") ?? panic("text decode failed")) == "你好, base64", "text back")
 
     let empty = base64.decode("") ?? panic("empty decode failed")

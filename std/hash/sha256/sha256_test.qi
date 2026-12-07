@@ -5,33 +5,44 @@ fun pattern(n: i64): list[u8] {
 }
 
 test "NIST and common SHA-256 known-answer vectors" {
-    assert(hex_digest_str("") == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")
-    assert(hex_digest_str("abc") == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
-    assert(hex_digest_str("hello world") == "b94d27b9934d3e08a52e52d7da7dabfac484efe37a5380ee9088f7ace2efcde9")
-    assert(hex_digest_str("123456789") == "15e2b0d3c33891ebb0f1ef609ec419420c20e320ce94c65fbc8c3312448eb225")
-    assert(hex_digest_str("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq") == "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1")
-    assert(hex_digest_str("世界") == "33650a369521ec29f2e26c43d25967535bcb26436755f536735d1ef6e84a1ec5")
+    assert(hex_digest(view("")) == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")
+    assert(hex_digest(view("abc")) == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+    assert(hex_digest(view("hello world")) == "b94d27b9934d3e08a52e52d7da7dabfac484efe37a5380ee9088f7ace2efcde9")
+    assert(hex_digest(view("123456789")) == "15e2b0d3c33891ebb0f1ef609ec419420c20e320ce94c65fbc8c3312448eb225")
+    assert(hex_digest(view("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq")) == "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1")
+    assert(hex_digest(view("世界")) == "33650a369521ec29f2e26c43d25967535bcb26436755f536735d1ef6e84a1ec5")
 }
 
 test "padding boundaries and multi-block byte inputs" {
-    assert(hex_digest(pattern(0)) == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")
-    assert(hex_digest(pattern(1)) == "6e340b9cffb37a989ca544e6bb780a2c78901d3fb33738768511a30617afa01d")
-    assert(hex_digest(pattern(55)) == "463eb28e72f82e0a96c0a4cc53690c571281131f672aa229e0d45ae59b598b59")
-    assert(hex_digest(pattern(56)) == "da2ae4d6b36748f2a318f23e7ab1dfdf45acdc9d049bd80e59de82a60895f562")
-    assert(hex_digest(pattern(63)) == "29af2686fd53374a36b0846694cc342177e428d1647515f078784d69cdb9e488")
-    assert(hex_digest(pattern(64)) == "fdeab9acf3710362bd2658cdc9a29e8f9c757fcf9811603a8c447cd1d9151108")
-    assert(hex_digest(pattern(65)) == "4bfd2c8b6f1eec7a2afeb48b934ee4b2694182027e6d0fc075074f2fabb31781")
-    assert(hex_digest(pattern(127)) == "92ca0fa6651ee2f97b884b7246a562fa71250fedefe5ebf270d31c546bfea976")
-    assert(hex_digest(pattern(128)) == "471fb943aa23c511f6f72f8d1652d9c880cfa392ad80503120547703e56a2be5")
-    assert(hex_digest(pattern(255)) == "857df204175f077a9986709897f00ee0bcc0449585248e4b42498337e9329999")
-    assert(hex_digest(pattern(1024)) == "2bce1ba628720664be4b9fdd77aae0678e5f0f3f02fc6ff641ec879094f6a404")
-    assert(hex_digest(pattern(4096)) == "d67c656e01756650d77717b0839985a056ec28ffe174601d690fc407a2ceffca")
+    assert(hex_digest(view(pattern(0))) == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")
+    assert(hex_digest(view(pattern(1))) == "6e340b9cffb37a989ca544e6bb780a2c78901d3fb33738768511a30617afa01d")
+    assert(hex_digest(view(pattern(55))) == "463eb28e72f82e0a96c0a4cc53690c571281131f672aa229e0d45ae59b598b59")
+    assert(hex_digest(view(pattern(56))) == "da2ae4d6b36748f2a318f23e7ab1dfdf45acdc9d049bd80e59de82a60895f562")
+    assert(hex_digest(view(pattern(63))) == "29af2686fd53374a36b0846694cc342177e428d1647515f078784d69cdb9e488")
+    assert(hex_digest(view(pattern(64))) == "fdeab9acf3710362bd2658cdc9a29e8f9c757fcf9811603a8c447cd1d9151108")
+    assert(hex_digest(view(pattern(65))) == "4bfd2c8b6f1eec7a2afeb48b934ee4b2694182027e6d0fc075074f2fabb31781")
+    assert(hex_digest(view(pattern(127))) == "92ca0fa6651ee2f97b884b7246a562fa71250fedefe5ebf270d31c546bfea976")
+    assert(hex_digest(view(pattern(128))) == "471fb943aa23c511f6f72f8d1652d9c880cfa392ad80503120547703e56a2be5")
+    assert(hex_digest(view(pattern(255))) == "857df204175f077a9986709897f00ee0bcc0449585248e4b42498337e9329999")
+    assert(hex_digest(view(pattern(1024))) == "2bce1ba628720664be4b9fdd77aae0678e5f0f3f02fc6ff641ec879094f6a404")
+    assert(hex_digest(view(pattern(4096))) == "d67c656e01756650d77717b0839985a056ec28ffe174601d690fc407a2ceffca")
 }
 
 test "output is 32 bytes and input remains unchanged" {
     let b = bytes("abc")
-    let result = digest(b)
+    let result = digest(view(b))
     assert(result.len == 32)
     assert(b.len == 3 && b[0] == u8(97) && b[1] == u8(98) && b[2] == u8(99))
-    assert(hex_digest(b) == hex_digest_str("abc"))
+    assert(hex_digest(view(b)) == hex_digest(view("abc")))
+}
+
+test "nonzero byte offset on pure and accelerated paths" {
+    let text = "!" + "abc123abc123abc123abc123abc123abc123abc123abc123abc123abc123abc123abc123abc123abc123abc123abc123abc123abc123abc123abc123abc123" + "?"
+    let sub = view(text)[1..127]
+    assert(hex_digest(sub) == "7b847cf7d7ba8ffcadb0e637446faf3c5ea1a5886f6ad5eec9b7bf75b0bf1a16")
+    let packed = bytes(text)
+    assert(hex_digest(packed[1..127]) == "7b847cf7d7ba8ffcadb0e637446faf3c5ea1a5886f6ad5eec9b7bf75b0bf1a16")
+    let pure = digest_pure(sub)
+    let fast = digest(sub)
+    for i in 0..32 { assert(pure[i] == fast[i]) }
 }

@@ -81,7 +81,7 @@ def main() -> None:
         run_case(work, 'list_compound', 'fun main(): void {\n    let xs = [1]\n    xs[3] += 9\n}\n',
                  'RUNTIME ERROR: list index out of bounds', 3)
         run_case(work, 'slice_oob', 'fun main(): void {\n    let xs = [1,2]\n    let s = xs[0..1]\n    println(itoa(s[3]))\n}\n',
-                 'RUNTIME ERROR: slice index out of bounds', 4)
+                 'RUNTIME ERROR: view index out of bounds', 4)
         run_case(work, 'list_range', 'fun main(): void {\n    let xs = [1,2]\n    let s = xs[0..3]\n}\n',
                  'RUNTIME ERROR: list slice out of bounds', 3)
         print('PASS M10: 11 distinct runtime traps report source location and exit 1')

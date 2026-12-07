@@ -32,7 +32,7 @@ fun read_le32(data: list[u8], offset: i64): i64 {
     ret i64(data[offset]) | (i64(data[offset + 1]) << 8) | (i64(data[offset + 2]) << 16) | (i64(data[offset + 3]) << 24)
 }
 
-fun digest_pure(input: list[u8]): list[u8] {
+fun digest_pure(input: view[u8]): list[u8] {
     let k: list[i64] = [
         1116352408, 1899447441, 3049323471, 3921009573,
         961987163, 1508970993, 2453635748, 2870763221,
@@ -56,7 +56,7 @@ fun digest_pure(input: list[u8]): list[u8] {
         1359893119, 2600822924, 528734635, 1541459225
     ]
     let data: list[u8] = []
-    extend(data, input)
+    for b in input { push(data, b) }
     push(data, u8(128))
     for data.len % 64 != 56 {
         push(data, u8(0))
@@ -118,7 +118,7 @@ fun digest_pure(input: list[u8]): list[u8] {
     ret result
 }
 
-pub fun digest(input: list[u8]): list[u8] {
+pub fun digest(input: view[u8]): list[u8] {
     if has_shani() == 0 {
         ret digest_pure(input)
     }
@@ -149,7 +149,7 @@ pub fun digest(input: list[u8]): list[u8] {
     ret result
 }
 
-pub fun hex_digest(input: list[u8]): str {
+pub fun hex_digest(input: view[u8]): str {
     let symbols = "0123456789abcdef"
     let out: list[u8] = []
     for b in digest(input) {
@@ -157,8 +157,4 @@ pub fun hex_digest(input: list[u8]): str {
         push(out, symbols[i64(b) & 15])
     }
     ret str_new(out.data, out.len)
-}
-
-pub fun hex_digest_str(text: str): str {
-    ret hex_digest(bytes(text))
 }

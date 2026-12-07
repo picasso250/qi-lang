@@ -40,7 +40,7 @@ checksums in `build/release/` from a clean Git checkout.
 ## Language At a Glance
 
 - **17 keywords, zero `null`, zero semicolons**: `fun type enum extern test import pub let ret if else for match break continue true false` (contextual words: `as`, `in`, `pre`, `post`, `defer`, `requires`).
-- **Explicit types & containers**: `bool`, `i64`, `u8`, `f32`, `f64`, `str`, `void`; `list[T]`, `slice[T]`, `map[K, V]` (with `m[k]: option[V]`, `m[k] = v`, `for k, v in m`), `option[T]`, `result[T, E]`, first-class `fun(A): R` value-capture closures, and explicit Tier-2 monomorphized generics (`type Box[T]`, `fun sort_generic[T](...)`).
+- **Explicit types & containers**: `bool`, `i64`, `u8`, `f32`, `f64`, `str`, `void`; `list[T]`, `view[T]`, `map[K, V]` (with `m[k]: option[V]`, `m[k] = v`, `for k, v in m`), `option[T]`, `result[T, E]`, first-class `fun(A): R` value-capture closures, and explicit Tier-2 monomorphized generics (`type Box[T]`, `fun sort_generic[T](...)`).
 - **Open `!T` errors + selective recovery**:
 
 ```qi
@@ -77,7 +77,7 @@ Shipped under `std/` (resolved automatically next to `qi.exe`; override with `--
 | --- | --- |
 | `std/fs` | Checked `read`, `write`, `list_dir`, `remove`, `exists`, `is_dir` on Windows & Linux |
 | `std/os` | `platform`, `pid`, `args`, `getenv`, `cwd`, `chdir`, `mkdir`, `unix_ms`, `sleep_ms`, stdin, platform-explicit `capture_argv` / `capture_command_line` |
-| `std/bytes` | Growable pure-Qi `Buffer` (`append`, `append_byte`, `append_text`, `to_text`, `snapshot`) |
+| `std/bytes` | Growable pure-Qi `Buffer` (`append`, `append_byte`, `to_text`, `snapshot`) |
 | `std/net` | Blocking IPv4 TCP (`listen`, `connect`, `accept`, `read`, `write_some`, `write_all`, `close`) |
 | `std/process` | Pollable child processes (`spawn`, `try_wait`, `kill`, `close`) |
 | `std/flag` | Typed CLI flag parser (`.bool`, `.i64`, `.string`, `.parse_or_exit`) |

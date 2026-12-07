@@ -12,7 +12,7 @@ fun main(): void {
     let input = os.read_stdin_all() ?? panic("stdin")
     let data = base64.decode(str_new(input.data, input.len)) ?? panic("base64")
     if args[1] == "compress" {
-        println(base64.encode(flate.compress(data[..])))
+        println(base64.encode(view(flate.compress(data[..]))))
         ret
     }
     let limit = parse_i64(args[2]) ?? panic("limit")
@@ -20,7 +20,7 @@ fun main(): void {
         match flate.decompress(data[..], limit) {
             ok(out) => {
                 println(itoa(data.len))
-                println(base64.encode(out))
+                println(base64.encode(view(out)))
             }
             err(e) => println("ERR:" + error_text(e))
         }
@@ -29,7 +29,7 @@ fun main(): void {
     match flate.decompress_prefix(data[..], limit) {
         ok(result) => {
             println(itoa(result.consumed))
-            println(base64.encode(result.data))
+            println(base64.encode(view(result.data)))
         }
         err(e) => println("ERR:" + error_text(e))
     }

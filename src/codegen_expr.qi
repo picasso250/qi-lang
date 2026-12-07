@@ -165,6 +165,19 @@ fun emit_call_expr(e: EmitterState, expr: AstExpr): i64 {
         emit_expr(e, expr.args.data[0])
         ret emit_numeric_cast(e, expr.args.data[0].resolved_type, name, expr)
     }
+    if name == "view" {
+        emit_expr(e, expr.args.data[0])
+        if sema_is_slice(expr.args.data[0].resolved_type) == 1 { ret 0 }
+        let owner_slot = temp_save_rax(e)
+        emit_mov(e, "rcx", "24")
+        emit_call_inst(e, "_rt_alloc")
+        emit_stack_load(e, "rcx", owner_slot)
+        emit_inst(e, "mov [rax], rcx")
+        emit_inst(e, "mov rdx, [rcx+8]")
+        emit_inst(e, "mov [rax+8], rdx")
+        emit_inst(e, "mov qword [rax+16], 0")
+        ret 0
+    }
     let external = 0 - 1
     if expr.type_name == "" {
         external = find_extern_index(e, name)
@@ -350,14 +363,13 @@ fun emit_call_expr(e: EmitterState, expr: AstExpr): i64 {
         }
         if name == "__net_tcp_recv" || name == "__net_tcp_send" {
             let is_slice = name == "__net_tcp_send"
-            # descriptor for list[u8]: (data,len,cap); for slice[u8]: (data,len,offset).
+            # list: (data,len,cap); view: (owner,len,start).
             emit_stack_load(e, "rax", slots.data[1])
-            emit_inst(e, "mov rdx, [rax]")
             if is_slice {
-                emit_inst(e, "mov r8, [rax+16]")
-                emit_inst(e, "add rdx, r8")
+                emit_view_data(e, expr, "u8")
+            } else {
+                emit_inst(e, "mov rax, [rax]")
             }
-            emit_inst(e, "mov rax, rdx")
             let ptr_slot = temp_save_rax(e)
             emit_stack_load(e, "rax", slots.data[1])
             emit_inst(e, "mov rax, [rax+8]")
@@ -889,9 +901,50 @@ fun emit_list_bounds_and_data(e: EmitterState, at: AstExpr): i64 {
     emit_mov(e, "rcx", "[rcx]")
     ret 0
 }
+# rcx=view, rax=relative index; returns rcx=data base, rax=absolute index.
+fun emit_view_index(e: EmitterState, at: AstExpr): i64 {
+    let bad = fresh_label(e)
+    let ok = fresh_label(e)
+    emit_inst(e, "test rax, rax")
+    emit_jmp_id(e, "jl", "L", bad)
+    emit_inst(e, "cmp rax, [rcx+8]")
+    emit_jmp_id(e, "jge", "L", bad)
+    emit_inst(e, "add rax, [rcx+16]")
+    emit_inst(e, "mov rcx, [rcx]")
+    emit_inst(e, "cmp rax, [rcx+8]")
+    emit_jmp_id(e, "jl", "L", ok)
+    emit_label_id(e, "L", bad)
+    emit_fail_at(e, "RUNTIME ERROR: view index out of bounds", at)
+    emit_label_id(e, "L", ok)
+    emit_inst(e, "mov rcx, [rcx]")
+    ret 0
+}
+# rax=view. Validate the entire window before exposing a raw pointer.
+fun emit_view_data(e: EmitterState, at: AstExpr, elem: str): i64 {
+    let ok = fresh_label(e)
+    emit_inst(e, "mov rdx, [rax+16]")
+    emit_inst(e, "mov rcx, [rax]")
+    emit_inst(e, "mov rax, [rax+8]")
+    emit_inst(e, "add rax, rdx")
+    emit_inst(e, "cmp rax, [rcx+8]")
+    emit_jmp_id(e, "jle", "L", ok)
+    emit_fail_at(e, "RUNTIME ERROR: view range out of bounds", at)
+    emit_label_id(e, "L", ok)
+    emit_inst(e, "mov rcx, [rcx]")
+    if elem == "u8" {
+        emit_inst(e, "lea rax, [rcx+rdx]")
+    } else {
+        emit_inst(e, "lea rax, [rcx+rdx*8]")
+    }
+    ret 0
+}
 fun emit_field_access(e: EmitterState, expr: AstExpr): i64 {
     let obj_type = expr_type(e, expr_object(expr))
     emit_expr(e, expr_object(expr))
+    if obj_type.kind == "slice" && expr.name == "data" {
+        temp_save_rax(e)
+        ret emit_view_data(e, expr, obj_type.name)
+    }
     let field = find_field_on_type(e, obj_type, expr.name)
     if type_is_u8(field.typ) == 1 {
         out_s(e, "    movzx rax, byte [rax+")
@@ -969,19 +1022,7 @@ fun emit_subscript(e: EmitterState, expr: AstExpr): i64 {
     emit_expr(e, expr_index(expr))
     emit_stack_load(e, "rcx", base_slot)
     if base_type.kind == "slice" {
-        let oob_id = fresh_label(e)
-        let ok_id = fresh_label(e)
-        emit_inst(e, "test rax, rax")
-        emit_jmp_id(e, "jl", "L", oob_id)
-        emit_inst(e, "cmp rax, [rcx+8]")
-        emit_jmp_id(e, "jge", "L", oob_id)
-        emit_jmp_id(e, "jmp", "L", ok_id)
-        emit_label_id(e, "L", oob_id)
-        emit_fail_at(e, "RUNTIME ERROR: slice index out of bounds", expr)
-        emit_label_id(e, "L", ok_id)
-        emit_inst(e, "mov rdx, [rcx+16]")
-        emit_inst(e, "add rax, rdx")
-        emit_inst(e, "mov rcx, [rcx]")
+        emit_view_index(e, expr)
     } else if base_type.kind == "str" {
         let oob_id = fresh_label(e)
         let ok_id = fresh_label(e)
@@ -1041,20 +1082,26 @@ fun emit_slice(e: EmitterState, expr: AstExpr): i64 {
     emit_stack_load(e, "rdx", base_slot)
     emit_inst(e, "cmp rcx, [rdx+8]")
     emit_jmp_id(e, "jg", "L", fail_id)
+    if bt.kind == "slice" {
+        emit_inst(e, "add rcx, [rdx+16]")
+        emit_inst(e, "mov rdx, [rdx]")
+        emit_inst(e, "cmp rcx, [rdx+8]")
+        emit_jmp_id(e, "jg", "L", fail_id)
+    }
     emit_jmp_id(e, "jmp", "L", ok_id)
     emit_label_id(e, "L", fail_id)
     if bt.kind == "array" {
         emit_fail_at(e, "RUNTIME ERROR: list slice out of bounds", expr)
     } else {
-        emit_fail_at(e, "RUNTIME ERROR: slice range out of bounds", expr)
+        emit_fail_at(e, "RUNTIME ERROR: view range out of bounds", expr)
     }
     emit_label_id(e, "L", ok_id)
     emit_mov(e, "rcx", "24")
     emit_call_inst(e, "_rt_alloc")
     let obj_slot = temp_save_rax(e)
-    # backing is the exact allocation base of the list buffer, never base+offset
+    # A view retains the owner descriptor, never an interior pointer.
     emit_stack_load(e, "rax", base_slot)
-    emit_inst(e, "mov rax, [rax]")
+    if bt.kind == "slice" { emit_inst(e, "mov rax, [rax]") }
     emit_stack_load(e, "rcx", obj_slot)
     emit_inst(e, "mov [rcx], rax")
     emit_stack_load(e, "rax", end_slot)

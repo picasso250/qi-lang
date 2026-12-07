@@ -5,7 +5,7 @@ test "bytes buffer append and suffix across binary boundaries" {
     assert(b.len() == 0)
     assert(b.ends_with(""))
     assert(!b.ends_with("\r\n"))
-    b.append_text("GET / HTTP/1.1\r\n")
+    b.append(view("GET / HTTP/1.1\r\n"))
     let second = bytes("Host: x\r\n")
     b.append(second[..])
     b.append_byte(u8(13))
@@ -30,6 +30,6 @@ test "bytes buffer preserves NUL and high bytes" {
     assert(b.data[0] == u8(0))
     assert(b.data[1] == u8(255))
     b.clear()
-    b.append_text("x")
+    b.append(view("x"))
     assert(b.to_text() == "x")
 }

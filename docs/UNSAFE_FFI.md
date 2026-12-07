@@ -46,3 +46,13 @@ fun compress(state: i64, data: i64, count: i64): void {
   - `ptr(top_level_fun): i64` returns the raw native code entry of a top-level function (no closures, methods, `main`, floats, or aggregates; `i64`/`u8` params and `i64`/`u8`/`void` return only).
   - `ptr(value.data): i64` converts a live raw data pointer to `i64` for native struct fields.
   - Owner-thread invocation, ABI matching, and GC safety are the caller's responsibility.
+
+
+### Raw view data
+
+`v.data` is a read-only raw pointer to the first element of a view. Access
+validates the entire fixed window against the owner's current length and
+applies the element offset. Like `str.data`, this is an unsafe FFI escape
+hatch, not a checked indexed view. Keep the view/owner alive and do not
+resize or replace its buffer while using the pointer. Do not retain it
+across calls, mutate through it, or use it asynchronously.

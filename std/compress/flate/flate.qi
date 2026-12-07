@@ -28,7 +28,7 @@ pub type Decoded {
     consumed: i64
 }
 type Bits {
-    data: slice[u8]
+    data: view[u8]
     pos: i64
     acc: i64
     count: i64
@@ -205,7 +205,7 @@ fun stored_block(b: Bits, out: list[u8], limit: i64): !void {
 }
 # Decode one raw stream, returning the byte offset after its final block.
 # Any unused padding bits in the last consumed byte are ignored.
-pub fun decompress_prefix(data: slice[u8], max_output: i64): !Decoded {
+pub fun decompress_prefix(data: view[u8], max_output: i64): !Decoded {
     if max_output < 0 { err Error.InvalidLimit }
     let b = Bits { data: data, pos: 0, acc: 0, count: 0 }
     let out: list[u8] = []
@@ -227,7 +227,7 @@ pub fun decompress_prefix(data: slice[u8], max_output: i64): !Decoded {
         if final == 1 { ret Decoded { data: out, consumed: b.pos } }
     }
 }
-pub fun decompress(data: slice[u8], max_output: i64): !list[u8] {
+pub fun decompress(data: view[u8], max_output: i64): !list[u8] {
     let result = decompress_prefix(data, max_output)?
     if result.consumed != data.len { err Error.TrailingData }
     ret result.data
@@ -279,10 +279,10 @@ fun write_match(w: BitWriter, table: Lengths, length: i64, distance: i64): void 
     write_bits(w, reverse_bits(ds, 5), 5)
     write_bits(w, distance - distance_base(ds), distance_extra(ds))
 }
-fun hash3(data: slice[u8], pos: i64): i64 {
+fun hash3(data: view[u8], pos: i64): i64 {
     ret ((i64(data[pos]) * 251 + i64(data[pos + 1])) * 251 + i64(data[pos + 2])) & 65535
 }
-fun fixed_compress(data: slice[u8]): list[u8] {
+fun fixed_compress(data: view[u8]): list[u8] {
     let w = BitWriter { data: [], acc: 0, count: 0 }
     write_bits(w, 3, 3)
     let last = list_fill(65536, -1)
@@ -319,7 +319,7 @@ fun fixed_compress(data: slice[u8]): list[u8] {
     if w.count > 0 { push(w.data, u8(w.acc)) }
     ret w.data
 }
-fun stored_compress(data: slice[u8]): list[u8] {
+fun stored_compress(data: view[u8]): list[u8] {
     let out: list[u8] = []
     let pos = 0
     for true {
@@ -336,7 +336,7 @@ fun stored_compress(data: slice[u8]): list[u8] {
 }
 # Fixed Huffman + one-candidate greedy LZ77; fall back to stored blocks
 # when that would be smaller. Does not emit dynamic Huffman blocks.
-pub fun compress(data: slice[u8]): list[u8] {
+pub fun compress(data: view[u8]): list[u8] {
     let fixed = fixed_compress(data)
     let blocks = data.len / 65535
     if data.len % 65535 != 0 || blocks == 0 { blocks += 1 }

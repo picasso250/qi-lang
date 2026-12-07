@@ -15,12 +15,8 @@ pub fun (b: Buffer) append_byte(value: u8): void {
     push(b.data, value)
 }
 
-pub fun (b: Buffer) append(chunk: slice[u8]): void {
+pub fun (b: Buffer) append(chunk: view[u8]): void {
     for value in chunk { push(b.data, value) }
-}
-
-pub fun (b: Buffer) append_text(text: str): void {
-    extend(b.data, text)
 }
 
 pub fun (b: Buffer) clear(): void {

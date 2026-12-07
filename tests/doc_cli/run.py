@@ -32,7 +32,7 @@ def main() -> None:
             net = must_ok('doc', 'std/net', '--target', target, cwd=other)
             assert 'pub fun connect(ip: str, port: i64): !TcpStream' in net
             assert 'pub fun (s: TcpStream) read(buf: list[u8]): !i64' in net
-            assert 'pub fun (s: TcpStream) write_all(buf: slice[u8]): !void' in net
+            assert 'pub fun (s: TcpStream) write_all(buf: view[u8]): !void' in net
             assert 'pub enum Error {\n' in net and 'Os(i64)' in net
             assert 'from_os_error' not in net and 'fun main' not in net
             assert net == must_ok('doc', 'std/net', '--target', target, cwd=other)

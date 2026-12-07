@@ -51,7 +51,7 @@ test "rfc 4648 section 10 vectors" {
     let plain: list[str] = ["", "f", "fo", "foo", "foob", "fooba", "foobar"]
     let coded: list[str] = ["", "Zg==", "Zm8=", "Zm9v", "Zm9vYg==", "Zm9vYmE=", "Zm9vYmFy"]
     for i in 0..plain.len {
-        let got = base64.encode(bytes(plain[i]))
+        let got = base64.encode(view(plain[i]))
         assert(got == coded[i], plain[i] + " encoded as " + got)
         let back = must_decode(coded[i])
         assert(eq_bytes(back, bytes(plain[i])), coded[i] + " decoded as " + show(back))
@@ -60,19 +60,19 @@ test "rfc 4648 section 10 vectors" {
 
 test "empty input is valid in both directions" {
     let empty: list[u8] = []
-    assert(base64.encode(empty) == "", "empty encode")
+    assert(base64.encode(view(empty)) == "", "empty encode")
     assert(must_decode("").len == 0, "empty decode")
-    assert(base64.encode_text("") == "", "empty text encode")
+    assert(base64.encode(view("")) == "", "empty text encode")
     assert((base64.decode_text("") ?? panic("empty text decode")) == "", "empty text decode")
 }
 
 test "padding depends on the tail length" {
-    assert(base64.encode(bytes("a")) == "YQ==", base64.encode(bytes("a")))
-    assert(base64.encode(bytes("ab")) == "YWI=", base64.encode(bytes("ab")))
-    assert(base64.encode(bytes("abc")) == "YWJj", base64.encode(bytes("abc")))
-    assert(base64.encode(bytes("abcd")) == "YWJjZA==", base64.encode(bytes("abcd")))
-    assert(base64.encode(bytes("abcde")) == "YWJjZGU=", base64.encode(bytes("abcde")))
-    assert(base64.encode(bytes("abcdef")) == "YWJjZGVm", base64.encode(bytes("abcdef")))
+    assert(base64.encode(view("a")) == "YQ==", base64.encode(view("a")))
+    assert(base64.encode(view("ab")) == "YWI=", base64.encode(view("ab")))
+    assert(base64.encode(view("abc")) == "YWJj", base64.encode(view("abc")))
+    assert(base64.encode(view("abcd")) == "YWJjZA==", base64.encode(view("abcd")))
+    assert(base64.encode(view("abcde")) == "YWJjZGU=", base64.encode(view("abcde")))
+    assert(base64.encode(view("abcdef")) == "YWJjZGVm", base64.encode(view("abcdef")))
 }
 
 test "every byte value round trips" {
@@ -80,7 +80,7 @@ test "every byte value round trips" {
     for v in 0..256 {
         push(data, u8(v))
     }
-    let text = base64.encode(data)
+    let text = base64.encode(view(data))
     assert(text.len == 344, "256 bytes pad to 344 characters: " + itoa(text.len))
     let back = must_decode(text)
     assert(eq_bytes(back, data), show(back))
@@ -88,13 +88,13 @@ test "every byte value round trips" {
 
 test "nul and high bytes survive" {
     let nuls: list[u8] = [u8(0), u8(0), u8(0)]
-    assert(base64.encode(nuls) == "AAAA", base64.encode(nuls))
+    assert(base64.encode(view(nuls)) == "AAAA", base64.encode(view(nuls)))
     assert(eq_bytes(must_decode("AAAA"), nuls), "three nuls")
     let high: list[u8] = [u8(255), u8(255), u8(255)]
-    assert(base64.encode(high) == "////", base64.encode(high))
+    assert(base64.encode(view(high)) == "////", base64.encode(view(high)))
     assert(eq_bytes(must_decode("////"), high), "three high bytes")
     let mixed: list[u8] = [u8(0), u8(255), u8(128), u8(1)]
-    let text = base64.encode(mixed)
+    let text = base64.encode(view(mixed))
     assert(eq_bytes(must_decode(text), mixed), text + " -> " + show(must_decode(text)))
 }
 
@@ -103,7 +103,7 @@ test "a long payload round trips" {
     for i in 0..1000 {
         push(data, u8((i * 37 + 11) % 256))
     }
-    let text = base64.encode(data)
+    let text = base64.encode(view(data))
     assert(text.len == 1336, "1000 bytes pad to 1336 characters: " + itoa(text.len))
     let back = must_decode(text)
     assert(eq_bytes(back, data), "1000 byte payload")
@@ -112,7 +112,7 @@ test "a long payload round trips" {
 test "text helpers use utf-8 bytes" {
     let text = "你好, base64"
     let coded = "5L2g5aW9LCBiYXNlNjQ="
-    assert(base64.encode_text(text) == coded, base64.encode_text(text))
+    assert(base64.encode(view(text)) == coded, base64.encode(view(text)))
     assert((base64.decode_text(coded) ?? panic("text decode")) == text, "text round trip")
 }
 
@@ -193,7 +193,7 @@ test "encode output always re-decodes to the same bytes" {
         [u8(0), u8(1), u8(2), u8(3), u8(4)],
     ]
     for want in cases {
-        let text = base64.encode(want)
+        let text = base64.encode(view(want))
         assert(text.len % 4 == 0, "padded length: " + itoa(text.len))
         let back = must_decode(text)
         assert(eq_bytes(back, want), text + " -> " + show(back))

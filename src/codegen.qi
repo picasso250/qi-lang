@@ -411,10 +411,8 @@ fun emit_for_in(e: EmitterState, stmt: AstStmt): i64 {
     emit_jmp_id(e, "jge", "L", end_id)
     if coll_type.kind == "slice" {
         emit_stack_load(e, "rcx", coll_slot)
-        emit_inst(e, "mov rdx, [rcx+16]")
-        emit_inst(e, "mov rcx, [rcx]")
         emit_stack_load(e, "rax", idx_slot)
-        emit_inst(e, "add rax, rdx")
+        emit_view_index(e, stmt.expr)
     } else {
         emit_stack_load(e, "rcx", coll_slot)
         emit_inst(e, "mov rcx, [rcx]")

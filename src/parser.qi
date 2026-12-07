@@ -572,7 +572,7 @@ fun parse_type_params(p: Parser): str[] {
     }
     for peek_kind(p, "RBRACKET") == 0 && peek_kind(p, "EOF") == 0 {
         let t = expect(p, "ID")
-        if t.text == "list" || t.text == "map" || t.text == "result" || t.text == "option" || t.text == "slice" || t.text == "void" || t.text == "i64" || t.text == "u8" || t.text == "str" || t.text == "bool" || t.text == "f32" || t.text == "f64" || t.text == "error" {
+        if t.text == "list" || t.text == "map" || t.text == "result" || t.text == "option" || t.text == "view" || t.text == "void" || t.text == "i64" || t.text == "u8" || t.text == "str" || t.text == "bool" || t.text == "f32" || t.text == "f64" || t.text == "error" {
             parser_err_tok(p, "E0118", t, "reserved type name cannot be a generic parameter")
         }
         let i = 0
@@ -668,10 +668,10 @@ fun parse_type(p: Parser): str {
         let val_t = parse_type(p)
         expect(p, "RBRACKET")
         typ = "map[" + key_t + "," + val_t + "]"
-    } else if typ == "slice" && check(p, "LBRACKET") == 1 {
+    } else if typ == "view" && check(p, "LBRACKET") == 1 {
         let elem = parse_type(p)
         expect(p, "RBRACKET")
-        typ = "slice[" + elem + "]"
+        typ = "view[" + elem + "]"
     } else if check(p, "DOT") == 1 {
         let sub = expect(p, "ID")
         typ = typ + "." + sub.text

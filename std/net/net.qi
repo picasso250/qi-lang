@@ -114,14 +114,14 @@ pub fun (s: TcpStream) read(buf: list[u8]): !i64 {
     ret count  # 0 is EOF
 }
 
-pub fun (s: TcpStream) write_some(buf: slice[u8]): !i64 {
+pub fun (s: TcpStream) write_some(buf: view[u8]): !i64 {
     if s.fd < 0 { err Error.Closed }
     let count = __net_tcp_send(s.fd, buf)
     if count < 0 { err from_os_error(count) }
     ret count
 }
 
-pub fun (s: TcpStream) write_all(buf: slice[u8]): !void {
+pub fun (s: TcpStream) write_all(buf: view[u8]): !void {
     let sent = 0
     for sent < buf.len {
         let n = s.write_some(buf[sent..])?

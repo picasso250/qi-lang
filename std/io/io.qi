@@ -10,7 +10,7 @@ pub type Reader {
 }
 
 pub type Writer {
-    write: fun(slice[u8]): !i64
+    write: fun(view[u8]): !i64
 }
 
 pub enum Error {
@@ -39,7 +39,7 @@ pub fun read_into(src: Reader, buf: list[u8]): !i64 {
     ret n
 }
 
-pub fun write_all(dst: Writer, data: slice[u8]): !void {
+pub fun write_all(dst: Writer, data: view[u8]): !void {
     let action = dst.write
     let pos = 0
     for pos < data.len {
@@ -105,7 +105,7 @@ type Cursor {
 }
 
 # Snapshot input so later mutation by the caller cannot change the stream.
-pub fun memory_reader(data: slice[u8]): Reader {
+pub fun memory_reader(data: view[u8]): Reader {
     let input: list[u8] = []
     for b in data { push(input, b) }
     let cursor = Cursor { pos: 0 }
@@ -120,7 +120,7 @@ pub fun memory_reader(data: slice[u8]): Reader {
 
 # Appends to an existing mutable list. Callers own that list.
 pub fun memory_writer(out: list[u8]): Writer {
-    ret Writer { write: fun(data: slice[u8]): !i64 {
+    ret Writer { write: fun(data: view[u8]): !i64 {
         for b in data { push(out, b) }
         ret data.len
     } }
@@ -135,7 +135,7 @@ pub fun tcp_reader(stream: net.TcpStream): Reader {
 }
 
 pub fun tcp_writer(stream: net.TcpStream): Writer {
-    ret Writer { write: fun(data: slice[u8]): !i64 { ret stream.write_some(data) } }
+    ret Writer { write: fun(data: view[u8]): !i64 { ret stream.write_some(data) } }
 }
 
 # Path-based adapter for ordinary files. Reopens on each read_at; no snapshot,
@@ -158,9 +158,7 @@ pub fun file_reader(path: str): Reader {
 # Appends each chunk to a path, creating it on the first nonempty write.
 # No retained handle, truncate, flush or durability guarantee.
 pub fun file_appender(path: str): Writer {
-    ret Writer { write: fun(data: slice[u8]): !i64 {
-        let chunk: list[u8] = []
-        for b in data { push(chunk, b) }
-        ret fs.append(path, chunk)
+    ret Writer { write: fun(data: view[u8]): !i64 {
+        ret fs.append(path, data)
     } }
 }

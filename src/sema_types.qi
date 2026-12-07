@@ -68,14 +68,14 @@ fun sema_is_int(t: str): i64 {
     ret 0
 }
 fun sema_is_slice(t: str): i64 {
-    if text_starts_with(t, "slice[") == 1 && sema_brackets_wrap_whole(t, 5) == 1 {
+    if text_starts_with(t, "view[") == 1 && sema_brackets_wrap_whole(t, 4) == 1 {
         ret 1
     }
     ret 0
 }
 fun sema_slice_elem(t: str): str {
     if sema_is_slice(t) == 1 {
-        ret str_new(t.data + 6, t.len - 7)
+        ret str_new(t.data + 5, t.len - 6)
     }
     ret ""
 }
@@ -354,7 +354,7 @@ fun sema_fmt_type(t: str): str {
         ret s + "): " + sema_fmt_type(sema_fn_ret(t))
     }
     if sema_is_slice(t) == 1 {
-        ret "slice[" + sema_fmt_type(sema_slice_elem(t)) + "]"
+        ret "view[" + sema_fmt_type(sema_slice_elem(t)) + "]"
     }
     if sema_is_array(t) == 1 {
         ret "list[" + sema_fmt_type(sema_array_elem(t)) + "]"
@@ -437,7 +437,7 @@ fun sema_resolve_type(program: AstProgram, file: str, raw: str): str {
         ret sema_fn_join(resolved, sema_resolve_type(program, file, sema_fn_ret(raw)))
     }
     if sema_is_slice(raw) == 1 {
-        ret "slice[" + sema_resolve_type(program, file, sema_slice_elem(raw)) + "]"
+        ret "view[" + sema_resolve_type(program, file, sema_slice_elem(raw)) + "]"
     }
     if sema_is_array(raw) == 1 {
         ret sema_list_type(sema_resolve_type(program, file, sema_array_elem(raw)))
@@ -1140,11 +1140,12 @@ fun sema_lookup_field(ctx: SemaCtx, obj_type: str, field_name: str, expr: AstExp
         ret "<error>"
     }
     if sema_is_slice(obj_type) == 1 {
+        if field_name == "data" { ret "cptr:" + sema_slice_elem(obj_type) }
         if field_name == "len" {
             ret "i64"
         }
         let d = sema_err_expr(ctx, "E0309", expr, "unknown field '" + field_name + "' on " + sema_fmt_type(obj_type))
-        diag_detail(d, "len", field_name, "available fields on slice: len")
+        diag_detail(d, "data | len", field_name, "available fields on view: data, len")
         ret "<error>"
     }
     let sidx = sema_find_struct(ctx.program, obj_type)

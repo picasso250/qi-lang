@@ -60,7 +60,7 @@ pub fun try_read(stream: net.TcpStream, buffer: list[u8]): !option[i64] {
     ret some(value)
 }
 
-pub fun try_write(stream: net.TcpStream, buffer: slice[u8]): !option[i64] {
+pub fun try_write(stream: net.TcpStream, buffer: view[u8]): !option[i64] {
     let value = stream.write_some(buffer)? {
         net.Error.WouldBlock => ret none
     }

@@ -28,7 +28,7 @@
 # Incremental form: folds `data` into `crc`, which is a checksum returned by an
 # earlier call, or 0 for a fresh run. Chaining is order-preserving and equals
 # hashing the concatenation: update(update(0, a), b) == update(0, a ++ b).
-pub fun update_slice(crc: i64, data: slice[u8]): i64 {
+pub fun update(crc: i64, data: view[u8]): i64 {
     let c = crc ^ 4294967295
     for b in data {
         c = c ^ i64(b)
@@ -43,22 +43,7 @@ pub fun update_slice(crc: i64, data: slice[u8]): i64 {
     ret c ^ 4294967295
 }
 
-pub fun update(crc: i64, data: list[u8]): i64 {
-    ret update_slice(crc, data[..])
-}
-
-pub fun checksum_slice(data: slice[u8]): i64 {
-    ret update_slice(0, data)
-}
-
-# CRC-32 of a byte string. Empty input is 0, as in zlib.
-pub fun checksum(data: list[u8]): i64 {
+# CRC-32 of bytes. Empty input is 0, as in zlib.
+pub fun checksum(data: view[u8]): i64 {
     ret update(0, data)
-}
-
-# CRC-32 of the UTF-8 bytes of `s`. This hashes bytes, not code points, so the
-# result matches a CRC over the same text encoded as UTF-8. It is not the same
-# as hashing each character's code point.
-pub fun checksum_str(s: str): i64 {
-    ret update(0, bytes(s))
 }

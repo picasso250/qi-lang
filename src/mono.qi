@@ -378,7 +378,7 @@ fun mono_visit_type(state: MonoState, file: str, raw: str, line: i64, col: i64):
         mono_visit_type(state, file, parts.data[i], line, col)
         i = i + 1
     }
-    if head == "list" || head == "map" || head == "result" || head == "option" || head == "slice" {
+    if head == "list" || head == "map" || head == "result" || head == "option" || head == "view" {
         ret 0
     }
     let full = sema_resolve_type(state.program, file, raw)

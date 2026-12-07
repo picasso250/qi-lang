@@ -3,7 +3,7 @@ import "std/fs"
 enum LocalError { Missing }
 
 fun write_note(path: str): !i64 {
-    let n = fs.write(path, bytes("QI_M9_2_NATIVE"))?
+    let n = fs.write(path, view("QI_M9_2_NATIVE"))?
     ret n
 }
 

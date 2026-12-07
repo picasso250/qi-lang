@@ -33,8 +33,8 @@ API:
 - `net.connect(ip, port): !net.TcpStream`.
 - `stream.read(buffer: list[u8]): !i64` receives **up to**
   `buffer.len` bytes, returning 0 for EOF. Empty receive buffers are rejected.
-- `stream.write_some(data: slice[u8]): !i64` may return fewer
-  bytes than requested; `stream.write_all(data: slice[u8])` loops to completion
+- `stream.write_some(data: view[u8]): !i64` may return fewer
+  bytes than requested; `stream.write_all(data: view[u8])` loops to completion
   or returns an error (including zero-progress send). A `list[u8]` becomes a
   slice with `data[..]`.
 - `stream.close()` and `listener.close()` return `!void`.

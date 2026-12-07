@@ -14,7 +14,7 @@ fun no_args(): list[str] {
     ret empty
 }
 
-fun msg_of(f: flag.FlagSet, items: slice[str]): str {
+fun msg_of(f: flag.FlagSet, items: view[str]): str {
     match f.parse(items) {
         ok(_) => panic("expected a parse failure")
         err(e) => match e.as (flag.Error) {

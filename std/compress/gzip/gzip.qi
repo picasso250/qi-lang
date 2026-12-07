@@ -21,7 +21,7 @@ pub fun (e: Error) message(): str {
         Error.SizeMismatch => "gzip uncompressed size mismatch"
     }
 }
-fun skip_string(data: slice[u8], pos: i64): !i64 {
+fun skip_string(data: view[u8], pos: i64): !i64 {
     let i = pos
     for i < data.len {
         if data[i] == u8(0) { ret i + 1 }
@@ -30,7 +30,7 @@ fun skip_string(data: slice[u8], pos: i64): !i64 {
     err Error.Truncated
 }
 # Return the offset immediately following the complete member header.
-fun header(data: slice[u8]): !i64 {
+fun header(data: view[u8]): !i64 {
     if data.len < 10 { err Error.Truncated }
     if data[0] != u8(31) || data[1] != u8(139) || data[2] != u8(8) {
         err Error.InvalidHeader
@@ -50,7 +50,7 @@ fun header(data: slice[u8]): !i64 {
     if (flags & 2) != 0 {
         if data.len - pos < 2 { err Error.Truncated }
         let expected = binary.read_u16_le(data, pos)?
-        if (crc32.checksum_slice(data[..pos]) & 65535) != expected {
+        if (crc32.checksum(data[..pos]) & 65535) != expected {
             err Error.HeaderChecksum
         }
         pos += 2
@@ -61,29 +61,29 @@ type Member {
     data: list[u8]
     consumed: i64
 }
-fun member(data: slice[u8], limit: i64): !Member {
+fun member(data: view[u8], limit: i64): !Member {
     let start = header(data)?
     let decoded = flate.decompress_prefix(data[start..], limit)?
     let tail = start + decoded.consumed
     if data.len - tail < 8 { err Error.Truncated }
     let expected_crc = binary.read_u32_le(data, tail)?
     let expected_size = binary.read_u32_le(data, tail + 4)?
-    if crc32.checksum(decoded.data) != expected_crc { err Error.DataChecksum }
+    if crc32.checksum(view(decoded.data)) != expected_crc { err Error.DataChecksum }
     if (decoded.data.len & 4294967295) != expected_size { err Error.SizeMismatch }
     ret Member { data: decoded.data, consumed: tail + 8 }
 }
 # Deterministic single member, no metadata, mtime=0, OS=255 (unknown).
-pub fun compress(data: slice[u8]): list[u8] {
+pub fun compress(data: view[u8]): list[u8] {
     let out: list[u8] = [31, 139, 8, 0, 0, 0, 0, 0, 0, 255]
     let raw = flate.compress(data)
     extend(out, raw)
-    binary.append_u32_le(out, crc32.checksum_slice(data)) ?? panic("internal CRC32")
+    binary.append_u32_le(out, crc32.checksum(data)) ?? panic("internal CRC32")
     binary.append_u32_le(out, data.len & 4294967295) ?? panic("internal ISIZE")
     ret out
 }
 # Strictly consume one or more members. No trailing garbage or zero padding.
 # The limit applies to total uncompressed bytes across all members.
-pub fun decompress(data: slice[u8], max_output: i64): !list[u8] {
+pub fun decompress(data: view[u8], max_output: i64): !list[u8] {
     if max_output < 0 { err Error.InvalidLimit }
     if data.len == 0 { err Error.Truncated }
     let out: list[u8] = []

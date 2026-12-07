@@ -44,10 +44,10 @@ def guest_program():
            '    let data = base64.decode(encoded) ?? panic("input")',
            '    let want = base64.decode(expected) ?? panic("expected")',
            '    let out = gzip.decompress(data[..], want.len) ?? panic("decode")',
-           '    assert(base64.encode(out) == expected)',
+           '    assert(base64.encode(view(out)) == expected)',
            '    let packed = gzip.compress(want[..])',
            '    let back = gzip.decompress(packed[..], want.len) ?? panic("roundtrip")',
-           '    assert(base64.encode(back) == expected)', '}',
+           '    assert(base64.encode(view(back)) == expected)', '}',
            'fun main(): void {']
     for data in [b"",b"hello",bytes(range(256)),b"abc"*100]:
         for encoded in [gzip.compress(data,mtime=0),custom(data,31),

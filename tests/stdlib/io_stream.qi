@@ -61,7 +61,7 @@ fun main(): void {
     }
     assert((io.read_all(short_reader("abc"), 3) ?? panic("exact limit")).len == 3)
     let output: list[u8] = []
-    let writer = io.Writer { write: fun(data: slice[u8]): !i64 {
+    let writer = io.Writer { write: fun(data: view[u8]): !i64 {
         push(output, data[0])
         ret 1
     } }
@@ -77,7 +77,7 @@ fun main(): void {
         ok(_) => panic("invalid count")
         err(e) => assert(e.as(io.Error) == some(io.Error.InvalidCount))
     }
-    let stalled = io.Writer { write: fun(data: slice[u8]): !i64 { ret 0 } }
+    let stalled = io.Writer { write: fun(data: view[u8]): !i64 { ret 0 } }
     match io.write_all(stalled, exact[..]) {
         ok(_) => panic("stalled")
         err(e) => assert(e.as(io.Error) == some(io.Error.ZeroProgress))

@@ -43,7 +43,7 @@ fun decode_mode(text: str): str {
 }
 
 fun rt_mode(data: list[u8]): str {
-    let text = base64.encode(data)
+    let text = base64.encode(view(data))
     match base64.decode(text) {
         ok(back) => ret "RT " + itoa(back.len) + "\n" + hex(back) + "\n"
         err(e) => ret "ERR Other -1 " + e.message() + "\n"
@@ -60,7 +60,7 @@ fun main(): void {
     match fs.read(cli_args[2]) {
         ok(raw) => {
             if mode == "encode" {
-                println(base64.encode(raw))
+                println(base64.encode(view(raw)))
             } else if mode == "decode" {
                 print(decode_mode(str_new(raw.data, raw.len)))
             } else if mode == "rt" {

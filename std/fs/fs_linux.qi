@@ -49,7 +49,8 @@ fun platform_read_at(path: str, offset: i64, limit: i64): !list[u8] {
     ret out
 }
 
-fun platform_write(path: str, data: list[u8], append_mode: bool): !i64 {
+fun platform_write(path: str, data: view[u8], append_mode: bool): !i64 {
+    let addr = ptr(data.data)
     let name = native_path(path)?
     let flags = 526913  # O_WRONLY | O_CREAT | O_TRUNC | O_NONBLOCK | O_CLOEXEC
     if append_mode { flags = 527425 }
@@ -65,7 +66,7 @@ fun platform_write(path: str, data: list[u8], append_mode: bool): !i64 {
     let done = 0
     let failure = 0
     for done < data.len {
-        let n = syscall(1, fd, ptr(data.data) + done, data.len - done)
+        let n = syscall(1, fd, addr + done, data.len - done)
         if n == -4 { continue }
         if n <= 0 { failure = n
             break

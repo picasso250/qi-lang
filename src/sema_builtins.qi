@@ -56,6 +56,19 @@ fun sema_check_builtin_call(ctx: SemaCtx, expr: AstExpr, expected: str): str {
         }
         ret "<error>"
     }
+    if name == "view" {
+        if argc != 1 {
+            sema_err_expr(ctx, "E0312", expr, "view expects one list, str or view")
+            ret "<error>"
+        }
+        let t = sema_check_expr(ctx, expr.args.data[0])
+        if sema_is_array(t) == 1 { ret "view[" + sema_array_elem(t) + "]" }
+        if t == "str" { ret "view[u8]" }
+        if sema_is_slice(t) == 1 || sema_is_err(t) == 1 { ret t }
+        let d = sema_err_expr(ctx, "E0312", expr, "view requires a list, str or view")
+        diag_detail(d, "list[T] | str | view[T]", sema_fmt_type(t), "")
+        ret "<error>"
+    }
     if is_float_text_builtin(name) == 1 {
         let src = "str"
         let dst = "str"
@@ -550,7 +563,7 @@ fun sema_check_builtin_call(ctx: SemaCtx, expr: AstExpr, expected: str): str {
                 wanted = "u8[]"
             }
             if i == 1 && name == "__net_tcp_send" {
-                wanted = "slice[u8]"
+                wanted = "view[u8]"
             }
             if sema_is_err(typ) == 0 && typ != wanted && (wanted != "i64" || sema_is_int(typ) == 0) {
                 let d = sema_err_expr(ctx, "E0312", expr.args.data[i], name + " argument type mismatch")

@@ -39,10 +39,10 @@ def guest_program():
              '    let data = base64.decode(encoded) ?? panic("input")',
              '    let want = base64.decode(expected) ?? panic("expected")',
              '    let out = flate.decompress(data[..], want.len) ?? panic("decode")',
-             '    assert(base64.encode(out) == expected)',
+             '    assert(base64.encode(view(out)) == expected)',
              '    let packed = flate.compress(want[..])',
              '    let back = flate.decompress(packed[..], want.len) ?? panic("roundtrip")',
-             '    assert(base64.encode(back) == expected)', '}',
+             '    assert(base64.encode(view(back)) == expected)', '}',
              'fun main(): void {']
     for data in vectors:
         # Generate compact fixtures for large inputs inside Qi, rather than
