@@ -7,25 +7,116 @@ extern "advapi32.dll" fun CloseTrace(handle: i64): i64
 extern "kernel32.dll" fun GetLastError(): i64
 
 
-# Win64 layouts measured by layout.c. Context: total/start/stop/unsupported/
-# stored/overflow counters, followed by 512 records of four i64 values.
+# Scalar-only Win64 layout mirrors. Embedded C aggregates are flattened
+# here: a nested ordinary Qi type would be a reference, not inline storage.
+type EventRecord {
+    size: u16
+    header_type: u16
+    flags: u16
+    event_property: u16
+    thread_id: u32
+    process_id: u32
+    timestamp: i64
+    provider_low: i64
+    provider_high: i64
+    id: u16
+    version: u8
+    channel: u8
+    level: u8
+    opcode: u8
+    task: u16
+    keyword: i64
+    processor_time: i64
+    activity_low: i64
+    activity_high: i64
+    buffer_context: u32
+    extended_count: u16
+    user_length: u16
+    extended_data: i64
+    user_data: i64
+    user_context: i64
+}
+
+type TracePrefix {
+    file_name: i64
+    logger_name: i64
+    current_time: i64
+    buffers_read: u32
+    mode: u32
+}
+
+type TraceTail {
+    buffer_callback: i64
+    buffer_size: u32
+    filled: u32
+    events_lost: u32
+    event_callback: i64
+    is_kernel_trace: u32
+    context: i64
+}
+
+type Counters {
+    total: i64
+    starts: i64
+    stops: i64
+    unsupported: i64
+    stored: i64
+    overflow: i64
+}
+
+type ProcessRow {
+    id: u32
+    pid: u32
+    parent: u32
+    version: u8
+}
+
+# The two embedded Windows aggregates still need inline storage support.
+# These sizes are checked against the actual C headers by --layout.
+fun trace_tail_offset(): i64 { ret sizeof(TracePrefix) + 88 + 280 }
+fun trace_size(): i64 { ret trace_tail_offset() + sizeof(TraceTail) }
+fun context_size(): i64 { ret sizeof(Counters) + 512 * sizeof(ProcessRow) }
+
+fun layout_report(): void {
+    println("EVENT_TRACE_LOGFILEW size=" + itoa(trace_size()))
+    println("EVENT_TRACE_LOGFILEW.LoggerName=" + itoa(offsetof(TracePrefix, logger_name)))
+    println("EVENT_TRACE_LOGFILEW.ProcessTraceMode=" + itoa(offsetof(TracePrefix, mode)))
+    println("EVENT_TRACE_LOGFILEW.EventRecordCallback=" + itoa(trace_tail_offset() + offsetof(TraceTail, event_callback)))
+    println("EVENT_TRACE_LOGFILEW.Context=" + itoa(trace_tail_offset() + offsetof(TraceTail, context)))
+    println("EVENT_TRACE_LOGFILEW.EventsLost=" + itoa(trace_tail_offset() + offsetof(TraceTail, events_lost)))
+    println("EVENT_TRACE_LOGFILEW.BufferCallback=" + itoa(trace_tail_offset() + offsetof(TraceTail, buffer_callback)))
+    println("EVENT_TRACE_LOGFILEW.CurrentEvent=" + itoa(sizeof(TracePrefix)))
+    println("EVENT_TRACE_LOGFILEW.LogfileHeader=" + itoa(sizeof(TracePrefix) + 88))
+    println("EVENT_RECORD size=" + itoa(sizeof(EventRecord)))
+    println("EVENT_RECORD.EventHeader.ProcessId=" + itoa(offsetof(EventRecord, process_id)))
+    println("EVENT_RECORD.EventHeader.TimeStamp=" + itoa(offsetof(EventRecord, timestamp)))
+    println("EVENT_RECORD.EventHeader.ProviderId=" + itoa(offsetof(EventRecord, provider_low)))
+    println("EVENT_RECORD.EventHeader.EventDescriptor.Id=" + itoa(offsetof(EventRecord, id)))
+    println("EVENT_RECORD.EventHeader.EventDescriptor.Version=" + itoa(offsetof(EventRecord, version)))
+    println("EVENT_RECORD.UserDataLength=" + itoa(offsetof(EventRecord, user_length)))
+    println("EVENT_RECORD.UserData=" + itoa(offsetof(EventRecord, user_data)))
+    println("EVENT_RECORD.UserContext=" + itoa(offsetof(EventRecord, user_context)))
+}
+
+# Context counters followed by 512 packed, naturally aligned ProcessRows.
+
 fun increment(address: i64): void {
     ffi.store_i64(address, ffi.load_i64(address) + 1)
 }
 
 fun record(event: i64): void {
-    let ctx = ffi.load_i64(event + 104)
+    let ctx = ffi.load_i64(event + offsetof(EventRecord, user_context))
     if ctx == 0 { ret }
     # Microsoft-Windows-Kernel-Process GUID, compared as little-endian words.
-    if ffi.load_i64(event + 24) != 0x422b0e7b22fb2cd6 || ffi.load_i64(event + 32) != 0x16e7d01fad2fc7a0 { ret }
-    let id = ffi.load_u16(event + 40)
+    if ffi.load_i64(event + offsetof(EventRecord, provider_low)) != 0x422b0e7b22fb2cd6 || ffi.load_i64(event + offsetof(EventRecord, provider_high)) != 0x16e7d01fad2fc7a0 { ret }
+    let id = ffi.load_u16(event + offsetof(EventRecord, id))
     if id != 1 && id != 2 { ret }
-    increment(ctx)
-    let version = ffi.load_u16(event + 42) & 255
-    let size = ffi.load_u16(event + 86)
-    let data = ffi.load_i64(event + 96)
+    increment(ctx + offsetof(Counters, total))
+    let version = ffi.load_u8(event + offsetof(EventRecord, version))
+    let size = ffi.load_u16(event + offsetof(EventRecord, user_length))
+    let data = ffi.load_i64(event + offsetof(EventRecord, user_data))
     if data == 0 || size < 4 {
-        increment(ctx + 24)
+        increment(ctx + offsetof(Counters, unsupported))
         ret
     }
     let parent = 0
@@ -35,28 +126,28 @@ fun record(event: i64): void {
         } else if version == 3 && size >= 24 {
             parent = ffi.load_u32(data + 20)
         } else {
-            increment(ctx + 24)
+            increment(ctx + offsetof(Counters, unsupported))
             ret
         }
-        increment(ctx + 8)
+        increment(ctx + offsetof(Counters, starts))
     } else {
         if version > 2 {
-            increment(ctx + 24)
+            increment(ctx + offsetof(Counters, unsupported))
             ret
         }
-        increment(ctx + 16)
+        increment(ctx + offsetof(Counters, stops))
     }
-    let count = ffi.load_i64(ctx + 32)
+    let count = ffi.load_i64(ctx + offsetof(Counters, stored))
     if count >= 512 {
-        increment(ctx + 40)
+        increment(ctx + offsetof(Counters, overflow))
         ret
     }
-    let row = ctx + 48 + count * 32
-    ffi.store_i64(row, id)
-    ffi.store_i64(row + 8, ffi.load_u32(data))
-    ffi.store_i64(row + 16, parent)
-    ffi.store_i64(row + 24, version)
-    increment(ctx + 32)
+    let row = ctx + sizeof(Counters) + count * sizeof(ProcessRow)
+    ffi.store_u32(row + offsetof(ProcessRow, id), id)
+    ffi.store_u32(row + offsetof(ProcessRow, pid), ffi.load_u32(data))
+    ffi.store_u32(row + offsetof(ProcessRow, parent), parent)
+    ffi.store_u8(row + offsetof(ProcessRow, version), version)
+    increment(ctx + offsetof(Counters, stored))
 }
 
 fun put(buf: list[u8], at: i64, n: i64, value: i64): void {
@@ -64,59 +155,72 @@ fun put(buf: list[u8], at: i64, n: i64, value: i64): void {
 }
 
 fun self_test(): void {
-    let event = list_fill(112, u8(0))
+    assert(sizeof(EventRecord) == 112 && alignof(EventRecord) == 8)
+    assert(trace_size() == 448 && trace_tail_offset() == 400)
+    assert(sizeof(ProcessRow) == 16 && sizeof(Counters) == 48)
+
     let data = list_fill(256, u8(0))
-    let ctx = list_fill(48 + 512 * 32, u8(0))
+    let ctx = list_fill(context_size() + 8, u8(0))
     let base = ptr(ctx.data)
-    put(event, 24, 8, 0x422b0e7b22fb2cd6)
-    put(event, 32, 8, 0x16e7d01fad2fc7a0)
-    put(event, 86, 2, data.len)
-    put(event, 96, 8, ptr(data.data))
-    put(event, 104, 8, base)
-    put(data, 0, 4, 123456)
+    ffi.store_i64(base + context_size(), 0x123456789abcdef0)
+    let event = EventRecord {
+        size: 80, header_type: 0, flags: 0, event_property: 0,
+        thread_id: 0, process_id: 0, timestamp: 0,
+        provider_low: 0x422b0e7b22fb2cd6, provider_high: 0x16e7d01fad2fc7a0,
+        id: 257, version: 0, channel: 0, level: 0, opcode: 0, task: 0,
+        keyword: 0, processor_time: 0, activity_low: 0, activity_high: 0,
+        buffer_context: 0, extended_count: 0, user_length: u16(data.len),
+        extended_data: 0, user_data: ptr(data.data), user_context: base,
+    }
+    put(data, 0, 4, 0xfedcba98)
     put(data, 12, 4, 123)
     put(data, 20, 4, 456)
-    put(event, 40, 2, 257)
-    record(ptr(event.data))
-    assert(ffi.load_i64(base) == 0)
-    put(event, 40, 2, 1)
+    event.id = u16(257)
+    record(ptr(event))
+    assert(ffi.load_i64(base + offsetof(Counters, total)) == 0)
+    event.id = u16(1)
     for v in 0..4 {
-        put(event, 42, 1, v)
-        record(ptr(event.data))
-        let row = base + 48 + v * 32
-        assert(ffi.load_i64(row) == 1)
-        assert(ffi.load_i64(row + 8) == 123456)
+        event.version = u8(v)
+        record(ptr(event))
+        let row = base + sizeof(Counters) + v * sizeof(ProcessRow)
+        assert(ffi.load_u32(row + offsetof(ProcessRow, id)) == 1)
+        assert(ffi.load_u32(row + offsetof(ProcessRow, pid)) == 0xfedcba98)
         let expected = 123
         if v == 3 { expected = 456 }
-        assert(ffi.load_i64(row + 16) == expected)
-        assert(ffi.load_i64(row + 24) == v)
+        assert(ffi.load_u32(row + offsetof(ProcessRow, parent)) == expected)
+        assert(ffi.load_u8(row + offsetof(ProcessRow, version)) == v)
     }
-    put(event, 40, 2, 2)
+    event.id = u16(2)
     for v in 0..3 {
-        put(event, 42, 1, v)
-        record(ptr(event.data))
+        event.version = u8(v)
+        record(ptr(event))
     }
-    assert(ffi.load_i64(base) == 7 && ffi.load_i64(base + 8) == 4 && ffi.load_i64(base + 16) == 3)
-    put(event, 42, 1, 255)
-    record(ptr(event.data))
-    put(event, 42, 1, 0)
-    put(event, 86, 2, 3)
-    record(ptr(event.data))
-    assert(ffi.load_i64(base + 24) == 2)
-    put(event, 86, 2, data.len)
-    put(event, 24, 8, 0)
-    record(ptr(event.data))
-    assert(ffi.load_i64(base) == 9)
-    put(event, 24, 8, 0x422b0e7b22fb2cd6)
-    for i in 0..600 { record(ptr(event.data)) }
-    assert(ffi.load_i64(base + 32) == 512)
-    assert(ffi.load_i64(base + 40) == 95)
-    assert(ffi.load_i64(base) == 609)
+    assert(ffi.load_i64(base + offsetof(Counters, total)) == 7 && ffi.load_i64(base + offsetof(Counters, starts)) == 4 && ffi.load_i64(base + offsetof(Counters, stops)) == 3)
+    event.version = u8(255)
+    record(ptr(event))
+    event.version = u8(0)
+    event.user_length = u16(3)
+    record(ptr(event))
+    assert(ffi.load_i64(base + offsetof(Counters, unsupported)) == 2)
+    event.user_length = u16(data.len)
+    event.provider_low = i64(0)
+    record(ptr(event))
+    assert(ffi.load_i64(base + offsetof(Counters, total)) == 9)
+    event.provider_low = i64(0x422b0e7b22fb2cd6)
+    for i in 0..600 { record(ptr(event)) }
+    assert(ffi.load_i64(base + offsetof(Counters, stored)) == 512)
+    assert(ffi.load_i64(base + offsetof(Counters, overflow)) == 95)
+    assert(ffi.load_i64(base + offsetof(Counters, total)) == 609)
+    assert(ffi.load_i64(base + context_size()) == 0x123456789abcdef0)
     println("QI_ETW_DECODER_OK")
 }
 
 fun main(): void {
     let args = os.args()
+    if args.len == 2 && args[1] == "--layout" {
+        layout_report()
+        ret
+    }
     if args.len == 2 && args[1] == "--self-test" {
         self_test()
         ret
@@ -126,32 +230,32 @@ fun main(): void {
         exit(2)
     }
     let name = ffi.wstr(args[1]) ?? panic("invalid session name")
-    let log = list_fill(448, u8(0))
-    let ctx = list_fill(48 + 512 * 32, u8(0))
-    let handles = list_fill(8, u8(0))
-    put(log, 8, 8, ptr(name.data))
-    put(log, 28, 4, 0x10000100)
-    put(log, 424, 8, ptr(record))
-    put(log, 440, 8, ptr(ctx.data))
+    let log = list_fill(trace_size(), u8(0))
+    let ctx = list_fill(context_size(), u8(0))
+    let handles = list_fill(1, i64(0))
+    ffi.store_i64(ptr(log.data) + offsetof(TracePrefix, logger_name), ptr(name.data))
+    ffi.store_u32(ptr(log.data) + offsetof(TracePrefix, mode), 0x10000100)
+    ffi.store_i64(ptr(log.data) + trace_tail_offset() + offsetof(TraceTail, event_callback), ptr(record))
+    ffi.store_i64(ptr(log.data) + trace_tail_offset() + offsetof(TraceTail, context), ptr(ctx.data))
     let handle = OpenTraceW(log.data)
     if handle == -1 {
         let code = GetLastError()
         eprintln("OpenTraceW error=" + itoa(code))
         exit(1)
     }
-    put(handles, 0, 8, handle)
+    handles[0] = handle
     println("READY")
     # No allocation or managed object access in record(); ProcessTrace calls
     # it synchronously on this thread. Keep all native buffers live.
     let status = ProcessTrace(handles.data, 1, 0, 0)
     let close = CloseTrace(handle)
     let address = ptr(ctx.data)
-    println("SUMMARY " + itoa(ffi.load_i64(address)) + " " + itoa(ffi.load_i64(address + 8)) + " " + itoa(ffi.load_i64(address + 16)) + " " + itoa(ffi.load_i64(address + 24)) + " " + itoa(ffi.load_i64(address + 40)))
-    for i in 0..ffi.load_i64(address + 32) {
-        let row = address + 48 + i * 32
-        println("EVENT " + itoa(ffi.load_i64(row)) + " " + itoa(ffi.load_i64(row + 8)) + " " + itoa(ffi.load_i64(row + 16)) + " " + itoa(ffi.load_i64(row + 24)))
+    println("SUMMARY " + itoa(ffi.load_i64(address + offsetof(Counters, total))) + " " + itoa(ffi.load_i64(address + offsetof(Counters, starts))) + " " + itoa(ffi.load_i64(address + offsetof(Counters, stops))) + " " + itoa(ffi.load_i64(address + offsetof(Counters, unsupported))) + " " + itoa(ffi.load_i64(address + offsetof(Counters, overflow))))
+    for i in 0..ffi.load_i64(address + offsetof(Counters, stored)) {
+        let row = address + sizeof(Counters) + i * sizeof(ProcessRow)
+        println("EVENT " + itoa(ffi.load_u32(row + offsetof(ProcessRow, id))) + " " + itoa(ffi.load_u32(row + offsetof(ProcessRow, pid))) + " " + itoa(ffi.load_u32(row + offsetof(ProcessRow, parent))) + " " + itoa(ffi.load_u8(row + offsetof(ProcessRow, version))))
     }
     println("STATUS " + itoa(status) + " " + itoa(close))
-    assert(name.len > 0 && handles.len == 8)
+    assert(name.len > 0 && handles.len == 1 && log.len == trace_size() && ctx.len == context_size())
     if status != 0 || close != 0 { exit(1) }
 }

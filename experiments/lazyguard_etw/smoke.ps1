@@ -40,7 +40,7 @@ try {
     $result.exitCode=$p.ExitCode
     try{$result.cpuSeconds=$p.TotalProcessorTime.TotalSeconds}catch{}
     $lines=Get-Content "$ResultDir/listener.stdout"
-    $rows=@($lines|Where-Object {$_ -match '^EVENT (\d+) (\d+) (\d+) (\d+)$'}|ForEach-Object {$a=$_.Split(' ');[pscustomobject]@{id=[int]$a[1];pid=[int]$a[2];parent=[int]$a[3];version=[int]$a[4]}})
+    $rows=@($lines|Where-Object {$_ -match '^EVENT (\d+) (\d+) (\d+) (\d+)$'}|ForEach-Object {$a=$_.Split(' ');[pscustomobject]@{id=[int]$a[1];pid=[uint32]$a[2];parent=[uint32]$a[3];version=[int]$a[4]}})
     $result.matches=@($rows|Where-Object pid -in $expected)
     $result.summary=@($lines|Where-Object {$_ -match '^(SUMMARY|STATUS) '})
     foreach($id in $expected){

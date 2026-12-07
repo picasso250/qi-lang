@@ -45,3 +45,22 @@ had the expected parent PID, and the listener exited successfully after
 the controller stopped its session. The listener reported 28 events,
 15 starts, 13 stops, zero rejected layouts and zero local buffer overflows.
 ETW lost-event accounting and sustained performance remain unmeasured.
+
+## Natural layout integration
+
+The listener now uses scalar-only natural-layout mirrors of EVENT_RECORD
+and the prefix/tail of EVENT_TRACE_LOGFILEW. Every accessed header field
+uses sizeof/offsetof rather than a hand-computed byte index. Two embedded
+aggregate sizes (EVENT_TRACE = 88 and TRACE_LOGFILE_HEADER = 280 bytes)
+remain explicit until inline aggregate storage is designed; the foreign
+event is borrowed raw memory, never treated as a managed Qi object.
+The process provider's versioned payload offsets remain explicit schema
+facts. ProcessRow is 16 bytes rather than 32; the bounded context is 8240
+rather than 16432 bytes. No callback allocation or GC change is required.
+
+Run the normal-user decoder self-test and --layout, or the automated
+tests/lazyguard_etw/run.py suite (Windows native execution, optional MinGW
+header oracle, Windows cross-build on Linux). The synthetic input is now a
+Qi EventRecord object with natural layout, including a high unsigned PID
+and an end-of-buffer canary. The earlier elevated smoke result refers to
+the old version; the updated consumer needs a fresh elevated smoke run.
