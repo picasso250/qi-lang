@@ -103,7 +103,7 @@ fun run(file: str): !void {
     ret
 }
 fun main(): void {
-    let dir = "build"
+    var dir = "build"
     if !fs.is_dir(dir) { dir = "/" }
     match run(dir + "/qi-kv-测试-" + itoa(os.pid())) {
         ok(_) => {}

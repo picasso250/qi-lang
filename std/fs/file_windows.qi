@@ -3,9 +3,9 @@ extern "kernel32.dll" fun FlushFileBuffers(handle: i64): i64
 
 fun file_open(path: str, mode: Mode, append_mode: bool): !i64 {
     let name = native_path(path)?
-    let access = 2147483648
+    var access = 2147483648
     if mode != Mode.Read { access |= 1073741824 }
-    let creation = 3
+    var creation = 3
     if mode == Mode.Create { creation = 4 }
     if mode == Mode.CreateNew { creation = 1 }
     if append_mode { access = 4
@@ -44,9 +44,9 @@ fun file_read(f: File, buf: list[u8]): !i64 {
 
 fun file_write(f: File, data: view[u8]): !i64 {
     let addr = ptr(data.data)
-    let done = 0
+    var done = 0
     for done < data.len {
-        let nmax = data.len - done
+        var nmax = data.len - done
         if nmax > 2147483647 { nmax = 2147483647 }
         if WriteFile(f.raw, addr + done, nmax, f.scratch.data, 0) == 0 {
             err from_os_error(-GetLastError())

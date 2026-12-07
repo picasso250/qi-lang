@@ -15,8 +15,8 @@ fun dce_add(blocks: DceBlock[], section: i64, start: i64, end: i64, root: bool):
     }
 }
 fun dce_partition(image: ExeImage, blocks: DceBlock[], names: str[], tail: str, section: i64, total: i64): bool {
-    let previous = 0
-    let root = true
+    var previous = 0
+    var root = true
     for name in names {
         let index = asm_symbol_find(image, name)
         if index < 0 { ret false }
@@ -36,8 +36,8 @@ fun dce_partition(image: ExeImage, blocks: DceBlock[], names: str[], tail: str, 
     ret true
 }
 fun dce_owner(blocks: DceBlock[], section: i64, offset: i64): i64 {
-    let lo = 0
-    let hi = blocks.len
+    var lo = 0
+    var hi = blocks.len
     for lo < hi {
         let mid = lo + (hi - lo) / 2
         let b = blocks.data[mid]
@@ -74,7 +74,7 @@ fun dce_prune(image: ExeImage, e: EmitterState, ast: AstProgram): void {
     let funcs: list[str] = []
     for fn in ast.funcs {
         if fn.is_ignored_main != 0 { continue }
-        let name = fn.symbol_name
+        var name = fn.symbol_name
         if name.len == 0 { name = fn.name }
         if name == "main" { name = "_start" }
         push(funcs, name)
@@ -105,8 +105,8 @@ fun dce_prune(image: ExeImage, e: EmitterState, ast: AstProgram): void {
             let other = dce_owner(blocks, sym.section, sym.offset + r.addend)
             if other < 0 || to < 0 { ret }
             if other != to {
-                let low = to
-                let high = other
+                var low = to
+                var high = other
                 if low > high { low = other
                     high = to }
                 for j in low..(high + 1) { dce_mark(blocks, queue, j) }
@@ -114,7 +114,7 @@ fun dce_prune(image: ExeImage, e: EmitterState, ast: AstProgram): void {
         }
         if to >= 0 { push(blocks.data[from].edges, to) }
     }
-    let scan = 0
+    var scan = 0
     for scan < queue.len {
         for to in blocks.data[queue.data[scan]].edges { dce_mark(blocks, queue, to) }
         scan = scan + 1

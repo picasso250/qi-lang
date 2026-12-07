@@ -11,7 +11,7 @@ fun main(): void {
     assert(file_exists(fpath) == 1, "file_exists true")
     assert(os_is_dir(fpath) == 0, "os_is_dir false for file")
     let entries = os_list_dir(dir)
-    let found = false
+    var found = false
     for name in entries {
         if name == "probe.txt" {
             found = true

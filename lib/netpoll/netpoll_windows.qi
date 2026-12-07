@@ -27,7 +27,7 @@ fun platform_wait(watches: list[Watch], timeout_ms: i64): !list[Ready] {
     for i in 0..watches.len {
         let offset = 16 * i
         put64(pfds, offset, watches[i].fd)
-        let flags = 0
+        var flags = 0
         if watches[i].read { flags = flags | 256 }  # POLLRDNORM
         if watches[i].write { flags = flags | 16 }  # POLLWRNORM
         pfds[offset + 8] = u8(flags & 255)

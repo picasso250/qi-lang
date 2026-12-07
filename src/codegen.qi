@@ -25,7 +25,7 @@ fun emit_post(e: EmitterState): i64 {
         emit_stack_store(e, e.ret_save_slot, "rax")
     }
     emit_store_result(e)
-    let i = 0
+    var i = 0
     for i < e.post_exprs.len {
         temp_reset(e)
         let c_expr = e.post_exprs.data[i]
@@ -44,7 +44,7 @@ fun emit_deferred(e: EmitterState): i64 {
     if e.ret_save_slot != 0 {
         emit_stack_store(e, e.ret_save_slot, "rax")
     }
-    let i = e.defer_stmts.len - 1
+    var i = e.defer_stmts.len - 1
     for i >= 0 {
         let stmt = e.defer_stmts.data[i]
         let skip = fresh_label(e)
@@ -69,7 +69,7 @@ fun emit_return(e: EmitterState, stmt: AstStmt): i64 {
     }
     if stmt.op == "effect_ok" {
         let rt = type_str_repr(e.current_ret_type)
-        let trunc_u8 = 0
+        var trunc_u8 = 0
         if sema_result_ok(rt) == "u8" {
             trunc_u8 = 1
         }
@@ -578,7 +578,7 @@ fun emit_block(e: EmitterState, block: AstBlock): i64 {
     if block.present == 0 {
         ret 0
     }
-    let i = 0
+    var i = 0
     let mark = e.temp_count
     for i < block.stmts.len {
         emit_stmt(e, block.stmts.data[i])
@@ -658,7 +658,7 @@ fun emit_asm_feature_dispatch(e: EmitterState, fn: AstFunDef): i64 {
     for choice in fn.asm_choices {
         let next_id = fresh_label(e)
         if choice.feature != "" {
-            let bit = 1
+            var bit = 1
             if choice.feature == "avx2" { bit = 2 }
             if choice.feature == "aes" { bit = 4 }
             if choice.feature == "pclmul" { bit = 8 }
@@ -678,7 +678,7 @@ fun emit_asm_feature_dispatch(e: EmitterState, fn: AstFunDef): i64 {
 
 fun emit_fn_def(e: EmitterState, fn: AstFunDef): i64 {
     reset_locals(e)
-    let sym = fn.symbol_name
+    var sym = fn.symbol_name
     if sym.len == 0 {
         sym = fn.name
     }
@@ -691,12 +691,12 @@ fun emit_fn_def(e: EmitterState, fn: AstFunDef): i64 {
     e.result_binding_id = fn.result_binding_id
     e.ret_save_slot = 0
     e.defer_stmts = []
-    let param_count = 0
+    var param_count = 0
     if fn.recv_type.len > 0 {
         add_local_bound(e, fn.recv_name, user_type(fn.recv_type), fn.recv_binding_id)
         param_count = 1
     }
-    let i = 0
+    var i = 0
     for i < fn.params.len {
         let p = fn.params.data[i]
         add_local_bound(e, p.name, user_type(p.type_name), p.binding_id)
@@ -735,7 +735,7 @@ fun emit_fn_def(e: EmitterState, fn: AstFunDef): i64 {
         emit_inst(e, "mov dword [rsp], 0x1f80")
         emit_inst(e, "ldmxcsr dword [rsp]")
     }
-    let reg_i = 0
+    var reg_i = 0
     if fn.recv_type.len > 0 {
         let rslot = find_local_slot_bound(e, fn.recv_name, fn.recv_binding_id)
         let r_u8 = unsigned_width(type_str_repr(find_local_type_bound(e, fn.recv_name, fn.recv_binding_id)))
@@ -886,7 +886,7 @@ fun emit_eq_one_helper(e: EmitterState, id: i64, typ_str: str, reflexive: i64): 
         emit_mov(e, "rax", "[rcx]")
         emit_inst(e, "cmp rax, [rdx]")
         emit_jmp_id(e, "jne", "L", false_id)
-        let vi = 0
+        var vi = 0
         for vi < en.variants.len {
             let v = en.variants.data[vi]
             let next_v = fresh_label(e)
@@ -903,7 +903,7 @@ fun emit_eq_one_helper(e: EmitterState, id: i64, typ_str: str, reflexive: i64): 
                 emit_mov(e, "rdx", "[rax+8]")
                 emit_eq_val_check(e, v.payload_type, false_id)
             } else if v.kind == "Struct" {
-                let fi = 0
+                var fi = 0
                 for fi < v.fields.len {
                     let f = v.fields.data[fi]
                     let off = 8 + fi * 8
@@ -926,7 +926,7 @@ fun emit_eq_one_helper(e: EmitterState, id: i64, typ_str: str, reflexive: i64): 
         emit_jmp_id(e, "jmp", "L", true_id)
     } else {
         let st = find_struct_info(e, typ_str)
-        let fi = 0
+        var fi = 0
         for fi < st.fields.len {
             let f = st.fields.data[fi]
             emit_mov(e, "rax", "[rbp-8]")
@@ -948,7 +948,7 @@ fun emit_eq_one_helper(e: EmitterState, id: i64, typ_str: str, reflexive: i64): 
     ret 0
 }
 fun emit_eq_helpers(e: EmitterState, ast: AstProgram): i64 {
-    let i = 0
+    var i = 0
     for i < e.eq_types.len {
         let typ = e.eq_types.data[i]
         let reflexive = sema_is_comparable_rec(ast, typ, [], 0)
@@ -1001,7 +1001,7 @@ fun emit_hash_one_helper(e: EmitterState, id: i64, typ_str: str): i64 {
         emit_hash_combine_field(e, err_t)
     } else if find_enum_def(e, typ_str) >= 0 {
         let en = e.enums.data[find_enum_def(e, typ_str)]
-        let vi = 0
+        var vi = 0
         for vi < en.variants.len {
             let v = en.variants.data[vi]
             if v.kind != "Unit" {
@@ -1017,7 +1017,7 @@ fun emit_hash_one_helper(e: EmitterState, id: i64, typ_str: str): i64 {
                     emit_mov(e, "rcx", "[rax+8]")
                     emit_hash_combine_field(e, v.payload_type)
                 } else if v.kind == "Struct" {
-                    let fi = 0
+                    var fi = 0
                     for fi < v.fields.len {
                         let f = v.fields.data[fi]
                         emit_mov(e, "rax", "[rbp-8]")
@@ -1041,7 +1041,7 @@ fun emit_hash_one_helper(e: EmitterState, id: i64, typ_str: str): i64 {
     ret 0
 }
 fun emit_hash_helpers(e: EmitterState): i64 {
-    let i = 0
+    var i = 0
     for i < e.hash_types.len {
         emit_hash_one_helper(e, i, e.hash_types.data[i])
         i = i + 1
@@ -1054,21 +1054,21 @@ fun emit_hash_helpers(e: EmitterState): i64 {
 fun asm_source_with_variant_names(ast: AstProgram, path: str): u8[] {
     let source = read_file(path)
     let out: list[u8] = []
-    let start = 0
+    var start = 0
     for start < source.len {
-        let end = start
+        var end = start
         for end < source.len && source[end] != u8(10) {
             end = end + 1
         }
         let line = str_new(source.data + start, end - start)
-        let label = asm_trim(line)
+        var label = asm_trim(line)
         let semi = asm_find(label, 59)
         if semi >= 0 { label = asm_trim(asm_slice(label, 0, semi)) }
-        let entry = ""
+        var entry = ""
         if label.len > 0 && label.data[label.len - 1] == 58 {
             entry = asm_trim(asm_slice(label, 0, label.len - 1))
         }
-        let replaced = false
+        var replaced = false
         for fn in ast.funcs {
             for choice in fn.asm_choices {
                 let actual = path_join(path_dirname(choice.file), choice.path)
@@ -1091,7 +1091,7 @@ fun emit_asm_sources(e: EmitterState, ast: AstProgram): i64 {
     for decl in ast.externs {
         if text_starts_with(decl.library, "asm:") == 0 { continue }
         let path = asm_decl_path(decl)
-        let duplicate = false
+        var duplicate = false
         for earlier in seen {
             if path_key_eq(path, earlier) == 1 { duplicate = true }
         }
@@ -1103,7 +1103,7 @@ fun emit_asm_sources(e: EmitterState, ast: AstProgram): i64 {
     for fn in ast.funcs {
         for choice in fn.asm_choices {
             let path = path_join(path_dirname(choice.file), choice.path)
-            let duplicate = false
+            var duplicate = false
             for earlier in seen {
                 if path_key_eq(path, earlier) == 1 { duplicate = true }
             }
@@ -1138,9 +1138,9 @@ fun emit_program(e: EmitterState, ast: AstProgram): i64 {
     add_func_infos(e, ast)
     collect_program_strings(e, ast)
     out_line(e, "global _start")
-    let extern_i = 0
+    var extern_i = 0
     for extern_i < ast.externs.len {
-        let duplicate = false
+        var duplicate = false
         for earlier in 0..extern_i {
             if ast.externs.data[earlier].name == ast.externs.data[extern_i].name {
                 duplicate = true
@@ -1161,7 +1161,7 @@ fun emit_program(e: EmitterState, ast: AstProgram): i64 {
         out_line(e, "_qi_cpu_features:")
         out_line(e, "    dq 0")
     }
-    let i = 0
+    var i = 0
     for i < e.strings.len {
         let lit = e.strings.data[i]
         emit_label_id(e, "_str_", lit.id)

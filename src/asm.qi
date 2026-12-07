@@ -50,8 +50,8 @@ fun asm_slice(s: str, start: i64, end: i64): str {
     ret str_new(s.data + start, end - start)
 }
 fun asm_trim(s: str): str {
-    let a = 0
-    let b = s.len
+    var a = 0
+    var b = s.len
     for a < b && (s.data[a] == 32 || s.data[a] == 9 || s.data[a] == 13) {
         a = a + 1
     }
@@ -61,7 +61,7 @@ fun asm_trim(s: str): str {
     ret asm_slice(s, a, b)
 }
 fun asm_find(s: str, ch: i64): i64 {
-    let i = 0
+    var i = 0
     for i < s.len {
         if s.data[i] == ch {
             ret i
@@ -72,7 +72,7 @@ fun asm_find(s: str, ch: i64): i64 {
 }
 fun asm_remove_spaces(s: str): str {
     let out: list[u8] = []
-    let i = 0
+    var i = 0
     for i < s.len {
         if s.data[i] != 32 && s.data[i] != 9 {
             push(out, s.data[i])
@@ -97,11 +97,11 @@ fun asm_is_number(s: str): i64 {
     if s.len == 0 {
         ret 0
     }
-    let i = 0
+    var i = 0
     if s.data[0] == 45 {
         i = 1
     }
-    let hex = 0
+    var hex = 0
     if i + 2 <= s.len && s.data[i] == 48 && (s.data[i + 1] == 120 || s.data[i + 1] == 88) {
         hex = 1
         i = i + 2
@@ -121,18 +121,18 @@ fun asm_is_number(s: str): i64 {
     ret 1
 }
 fun asm_number(s: str): i64 {
-    let sign = 1
-    let i = 0
+    var sign = 1
+    var i = 0
     if s.data[0] == 45 {
         sign = 0 - 1
         i = 1
     }
-    let base = 10
+    var base = 10
     if i + 2 <= s.len && s.data[i] == 48 && (s.data[i + 1] == 120 || s.data[i + 1] == 88) {
         base = 16
         i = i + 2
     }
-    let value = 0
+    var value = 0
     for i < s.len {
         value = value * base + asm_digit(s.data[i])
         i = i + 1
@@ -222,12 +222,12 @@ fun asm_parse_mem(image: ExeImage, text: str, width: i64): AsmOperand {
     if start < 0 || stop <= start {
         asm_die("bad memory operand: " + text)
     }
-    let body = asm_slice(s, start + 1, stop)
+    var body = asm_slice(s, start + 1, stop)
     if text_starts_with(body, "rel") == 1 {
         body = asm_slice(body, 3, body.len)
     }
-    let pos = 0
-    let sign = 1
+    var pos = 0
+    var sign = 1
     for pos < body.len {
         if body.data[pos] == 43 {
             sign = 1
@@ -236,7 +236,7 @@ fun asm_parse_mem(image: ExeImage, text: str, width: i64): AsmOperand {
             sign = 0 - 1
             pos = pos + 1
         }
-        let end = pos
+        var end = pos
         for end < body.len && body.data[end] != 43 && body.data[end] != 45 {
             end = end + 1
         }
@@ -274,8 +274,8 @@ fun asm_parse_mem(image: ExeImage, text: str, width: i64): AsmOperand {
     ret op
 }
 fun asm_parse_operand(image: ExeImage, raw: str, allow_xmm: i64): AsmOperand {
-    let text = asm_trim(raw)
-    let width = 0
+    var text = asm_trim(raw)
+    var width = 0
     if text_starts_with(text, "byte ") == 1 {
         width = 8
         text = asm_trim(asm_slice(text, 5, text.len))
@@ -375,8 +375,8 @@ fun asm_u64(image: ExeImage, value: i64): i64 {
     ret 0
 }
 fun asm_symbol_bucket(name: str): i64 {
-    let hash = 0
-    let i = 0
+    var hash = 0
+    var i = 0
     for i < name.len {
         hash = ((hash << 5) - hash + name.data[i]) & 16383
         i = i + 1
@@ -384,7 +384,7 @@ fun asm_symbol_bucket(name: str): i64 {
     ret hash
 }
 fun asm_symbol_find(image: ExeImage, name: str): i64 {
-    let entry = image.symbol_buckets.data[asm_symbol_bucket(name)]
+    var entry = image.symbol_buckets.data[asm_symbol_bucket(name)]
     for entry != 0 {
         let index = entry - 1
         if image.symbols.data[index].name == name {
@@ -453,7 +453,7 @@ fun asm_reloc(image: ExeImage, kind: i64, symbol: str, addend: i64): i64 {
     ret 0
 }
 fun asm_rex_bits(width: i64, reg: i64, index: i64, base: i64): i64 {
-    let rex = 64
+    var rex = 64
     if width == 64 {
         rex = rex | 8
     }
@@ -515,11 +515,11 @@ fun asm_emit_rm(image: ExeImage, reg_field: i64, op: AsmOperand): i64 {
     if base < 0 {
         asm_die("memory operand has no base")
     }
-    let need_sib = 0
+    var need_sib = 0
     if op.index >= 0 || (base & 7) == 4 {
         need_sib = 1
     }
-    let mod = 0
+    var mod = 0
     if op.disp == 0 && (base & 7) != 5 {
         mod = 0
     }
@@ -531,7 +531,7 @@ fun asm_emit_rm(image: ExeImage, reg_field: i64, op: AsmOperand): i64 {
     }
     if need_sib == 1 {
         asm_modrm(image, mod, reg_field, 4)
-        let index = 4
+        var index = 4
         if op.index >= 0 {
             index = op.index
         }
@@ -554,8 +554,8 @@ fun asm_force_rex8(op: AsmOperand): i64 {
     ret 0
 }
 fun asm_emit_opcode_rm(image: ExeImage, opcode: i64, reg: i64, rm: AsmOperand): i64 {
-    let base = rm.reg
-    let index = 0 - 1
+    var base = rm.reg
+    var index = 0 - 1
     if rm.kind == 3 {
         base = rm.base
         index = rm.index
@@ -613,7 +613,7 @@ fun asm_emit_mov(image: ExeImage, dst: AsmOperand, src: AsmOperand): i64 {
         ret 0
     }
     if dst.kind == 1 && (src.kind == 1 || src.kind == 3) {
-        let opcode = 139
+        var opcode = 139
         if width == 8 {
             opcode = 138
         }
@@ -622,7 +622,7 @@ fun asm_emit_mov(image: ExeImage, dst: AsmOperand, src: AsmOperand): i64 {
         ret 0
     }
     if dst.kind == 3 && src.kind == 1 {
-        let opcode = 137
+        var opcode = 137
         if width == 8 {
             opcode = 136
         }
@@ -635,7 +635,7 @@ fun asm_emit_mov(image: ExeImage, dst: AsmOperand, src: AsmOperand): i64 {
         ret 0
     }
     if dst.kind == 3 && src.kind == 2 {
-        let opcode = 199
+        var opcode = 199
         if width == 8 {
             opcode = 198
         }
@@ -679,8 +679,8 @@ fun asm_emit_movzx(image: ExeImage, dst: AsmOperand, src: AsmOperand): i64 {
     if (src.width != 8 && src.width != 16) || (dst.width != 16 && dst.width != 32 && dst.width != 64) || dst.width <= src.width {
         asm_die("movzx requires an explicit byte/word source and a wider register destination")
     }
-    let base = src.reg
-    let index = 0 - 1
+    var base = src.reg
+    var index = 0 - 1
     if src.kind == 3 {
         base = src.base
         index = src.index
@@ -714,7 +714,7 @@ fun asm_alu_ext(name: str): i64 {
     ret 0 - 1
 }
 fun asm_alu_load_opcode(name: str, width: i64): i64 {
-    let opcode = 3
+    var opcode = 3
     if name == "or" {
         opcode = 11
     }
@@ -736,7 +736,7 @@ fun asm_alu_load_opcode(name: str, width: i64): i64 {
     ret opcode
 }
 fun asm_alu_store_opcode(name: str, width: i64): i64 {
-    let opcode = 1
+    var opcode = 1
     if name == "or" {
         opcode = 9
     }
@@ -763,7 +763,7 @@ fun asm_emit_alu(image: ExeImage, name: str, dst: AsmOperand, src: AsmOperand): 
     }
     let width = asm_effective_width(dst, src)
     if src.kind == 2 && (dst.kind == 1 || dst.kind == 3) {
-        let opcode = 129
+        var opcode = 129
         if width == 8 {
             opcode = 128
         }
@@ -813,7 +813,7 @@ fun asm_emit_test(image: ExeImage, left: AsmOperand, right: AsmOperand): i64 {
     if (left.kind != 1 && left.kind != 3) || right.kind != 1 {
         asm_die("unsupported test operands")
     }
-    let base = left.reg
+    var base = left.reg
     if left.kind == 3 {
         base = left.base
     }
@@ -844,7 +844,7 @@ fun asm_emit_imul(image: ExeImage, dst: AsmOperand, src: AsmOperand): i64 {
         ret 0
     }
     if src.kind == 1 || src.kind == 3 {
-        let base = src.reg
+        var base = src.reg
         if src.kind == 3 {
             base = src.base
         }
@@ -965,9 +965,9 @@ fun asm_emit_setcc(image: ExeImage, name: str, target: AsmOperand): i64 {
 # Packed SSE/SSSE3/SSE4.1 and SHA extensions; mandatory prefixes are emitted
 # before REX. XMM0 is the architecturally implicit third operand for RNDS2.
 fun asm_emit_simd(image: ExeImage, name: str, a: AsmOperand, b: AsmOperand): i64 {
-    let prefix = 102
-    let map = 0
-    let opcode = 0
+    var prefix = 102
+    var map = 0
+    var opcode = 0
     if name == "movdqu" {
         prefix = 243
         opcode = 111
@@ -1005,8 +1005,8 @@ fun asm_emit_simd(image: ExeImage, name: str, a: AsmOperand, b: AsmOperand): i64
     } else {
         asm_die("unsupported SIMD instruction: " + name)
     }
-    let reg = a.reg
-    let rm = b
+    var reg = a.reg
+    var rm = b
     if a.kind == 3 && b.kind == 5 && (name == "movdqa" || name == "movdqu") {
         reg = b.reg
         rm = a
@@ -1015,8 +1015,8 @@ fun asm_emit_simd(image: ExeImage, name: str, a: AsmOperand, b: AsmOperand): i64
         asm_die("invalid SIMD operands: " + name)
     }
     if rm.kind == 5 { rm.kind = 1 }
-    let base = rm.reg
-    let index = 0 - 1
+    var base = rm.reg
+    var index = 0 - 1
     if rm.kind == 3 {
         base = rm.base
         index = rm.index
@@ -1033,8 +1033,8 @@ fun asm_emit_simd_imm(image: ExeImage, name: str, a: AsmOperand, b: AsmOperand, 
     if a.kind != 5 || (b.kind != 5 && b.kind != 3) || imm.kind != 2 || imm.imm < 0 || imm.imm > 255 {
         asm_die("invalid SIMD immediate operands: " + name)
     }
-    let map = 0
-    let opcode = 0
+    var map = 0
+    var opcode = 0
     if name == "pshufd" {
         opcode = 112
     } else if name == "palignr" {
@@ -1051,8 +1051,8 @@ fun asm_emit_simd_imm(image: ExeImage, name: str, a: AsmOperand, b: AsmOperand, 
     }
     let rm = b
     if rm.kind == 5 { rm.kind = 1 }
-    let base = rm.reg
-    let index = 0 - 1
+    var base = rm.reg
+    var index = 0 - 1
     if rm.kind == 3 {
         base = rm.base
         index = rm.index
@@ -1068,11 +1068,11 @@ fun asm_emit_simd_imm(image: ExeImage, name: str, a: AsmOperand, b: AsmOperand, 
 }
 
 fun asm_emit_sse(image: ExeImage, name: str, a: AsmOperand, b: AsmOperand): i64 {
-    let prefix = 0
-    let opcode = 0
-    let reg_field = a.reg
-    let rm = b.reg
-    let width = 32
+    var prefix = 0
+    var opcode = 0
+    var reg_field = a.reg
+    var rm = b.reg
+    var width = 32
     if name == "movd" || name == "movq" {
         prefix = 102
         width = 32
@@ -1150,8 +1150,8 @@ fun asm_emit_instruction(image: ExeImage, name: str, a: AsmOperand, b: AsmOperan
     }
     if (name == "psllw" || name == "psrlw" || name == "pslldq" || name == "psrldq") {
         if a.kind != 5 || b.kind != 2 || b.imm < 0 || b.imm > 255 { asm_die("invalid SIMD shift immediate") }
-        let opcode = 113
-        let ext = 6
+        var opcode = 113
+        var ext = 6
         if name == "psrlw" { ext = 2 }
         if name == "pslldq" {
             opcode = 115
@@ -1172,7 +1172,7 @@ fun asm_emit_instruction(image: ExeImage, name: str, a: AsmOperand, b: AsmOperan
     if a.kind == 5 || b.kind == 5 {
         ret asm_emit_sse(image, name, a, b)
     }
-    let count = 0
+    var count = 0
     if a.kind != 0 {
         count = 1
     }
@@ -1221,7 +1221,7 @@ fun asm_emit_instruction(image: ExeImage, name: str, a: AsmOperand, b: AsmOperan
         ret asm_emit_setcc(image, name, a)
     }
     if (name == "shl" || name == "shr" || name == "sar" || name == "ror") && count == 2 {
-        let ext = 4
+        var ext = 4
         if name == "shr" {
             ext = 5
         }
@@ -1255,11 +1255,11 @@ fun asm_emit_instruction(image: ExeImage, name: str, a: AsmOperand, b: AsmOperan
         ret 0
     }
     if (name == "inc" || name == "dec") && count == 1 {
-        let ext = 0
+        var ext = 0
         if name == "dec" {
             ext = 1
         }
-        let width = a.width
+        var width = a.width
         if width == 0 {
             width = 64
         }
@@ -1268,7 +1268,7 @@ fun asm_emit_instruction(image: ExeImage, name: str, a: AsmOperand, b: AsmOperan
         ret 0
     }
     if (name == "div" || name == "idiv" || name == "neg") && count == 1 {
-        let ext = 6
+        var ext = 6
         if name == "idiv" {
             ext = 7
         }
@@ -1282,7 +1282,7 @@ fun asm_emit_instruction(image: ExeImage, name: str, a: AsmOperand, b: AsmOperan
         if a.reg >= 8 {
             asm_byte(image, 65)
         }
-        let opcode = 80
+        var opcode = 80
         if name == "pop" {
             opcode = 88
         }
@@ -1346,9 +1346,9 @@ fun asm_emit_data_value(image: ExeImage, width: i64, raw: str): i64 {
     ret 0
 }
 fun asm_emit_data_list(image: ExeImage, width: i64, args: str): i64 {
-    let start = 0
+    var start = 0
     for start < args.len {
-        let end = start
+        var end = start
         for end < args.len && args.data[end] != 44 {
             end = end + 1
         }
@@ -1359,8 +1359,8 @@ fun asm_emit_data_list(image: ExeImage, width: i64, args: str): i64 {
 }
 fun asm_parse_data(image: ExeImage, line: str): i64 {
     let space = asm_find(line, 32)
-    let name = line
-    let args = ""
+    var name = line
+    var args = ""
     if space >= 0 {
         name = asm_slice(line, 0, space)
         args = asm_trim(asm_slice(line, space + 1, line.len))
@@ -1378,7 +1378,7 @@ fun asm_parse_data(image: ExeImage, line: str): i64 {
         }
         let directive = asm_slice(rest, 0, q)
         let value = asm_trim(asm_slice(rest, q + 1, rest.len))
-        let width = 1
+        var width = 1
         if directive == "dd" {
             width = 4
         }
@@ -1388,14 +1388,14 @@ fun asm_parse_data(image: ExeImage, line: str): i64 {
         else if directive != "db" {
             asm_die("bad times directive: " + directive)
         }
-        let i = 0
+        var i = 0
         for i < count {
             asm_emit_data_value(image, width, value)
             i = i + 1
         }
         ret 1
     }
-    let width = 0
+    var width = 0
     if name == "db" {
         width = 1
     }
@@ -1413,8 +1413,8 @@ fun asm_parse_data(image: ExeImage, line: str): i64 {
 }
 fun asm_parse_inst_line(image: ExeImage, line: str): i64 {
     let space = asm_find(line, 32)
-    let name = line
-    let args = ""
+    var name = line
+    var args = ""
     if space >= 0 {
         name = asm_slice(line, 0, space)
         args = asm_trim(asm_slice(line, space + 1, line.len))
@@ -1430,9 +1430,9 @@ fun asm_parse_inst_line(image: ExeImage, line: str): i64 {
         let imm = asm_parse_operand(image, asm_slice(rest, second + 1, rest.len), 1)
         ret asm_emit_simd_imm(image, name, dst, src, imm)
     }
-    let a = asm_operand_empty()
-    let b = asm_operand_empty()
-    let count = 0
+    var a = asm_operand_empty()
+    var b = asm_operand_empty()
+    var count = 0
     if args.len != 0 {
         let comma = asm_find(args, 44)
         if comma < 0 {
@@ -1449,7 +1449,7 @@ fun asm_parse_inst_line(image: ExeImage, line: str): i64 {
 }
 fun asm_process_line(image: ExeImage, raw: str): i64 {
     let semi = asm_find(raw, 59)
-    let line = raw
+    var line = raw
     if semi >= 0 {
         line = asm_slice(raw, 0, semi)
     }
@@ -1512,7 +1512,7 @@ fun asm_program_new(): AsmProgram {
 }
 fun asm_program_line(program: AsmProgram, raw: str): i64 {
     let semi = asm_find(raw, 59)
-    let line = raw
+    var line = raw
     if semi >= 0 {
         line = asm_slice(raw, 0, semi)
     }
@@ -1560,8 +1560,8 @@ fun asm_program_line(program: AsmProgram, raw: str): i64 {
     }
     # Parse operands once into compact typed fields, not during encoding.
     let space = asm_find(line, 32)
-    let name = line
-    let args = ""
+    var name = line
+    var args = ""
     if space >= 0 {
         name = asm_slice(line, 0, space)
         args = asm_trim(asm_slice(line, space + 1, line.len))
@@ -1617,7 +1617,7 @@ fun asm_program_symbol(program: AsmProgram, name: str): AsmOperand {
 }
 fun asm_program_encode(program: AsmProgram): ExeImage {
     let image = asm_image_new(program.items.len * 25)
-    let i = 0
+    var i = 0
     for i < program.items.len {
         let item = program.items.data[i]
         if item.kind == 1 {
@@ -1631,7 +1631,7 @@ fun asm_program_encode(program: AsmProgram): ExeImage {
     ret image
 }
 fun asm_resolve_internal(image: ExeImage): i64 {
-    let i = 0
+    var i = 0
     for i < image.relocs.len {
         let r = image.relocs.data[i]
         let sym_index = r.symbol_index
@@ -1647,9 +1647,9 @@ fun asm_resolve_internal(image: ExeImage): i64 {
 }
 fun assemble_text(src: str): ExeImage {
     let image = asm_image_new(src.len)
-    let start = 0
+    var start = 0
     for start < src.len {
-        let end = start
+        var end = start
         for end < src.len && src.data[end] != 10 {
             end = end + 1
         }

@@ -20,9 +20,10 @@ qi fetch [--pkg-cache PATH]
 ## Syntax & Types
 
 - Newline-terminated statements (**no `;`**), `#` comments, no ternary `?:`, no `while`.
-- Keywords (20): `fun type enum extern asm test import pub let ret err if else for match break continue defer true false`.
-- Functions & methods: `fun f(x: i64): i64 { ret x + 1 }`; `fun (p: Point) len(): i64 { ret p.n }`. Non-`void` functions must explicitly `ret` on all paths (`void` allows bare `ret`). Inner `let` shadows; use `=` to mutate.
+- Keywords (21): `fun type enum extern asm test import pub let var ret err if else for match break continue defer true false`.
+- Functions & methods: `fun f(x: i64): i64 { ret x + 1 }`; `fun (p: Point) len(): i64 { ret p.n }`. Non-`void` functions must explicitly `ret` on all paths (`void` allows bare `ret`). Inner declarations shadow outer names.
 - Control flow: strict `bool` conditions; `if` expressions require `else`. Loops: `for cond { ... }`, `for i in 0..n { ... }` (half-open), `for x in coll { ... }`, `for k, v in m { ... }` (no tuple destructuring).
+- Local bindings: `let` forbids rebinding; `var` permits it (including compound assignment). Both allow mutation of referenced fields/list/map contents. Parameters, loop and match binders retain existing semantics; closure captures remain read-only. `qi check` warns on var never rebound.
 - Primitives: `i64`, `u8`, `u16`, `u32`, `bool`, `str`, `f32`, `f64`, `void`. Integer literals default to i64; fitting literals use context. Lossless u8→u16→u32→i64 widening is implicit; u8/u16/u32(x) explicitly truncate low N bits. Ordinary integer arithmetic yields i64; ints do not implicitly become floats; floats have `+ - * /` (no `%`, bitwise, or map keys); `parse_f32`/`parse_f64` return `option`, `format_f32`/`format_f64` emit exact stored decimals.
 - Compound assignments `+= -= *= /= %= &= |= ^= <<= >>=` evaluate the target once. On unsigned targets RHS is any integer; compute as i64 then store low 8/16/32 bits. Shift counts must be 0..63; division/remainder by zero fail. Ordinary assignment forbids implicit narrowing.
 - Strings: immutable byte-indexed UTF-8 `str`; `s.len`, `s[i]: u8`, `s[a..b]`, `+`/`+=`, `'x'` byte char; methods `contains`, `starts_with`, `ends_with`, `find` (`option[i64]`), `trim`, `split`. String comparisons `== != < <= > >=` use unsigned byte lexicographic order, shorter prefix first. Opt-in interpolation: `f"hi {x}"` (`str`/numeric/`bool` only; `{{` escapes `{`; no format specifiers).

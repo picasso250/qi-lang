@@ -29,8 +29,8 @@ pub fun by[T](xs: list[T], less: fun(T, T): bool): void {
     # maximum. Both phases share the same iterative sift-down code.
     let first_parent = n / 2 - 1
     for step in 0..(first_parent + 1 + n - 1) {
-        let root = 0
-        let size = n
+        var root = 0
+        var size = n
         if step <= first_parent {
             root = first_parent - step
         } else {
@@ -40,9 +40,9 @@ pub fun by[T](xs: list[T], less: fun(T, T): bool): void {
             xs[last] = top
             size = last
         }
-        let pos = root
+        var pos = root
         for pos < size {
-            let child = pos * 2 + 1
+            var child = pos * 2 + 1
             if child >= size {
                 break
             }

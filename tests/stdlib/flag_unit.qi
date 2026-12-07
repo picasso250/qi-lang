@@ -228,7 +228,7 @@ test "error exposes its nominal type" {
 
 test "usage text" {
     let f = new_cli()
-    let want = "Usage: app [options] [args]\n"
+    var want = "Usage: app [options] [args]\n"
     want += "\nOptions:\n"
     want += "  -verbose\n"
     want += "        verbose output\n"

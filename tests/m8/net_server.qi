@@ -7,7 +7,7 @@ fun fail(where: str, code: i64): void {
 }
 fun main(): void {
     let cli_args = os.args()
-    let portfile = "/m8-port"
+    var portfile = "/m8-port"
     if cli_args.len >= 2 { portfile = cli_args[1] }
     let listener = net.listen("127.0.0.1", 0) ?? panic("listen failed")
     let port = listener.local_port() ?? panic("local port failed")
@@ -18,7 +18,7 @@ fun main(): void {
     let i = 0
     for i in 0..16 {
         let buf = list_fill(4096, u8(0))
-        let received = 0
+        var received = 0
         for received < buf.len {
             let chunk = list_fill(buf.len - received, u8(0))
             let n = socket.read(chunk) ?? panic("recv failed")

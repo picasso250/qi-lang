@@ -166,12 +166,12 @@ pub fun serve_cooperative(listener: net.TcpListener, expected: i64, handler: fun
 pub fun serve_cooperative_with_tick(listener: net.TcpListener, expected: i64, handler: fun(Request): Response, tick: fun(): void): !CoopStats {
     if expected < 0 { err Error.BadRequest }
     netpoll.set_nonblocking(listener.fd)?
-    let clients: list[CoopClient] = []
+    var clients: list[CoopClient] = []
     # Clean up all surviving clients, including if poll/clock fails.
     defer { coop_close_all(clients) }
-    let served = 0
-    let peak = 0
-    let handler_pause_total = 0
+    var served = 0
+    var peak = 0
+    var handler_pause_total = 0
     for expected == 0 || served < expected {
         tick()
         let watches: list[netpoll.Watch] = [
@@ -192,7 +192,7 @@ pub fun serve_cooperative_with_tick(listener: net.TcpListener, expected: i64, ha
                 let next = match netpoll.try_accept(listener) {
                     ok(value) => value
                     err(e) => {
-                        let transient = false
+                        var transient = false
                         match e.as (net.Error) {
                             some(issue) => {
                                 match issue {

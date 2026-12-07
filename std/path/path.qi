@@ -32,13 +32,13 @@ fun slashes(raw: str): !str {
 fun parse(raw: str): !Parts {
     let s = slashes(raw)?
     let p = Parts { volume: "", rooted: false, parts: [] }
-    let i = 0
+    var i = 0
     if windows() {
         if s.starts_with("//?/") || s.starts_with("//./") || s.starts_with("/??/") {
             err Error.UnsupportedNamespace
         }
         if s.starts_with("//") {
-            let end = 2
+            var end = 2
             for end < s.len && s[end] != 47 { end += 1 }
             if end == 2 || end == s.len { err Error.InvalidPath }
             let server = s[2..end]
@@ -138,9 +138,9 @@ pub fun ext(raw: str): !str {
     if p.parts.len == 0 { ret "" }
     let name = p.parts[p.parts.len - 1]
     if name == ".." { ret "" }
-    let first = 0
+    var first = 0
     for first < name.len && name[first] == 46 { first += 1 }
-    let i = name.len - 1
+    var i = name.len - 1
     for i > first {
         if name[i] == 46 { ret name[i..] }
         i -= 1

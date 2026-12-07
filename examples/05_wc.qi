@@ -19,8 +19,8 @@ fun wc_is_space(c: u8): i64 {
 
 fun wc_count(data: u8[]): WcCounts {
     let counts = WcCounts { lines: 0, words: 0, bytes: data.len }
-    let in_word = 0
-    let i = 0
+    var in_word = 0
+    var i = 0
     for i < data.len {
         let c = data.data[i]
         if c == '\n' {

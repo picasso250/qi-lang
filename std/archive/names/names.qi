@@ -1,13 +1,13 @@
 # Strict UTF-8: reject overlong encodings, surrogates and > U+10FFFF.
 fun valid_utf8(s: str): bool {
-    let i = 0
+    var i = 0
     for i < s.len {
         let a = i64(s[i])
         if a < 128 { i += 1
             continue }
-        let n = 0
-        let lo = 128
-        let hi = 191
+        var n = 0
+        var lo = 128
+        var hi = 191
         if a >= 194 && a <= 223 { n = 2 }
         else if a >= 224 && a <= 239 {
             n = 3
@@ -36,7 +36,7 @@ pub fun valid_name(name: str): bool {
     for b in name {
         if b < 32 || b == 127 || b == 92 || b == 58 { ret false }
     }
-    let start = 0
+    var start = 0
     for i in 0..name.len {
         if name[i] == 47 {
             let part = name[start..i]

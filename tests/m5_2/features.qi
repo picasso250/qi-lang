@@ -1,7 +1,7 @@
 # M5.2: contextual `for..in`, read-only `str` indexing, builtin `str` methods and `panic`.
 
 fun sum_range(n: i64): i64 {
-    let total = 0
+    var total = 0
     for i in 0..n {
         total += i
     }
@@ -9,7 +9,7 @@ fun sum_range(n: i64): i64 {
 }
 
 fun nested_range(): i64 {
-    let total = 0
+    var total = 0
     for i in 0..3 {
         for j in 0..4 {
             total += i * 10 + j
@@ -19,7 +19,7 @@ fun nested_range(): i64 {
 }
 
 fun continue_steps(n: i64): i64 {
-    let seen = 0
+    var seen = 0
     for i in 0..n {
         if i % 2 == 0 {
             continue
@@ -30,7 +30,7 @@ fun continue_steps(n: i64): i64 {
 }
 
 fun break_early(n: i64): i64 {
-    let found = 0 - 1
+    var found = 0 - 1
     for i in 0..n {
         if i * i > 50 {
             found = i
@@ -41,7 +41,7 @@ fun break_early(n: i64): i64 {
 }
 
 fun mutate_var(n: i64): i64 {
-    let total = 0
+    var total = 0
     for i in 0..n {
         total += i
         i += 100
@@ -50,7 +50,7 @@ fun mutate_var(n: i64): i64 {
 }
 
 fun range_u8(start: u8, end: u8): i64 {
-    let total = 0
+    var total = 0
     for i in start..end {
         total += i
     }
@@ -62,8 +62,8 @@ fun capture_range(n: i64): i64 {
     for i in 0..n {
         push(fns, fun(): i64 { ret i })
     }
-    let total = 0
-    let k = 0
+    var total = 0
+    var k = 0
     for k < fns.len {
         total = total + fns[k]() * (k + 1)
         k += 1
@@ -72,8 +72,8 @@ fun capture_range(n: i64): i64 {
 }
 
 fun in_word_cond(): i64 {
-    let in_word = 3
-    let n = 0
+    var in_word = 3
+    var n = 0
     for in_word > 0 {
         n += 1
         in_word -= 1
@@ -82,8 +82,8 @@ fun in_word_cond(): i64 {
 }
 
 fun in_named(): i64 {
-    let in = 2
-    let n = 0
+    var in = 2
+    var n = 0
     for in > 0 {
         n += 1
         in -= 1
@@ -93,7 +93,7 @@ fun in_named(): i64 {
 
 fun for_list_i64(): i64 {
     let xs = [1, 2, 3, 4]
-    let total = 0
+    var total = 0
     for x in xs {
         total += x
     }
@@ -102,7 +102,7 @@ fun for_list_i64(): i64 {
 
 fun for_list_u8(): i64 {
     let bs: list[u8] = [1, 2, 255]
-    let total = 0
+    var total = 0
     for b in bs {
         total += b
     }
@@ -111,7 +111,7 @@ fun for_list_u8(): i64 {
 
 fun for_list_str(): str {
     let parts = ["a", "b", "c"]
-    let out = ""
+    var out = ""
     for p in parts {
         out += p
     }
@@ -121,7 +121,7 @@ fun for_list_str(): str {
 fun for_slice_i64(): i64 {
     let xs = [10, 20, 30, 40]
     let sl = xs[1..3]
-    let total = 0
+    var total = 0
     for v in sl {
         total += v
     }
@@ -131,7 +131,7 @@ fun for_slice_i64(): i64 {
 fun for_slice_u8(): i64 {
     let bs = bytes("AB")
     let sl = bs[0..2]
-    let total = 0
+    var total = 0
     for b in sl {
         total += b
     }
@@ -139,7 +139,7 @@ fun for_slice_u8(): i64 {
 }
 
 fun for_str_bytes(s: str): i64 {
-    let total = 0
+    var total = 0
     for b in s {
         total += b
     }
@@ -147,7 +147,7 @@ fun for_str_bytes(s: str): i64 {
 }
 
 fun for_in_control(xs: list[i64]): i64 {
-    let total = 0
+    var total = 0
     for x in xs {
         if x < 0 {
             continue
@@ -161,7 +161,7 @@ fun for_in_control(xs: list[i64]): i64 {
 }
 
 fun for_push(xs: list[i64]): i64 {
-    let seen = 0
+    var seen = 0
     for x in xs {
         seen += 1
         if seen <= 3 {
@@ -176,8 +176,8 @@ fun capture_list(xs: list[i64]): i64 {
     for x in xs {
         push(fns, fun(): i64 { ret x })
     }
-    let total = 0
-    let i = 0
+    var total = 0
+    var i = 0
     for i < fns.len {
         total = total * 10 + fns[i]()
         i += 1
@@ -187,7 +187,7 @@ fun capture_list(xs: list[i64]): i64 {
 
 fun empty_collection(): i64 {
     let xs: list[i64] = []
-    let seen = 0
+    var seen = 0
     for x in xs {
         seen += x
     }
@@ -290,8 +290,8 @@ fun method_split(): i64 {
 }
 
 fun dot_body(pieces: i64): str {
-    let out = "p"
-    let i = 1
+    var out = "p"
+    var i = 1
     for i < pieces {
         out += "."
         i += 1
@@ -300,8 +300,8 @@ fun dot_body(pieces: i64): str {
 }
 
 fun split_stress(rounds: i64, body: str): i64 {
-    let total = 0
-    let i = 0
+    var total = 0
+    var i = 0
     for i < rounds {
         let parts = body.split(".")
         total += parts.len
@@ -314,7 +314,7 @@ fun split_stress(rounds: i64, body: str): i64 {
 }
 
 fun for_split(s: str): i64 {
-    let total = 0
+    var total = 0
     for piece in s.split(",") {
         total += piece.len
     }
@@ -323,7 +323,7 @@ fun for_split(s: str): i64 {
 
 fun for_slice_str(parts: list[str]): i64 {
     let sl = parts[0..2]
-    let total = 0
+    var total = 0
     for piece in sl {
         total += piece.len
     }
@@ -331,7 +331,7 @@ fun for_slice_str(parts: list[str]): i64 {
 }
 
 fun for_in_gc(xs: list[str]): i64 {
-    let total = 0
+    var total = 0
     for s in xs {
         total += s.len
         let junk = list_fill(1024, 7)
@@ -388,7 +388,7 @@ fun run_all(): void {
     for i in 5..2 {
         assert(false, "5..2 must not run")
     }
-    let neg = 0
+    var neg = 0
     for i in 0 - 3..2 {
         neg += i
     }

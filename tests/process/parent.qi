@@ -19,7 +19,7 @@ fun wait_complete(child: process.Child, timeout: i64): i64 {
 fun main(): void {
     let args = os.args()
     # Linux VM guest places the test child at /child; Windows supplies an explicit path.
-    let child_path = "/child"
+    var child_path = "/child"
     if args.len >= 2 { child_path = args[1] }
 
     let quick = process.spawn(child_path, ["exit7"]) ?? panic("spawn quick")

@@ -109,11 +109,11 @@ test "comparator receives both arguments in heap order" {
     # not just ignored in favour of the natural order.
     let xs: list[i64] = [-9, 4, -1, 8, 0, 3]
     by[i64](xs, fun(a: i64, b: i64): bool {
-        let da = a
+        var da = a
         if da < 0 {
             da = -da
         }
-        let db = b
+        var db = b
         if db < 0 {
             db = -db
         }

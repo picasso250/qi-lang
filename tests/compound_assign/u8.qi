@@ -22,7 +22,7 @@ fun grow(xs: list[u8], calls: list[i64]): i64 {
     ret 300
 }
 fun main(): void {
-    let a: u8 = 0
+    var a: u8 = 0
     let box = ByteFields { left: 11, value: 0, right: 22, sentinel: 123456789 }
     let xs: list[u8] = [11, 0, 22]
     let p = xs.data

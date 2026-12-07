@@ -21,7 +21,7 @@ fun combined(path: str, want_fail: bool): !i64 {
 }
 
 fun main(): void {
-    let path = "build/m9-2-native.tmp"
+    var path = "build/m9-2-native.tmp"
     if host_os() == "linux" && !fs.exists("tests/m9_2/native_smoke.qi") {
         path = "/m9-2-native.tmp"
     }

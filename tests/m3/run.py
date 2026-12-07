@@ -26,7 +26,7 @@ GC_STRESS_SRC = """type Cycle {
 
 fun make_garbage(round: i64): i64 {
     let buf: list[i64] = []
-    let i = 0
+    var i = 0
     for i < 2000 {
         push(buf, round + i)
         i = i + 1
@@ -45,8 +45,8 @@ fun main(): void {
     let slice_keep = str_slice("prefix-HELLO-suffix", 7, 12)
     let keep_map: map[str, i64] = {}
     keep_map["answer"] = 42
-    let acc = 0
-    let r = 0
+    var acc = 0
+    var r = 0
     for r < 5000 {
         acc = acc + make_garbage(r)
         r = r + 1
@@ -91,7 +91,7 @@ test "map[str, i64] set/get/has/del/len and overwrite" {
 
 test "map[i64, i64] rehash, tombstone purge, and keys()" {
     let big: map[i64, i64] = {}
-    let i = 0
+    var i = 0
     for i < 200 {
         big[i * 7] = i * 100
         i = i + 1
@@ -105,7 +105,7 @@ test "map[i64, i64] rehash, tombstone purge, and keys()" {
     assert(big.len == 100, "100 left")
     let ks = big.keys()
     assert(ks.len == 100, "keys len 100")
-    let sum = 0
+    var sum = 0
     i = 0
     for i < ks.len {
         let v = match big[ks[i]] {

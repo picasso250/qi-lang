@@ -37,7 +37,7 @@ fun fallthrough(events: list[i64]): void {
 }
 
 fun changing(events: list[i64]): void {
-    let value = 1
+    var value = 1
     defer { push(events, value) }
     value = 2
 }

@@ -14,7 +14,7 @@ fun eq_bytes(a: list[u8], b: list[u8]): bool {
 }
 
 fun show(a: list[u8]): str {
-    let out = ""
+    var out = ""
     for b in a {
         out += itoa(i64(b)) + " "
     }
@@ -29,7 +29,7 @@ fun must_decode(text: str): list[u8] {
 }
 
 fun error_text(e: error): str {
-    let text = e.message()
+    var text = e.message()
     match e.as (base64.Error) {
         some(x) => { text = x.message() }
         none => {}

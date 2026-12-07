@@ -42,7 +42,7 @@ fun vector_tests(): void {
         ck(cuCtxSynchronize(), "vector sync")
         ck(cuMemcpyDtoH_v2(ptr(out.data), read_word(dc, 8), count * 4), "vector copy")
         for i in 0..count {
-            let got = 0
+            var got = 0
             for j in 0..4 { got = got | (i64(out[i * 4 + j]) << (8 * j)) }
             let expected = if i < n { (0xffffffff - i + 3 * i + 17) & 0xffffffff } else { 0xdeadbeef }
             assert(got == expected, f"n={n} i={i} got={got} expected={expected}")

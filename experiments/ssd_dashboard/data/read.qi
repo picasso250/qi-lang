@@ -52,11 +52,11 @@ fun read_chunk(f: fs.File, at: i64, n: i64): !list[u8] {
     ret out
 }
 fun seek_back(path: str, size: i64, marker: str): i64 {
-    let end_at = size
-    let floor = size - 16777216
+    var end_at = size
+    var floor = size - 16777216
     if floor < 0 { floor = 0 }
     for end_at > floor {
-        let start = end_at - 65536
+        var start = end_at - 65536
         if start < floor { start = floor }
         let data = chunk(path, start, end_at - start)
         let pos = data.find(marker) ?? -1
@@ -73,16 +73,16 @@ fun wanted(raw: str, filtered: bool): bool {
 }
 fun rows(path: str, start: i64, filtered: bool): option[Scan] {
     let result: list[json.Value] = []
-    let offset = start
-    let depth = 0
-    let quoted = false
-    let escaped = false
-    let carry = ""
-    let seen = false
+    var offset = start
+    var depth = 0
+    var quoted = false
+    var escaped = false
+    var carry = ""
+    var seen = false
     for offset - start < 16777216 {
         let data = chunk(path, offset, 65536)
         if data.len == 0 { ret none }
-        let segment = -1
+        var segment = -1
         if depth > 0 { segment = 0 }
         for i in 0..data.len {
             let c = data[i]
@@ -140,11 +140,11 @@ pub fun read_window(path: str): option[Window] {
     let marker = ",\"DiskPaths\":"
     if !next.starts_with(marker) { ret none }
     let paths = rows(path, cats.end_at + marker.len, true) ?? ret none
-    let total = 0
-    let unknown = 0
-    let nv = 0
-    let bridge = 0
-    let pages = -1
+    var total = 0
+    var unknown = 0
+    var nv = 0
+    var bridge = 0
+    var pages = -1
     let sums: map[str, i64] = {}
     for row in cats.rows {
         if number(row, "Disk") != 1 { continue }
@@ -189,8 +189,8 @@ pub fun load(cache: map[str, option[Window]]): list[Window] {
     let names = fs.list_names(dir) ?? []
     sort.strs(names)
     let out: list[Window] = []
-    let i = names.len - 1
-    let examined = 0
+    var i = names.len - 1
+    var examined = 0
     let keep: map[str, bool] = {}
     for i >= 0 && out.len < 12 && examined < 16 {
         let name = names[i]
@@ -200,7 +200,7 @@ pub fun load(cache: map[str, option[Window]]): list[Window] {
         if !fs.exists(p + "\\complete.marker") { continue }
         examined += 1
         keep[name] = true
-        let found: option[Window] = none
+        var found: option[Window] = none
         match cache[name] {
             some(w) => found = w
             none => {

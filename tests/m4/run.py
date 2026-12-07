@@ -57,7 +57,7 @@ fun id_n(n: i64): i64 {
 
 fun alloc_n(n: i64): i64 {
     let xs: list[i64] = []
-    let i = 0
+    var i = 0
     for i < n {
         push(xs, i)
         i = i + 1
@@ -285,7 +285,7 @@ STR_OOB = """fun main(): void {
 
 GC_SRC = """fun make_view(): view[i64] {
     let xs: list[i64] = []
-    let i = 0
+    var i = 0
     for i < 64 {
         push(xs, 1000 + i)
         i = i + 1
@@ -294,11 +294,11 @@ GC_SRC = """fun make_view(): view[i64] {
 }
 
 fun churn(): i64 {
-    let i = 0
-    let acc = 0
+    var i = 0
+    var acc = 0
     for i < 20000 {
         let junk: list[i64] = []
-        let j = 0
+        var j = 0
         for j < 48 {
             push(junk, i + j)
             j = j + 1
@@ -346,7 +346,7 @@ fun parse_num(s: str): result[i64, str] {
 }
 
 test "snapshot ignores later assignment" {
-    let k = 10
+    var k = 10
     let f = fun(x: i64): i64 {
         ret x + k
     }
@@ -511,11 +511,11 @@ FN_GC = r"""fun make(): fun(): i64 {
 }
 
 fun churn(): i64 {
-    let i = 0
-    let acc = 0
+    var i = 0
+    var acc = 0
     for i < 20000 {
         let junk: list[i64] = []
-        let j = 0
+        var j = 0
         for j < 48 {
             push(junk, i + j)
             j = j + 1
@@ -557,7 +557,7 @@ fun take(x: u8): void {}
 fun (b: Box) take(x: u8): void {}
 fun bad_ret(n: i64): u8 { ret n }
 fun bad(n: i64): void {
-    let b: u8 = n
+    var b: u8 = n
     b = n
     take(n)
     let f = take

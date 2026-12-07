@@ -45,7 +45,7 @@ fun from_os_error(code: i64): Error {
 pub fun parse_ipv4(ip: str): !i64 {
     let parts = ip.split(".")
     if parts.len != 4 { err Error.InvalidAddr }
-    let addr = 0
+    var addr = 0
     for i in 0..4 {
         let part = parts[i]
         if part.len == 0 || part.len > 3 { err Error.InvalidAddr }
@@ -122,7 +122,7 @@ pub fun (s: TcpStream) write_some(buf: view[u8]): !i64 {
 }
 
 pub fun (s: TcpStream) write_all(buf: view[u8]): !void {
-    let sent = 0
+    var sent = 0
     for sent < buf.len {
         let n = s.write_some(buf[sent..])?
         if n == 0 { err Error.ZeroProgress }

@@ -7,6 +7,11 @@ fun sema_push_cap(ctx: SemaCtx, name: str, typ: str, depth: i64): i64 {
         depth: depth,
         binding_id: ctx.next_binding_id,
         is_capture: 1,
+        decl_kind: "",
+        decl_file: "",
+        decl_line: 0,
+        decl_col: 0,
+        writes: 0,
     }
     push(ctx.locals, loc)
     ret loc.binding_id
@@ -21,12 +26,17 @@ fun sema_revive_cap(ctx: SemaCtx, cap: AstCapture, depth: i64): i64 {
         depth: depth,
         binding_id: cap.local_binding_id,
         is_capture: 1,
+        decl_kind: "",
+        decl_file: "",
+        decl_line: 0,
+        decl_col: 0,
+        writes: 0,
     }
     push(ctx.locals, loc)
     ret cap.local_binding_id
 }
 fun sema_binding_index(ctx: SemaCtx, binding_id: i64): i64 {
-    let i = ctx.locals.len
+    var i = ctx.locals.len
     for i > 0 {
         i = i - 1
         if ctx.locals.data[i].binding_id == binding_id {
@@ -36,7 +46,7 @@ fun sema_binding_index(ctx: SemaCtx, binding_id: i64): i64 {
     ret 0 - 1
 }
 fun sema_closure_index(program: AstProgram, id: i64): i64 {
-    let i = 0
+    var i = 0
     for i < program.closures.len {
         if program.closures.data[i].id == id {
             ret i
@@ -80,7 +90,7 @@ fun sema_is_main_fn(fn: AstFunDef): i64 {
 }
 fun sema_copy_params(params: AstParam[]): AstParam[] {
     let out: list[AstParam] = []
-    let i = 0
+    var i = 0
     for i < params.len {
         let src = params.data[i]
         let p = AstParam {
@@ -99,7 +109,7 @@ fun sema_copy_params(params: AstParam[]): AstParam[] {
 }
 fun sema_fn_type_of_params(params: AstParam[], ret_t: str): str {
     let parts: list[str] = []
-    let i = 0
+    var i = 0
     for i < params.len {
         push(parts, params.data[i].type_name)
         i = i + 1
@@ -108,7 +118,7 @@ fun sema_fn_type_of_params(params: AstParam[], ret_t: str): str {
 }
 fun sema_wrap_func(ctx: SemaCtx, expr: AstExpr, fn: AstFunDef): str {
     let cl_id = ctx.program.closures.len
-    let target = fn.symbol_name
+    var target = fn.symbol_name
     if target.len == 0 {
         target = fn.name
     }
@@ -169,7 +179,7 @@ fun sema_use_func_value(ctx: SemaCtx, expr: AstExpr, fn: AstFunDef, need_pub: i6
     ret sema_wrap_func(ctx, expr, fn)
 }
 fun sema_capture_by_name(cl: AstClosure, name: str): i64 {
-    let i = 0
+    var i = 0
     for i < cl.captures.len {
         if cl.captures.data[i].name == name {
             ret i
@@ -191,7 +201,7 @@ fun sema_frame_capture(ctx: SemaCtx, frame_index: i64, src: SemaLocal): i64 {
         sema_activate_capture(ctx, frame, cap)
         ret cap.local_binding_id
     }
-    let outer_id = src.binding_id
+    var outer_id = src.binding_id
     if frame_index > 0 {
         let parent = ctx.cap_frames.data[frame_index - 1]
         if src.depth < parent.min_depth {
@@ -214,7 +224,7 @@ fun sema_resolve_var(ctx: SemaCtx, name: str): i64 {
     }
     let frame_i = ctx.cap_frames.len - 1
     let frame = ctx.cap_frames.data[frame_i]
-    let i = ctx.locals.len
+    var i = ctx.locals.len
     for i > 0 {
         i = i - 1
         if ctx.locals.data[i].name == name && ctx.locals.data[i].depth >= frame.min_depth {
@@ -238,12 +248,12 @@ fun sema_resolve_var(ctx: SemaCtx, name: str): i64 {
     ret 0 - 1
 }
 fun sema_check_indirect_call(ctx: SemaCtx, expr: AstExpr, callee: AstExpr): str {
-    let ft = callee.resolved_type
+    var ft = callee.resolved_type
     if ft.len == 0 {
         ft = sema_check_expr(ctx, callee)
     }
     if sema_is_err(ft) == 1 {
-        let i = 0
+        var i = 0
         for i < expr.args.len {
             sema_check_expr(ctx, expr.args.data[i])
             i = i + 1
@@ -253,7 +263,7 @@ fun sema_check_indirect_call(ctx: SemaCtx, expr: AstExpr, callee: AstExpr): str 
         ret "<error>"
     }
     if sema_is_fn(ft) == 0 {
-        let i = 0
+        var i = 0
         for i < expr.args.len {
             sema_check_expr(ctx, expr.args.data[i])
             i = i + 1
@@ -269,9 +279,9 @@ fun sema_check_indirect_call(ctx: SemaCtx, expr: AstExpr, callee: AstExpr): str 
         let d = sema_err_expr(ctx, "E0311", expr, "function expects " + itoa(params.len) + " argument(s), got " + itoa(expr.args.len))
         diag_detail(d, itoa(params.len) + " args", itoa(expr.args.len) + " args", "")
     }
-    let i = 0
+    var i = 0
     for i < expr.args.len {
-        let param_t = ""
+        var param_t = ""
         if i < params.len {
             param_t = params.data[i]
         }
@@ -336,7 +346,7 @@ fun sema_check_call(ctx: SemaCtx, expr: AstExpr, expected: str): str {
         ret builtin_ret
     }
     if expr.name == "main" {
-        let i = 0
+        var i = 0
         for i < expr.args.len {
             sema_check_expr(ctx, expr.args.data[i])
             i = i + 1
@@ -352,7 +362,7 @@ fun sema_check_call(ctx: SemaCtx, expr: AstExpr, expected: str): str {
     let qname = sema_qualify_name(ctx.current_pkg, sema_resolve_generic_name(ctx.program, ctx.current_file, expr.name))
     let fidx = sema_find_func(ctx.program, qname)
     if fidx < 0 {
-        let i = 0
+        var i = 0
         for i < expr.args.len {
             sema_check_expr(ctx, expr.args.data[i])
             i = i + 1
@@ -372,9 +382,9 @@ fun sema_check_call(ctx: SemaCtx, expr: AstExpr, expected: str): str {
         diag_detail(d, itoa(fn.params.len) + " args", itoa(expr.args.len) + " args", "")
         diag_def(d, fn_def)
     }
-    let i = 0
+    var i = 0
     for i < expr.args.len {
-        let param_t = ""
+        var param_t = ""
         if i < fn.params.len {
             param_t = fn.params.data[i].type_name
         }
@@ -437,7 +447,7 @@ fun sema_check_method_or_enum_tuple(ctx: SemaCtx, expr: AstExpr): str {
                 if ext_ret.len > 0 {
                     ret ext_ret
                 }
-                let i = 0
+                var i = 0
                 for i < expr.args.len {
                     sema_check_expr(ctx, expr.args.data[i])
                     i = i + 1
@@ -459,9 +469,9 @@ fun sema_check_method_or_enum_tuple(ctx: SemaCtx, expr: AstExpr): str {
                 diag_detail(d, itoa(fn.params.len) + " args", itoa(expr.args.len) + " args", "")
                 diag_def(d, fn_def)
             }
-            let i = 0
+            var i = 0
             for i < expr.args.len {
-                let param_t = ""
+                var param_t = ""
                 if i < fn.params.len {
                     param_t = fn.params.data[i].type_name
                 }
@@ -491,7 +501,7 @@ fun sema_check_method_or_enum_tuple(ctx: SemaCtx, expr: AstExpr): str {
         if alias_pkg.len > 0 {
             let eidx = sema_find_enum(ctx.program, sema_qualify_name(alias_pkg, expr_object(expr).name))
             if eidx < 0 {
-                let i = 0
+                var i = 0
                 for i < expr.args.len {
                     sema_check_expr(ctx, expr.args.data[i])
                     i = i + 1
@@ -505,7 +515,7 @@ fun sema_check_method_or_enum_tuple(ctx: SemaCtx, expr: AstExpr): str {
     }
     let obj_t = sema_check_expr(ctx, expr_object(expr))
     if sema_is_err(obj_t) == 1 {
-        let i = 0
+        var i = 0
         for i < expr.args.len {
             sema_check_expr(ctx, expr.args.data[i])
             i = i + 1
@@ -528,7 +538,7 @@ fun sema_check_method_or_enum_tuple(ctx: SemaCtx, expr: AstExpr): str {
                 ret "<error>"
             }
             let arg = expr.args.data[0]
-            let raw = ""
+            var raw = ""
             if arg.kind == "Var" {
                 raw = arg.name
             } else if arg.kind == "FieldAccess" && expr_object(arg).kind == "Var" {
@@ -561,7 +571,7 @@ fun sema_check_method_or_enum_tuple(ctx: SemaCtx, expr: AstExpr): str {
         expr.kind = "MapMethod"
         expr.type_name = obj_t
         if expr.name == "get" || expr.name == "set" {
-            let hint = "use m[k] instead"
+            var hint = "use m[k] instead"
             if expr.name == "set" { hint = "use m[k] = v instead" }
             let d = sema_err_expr(ctx, "E0311", expr, "map." + expr.name + " was removed")
             diag_detail(d, "map indexing", expr.name, hint)
@@ -592,7 +602,7 @@ fun sema_check_method_or_enum_tuple(ctx: SemaCtx, expr: AstExpr): str {
             }
             ret sema_list_type(kt)
         }
-        let i = 0
+        var i = 0
         for i < expr.args.len {
             sema_check_expr(ctx, expr.args.data[i])
             i = i + 1
@@ -608,7 +618,7 @@ fun sema_check_method_or_enum_tuple(ctx: SemaCtx, expr: AstExpr): str {
     let sidx_fn = sema_find_struct(ctx.program, obj_t)
     if sidx_fn >= 0 {
         let st_fn = ctx.program.structs.data[sidx_fn]
-        let ffi = 0
+        var ffi = 0
         for ffi < st_fn.fields.len {
             if st_fn.fields.data[ffi].name == expr.name && sema_is_fn(st_fn.fields.data[ffi].type_name) == 1 {
                 let fa = ast_expr("FieldAccess")
@@ -626,7 +636,7 @@ fun sema_check_method_or_enum_tuple(ctx: SemaCtx, expr: AstExpr): str {
     }
     let midx = sema_find_method(ctx.program, obj_t, expr.name)
     if midx < 0 {
-        let i = 0
+        var i = 0
         for i < expr.args.len {
             sema_check_expr(ctx, expr.args.data[i])
             i = i + 1
@@ -649,9 +659,9 @@ fun sema_check_method_or_enum_tuple(ctx: SemaCtx, expr: AstExpr): str {
         diag_detail(d, itoa(fn.params.len) + " args", itoa(expr.args.len) + " args", "")
         diag_def(d, fn_def)
     }
-    let i = 0
+    var i = 0
     for i < expr.args.len {
-        let param_t = ""
+        var param_t = ""
         if i < fn.params.len {
             param_t = fn.params.data[i].type_name
         }
@@ -684,7 +694,7 @@ fun sema_check_str_method(ctx: SemaCtx, expr: AstExpr): str {
     expr.type_name = "str"
     let argc = expr.args.len
     if expr.name == "contains" || expr.name == "starts_with" || expr.name == "ends_with" || expr.name == "find" {
-        let rt = "bool"
+        var rt = "bool"
         if expr.name == "find" {
             rt = "option[i64]"
         }
@@ -692,7 +702,7 @@ fun sema_check_str_method(ctx: SemaCtx, expr: AstExpr): str {
             let d = sema_err_expr(ctx, "E0311", expr, "str." + expr.name + " expects 1 argument, got " + itoa(argc))
             diag_detail(d, "(str)", itoa(argc) + " args", "")
             diag_def(d, mdef)
-            let i = 0
+            var i = 0
             for i < argc {
                 sema_check_expr(ctx, expr.args.data[i])
                 i = i + 1
@@ -707,7 +717,7 @@ fun sema_check_str_method(ctx: SemaCtx, expr: AstExpr): str {
             let d = sema_err_expr(ctx, "E0311", expr, "str.trim expects 0 arguments, got " + itoa(argc))
             diag_detail(d, "()", itoa(argc) + " args", "")
             diag_def(d, mdef)
-            let i = 0
+            var i = 0
             for i < argc {
                 sema_check_expr(ctx, expr.args.data[i])
                 i = i + 1
@@ -720,7 +730,7 @@ fun sema_check_str_method(ctx: SemaCtx, expr: AstExpr): str {
             let d = sema_err_expr(ctx, "E0311", expr, "str.split expects 1 argument, got " + itoa(argc))
             diag_detail(d, "(str)", itoa(argc) + " args", "")
             diag_def(d, mdef)
-            let i = 0
+            var i = 0
             for i < argc {
                 sema_check_expr(ctx, expr.args.data[i])
                 i = i + 1
@@ -730,7 +740,7 @@ fun sema_check_str_method(ctx: SemaCtx, expr: AstExpr): str {
         sema_check_str_arg(ctx, expr, "split", mdef)
         ret sema_list_type("str")
     }
-    let i = 0
+    var i = 0
     for i < argc {
         sema_check_expr(ctx, expr.args.data[i])
         i = i + 1
@@ -741,7 +751,7 @@ fun sema_check_str_method(ctx: SemaCtx, expr: AstExpr): str {
     ret "<error>"
 }
 fun sema_check_match(ctx: SemaCtx, expr: AstExpr, expected: str, discard: i64): str {
-    let cond_t = ""
+    var cond_t = ""
     if expr.kind == "IfExpr" {
         cond_t = "bool"
     }
@@ -754,9 +764,9 @@ fun sema_check_match(ctx: SemaCtx, expr: AstExpr, expected: str, discard: i64): 
         diag_detail(d, "bool", sema_fmt_type(scrut_t), "")
         ret "<error>"
     }
-    let kind = ""
+    var kind = ""
     let eidx = sema_find_enum(ctx.program, scrut_t)
-    let total_cases = 0
+    var total_cases = 0
     if eidx >= 0 {
         kind = "enum"
         total_cases = ctx.program.enums.data[eidx].variants.len
@@ -775,10 +785,10 @@ fun sema_check_match(ctx: SemaCtx, expr: AstExpr, expected: str, discard: i64): 
         ret "<error>"
     }
     let covered = list_fill(total_cases, 0)
-    let has_wild = 0
-    let result_t = ""
-    let arms_all_return = 1
-    let i = 0
+    var has_wild = 0
+    var result_t = ""
+    var arms_all_return = 1
+    var i = 0
     for i < expr.arms.len {
         let arm = expr.arms.data[i]
         if has_wild == 1 {
@@ -920,11 +930,11 @@ fun sema_check_match(ctx: SemaCtx, expr: AstExpr, expected: str, discard: i64): 
                             }
                         }
                     } else if v.kind == "Struct" {
-                        let bi = 0
+                        var bi = 0
                         for bi < arm.bindings.len {
                             let b = arm.bindings.data[bi]
-                            let fidx = 0 - 1
-                            let fi = 0
+                            var fidx = 0 - 1
+                            var fi = 0
                             for fi < v.fields.len {
                                 if v.fields.data[fi].name == b.field_name {
                                     fidx = fi
@@ -950,12 +960,12 @@ fun sema_check_match(ctx: SemaCtx, expr: AstExpr, expected: str, discard: i64): 
                 }
             }
         }
-        let arm_t = "void"
-        let exp_arm = expected
+        var arm_t = "void"
+        var exp_arm = expected
         if exp_arm.len == 0 {
             exp_arm = result_t
         }
-        let arm_returns = 0
+        var arm_returns = 0
         if discard == 1 && arm.expr.kind == "EmptyMap" && sema_is_map(exp_arm) == 0 {
             arm.is_block = 1
             arm.body = ast_block()
@@ -992,8 +1002,8 @@ fun sema_check_match(ctx: SemaCtx, expr: AstExpr, expected: str, discard: i64): 
     }
     if has_wild == 0 && expr.op != "invalid_arm" {
         let missing: list[u8] = []
-        let miss_count = 0
-        let k = 0
+        var miss_count = 0
+        var k = 0
         for k < total_cases {
             if covered.data[k] == 0 {
                 if miss_count > 0 {
@@ -1041,12 +1051,12 @@ fun sema_check_match(ctx: SemaCtx, expr: AstExpr, expected: str, discard: i64): 
     if expr.op == "invalid_arm" {
         ret "<error>"
     }
-    let exhaustive = 0
+    var exhaustive = 0
     if has_wild == 1 {
         exhaustive = 1
     } else if total_cases > 0 {
-        let all_cov = 1
-        let kk = 0
+        var all_cov = 1
+        var kk = 0
         for kk < total_cases {
             if covered.data[kk] == 0 {
                 all_cov = 0
@@ -1111,8 +1121,8 @@ fun sema_is_comparable_rec(program: AstProgram, t: str, visited: str[], allow_fl
     if sidx >= 0 {
         push(visited, t)
         let st = program.structs.data[sidx]
-        let ok = 1
-        let i = 0
+        var ok = 1
+        var i = 0
         for i < st.fields.len {
             if sema_is_comparable_rec(program, st.fields.data[i].type_name, visited, allow_float) == 0 {
                 ok = 0
@@ -1126,8 +1136,8 @@ fun sema_is_comparable_rec(program: AstProgram, t: str, visited: str[], allow_fl
     if eidx >= 0 {
         push(visited, t)
         let en = program.enums.data[eidx]
-        let ok = 1
-        let i = 0
+        var ok = 1
+        var i = 0
         for i < en.variants.len {
             let v = en.variants.data[i]
             if v.kind == "Tuple" {
@@ -1135,7 +1145,7 @@ fun sema_is_comparable_rec(program: AstProgram, t: str, visited: str[], allow_fl
                     ok = 0
                 }
             } else if v.kind == "Struct" {
-                let j = 0
+                var j = 0
                 for j < v.fields.len {
                     if sema_is_comparable_rec(program, v.fields.data[j].type_name, visited, allow_float) == 0 {
                         ok = 0
@@ -1151,12 +1161,12 @@ fun sema_is_comparable_rec(program: AstProgram, t: str, visited: str[], allow_fl
     ret 1
 }
 fun sema_check_binary(ctx: SemaCtx, expr: AstExpr, expected: str): str {
-    let hint = ""
+    var hint = ""
     if is_float_type(expected) == 1 {
         hint = expected
     }
-    let lt = sema_check_expr_expect(ctx, expr_left(expr), hint)
-    let peer = lt
+    var lt = sema_check_expr_expect(ctx, expr_left(expr), hint)
+    var peer = lt
     if peer == "<never>" {
         peer = ""
     }
@@ -1255,7 +1265,7 @@ fun sema_set_type(expr: AstExpr, typ: str): str {
         expr.resolved_type = typ
         ret typ
     }
-    let i = 0
+    var i = 0
     for i < expr.kids.len {
         if i == 1 && (expr.op == "&&" || expr.op == "||") {
             break
@@ -1321,7 +1331,7 @@ fun sema_check_closure(ctx: SemaCtx, expr: AstExpr): str {
     ctx.loop_depth = 0
     let frame = SemaCapFrame { min_depth: ctx.depth, index: cidx }
     push(ctx.cap_frames, frame)
-    let pi = 0
+    var pi = 0
     for pi < cl.params.len {
         let p = cl.params.data[pi]
         p.type_name = sema_resolve_type(ctx.program, ctx.current_file, p.type_name)
@@ -1399,7 +1409,7 @@ fun sema_check_try(ctx: SemaCtx, expr: AstExpr): str {
     }
     if ret_opt == 1 {
         if sema_is_option(op_t) == 0 {
-            let hint = "operand must be option[T]"
+            var hint = "operand must be option[T]"
             if sema_is_result(op_t) == 1 {
                 hint = "use '?? ret none' or match to convert result to option"
             }
@@ -1410,7 +1420,7 @@ fun sema_check_try(ctx: SemaCtx, expr: AstExpr): str {
         ret sema_option_inner(op_t)
     }
     if sema_is_result(op_t) == 0 {
-        let hint = "operand must be result[T, E]"
+        var hint = "operand must be result[T, E]"
         if sema_is_option(op_t) == 1 {
             hint = "use '?? ret err(...)' or match to convert option to result"
         }
@@ -1444,7 +1454,7 @@ fun sema_check_selective_try(ctx: SemaCtx, expr: AstExpr): str {
         ret "<error>"
     }
     let covered: map[str, bool] = {}
-    let i = 0
+    var i = 0
     for i < expr.arms.len {
         let arm = expr.arms.data[i]
         let mark = ctx.locals.len
@@ -1503,11 +1513,11 @@ fun sema_check_selective_try(ctx: SemaCtx, expr: AstExpr): str {
                             }
                         }
                     } else if v.kind == "Struct" {
-                        let bi = 0
+                        var bi = 0
                         for bi < arm.bindings.len {
                             let b = arm.bindings.data[bi]
-                            let fi = 0 - 1
-                            let j = 0
+                            var fi = 0 - 1
+                            var j = 0
                             for j < v.fields.len {
                                 if v.fields.data[j].name == b.field_name {
                                     fi = j
@@ -1572,7 +1582,7 @@ fun sema_check_coalesce(ctx: SemaCtx, expr: AstExpr, expected: str): str {
         sema_check_coalesce_fallback(ctx, expr, expected)
         ret "<error>"
     }
-    let unwrapped = ""
+    var unwrapped = ""
     if sema_is_option(lt) == 1 {
         unwrapped = sema_option_inner(lt)
     } else {
@@ -1600,7 +1610,7 @@ fun sema_literal_item(ctx: SemaCtx, item: AstExpr, typ: str): str {
     let actual = sema_check_expr_expect(ctx, item, typ)
     if actual == "void" || (typ.len > 0 && sema_types_compat(typ, actual) == 0) {
         let d = sema_err_expr(ctx, "E0304", item, "invalid container literal element")
-        let wanted = "non-void value"
+        var wanted = "non-void value"
         if typ.len > 0 {
             wanted = sema_fmt_type(typ)
         }
@@ -1612,15 +1622,15 @@ fun sema_literal_item(ctx: SemaCtx, item: AstExpr, typ: str): str {
 }
 fun sema_container_literal(ctx: SemaCtx, expr: AstExpr, expected: str): str {
     let errors = ctx.bag.error_count
-    let key = ""
-    let val = ""
+    var key = ""
+    var val = ""
     if expr.kind == "MapLit" {
         key = sema_map_key(expected)
         val = sema_map_val(expected)
     } else if sema_is_array(expected) == 1 {
         val = sema_array_elem(expected)
     }
-    let i = 0
+    var i = 0
     for i < expr.args.len {
         if expr.kind == "MapLit" {
             key = sema_literal_item(ctx, expr.args.data[i], key)
@@ -1687,7 +1697,7 @@ fun sema_check_expr_expect_inner(ctx: SemaCtx, expr: AstExpr, expected: str): st
         ret sema_set_type(expr, sema_layout_query(ctx, expr))
     }
     if expr.kind == "Float" {
-        let width = "f64"
+        var width = "f64"
         if expected == "f32" {
             width = "f32"
         }
@@ -1697,7 +1707,7 @@ fun sema_check_expr_expect_inner(ctx: SemaCtx, expr: AstExpr, expected: str): st
             ret sema_set_type(expr, "<error>")
         }
         if bits < 0 {
-            let message = "floating literal overflows " + width
+            var message = "floating literal overflows " + width
             if bits == 0 - 2 {
                 message = "floating literal exceeds 2048 bytes"
             }
@@ -1710,7 +1720,7 @@ fun sema_check_expr_expect_inner(ctx: SemaCtx, expr: AstExpr, expected: str): st
     if expr.kind == "Literal" {
         # A positive i64::MIN magnitude was kept by the lexer so `-9223372036854775808` can fold. Bare, it is still out of range.
         if expr.value.len > 0 && expr.value.data[0] != 45 {
-            let hex = 0
+            var hex = 0
             if expr.value.len >= 2 && expr.value.data[0] == 48 && (expr.value.data[1] == 120 || expr.value.data[1] == 88) {
                 hex = 1
             }
@@ -1735,7 +1745,7 @@ fun sema_check_expr_expect_inner(ctx: SemaCtx, expr: AstExpr, expected: str): st
         ret sema_set_type(expr, "str")
     }
     if expr.kind == "FString" {
-        let i = 0
+        var i = 0
         for i < expr.args.len {
             let part = expr.args.data[i]
             let typ = sema_check_expr(ctx, part)
@@ -1909,7 +1919,7 @@ fun sema_check_expr_expect_inner(ctx: SemaCtx, expr: AstExpr, expected: str): st
         ret sema_set_type(expr, en.name)
     }
     if expr.kind == "Unary" {
-        let inner = ""
+        var inner = ""
         if expr.op == "-" && is_float_type(expected) == 1 {
             inner = expected
         }

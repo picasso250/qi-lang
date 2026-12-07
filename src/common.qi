@@ -34,7 +34,7 @@ fun bin_patch_u64(out: u8[], off: i64, value: i64): i64 {
     ret 0
 }
 fun bin_zero(out: u8[], count: i64): i64 {
-    let i = 0
+    var i = 0
     for i < count {
         bin_byte(out, 0)
         i = i + 1
@@ -69,7 +69,7 @@ fun text_starts_with(s: str, prefix: str): i64 {
     if s.len < prefix.len {
         ret 0
     }
-    let i = 0
+    var i = 0
     for i < prefix.len {
         if s.data[i] != prefix.data[i] {
             ret 0

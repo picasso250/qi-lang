@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[2]
 SMOKE_SOURCE = """import "std/gc"
 
 fun make_garbage(blocks: i64): i64 {
-    let acc = 0
+    var acc = 0
     for i in 0..blocks {
         let buf = list_fill(16384, i)
         acc += buf[16383]

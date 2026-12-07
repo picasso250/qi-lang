@@ -84,7 +84,7 @@ pub fun encode(data: view[u8]): str {
     let a = alphabet()
     let n = data.len
     let out: list[u8] = []
-    let i = 0
+    var i = 0
     for i + 3 <= n {
         let b0 = i64(data[i])
         let b1 = i64(data[i + 1])
@@ -129,8 +129,8 @@ pub fun decode(text: str): !list[u8] {
     }
 
     # Padding is a suffix: find the first '=' and require the rest to be '='.
-    let pad_start = n
-    let i = 0
+    var pad_start = n
+    var i = 0
     for i < n {
         if text[i] == 61 {
             pad_start = i
@@ -164,7 +164,7 @@ pub fun decode(text: str): !list[u8] {
         }
     }
 
-    let k = 0
+    var k = 0
     for k + 4 <= pad_start {
         let v0 = value_of(text[k])
         let v1 = value_of(text[k + 1])

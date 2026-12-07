@@ -20,7 +20,7 @@ fun main(): void {
     let aad = bytes("qi-independent-aes-gcm")
     let g = core.new_gcm(key, true)
     let suffix = list_fill(16, u8(0))
-    let result: list[u8] = []
+    var result: list[u8] = []
     let started = list_fill(1, 0)
     let stopped = list_fill(1, 0)
     let freq = list_fill(1, 0)

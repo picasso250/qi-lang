@@ -20,7 +20,7 @@ type Client {
 }
 
 fun response(status: i64, reason: str, body: str): list[u8] {
-    let text = "HTTP/1.1 " + itoa(status) + " " + reason + "\r\n"
+    var text = "HTTP/1.1 " + itoa(status) + " " + reason + "\r\n"
     text += "Content-Type: text/plain; charset=utf-8\r\n"
     text += "Content-Length: " + itoa(body.len) + "\r\n"
     text += "Connection: close\r\n\r\n"
@@ -164,12 +164,12 @@ fun main(): void {
     netpoll.set_nonblocking(listener.fd) ?? panic("nonblocking failed")
     let bound = listener.local_port() ?? panic("port failed")
     println("QI_ASYNC_PROCESS_LISTEN " + itoa(bound))
-    let clients: list[Client] = []
+    var clients: list[Client] = []
     # Detached children stay owned by this loop until wait/reap/close.
-    let orphans: list[process.Child] = []
-    let orphan_reaped = 0
-    let served = 0
-    let peak = 0
+    var orphans: list[process.Child] = []
+    var orphan_reaped = 0
+    var served = 0
+    var peak = 0
     for served < 3 {
         let pending: list[process.Child] = []
         for orphan in orphans {

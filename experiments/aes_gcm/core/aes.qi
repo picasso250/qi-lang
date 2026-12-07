@@ -23,9 +23,9 @@ fun xtime(a: i64): i64 {
 }
 
 fun gf8_mul(a: i64, b: i64): i64 {
-    let p = 0
-    let x = a
-    let y = b
+    var p = 0
+    var x = a
+    var y = b
     for i in 0..8 {
         p = p ^ (x & (0 - (y & 1)))
         x = xtime(x)
@@ -35,9 +35,9 @@ fun gf8_mul(a: i64, b: i64): i64 {
 }
 
 fun sub_byte(x: i64): i64 {
-    let a = 1
-    let y = x
-    let n = 254
+    var a = 1
+    var y = x
+    var n = 254
     for i in 0..8 {
         if (n & 1) != 0 { a = gf8_mul(a, y) }
         y = gf8_mul(y, y)
@@ -58,7 +58,7 @@ pub fun expand_key(key: list[u8]): list[u8] {
     let sb = sbox()
     let w = list_fill(176, u8(0))
     for i in 0..16 { w[i] = key[i] }
-    let rcon = 1
+    var rcon = 1
     for word in 4..44 {
         let t = list_fill(4, u8(0))
         for j in 0..4 { t[j] = w[4 * (word - 1) + j] }
@@ -93,7 +93,7 @@ fun mix_columns(a: list[u8]): void {
 pub fun encrypt_pure(keys: list[u8], input: list[u8]): list[u8] {
     assert(keys.len == 176 && input.len == 16, "invalid AES block or key schedule")
     let sb = sbox()
-    let state = list_fill(16, u8(0))
+    var state = list_fill(16, u8(0))
     for i in 0..16 { state[i] = u8(i64(input[i]) ^ i64(keys[i])) }
     for round in 1..11 {
         for i in 0..16 { state[i] = sb[i64(state[i])] }

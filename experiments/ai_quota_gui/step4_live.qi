@@ -68,7 +68,7 @@ fun bubble(dc: i64, x1: i64, y1: i64, x2: i64, y2: i64, fill: i64, stroke: i64):
 # Step 3 experiment: clip a paintbrush-filled rectangle to the AGY vessel.
 # We intentionally keep raw GDI resource management visible to evaluate Qi ergonomics.
 fun agy_liquid(dc: i64, percentage: i64): void {
-    let pct = percentage
+    var pct = percentage
     if pct < 0 { pct = 0 }
     if pct > 100 { pct = 100 }
 
@@ -117,7 +117,7 @@ fun paint_bubbles(dc: i64): void {
     SetBkMode(dc, 1)  # TRANSPARENT
     let font_name = ffi.cstr("Segoe UI") ?? panic("font contains NUL")
     let font = CreateFontA(27, 0, 0, 0, 650, 0, 0, 0, 0, 0, 0, 5, 0, font_name.data)
-    let original_font = 0
+    var original_font = 0
     if font != 0 { original_font = SelectObject(dc, font) }
 
     # Center-left: AGY, the deliberately dominant vessel.
@@ -127,7 +127,7 @@ fun paint_bubbles(dc: i64): void {
     bubble(dc, 485, 70, 716, 271, rgb(133, 201, 155), rgb(67, 139, 95))
     bubble(dc, 485, 293, 704, 484, rgb(181, 199, 126), rgb(99, 125, 55))
 
-    let agy_ink = rgb(250, 255, 245)
+    var agy_ink = rgb(250, 255, 245)
     if q.agy < 45 { agy_ink = rgb(25, 85, 62) }
     label(dc, 262, 218, "AGY", agy_ink)
     label(dc, 213, 262, pct_label(q.agy) + " MIN WEEKLY", agy_ink)
@@ -136,7 +136,7 @@ fun paint_bubbles(dc: i64): void {
     label(dc, 532, 145, "GEMINI", rgb(25, 65, 44))
     label(dc, 562, 185, pct_label(q.gemini), rgb(25, 65, 44))
     label(dc, 504, 362, "WORKBUDDY", rgb(62, 73, 34))
-    let credits = q.workbuddy_credits
+    var credits = q.workbuddy_credits
     if credits.len == 0 { credits = "?" }
     label(dc, 527, 400, credits + " cr", rgb(62, 73, 34))
     # Explicit provenance note: the other sources are snapshots, not guaranteed live.

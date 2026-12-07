@@ -47,8 +47,8 @@ fun negate_if(x: i64, flip: bool): i64 {
 }
 
 fun sum_list(xs: list[i64]): i64 {
-    let total = 0
-    let i = 0
+    var total = 0
+    var i = 0
     for i < xs.len {
         total = total + xs[i]
         i = i + 1
@@ -73,8 +73,8 @@ fun make_nums(): list[i64] {
 }
 
 fun sum_nums(xs: list[i64]): i64 {
-    let acc = 0
-    let i = 0
+    var acc = 0
+    var i = 0
     for i < xs.len {
         acc = acc + xs[i]
         i = i + 1

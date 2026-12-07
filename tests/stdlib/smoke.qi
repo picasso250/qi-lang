@@ -16,7 +16,7 @@ fun main(): void {
         }
     }
     assert(!fs.exists("missing-file-qi-test"), "fs.exists missing")
-    let file = "build/qi-stdlib-smoke.tmp"
+    var file = "build/qi-stdlib-smoke.tmp"
     if host_os() == "linux" && !fs.exists("tests/stdlib/smoke.qi") {
         file = "/qi-stdlib-smoke.tmp"
     }

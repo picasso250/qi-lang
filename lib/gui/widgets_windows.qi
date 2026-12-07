@@ -8,7 +8,7 @@ pub fun (ui: UI) bar_chart(r: Rect, title: str, bars: list[Bar], unit: i64): voi
     ui.text(r.x + 16, r.y + 10, title, 17, 700, ui.theme.ink)
     if bars.len == 0 || unit <= 0 || r.w < 100 || r.h < 90 { ret }
     let plot = rect(r.x + 60, r.y + 48, r.w - 80, r.h - 83)
-    let peak = unit
+    var peak = unit
     for bar in bars { if bar.value > peak { peak = bar.value } }
     let step = (peak - 1) / unit / 4 + 1
     let maximum = step * 4 * unit
@@ -20,7 +20,7 @@ pub fun (ui: UI) bar_chart(r: Rect, title: str, bars: list[Bar], unit: i64): voi
     for i in 0..bars.len {
         let slot = plot.row(i, bars.len, 0)
         let w = slot.w * 55 / 100
-        let value = bars[i].value
+        var value = bars[i].value
         if value < 0 { value = 0 }
         let h = value * plot.h / maximum
         let x = slot.x + (slot.w - w) / 2
@@ -32,7 +32,7 @@ pub fun (ui: UI) ranking(r: Rect, title: str, bars: list[Bar]): void {
     ui.panel(r)
     ui.text(r.x + 16, r.y + 10, title, 17, 700, ui.theme.ink)
     if bars.len == 0 || r.w < 300 || r.h < 60 { ret }
-    let maximum = 1
+    var maximum = 1
     for bar in bars { if bar.value > maximum { maximum = bar.value } }
     let area = rect(r.x + 16, r.y + 44, r.w - 32, r.h - 55)
     for i in 0..bars.len {

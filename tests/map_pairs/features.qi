@@ -14,7 +14,7 @@ fun watched(c: Counter, m: map[i64, i64]): map[i64, i64] {
 
 fun test_pair_iteration(): void {
     let empty: map[str, i64] = {}
-    let empty_count = 0
+    var empty_count = 0
     for k, v in empty {
         empty_count += 1
     }
@@ -26,8 +26,8 @@ fun test_pair_iteration(): void {
     }
     let c = Counter { calls: 0 }
     let seen = list_fill(50, false)
-    let count = 0
-    let sum = 0
+    var count = 0
+    var sum = 0
     for k, v in watched(c, m) {
         assert(k >= 0 && k < 50)
         assert(v == k * 3)
@@ -43,14 +43,14 @@ fun test_pair_iteration(): void {
         assert(v)
     }
 
-    let odd_sum = 0
+    var odd_sum = 0
     for k, v in m {
         if k % 2 == 0 { continue }
         odd_sum += v
     }
     assert(odd_sum == 1875)
 
-    let early_count = 0
+    var early_count = 0
     for k, v in m {
         early_count += 1
         break
@@ -62,7 +62,7 @@ fun test_pair_iteration(): void {
     assert(m[3] == some(9))
 
     let key_8: map[u8, u8] = { u8(1): u8(250), u8(2): u8(251) }
-    let byte_sum = 0
+    var byte_sum = 0
     for k, v in key_8 {
         byte_sum += i64(k) + i64(v)
     }
@@ -72,7 +72,7 @@ fun test_pair_iteration(): void {
         "x": Box { value: 10 },
         "y": Box { value: 20 },
     }
-    let box_sum = 0
+    var box_sum = 0
     for k, v in boxes {
         box_sum += v.value
         assert(boxes[k] == some(v))
@@ -85,13 +85,13 @@ fun test_pair_iteration(): void {
     assert(boxes["y"]== some(Box { value: 21 }))
 
     let decimals: map[i64, f64] = { 1: 1.25, 2: 2.5 }
-    let float_sum = 0.0
+    var float_sum = 0.0
     for k, v in decimals {
         float_sum += v
     }
     assert(float_sum == 3.75)
 
-    let nested = 0
+    var nested = 0
     for k, v in m {
         for k, v in key_8 {
             nested += i64(k) + i64(v)
@@ -104,7 +104,7 @@ fun test_pair_iteration(): void {
 # terminate and old backing arrays must remain valid even through rehash+GC.
 fun test_mutation_is_safe(): void {
     let m: map[i64, i64] = { 1: 11, 2: 22, 3: 33 }
-    let ran = 0
+    var ran = 0
     for k, v in m {
         if ran == 0 {
             for i in 0..250 {

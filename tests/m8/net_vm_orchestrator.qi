@@ -40,7 +40,7 @@ fun main(): void {
     enable_loopback()
     let server = launch("/server")
     let delay: list[i64] = [0, 50000000]  # 50 ms nanosleep
-    let ready = false
+    var ready = false
     for attempt in 0..100 {
         if file_exists("/m8-port") == 1 {
             let portfile = read_file("/m8-port")

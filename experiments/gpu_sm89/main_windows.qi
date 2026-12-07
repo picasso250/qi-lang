@@ -15,7 +15,7 @@ extern "nvcuda.dll" fun cuMemcpyDtoH_v2(dst: i64, src: i64, size: i64): i64
 extern "nvcuda.dll" fun cuDeviceGetAttribute(out: i64, attribute: i64, device: i64): i64
 fun ck(status: i64, name: str): void { assert(status == 0, name + ": " + itoa(status)) }
 fun read_word(b: list[u8], n: i64): i64 {
-    let v = 0
+    var v = 0
     for i in 0..n { v = v | (i64(b[i]) << (8 * i)) }
     ret v
 }

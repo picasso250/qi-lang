@@ -75,9 +75,9 @@ fun clock_ms(): !i64 {
 # Chunk large durations because Windows Sleep takes a 32-bit DWORD.
 pub fun sleep_ms(ms: i64): !void {
     if ms < 0 { err Error.InvalidArgument }
-    let remaining = ms
+    var remaining = ms
     for remaining > 0 {
-        let part = remaining
+        var part = remaining
         if part > 2147483647 { part = 2147483647 }
         let code = __os_sleep_ms(part)
         if code < 0 { err Error.Os(code) }

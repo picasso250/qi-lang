@@ -17,7 +17,7 @@ fun main(): void {
 
     let started = time.now_ms() ?? panic("clock failed")
     let child = process.spawn(args[2], child_args) ?? panic("spawn failed")
-    let timed_out = false
+    var timed_out = false
     for true {
         let result = child.try_wait() ?? panic("wait failed")
         match result {

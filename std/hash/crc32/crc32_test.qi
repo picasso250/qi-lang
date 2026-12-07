@@ -55,7 +55,7 @@ test "text hashes its utf-8 bytes" {
 }
 
 fun reference(crc: i64, data: view[u8]): i64 {
-    let c = crc ^ 4294967295
+    var c = crc ^ 4294967295
     for b in data {
         c ^= i64(b)
         for k in 0..8 {

@@ -124,8 +124,8 @@ BAD_RANGE = """fun f(s: str): void {
 """
 
 IN_CONTEXTUAL = """fun in_word_cond(): i64 {
-    let in_word = 3
-    let n = 0
+    var in_word = 3
+    var n = 0
     for in_word > 0 {
         n += 1
         in_word -= 1
@@ -134,8 +134,8 @@ IN_CONTEXTUAL = """fun in_word_cond(): i64 {
 }
 
 fun in_named(): i64 {
-    let in = 2
-    let n = 0
+    var in = 2
+    var n = 0
     for in > 0 {
         n += 1
         in -= 1

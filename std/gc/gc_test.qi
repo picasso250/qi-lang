@@ -1,5 +1,5 @@
 fun make_garbage(blocks: i64): i64 {
-    let acc = 0
+    var acc = 0
     for i in 0..blocks {
         let buf = list_fill(16384, i)
         acc += buf[16383]
@@ -82,7 +82,7 @@ test "re-enabling auto GC resumes threshold collection" {
 
 fun small_burst(n: i64): i64 {
     let words: list[str] = []
-    let total = 0
+    var total = 0
     for i in 0..n {
         let s = "slab-" + itoa(i) + "-abcdefghijklmnop"
         push(words, s)

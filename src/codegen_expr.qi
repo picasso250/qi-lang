@@ -15,7 +15,7 @@ fun emit_closure_fn(e: EmitterState, cl: AstClosure): i64 {
     e.ret_save_slot = 0
     e.defer_stmts = []
     add_local(e, "$env", type_i64())
-    let i = 0
+    var i = 0
     for i < cl.params.len {
         let p = cl.params.data[i]
         add_local_bound(e, p.name, user_type(p.type_name), p.binding_id)
@@ -94,7 +94,7 @@ fun emit_closure_fn(e: EmitterState, cl: AstClosure): i64 {
     ret 0
 }
 fun find_extern_index(e: EmitterState, name: str): i64 {
-    let i = 0
+    var i = 0
     for i < e.externs.len {
         if e.externs.data[i].name == name {
             ret i
@@ -176,7 +176,7 @@ fun emit_call_expr(e: EmitterState, expr: AstExpr): i64 {
         emit_inst(e, "mov qword [rax+16], 0")
         ret 0
     }
-    let external = 0 - 1
+    var external = 0 - 1
     if expr.type_name == "" {
         external = find_extern_index(e, name)
     }
@@ -185,7 +185,7 @@ fun emit_call_expr(e: EmitterState, expr: AstExpr): i64 {
             codegen_error("extern call has wrong argument count")
         }
         let slots: list[i64] = []
-        let i = 0
+        var i = 0
         for i < expr.args.len {
             let arg = expr.args.data[i]
             emit_expr(e, arg)
@@ -199,7 +199,7 @@ fun emit_call_expr(e: EmitterState, expr: AstExpr): i64 {
     if name == "print" || name == "println" || name == "eprint" || name == "eprintln" {
         emit_expr(e, expr.args.data[0])
         emit_mov(e, "rcx", "rax")
-        let rt = "_rt_print"
+        var rt = "_rt_print"
         if name == "eprint" || name == "eprintln" {
             rt = "_rt_eprint"
         }
@@ -362,7 +362,7 @@ fun emit_call_expr(e: EmitterState, expr: AstExpr): i64 {
         e.net_used = 1
         let saved_temps = e.temp_count
         let slots = spill_args(e, expr.args)
-        let target = "_net_tcp_close"
+        var target = "_net_tcp_close"
         if name == "__net_tcp_listen" {
             target = "_net_tcp_listen"
         }
@@ -406,7 +406,7 @@ fun emit_call_expr(e: EmitterState, expr: AstExpr): i64 {
         }
         let saved_temps = e.temp_count
         let slots: list[i64] = []
-        let i = 0
+        var i = 0
         for i < expr.args.len {
             emit_expr(e, expr.args.data[i])
             push(slots, temp_save_rax(e))
@@ -521,7 +521,7 @@ fun emit_call_expr(e: EmitterState, expr: AstExpr): i64 {
         ret 0
     }
     if name == "list_fill" {
-        let elem_name = ""
+        var elem_name = ""
         if expr.resolved_type.len > 0 && is_array_type_name(expr.resolved_type) == 1 {
             elem_name = array_elem_name(expr.resolved_type)
         } else {
@@ -575,7 +575,7 @@ fun emit_call_expr(e: EmitterState, expr: AstExpr): i64 {
         let src_type = expr_type(e, expr.args.data[1])
         let el_size = list_element_width(dst_type.name)
         let slots = spill_args(e, expr.args)
-        let is_view = 0
+        var is_view = 0
         if src_type.kind == "slice" {
             is_view = 1
             emit_stack_load(e, "rax", slots.data[1])
@@ -599,7 +599,7 @@ fun emit_float_binary(e: EmitterState, typ: str, op: str): i64 {
     let suffix = float_suffix(typ)
     emit_inst(e, "movq xmm0, rax")
     emit_inst(e, "movq xmm1, rcx")
-    let inst = ""
+    var inst = ""
     if op == "+" || op == "+=" {
         inst = "add"
     } else if op == "-" || op == "-=" {
@@ -839,7 +839,7 @@ fun emit_comparison_jump(e: EmitterState, expr: AstExpr, jump_if_true: i64, labe
         emit_stack_load(e, "rcx", tmp)
         emit_inst(e, "cmp rax, rcx")
     }
-    let op = ""
+    var op = ""
     if expr.op == "==" {
         if jump_if_true == 1 {
             op = "jz"
@@ -1012,7 +1012,7 @@ fun emit_fstring(e: EmitterState, expr: AstExpr): i64 {
     let empty_id = get_string_id(e, "")
     emit_lea_ref_id(e, "rax", "_str_obj_", empty_id)
     let out_slot = temp_save_rax(e)
-    let i = 0
+    var i = 0
     for i < expr.args.len {
         let part = expr.args.data[i]
         emit_expr(e, part)
@@ -1159,14 +1159,14 @@ fun emit_slice(e: EmitterState, expr: AstExpr): i64 {
 }
 fun emit_struct_lit(e: EmitterState, expr: AstExpr): i64 {
     let st = find_struct_info(e, expr.name)
-    let sz = st.size
+    var sz = st.size
     if sz < 8 {
         sz = 8
     }
     emit_mov_i(e, "rcx", sz)
     emit_call_inst(e, "_rt_alloc")
     let obj_slot = temp_save_rax(e)
-    let i = 0
+    var i = 0
     for i < expr.field_inits.len {
         let init = expr.field_inits.data[i]
         let field = find_field_info(e, expr.name, init.name)
@@ -1185,7 +1185,7 @@ fun emit_list_literal(e: EmitterState, expr: AstExpr): i64 {
     emit_call_inst(e, "_rt_alloc")
     let header_slot = temp_save_rax(e)
     emit_stack_load(e, "rcx", header_slot)
-    let cap = expr.args.len
+    var cap = expr.args.len
     if cap < 4 {
         cap = 4
     }
@@ -1195,7 +1195,7 @@ fun emit_list_literal(e: EmitterState, expr: AstExpr): i64 {
     emit_call_inst(e, "_rt_alloc")
     emit_stack_load(e, "rcx", header_slot)
     emit_mov(e, "[rcx]", "rax")
-    let i = 0
+    var i = 0
     let mark = e.temp_count
     for i < expr.args.len {
         emit_expr(e, expr.args.data[i])
@@ -1219,7 +1219,7 @@ fun emit_map_literal(e: EmitterState, expr: AstExpr): i64 {
         let slots: list[i64] = []
         push(slots, temp_save_rax(e))
         let mark = e.temp_count
-        let i = 0
+        var i = 0
         for i < expr.args.len {
             emit_expr(e, expr.args.data[i])
             push(slots, temp_save_rax(e))
@@ -1247,7 +1247,7 @@ fun emit_map_set(e: EmitterState, typ: str, slots: i64[]): i64 {
 }
 fun emit_map_method(e: EmitterState, expr: AstExpr): i64 {
     let slots = spill_receiver_and_args(e, expr)
-    let key_u8 = 0
+    var key_u8 = 0
     if sema_map_key(expr.type_name) == "u8" {
         key_u8 = 1
     }
@@ -1290,7 +1290,7 @@ fun emit_str_method(e: EmitterState, expr: AstExpr): i64 {
         codegen_error("str." + expr.name + " expects one argument")
     }
     emit_stack_load(e, "rdx", slots.data[1])
-    let target = ""
+    var target = ""
     if expr.name == "contains" {
         target = "_str_contains"
     } else if expr.name == "starts_with" {
@@ -1329,8 +1329,8 @@ fun tagged_payload_u8(expr: AstExpr): i64 {
     ret 0
 }
 fun emit_tagged_one(e: EmitterState, tag: i64, val_expr: AstExpr, trunc_u8: i64): i64 {
-    let has_val = 0
-    let val_slot = 0
+    var has_val = 0
+    var val_slot = 0
     if val_expr.kind != "" {
         emit_expr(e, val_expr)
         val_slot = temp_save_rax(e)
@@ -1376,11 +1376,11 @@ fun emit_enum_struct_lit(e: EmitterState, expr: AstExpr): i64 {
         out_i(e, v.tag)
         out_nl(e)
     }
-    let i = 0
+    var i = 0
     for i < expr.field_inits.len {
         let init = expr.field_inits.data[i]
-        let fidx = 0
-        let fi = 0
+        var fidx = 0
+        var fi = 0
         for fi < v.fields.len {
             if v.fields.data[fi].name == init.name {
                 fidx = fi
@@ -1433,7 +1433,7 @@ fun emit_effect_box(e: EmitterState, source_err: str, target_err: str, from_resu
                 let end_id = fresh_label(e)
                 emit_stack_load(e, "r10", raw_slot)
                 emit_mov(e, "r10", "[r10]")
-                let i = 0
+                var i = 0
                 for i < en.variants.len {
                     let next_id = fresh_label(e)
                     emit_mov_i(e, "rcx", en.variants.data[i].tag)
@@ -1483,7 +1483,7 @@ fun emit_selective_try(e: EmitterState, expr: AstExpr): i64 {
     let done = fresh_label(e)
     emit_inst(e, "cmp qword [rax], 0")
     emit_jmp_id(e, "je", "L", success)
-    let i = 0
+    var i = 0
     for i < expr.arms.len {
         let arm = expr.arms.data[i]
         let next = fresh_label(e)
@@ -1513,12 +1513,12 @@ fun emit_selective_try(e: EmitterState, expr: AstExpr): i64 {
                 emit_stack_store(e, find_local_slot_bound(e, b.name, b.binding_id), "rdx")
             }
         } else if v.kind == "Struct" {
-            let bi = 0
+            var bi = 0
             for bi < arm.bindings.len {
                 let b = arm.bindings.data[bi]
                 if b.binding_id > 0 {
-                    let fidx = 0
-                    let fi = 0
+                    var fidx = 0
+                    var fi = 0
                     for fi < v.fields.len {
                         if v.fields.data[fi].name == b.field_name {
                             fidx = fi
@@ -1579,7 +1579,7 @@ fun emit_try(e: EmitterState, expr: AstExpr): i64 {
         emit_mov(e, "rax", "[rax+8]")
         ret 0
     }
-    let rewrap = 0
+    var rewrap = 0
     if sema_is_result(op_t) == 1 && sema_is_result(fn_t) == 1 {
         if sema_result_err(fn_t) == "u8" && sema_result_err(op_t) != "u8" {
             rewrap = 1
@@ -1687,7 +1687,7 @@ fun emit_match(e: EmitterState, expr: AstExpr): i64 {
     let scrut_slot = temp_save_rax(e)
     let end_id = fresh_label(e)
     let eidx = find_enum_def(e, scrut_t)
-    let i = 0
+    var i = 0
     for i < expr.arms.len {
         let arm = expr.arms.data[i]
         let next_id = fresh_label(e)
@@ -1698,7 +1698,7 @@ fun emit_match(e: EmitterState, expr: AstExpr): i64 {
             out_nl(e)
             emit_jmp_id(e, "jne", "L", next_id)
         } else if arm.pat_kind == "Builtin" {
-            let tag = 0
+            var tag = 0
             if arm.variant_name == "some" || arm.variant_name == "err" {
                 tag = 1
             }
@@ -1746,12 +1746,12 @@ fun emit_match(e: EmitterState, expr: AstExpr): i64 {
                     emit_stack_store(e, find_local_slot_bound(e, b.name, b.binding_id), "rdx")
                 }
             } else if v.kind == "Struct" {
-                let bi = 0
+                var bi = 0
                 for bi < arm.bindings.len {
                     let b = arm.bindings.data[bi]
                     if b.binding_id > 0 {
-                        let fidx = 0
-                        let fi = 0
+                        var fidx = 0
+                        var fi = 0
                         for fi < v.fields.len {
                             if v.fields.data[fi].name == b.field_name {
                                 fidx = fi
@@ -1835,11 +1835,11 @@ fun emit_expr(e: EmitterState, expr: AstExpr): i64 {
         ret 0
     }
     if expr.kind == "EnumTuple" {
-        let trunc = 0
+        var trunc = 0
         let eidx = find_enum_def(e, expr.type_name)
         if eidx >= 0 {
             let en = e.enums.data[eidx]
-            let vi = 0
+            var vi = 0
             for vi < en.variants.len {
                 let v = en.variants.data[vi]
                 if v.tag == expr.binding_id && v.payload_type == "u8" {

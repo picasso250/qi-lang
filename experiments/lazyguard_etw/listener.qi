@@ -119,7 +119,7 @@ fun record(event: i64): void {
         increment(ctx + offsetof(Counters, unsupported))
         ret
     }
-    let parent = 0
+    var parent = 0
     if id == 1 {
         if version <= 2 && size >= 16 {
             parent = ffi.load_u32(data + 12)
@@ -185,7 +185,7 @@ fun self_test(): void {
         let row = base + sizeof(Counters) + v * sizeof(ProcessRow)
         assert(ffi.load_u32(row + offsetof(ProcessRow, id)) == 1)
         assert(ffi.load_u32(row + offsetof(ProcessRow, pid)) == 0xfedcba98)
-        let expected = 123
+        var expected = 123
         if v == 3 { expected = 456 }
         assert(ffi.load_u32(row + offsetof(ProcessRow, parent)) == expected)
         assert(ffi.load_u8(row + offsetof(ProcessRow, version)) == v)
