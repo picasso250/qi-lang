@@ -46,7 +46,7 @@ qi fetch [--pkg-cache PATH]
 
 - Folder-as-package; export with `pub`. `import "rel/dir"` or `import "std/pkg"` (imports may appear anywhere at file scope; `qi fmt` hoists them). Target files `*_windows.qi` / `*_linux.qi` auto-select by `--target`.
 - Shipped `std/` packages (use **`qi doc std/<pkg>`** for exact signatures):
-  `std/fs`, `std/io`, `std/os`, `std/bytes`, `std/strings`, `std/time`, `std/net`, `std/process`, `std/flag`, `std/sort` (`sort_generic[T]`), `std/encoding/json`, `std/encoding/csv`, `std/encoding/base64`, `std/encoding/binary`, `std/hash/sha256`, `std/hash/crc32`, `std/ffi`.
+  `std/fs`, `std/io`, `std/os`, `std/bytes`, `std/strings`, `std/time`, `std/net`, `std/process`, `std/flag`, `std/sort` (`sort_generic[T]`), `std/encoding/json`, `std/encoding/csv`, `std/encoding/base64`, `std/encoding/binary`, `std/compress/flate`, `std/hash/sha256`, `std/hash/crc32`, `std/ffi`.
 - Key OS/CLI rules: process args come from `os.args(): list[str]` (e.g. `flag_set.parse(os.args()[1..])`; there is no global `argv`). Subprocess stdout capture is platform-explicit: Linux `os.capture_argv(exe, argv, max_bytes, timeout_ms)` vs Windows `os.capture_command_line(exe, cmdline, max_bytes, timeout_ms)` (both return `!os.Captured` with `stdout`/`exit_code`). Prefer `std/fs` over legacy `read_file`/`os_list_dir`.
 - Global builtins: `print`/`println`/`eprint`/`eprintln`, `itoa`, `parse_i64` (`option[i64]`), `bytes(str)`, `str_new(ptr, len)`, `push`, `extend`, `list_fill`, `assert(bool[, str])`, `panic(str)`, `exit(i64)`.
 - Unsafe native interfaces (`asm`, `extern`, `syscall`, `std/ffi.cstr`, `ptr`): see `docs/UNSAFE_FFI.md`.

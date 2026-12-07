@@ -162,7 +162,15 @@ def standard_sources(work: Path) -> list[tuple[str, Path, bytes]]:
     binary_spec.loader.exec_module(binary_module)
     binary_oracle = work / "binary_oracle.qi"
     binary_oracle.write_text(binary_module.oracle_program(), encoding="utf8")
+    flate_spec = importlib.util.spec_from_file_location("qi_flate_vectors", ROOT / "tests/stdlib/flate_run.py")
+    if flate_spec is None or flate_spec.loader is None:
+        raise VMError("Could not import DEFLATE test generator")
+    flate_module = importlib.util.module_from_spec(flate_spec)
+    flate_spec.loader.exec_module(flate_module)
+    flate_oracle = work / "flate_oracle.qi"
+    flate_oracle.write_text(flate_module.guest_program(), encoding="utf8")
     return [
+        ("flate_oracle", flate_oracle, b"QI_FLATE_VM_OK"),
         ("binary_oracle", binary_oracle, b"QI_BINARY_ORACLE_OK"),
         ("binary_errors", ROOT / "tests/stdlib/binary_errors.qi", b"QI_BINARY_ERRORS_OK"),
         ("features", ROOT / "tests/floats/features.qi", b"native floats OK"),

@@ -1,0 +1,345 @@
+# Raw RFC 1951 DEFLATE. No zlib/gzip wrapper or preset dictionary.
+import "std/encoding/binary"
+
+pub enum Error {
+    InvalidLimit
+    Truncated
+    InvalidBlock
+    InvalidTree
+    InvalidSymbol
+    InvalidDistance
+    LimitExceeded
+    TrailingData
+}
+pub fun (e: Error) message(): str {
+    ret match e {
+        Error.InvalidLimit => "negative DEFLATE output limit"
+        Error.Truncated => "truncated DEFLATE input"
+        Error.InvalidBlock => "invalid DEFLATE block"
+        Error.InvalidTree => "invalid DEFLATE Huffman tree"
+        Error.InvalidSymbol => "invalid DEFLATE symbol"
+        Error.InvalidDistance => "invalid DEFLATE back-reference"
+        Error.LimitExceeded => "DEFLATE output limit exceeded"
+        Error.TrailingData => "trailing bytes after DEFLATE stream"
+    }
+}
+pub type Decoded {
+    data: list[u8]
+    consumed: i64
+}
+type Bits {
+    data: slice[u8]
+    pos: i64
+    acc: i64
+    count: i64
+}
+fun take(b: Bits, n: i64): !i64 {
+    for b.count < n {
+        if b.pos >= b.data.len { err Error.Truncated }
+        b.acc |= i64(b.data[b.pos]) << b.count
+        b.pos += 1
+        b.count += 8
+    }
+    let value = b.acc & ((1 << n) - 1)
+    b.acc >>= n
+    b.count -= n
+    ret value
+}
+type Tree {
+    counts: list[i64]
+    symbols: list[i64]
+    max_len: i64
+}
+# Canonical codes grouped by length then symbol. Incomplete trees are
+# rejected except the single one-bit code (and an unused distance tree).
+fun tree(lengths: list[i64], single: bool, empty: bool): !Tree {
+    let counts = list_fill(16, 0)
+    let max_len = 0
+    for n in lengths {
+        if n < 0 || n > 15 { err Error.InvalidTree }
+        if n > 0 {
+            counts[n] += 1
+            if n > max_len { max_len = n }
+        }
+    }
+    let left = 1
+    let total = 0
+    let offsets = list_fill(16, 0)
+    for n in 1..16 {
+        left = left * 2 - counts[n]
+        if left < 0 { err Error.InvalidTree }
+        offsets[n] = total
+        total += counts[n]
+    }
+    if total == 0 {
+        if !empty { err Error.InvalidTree }
+    } else if left != 0 && !(single && total == 1 && max_len == 1) {
+        err Error.InvalidTree
+    }
+    let symbols = list_fill(total, 0)
+    for i in 0..lengths.len {
+        let n = lengths[i]
+        if n > 0 {
+            symbols[offsets[n]] = i
+            offsets[n] += 1
+        }
+    }
+    ret Tree { counts: counts, symbols: symbols, max_len: max_len }
+}
+fun symbol(b: Bits, t: Tree): !i64 {
+    let code = 0
+    let first = 0
+    let offset = 0
+    for n in 1..t.max_len + 1 {
+        code = (code << 1) | take(b, 1)?
+        let count = t.counts[n]
+        if code >= first && code - first < count {
+            ret t.symbols[offset + code - first]
+        }
+        offset += count
+        first = (first + count) << 1
+    }
+    err Error.InvalidSymbol
+}
+type Trees {
+    lit: Tree
+    dist: Tree
+}
+fun fixed_trees(): !Trees {
+    let lit = list_fill(288, 8)
+    for i in 144..256 { lit[i] = 9 }
+    for i in 256..280 { lit[i] = 7 }
+    ret Trees { lit: tree(lit, false, false)?, dist: tree(list_fill(32, 5), false, false)? }
+}
+fun dynamic_trees(b: Bits): !Trees {
+    let nl = take(b, 5)? + 257
+    let nd = take(b, 5)? + 1
+    let nc = take(b, 4)? + 4
+    if nl > 286 { err Error.InvalidTree }
+    let order: list[i64] = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15]
+    let cl = list_fill(19, 0)
+    for i in 0..nc { cl[order[i]] = take(b, 3)? }
+    let ct = tree(cl, false, false)?
+    let lengths: list[i64] = []
+    for lengths.len < nl + nd {
+        let s = symbol(b, ct)?
+        if s < 16 {
+            push(lengths, s)
+        } else {
+            let value = 0
+            let repeat = 0
+            if s == 16 {
+                if lengths.len == 0 { err Error.InvalidTree }
+                value = lengths[lengths.len - 1]
+                repeat = take(b, 2)? + 3
+            } else if s == 17 {
+                repeat = take(b, 3)? + 3
+            } else {
+                repeat = take(b, 7)? + 11
+            }
+            if repeat > nl + nd - lengths.len { err Error.InvalidTree }
+            for i in 0..repeat { push(lengths, value) }
+        }
+    }
+    if lengths[256] == 0 { err Error.InvalidTree }
+    let lit: list[i64] = []
+    let dist: list[i64] = []
+    for i in 0..nl { push(lit, lengths[i]) }
+    for i in nl..nl + nd { push(dist, lengths[i]) }
+    ret Trees { lit: tree(lit, true, false)?, dist: tree(dist, true, true)? }
+}
+type Lengths {
+    base: list[i64]
+    extra: list[i64]
+}
+fun length_table(): Lengths {
+    ret Lengths {
+        base: [3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258],
+        extra: [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0]
+    }
+}
+fun distance_extra(s: i64): i64 {
+    if s < 4 { ret 0 }
+    ret s / 2 - 1
+}
+fun distance_base(s: i64): i64 {
+    if s < 4 { ret s + 1 }
+    ret ((2 + (s & 1)) << distance_extra(s)) + 1
+}
+fun room(out: list[u8], n: i64, limit: i64): !void {
+    if n > limit - out.len { err Error.LimitExceeded }
+    ret
+}
+fun inflate_block(b: Bits, t: Trees, table: Lengths, out: list[u8], limit: i64): !void {
+    for true {
+        let s = symbol(b, t.lit)?
+        if s < 256 {
+            room(out, 1, limit)?
+            push(out, u8(s))
+        } else if s == 256 {
+            ret
+        } else {
+            if s > 285 { err Error.InvalidSymbol }
+            let idx = s - 257
+            let length = table.base[idx] + take(b, table.extra[idx])?
+            let ds = symbol(b, t.dist)?
+            if ds > 29 { err Error.InvalidSymbol }
+            let distance = distance_base(ds) + take(b, distance_extra(ds))?
+            if distance > out.len { err Error.InvalidDistance }
+            room(out, length, limit)?
+            for i in 0..length { push(out, out[out.len - distance]) }
+        }
+    }
+}
+fun stored_block(b: Bits, out: list[u8], limit: i64): !void {
+    b.acc = 0
+    b.count = 0
+    let n = take(b, 16)?
+    let inverse = take(b, 16)?
+    if (n ^ 65535) != inverse { err Error.InvalidBlock }
+    if n > b.data.len - b.pos { err Error.Truncated }
+    room(out, n, limit)?
+    for i in 0..n { push(out, b.data[b.pos + i]) }
+    b.pos += n
+    ret
+}
+# Decode one raw stream, returning the byte offset after its final block.
+# Any unused padding bits in the last consumed byte are ignored.
+pub fun decompress_prefix(data: slice[u8], max_output: i64): !Decoded {
+    if max_output < 0 { err Error.InvalidLimit }
+    let b = Bits { data: data, pos: 0, acc: 0, count: 0 }
+    let out: list[u8] = []
+    let table = length_table()
+    for true {
+        let final = take(b, 1)?
+        let kind = take(b, 2)?
+        if kind == 0 {
+            stored_block(b, out, max_output)?
+        } else if kind == 1 {
+            let t = fixed_trees()?
+            inflate_block(b, t, table, out, max_output)?
+        } else if kind == 2 {
+            let t = dynamic_trees(b)?
+            inflate_block(b, t, table, out, max_output)?
+        } else {
+            err Error.InvalidBlock
+        }
+        if final == 1 { ret Decoded { data: out, consumed: b.pos } }
+    }
+}
+pub fun decompress(data: slice[u8], max_output: i64): !list[u8] {
+    let result = decompress_prefix(data, max_output)?
+    if result.consumed != data.len { err Error.TrailingData }
+    ret result.data
+}
+type BitWriter {
+    data: list[u8]
+    acc: i64
+    count: i64
+}
+fun write_bits(w: BitWriter, value: i64, n: i64): void {
+    w.acc |= value << w.count
+    w.count += n
+    for w.count >= 8 {
+        push(w.data, u8(w.acc))
+        w.acc >>= 8
+        w.count -= 8
+    }
+}
+fun reverse_bits(value: i64, n: i64): i64 {
+    let result = 0
+    for i in 0..n { result = (result << 1) | ((value >> i) & 1) }
+    ret result
+}
+fun fixed_symbol(w: BitWriter, s: i64): void {
+    let code = 0
+    let n = 0
+    if s < 144 {
+        code = s + 48
+        n = 8
+    } else if s < 256 {
+        code = s - 144 + 400
+        n = 9
+    } else if s < 280 {
+        code = s - 256
+        n = 7
+    } else {
+        code = s - 280 + 192
+        n = 8
+    }
+    write_bits(w, reverse_bits(code, n), n)
+}
+fun write_match(w: BitWriter, table: Lengths, length: i64, distance: i64): void {
+    let idx = 28
+    for idx > 0 && table.base[idx] > length { idx -= 1 }
+    fixed_symbol(w, 257 + idx)
+    write_bits(w, length - table.base[idx], table.extra[idx])
+    let ds = 29
+    for ds > 0 && distance_base(ds) > distance { ds -= 1 }
+    write_bits(w, reverse_bits(ds, 5), 5)
+    write_bits(w, distance - distance_base(ds), distance_extra(ds))
+}
+fun hash3(data: slice[u8], pos: i64): i64 {
+    ret ((i64(data[pos]) * 251 + i64(data[pos + 1])) * 251 + i64(data[pos + 2])) & 65535
+}
+fun fixed_compress(data: slice[u8]): list[u8] {
+    let w = BitWriter { data: [], acc: 0, count: 0 }
+    write_bits(w, 3, 3)
+    let last = list_fill(65536, -1)
+    let table = length_table()
+    let pos = 0
+    for pos < data.len {
+        let length = 0
+        let distance = 0
+        if data.len - pos >= 3 {
+            let h = hash3(data, pos)
+            let candidate = last[h]
+            last[h] = pos
+            if candidate >= 0 && pos - candidate <= 32768 {
+                distance = pos - candidate
+                let max_len = data.len - pos
+                if max_len > 258 { max_len = 258 }
+                for length < max_len && data[candidate + length] == data[pos + length] {
+                    length += 1
+                }
+            }
+        }
+        if length >= 3 {
+            write_match(w, table, length, distance)
+            for i in 1..length {
+                if data.len - pos - i >= 3 { last[hash3(data, pos + i)] = pos + i }
+            }
+            pos += length
+        } else {
+            fixed_symbol(w, i64(data[pos]))
+            pos += 1
+        }
+    }
+    fixed_symbol(w, 256)
+    if w.count > 0 { push(w.data, u8(w.acc)) }
+    ret w.data
+}
+fun stored_compress(data: slice[u8]): list[u8] {
+    let out: list[u8] = []
+    let pos = 0
+    for true {
+        let n = data.len - pos
+        if n > 65535 { n = 65535 }
+        let final = n == data.len - pos
+        if final { push(out, u8(1)) } else { push(out, u8(0)) }
+        binary.append_u16_le(out, n) ?? panic("internal stored length")
+        binary.append_u16_le(out, n ^ 65535) ?? panic("internal stored complement")
+        for i in 0..n { push(out, data[pos + i]) }
+        pos += n
+        if final { ret out }
+    }
+}
+# Fixed Huffman + one-candidate greedy LZ77; fall back to stored blocks
+# when that would be smaller. Does not emit dynamic Huffman blocks.
+pub fun compress(data: slice[u8]): list[u8] {
+    let fixed = fixed_compress(data)
+    let blocks = data.len / 65535
+    if data.len % 65535 != 0 || blocks == 0 { blocks += 1 }
+    if fixed.len <= data.len || fixed.len - data.len <= blocks * 5 { ret fixed }
+    ret stored_compress(data)
+}

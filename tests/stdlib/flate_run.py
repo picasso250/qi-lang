@@ -1,0 +1,178 @@
+# Differential raw DEFLATE oracle using Python's zlib, no product dependency.
+from pathlib import Path
+import base64
+import random
+import subprocess
+import sys
+import tempfile
+import zlib
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from qi_runner import compiler_path
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def raw(data, level=6, strategy=zlib.Z_DEFAULT_STRATEGY):
+    c = zlib.compressobj(level, zlib.DEFLATED, -15, 8, strategy)
+    return c.compress(data) + c.flush()
+
+
+def corpus():
+    rng = random.Random(1951)
+    samples = [b"", b"a", bytes(range(256)), b"abc"*1000,
+               b"a"*100000, bytes(range(256))*300,
+               rng.randbytes(70000), (b"abcde"*15000)+rng.randbytes(4000)]
+    for i in range(48):
+        n = rng.randrange(0, 6000)
+        alphabet = rng.choice([2, 5, 16, 256])
+        samples.append(bytes(rng.randrange(alphabet) for _ in range(n)))
+    return samples
+
+
+def guest_program():
+    rng = random.Random(66)
+    vectors = [b"", b"abc", bytes(range(256)), b"abcde"*2000,
+               b"a"*70000, bytes(range(256))*140,
+               bytes(rng.randrange(16) for _ in range(2000))]
+    lines = ['import "std/compress/flate"', 'import "std/encoding/base64"',
+             'fun verify(encoded: str, expected: str): void {',
+             '    let data = base64.decode(encoded) ?? panic("input")',
+             '    let want = base64.decode(expected) ?? panic("expected")',
+             '    let out = flate.decompress(data[..], want.len) ?? panic("decode")',
+             '    assert(base64.encode(out) == expected)',
+             '    let packed = flate.compress(want[..])',
+             '    let back = flate.decompress(packed[..], want.len) ?? panic("roundtrip")',
+             '    assert(base64.encode(back) == expected)', '}',
+             'fun main(): void {']
+    for data in vectors:
+        # Generate compact fixtures for large inputs inside Qi, rather than
+        # embedding megabytes of base64 literals in a compiler test.
+        if len(data) > 10000:
+            continue
+        for level, strategy in [(0,zlib.Z_DEFAULT_STRATEGY),(6,zlib.Z_FIXED),(6,zlib.Z_DEFAULT_STRATEGY)]:
+            lines.append('    verify("' + base64.b64encode(raw(data,level,strategy)).decode() + '", "' + base64.b64encode(data).decode() + '")')
+    lines += ['    let large = list_fill(70000, u8(65))',
+              '    let zipped = flate.compress(large[..])',
+              '    assert(zipped.len < 1000)',
+              '    let again = flate.decompress(zipped[..], large.len) ?? panic("large")',
+              '    assert(again.len == large.len)',
+              '    for b in again { assert(b == u8(65)) }',
+              '    println("QI_FLATE_VM_OK")', '}']
+    return chr(10).join(lines) + chr(10)
+
+
+def main():
+    compiler = compiler_path()
+    host = "windows" if sys.platform.startswith("win") else "linux"
+    samples = corpus()
+    with tempfile.TemporaryDirectory(dir=ROOT / "build", ignore_cleanup_errors=True) as folder:
+        folder = Path(folder)
+        for target in ("windows", "linux"):
+            exe = folder / ("flate.exe" if target == "windows" else "flate")
+            r = subprocess.run([str(compiler), "build", "--target", target,
+                                "-o", str(exe), str(Path(__file__).with_name("flate_cli.qi"))],
+                               cwd=ROOT,capture_output=True,timeout=60)
+            assert r.returncode == 0, (r.stdout,r.stderr)
+            if target == host:
+                native = exe
+
+        def call(mode, data, limit=200000):
+            r = subprocess.run([str(native),mode,str(limit)],input=base64.b64encode(data),
+                               capture_output=True,timeout=30,cwd=ROOT)
+            assert r.returncode == 0, (mode,r.returncode,r.stdout,r.stderr)
+            return r.stdout.splitlines()
+
+        def decode(data, limit, mode="decode"):
+            result = call(mode,data,limit)
+            if result[0].startswith(b"ERR:"):
+                return result[0]
+            assert len(result)==2,result
+            return int(result[0]),base64.b64decode(result[1],validate=True)
+
+        kinds=set()
+        count=0
+        for data in samples:
+            packed=base64.b64decode(call("compress",data)[0],validate=True)
+            assert zlib.decompress(packed,-15)==data
+            assert len(packed) <= len(data) + 5*max(1,(len(data)+65534)//65535)
+            assert decode(packed,len(data)) == (len(packed),data)
+            for level,strategy in [(0,zlib.Z_DEFAULT_STRATEGY),(1,zlib.Z_DEFAULT_STRATEGY),
+                                   (6,zlib.Z_FIXED),(9,zlib.Z_DEFAULT_STRATEGY),
+                                   (6,zlib.Z_HUFFMAN_ONLY),(6,zlib.Z_RLE)]:
+                encoded=raw(data,level,strategy)
+                kinds.add((encoded[0]>>1)&3)
+                assert decode(encoded,len(data)) == (len(encoded),data), (len(data),level,strategy)
+                count+=1
+        assert kinds=={0,1,2},kinds
+        # Construct a legal fixed block with the maximum distance (32768).
+        # An initial stored block supplies the full history. The last block
+        # references its first three bytes.
+        def bits(fields):
+            value = 0
+            count = 0
+            for number, width in fields:
+                value |= number << count
+                count += width
+            return value.to_bytes((count+7)//8, "little")
+
+        def reverse(number,width):
+            return int(f"{number:0{width}b}"[::-1],2)
+
+        history = random.Random(32768).randbytes(32768)
+        fixed_tail = bits([(3,3),(reverse(1,7),7),(reverse(29,5),5),(8191,13),(0,7)])
+        stored = bytes([0])+len(history).to_bytes(2,"little")+(65535-len(history)).to_bytes(2,"little")+history
+        encoded = stored+fixed_tail
+        assert zlib.decompress(encoded,-15)==history+history[:3]
+        assert decode(encoded,len(history)+3)==(len(encoded),history+history[:3])
+
+        # Dynamic literal-only tree: EOB and 'A' have one-bit codes, no
+        # distance codes. Code-length alphabet {0:1,1:2,18:2}.
+        # Emit lengths [0]*65 + [1] + [0]*190 + [1,0].
+        fields=[(5,3),(0,5),(0,5),(14,4)]
+        order=[16,17,18,0,8,7,9,6,10,5,11,4,12,3,13,2,14,1]
+        for sym in order:
+            fields.append(({0:1,1:2,18:2}.get(sym,0),3))
+        fields += [(3,2),(54,7),(1,2),(3,2),(127,7),(3,2),(41,7),
+                   (1,2),(0,1),(0,1),(1,1)]
+        literal_only=bits(fields)
+        assert zlib.decompress(literal_only,-15)==b"A"
+        assert decode(literal_only,1)==(len(literal_only),b"A")
+        # Multi-block with dictionary carried over the sync-flush boundary.
+        obj=zlib.compressobj(6,zlib.DEFLATED,-15)
+        text=b"abc123"*5000
+        encoded=obj.compress(text)+obj.flush(zlib.Z_SYNC_FLUSH)+obj.compress(text)+obj.flush()
+        assert decode(encoded,len(text)*2)==(len(encoded),text*2)
+        assert decode(encoded+b"tail",len(text)*2,"prefix")== (len(encoded),text*2)
+        assert decode(encoded+b"tail",len(text)*2)==b"ERR:trailing bytes after DEFLATE stream",decode(encoded+b"tail",len(text)*2)
+        assert decode(encoded,len(text)*2-1)==b"ERR:DEFLATE output limit exceeded",decode(encoded,len(text)*2-1)
+        assert decode(encoded,-1)==b"ERR:negative DEFLATE output limit",decode(encoded,-1)
+        for data in [b"",b"x",b"abc"*40,bytes(range(256)),b"a"*70000]:
+            encoded=raw(data)
+            for cut in sorted(set([0,1,len(encoded)//2,len(encoded)-1])):
+                if cut<len(encoded):
+                    assert decode(encoded[:cut],len(data)).startswith(b"ERR:"),(data[:10],cut)
+        # Reserved BTYPE; incorrect LEN/NLEN; fixed length before any output;
+        # truncated dynamic header and oversubscribed code-length alphabet.
+        malformed=[bytes.fromhex(x) for x in ["07","010100000041","030200","05","05009200"]]
+        rng=random.Random(190)
+        for _ in range(100):
+            malformed.append(rng.randbytes(rng.randrange(0,30)))
+        for data in malformed:
+            ref=zlib.decompressobj(-15)
+            try:
+                out=ref.decompress(data,4097)
+            except zlib.error:
+                out=None
+            if out is None or not ref.eof or len(out)>4096:
+                assert decode(data,4096).startswith(b"ERR:"),data.hex()
+            elif not ref.unused_data:
+                assert decode(data,4096)==(len(data),out),data.hex()
+        print(f"PASS flate: {count} zlib streams (all block types), {len(samples)} Qi streams independently decoded, multi-block/prefix, limits and {len(malformed)} malformed/random inputs")
+        for name,data in [("repetitive",b"abc"*100000),("random",random.Random(1).randbytes(300000)),("source", (ROOT/"src/qi.qi").read_bytes())]:
+            packed=base64.b64decode(call("compress",data)[0],validate=True)
+            assert zlib.decompress(packed,-15)==data
+            print(f"  {name}: {len(data)} -> {len(packed)} bytes; zlib level 6: {len(raw(data))}")
+
+
+if __name__ == "__main__":
+    main()

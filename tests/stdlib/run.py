@@ -59,6 +59,10 @@ def main() -> None:
                                   cwd=ROOT, capture_output=True, text=True, timeout=180)
     assert binary_suite.returncode == 0, (binary_suite.stdout, binary_suite.stderr)
     print(binary_suite.stdout.strip())
+    flate_suite = subprocess.run([sys.executable, str(SRC.with_name('flate_run.py'))],
+                                 cwd=ROOT, capture_output=True, text=True, timeout=240)
+    assert flate_suite.returncode == 0, (flate_suite.stdout, flate_suite.stderr)
+    print(flate_suite.stdout.strip())
     checked = subprocess.run([sys.executable, str(Path(__file__).with_name('checked_run.py'))],
                              cwd=ROOT, capture_output=True, text=True, timeout=90)
     assert checked.returncode == 0, (checked.stdout, checked.stderr)

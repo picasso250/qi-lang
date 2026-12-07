@@ -84,6 +84,7 @@ Shipped under `std/` (resolved automatically next to `qi.exe`; override with `--
 | `std/sort` | Explicit generic in-place heapsort `sort_generic[T](xs, less)` + `sort_i64` / `sort_by` |
 | `std/encoding/{json,csv,base64}` | RFC 8259 JSON, RFC 4180 CSV, RFC 4648 Base64 |
 | `std/encoding/binary` | Fixed-width little/big-endian integer reads, writes and appends |
+| `std/compress/flate` | Raw DEFLATE, bounded decode, fixed Huffman/LZ77 encode |
 | `std/hash/{sha256,crc32}` | FIPS 180-4 SHA-256 (native SHA-NI dispatch + pure-Qi fallback) and CRC-32/ISO-HDLC |
 | `std/ffi` | Explicit `cstr(str)` NUL-terminated buffer boundary for synchronous C/Win32 calls |
 

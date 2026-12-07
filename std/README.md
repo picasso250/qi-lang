@@ -404,3 +404,22 @@ Unsigned widths reject negative and oversized values. i64 preserves all 64
 bits, including negative values (two's complement). Bounds are checked before
 any byte access and invalid put/append operations do not mutate the buffer.
 No implicit byte order, stream I/O, varints or native dependencies.
+
+## `std/compress/flate`
+
+Raw RFC 1951 DEFLATE (no zlib/gzip headers or preset dictionary).
+
+- `compress(data: slice[u8]): list[u8]`: fixed Huffman and a greedy,
+  one-candidate LZ77 search with a 32 KiB window; falls back to stored blocks
+  when smaller. No dynamic Huffman encoder, compression-level option or
+  streaming API.
+- `decompress(data: slice[u8], max_output: i64): !list[u8]`: accepts stored,
+  fixed and dynamic blocks; checks code trees, back-references, truncation,
+  and output limit. Rejects trailing bytes; ignores padding bits in the last
+  byte. Empty uncompressed data is valid; empty encoded input is not.
+- `decompress_prefix(data, max_output): !Decoded`: returns bytes and
+  `consumed` (whole compressed bytes, including the final padded byte), so
+  wrappers can locate their checksum/trailer. It does not authenticate data.
+
+Both directions are in-memory and pure Qi. Always choose a realistic output
+limit for untrusted compressed data; no wall-clock limit is implied.
