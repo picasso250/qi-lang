@@ -197,7 +197,15 @@ def standard_sources(work: Path) -> list[tuple[str, Path, bytes]]:
     tar_spec.loader.exec_module(tar_module)
     tar_oracle = work / "tar_oracle.qi"
     tar_oracle.write_text(tar_module.guest_program(), encoding="utf8")
+    path_spec = importlib.util.spec_from_file_location("qi_path_vectors", ROOT / "tests/stdlib/path_run.py")
+    if path_spec is None or path_spec.loader is None:
+        raise VMError("Could not import path test generator")
+    path_module = importlib.util.module_from_spec(path_spec)
+    path_spec.loader.exec_module(path_module)
+    path_oracle = work / "path_oracle.qi"
+    path_oracle.write_text(path_module.guest_program(), encoding="utf8")
     return [
+        ("path_oracle", path_oracle, b"QI_PATH_OK"),
         ("tar_oracle", tar_oracle, b"QI_TAR_VM_OK"),
         ("zip_oracle", zip_oracle, b"QI_ZIP_VM_OK"),
         ("bulk_extend", ROOT / "tests/extend/bulk.qi", b"QI_EXTEND_OK"),

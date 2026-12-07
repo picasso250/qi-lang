@@ -1,0 +1,149 @@
+# Native-target lexical paths. Both platforms emit slash separators.
+import "std/strings"
+
+pub enum Error {
+    InvalidPath
+    UnsupportedNamespace
+}
+pub fun (e: Error) message(): str {
+    ret match e {
+        Error.InvalidPath => "invalid lexical path"
+        Error.UnsupportedNamespace => "Windows device/extended path namespace is unsupported"
+    }
+}
+type Parts {
+    volume: str
+    rooted: bool
+    parts: list[str]
+}
+fun windows(): bool { ret host_os() == "windows" }
+fun letter(b: u8): bool {
+    ret (b >= 'A' && b <= 'Z') || (b >= 'a' && b <= 'z')
+}
+fun slashes(raw: str): !str {
+    let buf = bytes(raw)
+    for i in 0..buf.len {
+        if buf[i] == 0 { err Error.InvalidPath }
+        if windows() && buf[i] == 92 { buf[i] = u8(47) }
+    }
+    ret str_new(buf.data, buf.len)
+}
+# Parse root separately from components; never walk above a drive/share root.
+fun parse(raw: str): !Parts {
+    let s = slashes(raw)?
+    let p = Parts { volume: "", rooted: false, parts: [] }
+    let i = 0
+    if windows() {
+        if s.starts_with("//?/") || s.starts_with("//./") || s.starts_with("/??/") {
+            err Error.UnsupportedNamespace
+        }
+        if s.starts_with("//") {
+            let end = 2
+            for end < s.len && s[end] != 47 { end += 1 }
+            if end == 2 || end == s.len { err Error.InvalidPath }
+            let server = s[2..end]
+            let start = end + 1
+            end = start
+            for end < s.len && s[end] != 47 { end += 1 }
+            let share = s[start..end]
+            if share == "" || share == "." || share == ".." || server == "." || server == ".." || server.contains(":") || share.contains(":") { err Error.InvalidPath }
+            p.volume = s[..end]
+            p.rooted = true
+            i = end
+        } else if s.len >= 2 && s[1] == 58 {
+            if !letter(s[0]) { err Error.InvalidPath }
+            p.volume = s[..2]
+            i = 2
+        }
+    }
+    if i < s.len && s[i] == 47 { p.rooted = true }
+    for i < s.len {
+        for i < s.len && s[i] == 47 { i += 1 }
+        let start = i
+        for i < s.len && s[i] != 47 { i += 1 }
+        if i > start {
+            let part = s[start..i]
+            if windows() && part.contains(":") { err Error.InvalidPath }
+            push(p.parts, part)
+        }
+    }
+    ret p
+}
+fun add(p: Parts, part: str): void {
+    if part == "." { ret }
+    if part == ".." {
+        if p.parts.len > 0 && p.parts[p.parts.len - 1] != ".." {
+            p.parts.len = p.parts.len - 1
+        } else if !p.rooted { push(p.parts, part) }
+    } else { push(p.parts, part) }
+}
+fun normalized(p: Parts): Parts {
+    let out = Parts { volume: p.volume, rooted: p.rooted, parts: [] }
+    for part in p.parts { add(out, part) }
+    ret out
+}
+fun render(p: Parts): str {
+    let buf: list[u8] = []
+    extend(buf, p.volume)
+    if p.rooted { push(buf, u8(47)) }
+    for i in 0..p.parts.len {
+        if i != 0 { push(buf, u8(47)) }
+        extend(buf, p.parts[i])
+    }
+    if !p.rooted && p.volume == "" && p.parts.len == 0 { push(buf, u8(46)) }
+    ret str_new(buf.data, buf.len)
+}
+# Dot/dot-dot normalization is lexical, not symlink resolution.
+pub fun clean(raw: str): !str {
+    ret render(normalized(parse(raw)?))
+}
+# A rooted child replaces components; on Windows it inherits the parent's
+# volume if unspecified. A different explicit volume replaces the parent.
+pub fun join(base_path: str, child: str): !str {
+    let base = normalized(parse(base_path)?)
+    let next = parse(child)?
+    if next.rooted {
+        if next.volume == "" { next.volume = base.volume }
+        ret render(normalized(next))
+    }
+    if next.volume != "" {
+        if strings.lower_ascii(next.volume) != strings.lower_ascii(base.volume) {
+            ret render(normalized(next))
+        }
+        base.volume = next.volume
+    }
+    for part in next.parts { add(base, part) }
+    ret render(base)
+}
+# Fully qualified path; Windows root-relative and drive-relative are false.
+pub fun is_absolute(raw: str): !bool {
+    let p = parse(raw)?
+    ret p.rooted && (!windows() || p.volume != "")
+}
+# Parent of the cleaned path; a root is its own parent.
+pub fun dir(raw: str): !str {
+    let p = normalized(parse(raw)?)
+    if p.parts.len > 0 { p.parts.len = p.parts.len - 1 }
+    ret render(p)
+}
+# Final component of the cleaned path. Roots return their canonical root.
+pub fun base(raw: str): !str {
+    let p = normalized(parse(raw)?)
+    if p.parts.len == 0 { ret render(p) }
+    ret p.parts[p.parts.len - 1]
+}
+# Last suffix including the dot; leading-dot-only names have no suffix.
+pub fun ext(raw: str): !str {
+    let p = normalized(parse(raw)?)
+    if p.parts.len == 0 { ret "" }
+    let name = p.parts[p.parts.len - 1]
+    if name == ".." { ret "" }
+    let first = 0
+    for first < name.len && name[first] == 46 { first += 1 }
+    let i = name.len - 1
+    for i > first {
+        if name[i] == 46 { ret name[i..] }
+        i -= 1
+    }
+    ret ""
+}

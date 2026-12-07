@@ -520,3 +520,44 @@ fun main(): void {
   archive. Gzip output limit must include TAR headers and padding, and TAR
   output limit counts only payloads. Neither is a complete heap limit.
   Neither archive package guarantees names are safe to extract to disk.
+
+
+## `std/path`
+
+Lexical path operations for the executable's target OS; no filesystem access,
+working-directory lookup, or symlink resolution. All functions reject embedded
+NUL and return typed errors for malformed Windows roots or unsupported device
+and extended-length namespaces.
+
+```qi
+import "std/path"
+
+fun main(): void {
+    let p = path.join("data/cache", "../index.db") ?? panic("path")
+    assert(p == "data/index.db")
+    assert((path.dir(p) ?? panic("dir")) == "data")
+    assert((path.base(p) ?? panic("base")) == "index.db")
+    assert((path.ext(p) ?? panic("ext")) == ".db")
+    assert(!(path.is_absolute(p) ?? panic("absolute")))
+}
+```
+
+- `clean` removes redundant separators and dot segments. A relative path
+  preserves unresolved parent segments; a rooted path cannot ascend above its
+  root. Empty relative paths become "."; Windows bare drives remain "C:".
+- `join` cleans the combined path. An absolute child replaces its parent;
+  a Windows root-relative child inherits the parent's drive or UNC share,
+  and a different explicit drive replaces the parent. Same-drive relative
+  children append to the parent, comparing drive letters case-insensitively.
+- `dir`, `base`, and `ext` operate on the cleaned path. Roots are their own
+  parents and basenames. Extensions include the final dot; leading dots
+  alone are not extensions.
+- `is_absolute` means fully qualified: on Windows neither "C:foo" nor
+  "/foo" is absolute; "C:/foo" and "//server/share/foo" are absolute.
+- Windows accepts both slash forms, recognizes drive and UNC roots, and
+  emits forward slashes. POSIX treats backslash and colon as literal bytes,
+  collapses repeated leading slashes to one, and emits forward slashes.
+- This is not a filesystem filename validator or a containment/security
+  check. It does not handle reserved names, filesystem normalization,
+  case collisions, trailing Windows dots/spaces, or actual symlink targets.
+  Archive paths have separate strict validation in std/archive/names.
