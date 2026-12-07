@@ -1,0 +1,63 @@
+pub type Rect {
+    x: i64
+    y: i64
+    w: i64
+    h: i64
+}
+pub fun rect(x: i64, y: i64, w: i64, h: i64): Rect {
+    ret Rect { x: x, y: y, w: w, h: h }
+}
+pub fun (r: Rect) inset(n: i64): Rect {
+    ret rect(r.x + n, r.y + n, r.w - 2 * n, r.h - 2 * n)
+}
+pub fun (r: Rect) row(index: i64, count: i64, gap: i64): Rect {
+    assert(count > 0 && index >= 0 && index < count)
+    let span = r.w - (count - 1) * gap
+    let start = span * index / count
+    let end_at = span * (index + 1) / count
+    ret rect(r.x + start + index * gap, r.y, end_at - start, r.h)
+}
+pub fun (r: Rect) column(index: i64, count: i64, gap: i64): Rect {
+    assert(count > 0 && index >= 0 && index < count)
+    let span = r.h - (count - 1) * gap
+    let start = span * index / count
+    let end_at = span * (index + 1) / count
+    ret rect(r.x, r.y + start + index * gap, r.w, end_at - start)
+}
+pub fun (r: Rect) contains(x: i64, y: i64): bool {
+    ret r.w > 0 && r.h > 0 && x >= r.x && y >= r.y && x - r.x < r.w && y - r.y < r.h
+}
+pub fun rgb(r: i64, g: i64, b: i64): i64 {
+    ret r | (g << 8) | (b << 16)
+}
+pub type Theme {
+    background: i64
+    panel: i64
+    border: i64
+    ink: i64
+    muted: i64
+    accent: i64
+}
+pub fun dark(): Theme {
+    ret Theme { background: rgb(16, 24, 39), panel: rgb(27, 38, 56), border: rgb(42, 58, 81), ink: rgb(228, 235, 246), muted: rgb(161, 178, 202), accent: rgb(71, 201, 191) }
+}
+pub enum Error {
+    Native(str)
+}
+pub fun (e: Error) message(): str {
+    ret match e {
+        Error.Native(name) => "GUI native call failed: " + name
+    }
+}
+test "row and column preserve odd remainders and gaps" {
+    let r = rect(10, 20, 101, 51)
+    let a = r.row(0, 3, 2)
+    let b = r.row(1, 3, 2)
+    let c = r.row(2, 3, 2)
+    assert(a.x == 10 && a.x + a.w + 2 == b.x && b.x + b.w + 2 == c.x && c.x + c.w == 111)
+    let top = r.column(0, 2, 3)
+    let bottom = r.column(1, 2, 3)
+    assert(top.y + top.h + 3 == bottom.y && bottom.y + bottom.h == 71)
+    assert(r.contains(10, 20) && r.contains(110, 70) && !r.contains(111, 70))
+    assert(r.inset(2).w == 97)
+}

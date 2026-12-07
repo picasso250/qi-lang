@@ -1,0 +1,205 @@
+import "std/fs"
+import "std/os"
+import "std/strings"
+import "std/sort"
+import "std/encoding/json"
+
+pub type Metric {
+    name: str
+    amount: i64
+}
+pub type Window {
+    started: str
+    ended: str
+    seconds: i64
+    total: i64
+    unknown: i64
+    nvidia: i64
+    bridge: i64
+    pages: i64
+    apps: list[Metric]
+}
+type Scan {
+    rows: list[json.Value]
+    end_at: i64
+}
+fun field(v: json.Value, k: str): json.Value {
+    ret v.get(k) ?? json.Value.Null
+}
+fun number(v: json.Value, k: str): i64 {
+    ret field(v, k).as_i64() ?? 0
+}
+fun text(v: json.Value, k: str): str {
+    ret field(v, k).as_str() ?? ""
+}
+fun chunk(path: str, at: i64, n: i64): str {
+    let b = fs.read_at(path, at, n) ?? []
+    ret str_new(b.data, b.len)
+}
+fun seek_back(path: str, size: i64, marker: str): i64 {
+    let end_at = size
+    let floor = size - 16777216
+    if floor < 0 { floor = 0 }
+    for end_at > floor {
+        let start = end_at - 65536
+        if start < floor { start = floor }
+        let data = chunk(path, start, end_at - start)
+        let pos = data.find(marker) ?? -1
+        if pos >= 0 { ret start + pos + marker.len }
+        if start == floor { break }
+        end_at = start + marker.len - 1
+    }
+    ret -1
+}
+fun wanted(raw: str, filtered: bool): bool {
+    if !filtered { ret true }
+    let low = strings.lower_ascii(raw)
+    ret low.contains("nvtopps") || low.contains("weixin-ds-bridge")
+}
+fun rows(path: str, start: i64, filtered: bool): option[Scan] {
+    let result: list[json.Value] = []
+    let offset = start
+    let depth = 0
+    let quoted = false
+    let escaped = false
+    let carry = ""
+    let seen = false
+    for offset - start < 16777216 {
+        let data = chunk(path, offset, 65536)
+        if data.len == 0 { ret none }
+        let segment = -1
+        if depth > 0 { segment = 0 }
+        for i in 0..data.len {
+            let c = data[i]
+            if !seen {
+                if c != '[' { ret none }
+                seen = true
+                continue
+            }
+            if depth == 0 {
+                if c == ']' { ret some(Scan { rows: result, end_at: offset + i + 1 }) }
+                if c == '{' {
+                    depth = 1
+                    segment = i
+                }
+                continue
+            }
+            if quoted {
+                if escaped { escaped = false }
+                else if c == '\\' { escaped = true }
+                else if c == '"' { quoted = false }
+                continue
+            }
+            if c == '"' { quoted = true }
+            else if c == '{' || c == '[' { depth += 1 }
+            else if c == '}' || c == ']' {
+                depth -= 1
+                if depth == 0 {
+                    let raw = carry + data[segment..i + 1]
+                    if wanted(raw, filtered) {
+                        let value = json.parse(raw) ?? ret none
+                        push(result, value)
+                    }
+                    carry = ""
+                    segment = -1
+                }
+            }
+        }
+        if depth > 0 {
+            carry += data[segment..data.len]
+            if carry.len > 1048576 { ret none }
+        }
+        offset += data.len
+    }
+    ret none
+}
+pub fun read_window(path: str): option[Window] {
+    let stat = fs.stat(path) ?? ret none
+    let begin = chunk(path, 0, 4096)
+    let header_end = begin.find(",\"eventsLostBeforeStop\":") ?? ret none
+    let header = json.parse(begin[0..header_end] + "}") ?? ret none
+    let ws = seek_back(path, stat.size, ",\"writeStats\":{\"DiskCategories\":")
+    if ws < 0 { ret none }
+    let cats = rows(path, ws, false) ?? ret none
+    let next = chunk(path, cats.end_at, 64)
+    let marker = ",\"DiskPaths\":"
+    if !next.starts_with(marker) { ret none }
+    let paths = rows(path, cats.end_at + marker.len, true) ?? ret none
+    let total = 0
+    let unknown = 0
+    let nv = 0
+    let bridge = 0
+    let pages = -1
+    let sums: map[str, i64] = {}
+    for row in cats.rows {
+        if number(row, "Disk") != 1 { continue }
+        let n = number(row, "Bytes")
+        let name = text(row, "Process")
+        sums[name] = (sums[name] ?? 0) + n
+        total += n
+        if text(row, "Category") == "Unknown" { unknown += n }
+    }
+    for row in paths.rows {
+        if number(row, "Disk") != 1 { continue }
+        let p = strings.lower_ascii(text(row, "Path"))
+        let n = number(row, "Bytes")
+        if p.contains("nvtopps") { nv += n }
+        if p.contains("weixin-ds-bridge") && p.ends_with("state.json") { bridge += n }
+    }
+    let mem = seek_back(path, stat.size, ",\"memoryEvidence\":")
+    if mem >= 0 {
+        let tail = chunk(path, mem, 16384)
+        let end_at = tail.find(",\"notes\":") ?? -1
+        if end_at >= 0 {
+            match json.parse(tail[0..end_at]) {
+                ok(m) => {
+                    for row in (field(m, "Counters").as_array() ?? []) {
+                        if text(row, "Name") == "Memory pages written" { pages = field(row, "EstimatedPageBytes").as_i64() ?? -1 }
+                    }
+                }
+                err(_) => {}
+            }
+        }
+    }
+    let apps: list[Metric] = []
+    for name, amount in sums { push(apps, Metric { name: name, amount: amount }) }
+    sort.by[Metric](apps, fun(a: Metric, b: Metric): bool { ret a.amount > b.amount })
+    ret some(Window { started: text(header, "started"), ended: text(header, "ended"), seconds: i64(field(header, "seconds").as_f64() ?? 0.0), total: total, unknown: unknown, nvidia: nv, bridge: bridge, pages: pages, apps: apps })
+}
+pub fun root(): str {
+    ret (os.getenv("USERPROFILE") ?? "") + "\\projects\\resource-audit\\reports\\continuous"
+}
+pub fun load(cache: map[str, option[Window]]): list[Window] {
+    let dir = root()
+    let names = fs.list_names(dir) ?? []
+    sort.strs(names)
+    let out: list[Window] = []
+    let i = names.len - 1
+    let examined = 0
+    let keep: map[str, bool] = {}
+    for i >= 0 && out.len < 12 && examined < 16 {
+        let name = names[i]
+        i -= 1
+        if !name.starts_with("window-") { continue }
+        let p = dir + "\\" + name
+        if !fs.exists(p + "\\complete.marker") { continue }
+        examined += 1
+        keep[name] = true
+        let found: option[Window] = none
+        match cache[name] {
+            some(w) => found = w
+            none => {
+                found = read_window(p + "\\report.json")
+                cache[name] = found
+            }
+        }
+        match found {
+            some(w) => push(out, w)
+            none => {}
+        }
+    }
+    for name in cache.keys() {
+        if !keep.has(name) { cache.del(name) }
+    }
+    ret out
+}

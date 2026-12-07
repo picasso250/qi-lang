@@ -14,3 +14,5 @@ compiler-adjacent tools). Import them by relative path or vendor them.
 
 The early `lib/fs/` and `lib/os/` prototypes have been promoted to `std/fs` and
 `std/os` and removed.
+
+- `lib/gui/`: experimental native Windows immediate-mode GUI; DPI-aware, double-buffered GDI, layout and basic widgets. See its README.

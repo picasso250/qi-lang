@@ -1,0 +1,17 @@
+import "../../lib/gui"
+fun main(): void {
+    let state = [0, 0]
+    let frame = fun(ui: gui.UI): void {
+        if ui.tick { state[0] += 1 }
+        if ui.button(gui.rect(20, 20, 100, 30), "Click") { state[1] += 1 }
+        let color = if state[1] == 1 { gui.rgb(30, 220, 80) } else { gui.rgb(220, 30, 80) }
+        ui.fill(gui.rect(20, 70, 100, 30), color)
+        let tick_color = if state[0] >= 2 { gui.rgb(100, 90, 220) } else { gui.rgb(220, 90, 100) }
+        ui.fill(gui.rect(20, 110, 100, 30), tick_color)
+        ui.text(20, 150, "中😀", 20, 400, ui.theme.ink)
+    }
+    match gui.run("Qi GUI smoke", 320, 200, 200, gui.dark(), frame) {
+        ok(_) => println("GUI_CLOSED")
+        err(e) => panic(e.message())
+    }
+}
