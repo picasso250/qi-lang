@@ -1,5 +1,6 @@
 import "std/fs"
 import "std/os"
+import "std/time"
 import "std/hash/sha256"
 
 fun main(): void {
@@ -7,12 +8,12 @@ fun main(): void {
     if args.len != 3 { panic("usage <filename> <repetitions>") }
     let data = fs.read(args[1]) ?? panic("read failed")
     let n = parse_i64(args[2]) ?? panic("count not integer")
-    let start = os.unix_ms() ?? panic("clock failed")
+    let start = time.now_ms() ?? panic("clock failed")
     let out: list[u8] = []
     for i in 0..n {
         out = sha256.digest(view(data))
     }
-    let elapsed = (os.unix_ms() ?? panic("clock failed")) - start
+    let elapsed = (time.now_ms() ?? panic("clock failed")) - start
     let digits = "0123456789abcdef"
     let s: list[u8] = []
     for b in out {

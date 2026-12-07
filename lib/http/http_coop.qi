@@ -1,6 +1,7 @@
 # Single-threaded, nonblocking HTTP/1.1 service.
 # Same Request/Response and framing as serve(); no coroutine syntax/runtime changes.
 import "std/os"
+import "std/time"
 import "std/net"
 import "std/bytes"
 import "../netpoll"
@@ -76,9 +77,9 @@ fun coop_process(c: CoopClient, handler: fun(Request): Response): CoopClient {
     }
     # A synchronous handler blocks the event loop. Do not count its own
     # execution duration as client inactivity when processing resumes.
-    let started = os.unix_ms() ?? 0
+    let started = time.now_ms() ?? 0
     let answer = handler(request)
-    let ended = os.unix_ms() ?? started
+    let ended = time.now_ms() ?? started
     if ended > started { c.handler_pause_ms += ended - started }
     ret coop_reply(c, answer, request.method == "HEAD")
 }
@@ -184,7 +185,7 @@ pub fun serve_cooperative_with_tick(listener: net.TcpListener, expected: i64, ha
         let ready = netpoll.wait(watches, 100)?
         # Logical idle clock excludes time spent inside synchronous callbacks.
         # Without this, a long handler incorrectly times out all other sockets.
-        let now = os.unix_ms()? - handler_pause_total
+        let now = time.now_ms()? - handler_pause_total
         if ready[0].error { err netpoll.Error.InvalidFd }
         if ready[0].readable {
             for attempts in 0..32 {

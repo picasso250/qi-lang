@@ -39,7 +39,7 @@ pub fun capture_argv(executable: str, arguments: list[str], max_bytes: i64, time
         capture_write64_linux(pointers, i * 8, ptr(item.data))
     }
     # Last pointer is already zero-initialized.
-    let start = unix_ms()?
+    let start = clock_ms()?
     let fds = list_fill(8, u8(0))
     let pipe_result = syscall(22, fds.data)  # pipe(int fds[2])
     if pipe_result < 0 { err Error.Os(pipe_result) }
@@ -102,7 +102,7 @@ pub fun capture_argv(executable: str, arguments: list[str], max_bytes: i64, time
     let too_large = false
     let failure = 0
     for true {
-        let current = unix_ms() ?? start
+        let current = clock_ms() ?? start
         if current - start > timeout_ms {
             expired = true
             break
@@ -157,6 +157,3 @@ pub fun capture_argv(executable: str, arguments: list[str], max_bytes: i64, time
     if signal != 0 { code = 128 + signal }
     ret Captured { stdout: out, exit_code: code }
 }
-
-# Legacy target flag.
-pub fun build_target(): str { ret "linux" }

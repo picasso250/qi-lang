@@ -63,8 +63,9 @@ pub fun mkdir(path: str): !void {
     ret
 }
 
-# Milliseconds since the Unix epoch (UTC wall clock, not monotonic).
-pub fun unix_ms(): !i64 {
+# Internal wall-clock helper for Linux capture timeout.
+# Public clock callers should use std/time.now_ms().
+fun clock_ms(): !i64 {
     let value = __os_unix_ms()
     if value < 0 { err Error.Os(value) }
     ret value

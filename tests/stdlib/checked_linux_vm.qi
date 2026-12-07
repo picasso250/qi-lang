@@ -5,7 +5,7 @@ fun main(): void {
         ok(data) => assert(data.len > 1024, "read actual ELF from initramfs")
         err(_) => panic("read /test failed")
     }
-    match fs.list_dir("/") {
+    match fs.list_names("/") {
         ok(entries) => assert(entries.len >= 3, "list root")
         err(_) => panic("list root failed")
     }
@@ -18,7 +18,7 @@ fun main(): void {
             }
         }
     }
-    match fs.list_dir("/qi-fs-absent") {
+    match fs.list_names("/qi-fs-absent") {
         ok(_) => panic("missing dir should fail")
         err(e) => {
             match e.as(fs.Error) {
@@ -27,7 +27,7 @@ fun main(): void {
             }
         }
     }
-    match fs.list_dir("/test") {
+    match fs.list_names("/test") {
         ok(_) => panic("file should not be directory")
         err(e) => {
             match e.as(fs.Error) {

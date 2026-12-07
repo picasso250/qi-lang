@@ -39,10 +39,10 @@ def main() -> None:
     with tempfile.TemporaryDirectory(prefix='qi-m9-', ignore_cleanup_errors=True) as td:
         work = Path(td)
         probe = write(work/'main.qi', '''import "std/os"
-fun main(): void { println(os.build_target()) }
+fun main(): void { println(os.platform()) }
 ''')
         # Independently of cwd and any shadowing ./std, use compiler std root.
-        write(work/'std/os/os.qi', 'pub fun build_target(): str { ret "SHADOW" }\n')
+        write(work/'std/os/os.qi', 'pub fun platform(): str { ret "SHADOW" }\n')
         for target in ('windows', 'linux'):
             qi('check', '--target', target, str(probe), cwd=work)
             suffix = '.exe' if target == 'windows' else ''

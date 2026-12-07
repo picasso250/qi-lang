@@ -58,9 +58,10 @@ pub fun read(path: str): !list[u8] {
     ret raw
 }
 
+# Return entry names (not joined paths) inside a directory.
 # Empty directories are successful empty lists; OS failures are errors.
-pub fun list_dir(path: str): !list[str] {
-    let raw = __fs_list_dir_checked(path)
+pub fun list_names(dir: str): !list[str] {
+    let raw = __fs_list_dir_checked(dir)
     if raw.len < 0 { err from_os_error(raw.len) }
     ret raw
 }
@@ -81,11 +82,11 @@ pub type Stat {
     is_file: bool
 }
 
-# Read up to limit bytes at byte offset; EOF returns an empty list.
+# Read up to max_bytes bytes at byte offset; EOF returns an empty list.
 # No persistent descriptor, and no promise of a snapshot of a changing file.
-pub fun read_at(path: str, offset: i64, limit: i64): !list[u8] {
-    if offset < 0 || limit < 0 || limit > 2147483647 || offset > 9223372036854775807 - limit { err Error.InvalidRange }
-    ret platform_read_at(path, offset, limit)
+pub fun read_at(path: str, offset: i64, max_bytes: i64): !list[u8] {
+    if offset < 0 || max_bytes < 0 || max_bytes > 2147483647 || offset > 9223372036854775807 - max_bytes { err Error.InvalidRange }
+    ret platform_read_at(path, offset, max_bytes)
 }
 
 # Append all bytes, creating a missing file. Never truncate existing content.

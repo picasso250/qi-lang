@@ -2,6 +2,7 @@
 # No command shell, stdout capture, parallel jobs or process-tree cancellation.
 import "std/os"
 import "std/process"
+import "std/time"
 
 fun main(): void {
     let args = os.args()
@@ -14,7 +15,7 @@ fun main(): void {
     let child_args: list[str] = []
     for i in 3..args.len { push(child_args, args[i]) }
 
-    let started = os.unix_ms() ?? panic("clock failed")
+    let started = time.now_ms() ?? panic("clock failed")
     let child = process.spawn(args[2], child_args) ?? panic("spawn failed")
     let timed_out = false
     for true {
@@ -26,13 +27,13 @@ fun main(): void {
                     println("QI_JOB_RESULT timeout=1 exit=" + itoa(code))
                     exit(124)
                 }
-                let elapsed = (os.unix_ms() ?? started) - started
+                let elapsed = (time.now_ms() ?? started) - started
                 println("QI_JOB_RESULT timeout=0 exit=" + itoa(code) + " elapsed_ms=" + itoa(elapsed))
                 exit(code)
             }
             none => {}
         }
-        let elapsed = (os.unix_ms() ?? started) - started
+        let elapsed = (time.now_ms() ?? started) - started
         if !timed_out && elapsed >= timeout {
             timed_out = true
             child.kill() ?? panic("kill failed")

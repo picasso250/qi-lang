@@ -1,5 +1,6 @@
 import "std/fs"
 import "std/os"
+import "std/time"
 
 fun main(): void {
     let dir = "build"
@@ -17,7 +18,7 @@ fun main(): void {
     assert((fs.append(a, view("")) ?? panic("empty append")) == 0)
     let info = fs.stat(a) ?? panic("stat")
     assert(info.size == 6 && info.is_file && !info.is_dir)
-    let now = os.unix_ms() ?? panic("clock")
+    let now = time.now_ms() ?? panic("clock")
     assert(info.modified_ms > 0 && info.modified_ms <= now + 2000 && info.modified_ms >= now - 60000)
     let whole = fs.read_at(a, 0, 32) ?? panic("whole")
     assert(str_new(whole.data, whole.len) == "abcdef")

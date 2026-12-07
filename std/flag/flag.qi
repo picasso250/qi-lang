@@ -11,12 +11,6 @@
 #   -verbose     --verbose                 bool flags never consume a value
 #   --                                     end of options; the rest is positional
 
-enum Kind {
-    Bool
-    Int
-    Str
-}
-
 pub enum Error {
     UnknownFlag(str)
     MissingValue(str)
@@ -36,7 +30,7 @@ pub fun (e: Error) message(): str {
 }
 
 pub type FlagSet {
-    kinds: map[str, Kind]
+    kinds: map[str, str]
     defs: map[str, str]
     values: map[str, str]
     help: map[str, str]
@@ -49,17 +43,9 @@ pub fun new_set(): FlagSet {
     ret FlagSet { kinds: {}, defs: {}, values: {}, help: {}, order: [], dups: [], pos: [] }
 }
 
-fun kind_name(k: Kind): str {
-    ret match k {
-        Kind.Bool => "bool"
-        Kind.Int => "i64"
-        Kind.Str => "str"
-    }
-}
-
 # A name registered twice is remembered and reported by parse(); the last
 # definition wins for the value type, so the error is not silently ignored.
-fun (f: FlagSet) register(name: str, kind: Kind, def: str, help: str): void {
+fun (f: FlagSet) register(name: str, kind: str, def: str, help: str): void {
     if f.kinds.has(name) {
         push(f.dups, name)
     } else {
@@ -73,18 +59,18 @@ fun (f: FlagSet) register(name: str, kind: Kind, def: str, help: str): void {
 
 pub fun (f: FlagSet) bool(name: str, def: bool, help: str): void {
     if def {
-        f.register(name, Kind.Bool, "true", help)
+        f.register(name, "bool", "true", help)
     } else {
-        f.register(name, Kind.Bool, "false", help)
+        f.register(name, "bool", "false", help)
     }
 }
 
 pub fun (f: FlagSet) i64(name: str, def: i64, help: str): void {
-    f.register(name, Kind.Int, itoa(def), help)
+    f.register(name, "i64", itoa(def), help)
 }
 
-pub fun (f: FlagSet) string(name: str, def: str, help: str): void {
-    f.register(name, Kind.Str, def, help)
+pub fun (f: FlagSet) str(name: str, def: str, help: str): void {
+    f.register(name, "str", def, help)
 }
 
 fun is_bool_text(text: str): bool {
@@ -93,14 +79,14 @@ fun is_bool_text(text: str): bool {
 
 # Values are stored canonically: bool as "true"/"false", i64 as decimal text,
 # str verbatim. The raw user text is kept only for error messages.
-fun (f: FlagSet) assign(name: str, kind: Kind, text: str): !void {
-    if kind == Kind.Int {
+fun (f: FlagSet) assign(name: str, kind: str, text: str): !void {
+    if kind == "i64" {
         match parse_i64(text) {
             some(_) => {}
             none => err Error.InvalidValue { flag: name, value: text, want: "i64" }
         }
         f.values.set(name, text)
-    } else if kind == Kind.Bool {
+    } else if kind == "bool" {
         if !is_bool_text(text) {
             err Error.InvalidValue { flag: name, value: text, want: "bool" }
         }
@@ -183,7 +169,7 @@ pub fun (f: FlagSet) parse(items: view[str]): !void {
         match f.kinds.get(name) {
             none => err Error.UnknownFlag(name)
             some(k) => {
-                if k == Kind.Bool {
+                if k == "bool" {
                     if has_inline {
                         f.assign(name, k, inline)?
                     } else {
@@ -224,11 +210,11 @@ pub fun (f: FlagSet) parse_or_exit(prog: str, items: view[str]): void {
 
 # A wrong name or a wrong getter is a programming error, not user input, so it
 # panics with the fully qualified reason instead of returning an option.
-fun (f: FlagSet) text_of(name: str, want: Kind): str {
+fun (f: FlagSet) text_of(name: str, want: str): str {
     match f.kinds.get(name) {
         some(k) => {
             if k != want {
-                panic(f"flag \"{name}\" is a {kind_name(k)} flag, not a {kind_name(want)} flag")
+                panic(f"flag \"{name}\" is a {k} flag, not a {want} flag")
             }
         }
         none => panic(f"flag \"{name}\" is not defined")
@@ -237,22 +223,20 @@ fun (f: FlagSet) text_of(name: str, want: Kind): str {
 }
 
 pub fun (f: FlagSet) get_bool(name: str): bool {
-    ret f.text_of(name, Kind.Bool) == "true"
+    ret f.text_of(name, "bool") == "true"
 }
 
 pub fun (f: FlagSet) get_i64(name: str): i64 {
-    ret parse_i64(f.text_of(name, Kind.Int)) ?? panic(f"flag \"{name}\" does not hold an integer")
+    ret parse_i64(f.text_of(name, "i64")) ?? panic(f"flag \"{name}\" does not hold an integer")
 }
 
 pub fun (f: FlagSet) get_str(name: str): str {
-    ret f.text_of(name, Kind.Str)
+    ret f.text_of(name, "str")
 }
 
 pub fun (f: FlagSet) args(): list[str] {
     let out: list[str] = []
-    for a in f.pos {
-        push(out, a)
-    }
+    extend(out, view(f.pos))
     ret out
 }
 
@@ -264,22 +248,22 @@ pub fun (f: FlagSet) usage(prog: str): str {
     }
     out += "\nOptions:\n"
     for name in f.order {
-        let kind = f.kinds.get(name) ?? Kind.Str
+        let kind = f.kinds.get(name) ?? "str"
         out += "  -" + name
-        if kind == Kind.Int {
+        if kind == "i64" {
             out += " <i64>"
-        } else if kind == Kind.Str {
+        } else if kind == "str" {
             out += " <str>"
         }
         out += "\n"
         let line = f.help.get(name) ?? ""
         let def = f.defs.get(name) ?? ""
         let shown = ""
-        if kind == Kind.Bool {
+        if kind == "bool" {
             if def == "true" {
                 shown = "(default true)"
             }
-        } else if kind == Kind.Int {
+        } else if kind == "i64" {
             if def != "0" {
                 shown = "(default " + def + ")"
             }

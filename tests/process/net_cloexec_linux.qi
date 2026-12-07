@@ -2,6 +2,7 @@
 import "std/net"
 import "std/os"
 import "std/process"
+import "std/time"
 
 fun require_cloexec(fd: i64): void {
     let flags = syscall(72, fd, 1)
@@ -30,7 +31,7 @@ fun main(): void {
     require_cloexec(server.fd)
 
     let child = process.spawn("/fdprobe", [itoa(listener.fd), itoa(client.fd), itoa(server.fd)]) ?? panic("spawn fd probe")
-    let start = os.unix_ms() ?? panic("clock")
+    let start = time.now_ms() ?? panic("clock")
     for true {
         let result = child.try_wait() ?? panic("wait")
         match result {
@@ -41,7 +42,7 @@ fun main(): void {
             }
             none => {}
         }
-        assert((os.unix_ms() ?? panic("clock")) - start < 3000, "fd probe timeout")
+        assert((time.now_ms() ?? panic("clock")) - start < 3000, "fd probe timeout")
         os.sleep_ms(10) ?? panic("sleep")
     }
     server.close() ?? panic("close server")

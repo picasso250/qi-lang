@@ -34,15 +34,15 @@ fun main(): void {
             }
         }
     }
-    match fs.list_dir(subdir) {
+    match fs.list_names(subdir) {
         ok(entries) => assert(entries.len == 0, "empty dir success"),
         err(_) => panic("empty dir reported error")
     }
-    match fs.list_dir(root) {
+    match fs.list_names(root) {
         ok(entries) => assert(entries.len >= 3, "directory items"),
         err(_) => panic("directory list failed")
     }
-    match fs.list_dir(missing) {
+    match fs.list_names(missing) {
         ok(_) => panic("missing dir became success"),
         err(e) => {
             match e.as (fs.Error) {
@@ -68,7 +68,7 @@ fun main(): void {
             }
         }
     }
-    match fs.list_dir("") {
+    match fs.list_names("") {
         ok(_) => panic("empty directory path became success")
         err(e) => {
             match e.as (fs.Error) {

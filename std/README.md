@@ -5,7 +5,7 @@
 `import "std/encoding/json"` load ordinary Qi packages from `std/` next to the
 compiler installation root (`build/qi.exe` -> `../std/`).
 These APIs remain experimental. M9.3 introduces checked `fs.read` and
-`fs.list_dir` on both targets without changing frozen Stage 1.
+`fs.list_names` on both targets without changing frozen Stage 1.
 
 The `std/` namespace is reserved: it never resolves to a project's own
 `./std` folder. Use `--std-root PATH` to select a custom standard-library root.
@@ -62,7 +62,7 @@ TCP adapter after closing the underlying stream. No concurrency guarantees.
 from UTF-8 to UTF-16. These are path-based, synchronous operations, not an open
 handle API. Metadata does not guarantee unchanged content. `read_at` opens the
 path anew and provides no snapshot of concurrent changes. Concurrent append
-calls may interleave. `list_dir` returns entry names, not full paths.
+calls may interleave. `list_names` returns entry names, not full paths.
 
 ## `std/strings` and `std/time`
 
@@ -115,13 +115,12 @@ are linked only if called, preserving the frozen Stage 1 and compiler fixed poin
 
 | API | Result | Notes |
 | --- | --- | --- |
-| `platform()` | `str` | `windows` or `linux`; old `build_target()` is deprecated |
+| `platform()` | `str` | `windows` or `linux` |
 | `args()` / `pid()` | `list[str]` / `i64` | `args()` returns a fresh mutable list snapshot; no language-level `argv` global |
 | `getenv(name)` | `option[str]` | Returns some("") if OS exposes an empty value |
 | `cwd()` | `!str` | Current working directory |
 | `chdir(path)` | `!void` | Changes current process working directory |
 | `mkdir(path)` | `!void` | One directory; parents must exist |
-| `unix_ms()` | `!i64` | Wall-clock milliseconds since 1970-01-01 UTC |
 | `sleep_ms(ms)` | `!void` | Negative milliseconds are an error |
 | `read_stdin_into(buf)` | `!i64` | Reads at most `buf.len`; zero means EOF |
 | `read_stdin_all()` | `!list[u8]` | Unbounded whole input; avoid for large streams |
@@ -136,7 +135,7 @@ filesystem work. `os.args()` returns a separately allocated list; changing its
 contents does not alter later calls or the runtime's saved process arguments.
 `argv` is now an ordinary identifier (no implicit global); users may name
 local variables or function parameters `argv` without special behavior.
-`os.build_target()` is deprecated but remains for M9 compatibility.
+Wall-clock timestamps live in `std/time.now_ms()`.
 The raw `host_os`, `os_pid`, `os_is_dir`, `os_remove`, `os_list_dir`, and
 `os_run` compiler primitives are retained for frozen Stage 1 and legacy
 programs; new application code should use `os` / `fs` wrappers. This is
@@ -195,7 +194,7 @@ fun main(): void {
     let flags = flag.new_set()
     flags.bool("verbose", false, "verbose output")
     flags.i64("port", 8080, "listening port")
-    flags.string("output", "out.txt", "output file")
+    flags.str("output", "out.txt", "output file")
     flags.parse_or_exit("app", cli_args[1..])
     println(itoa(flags.get_i64("port")))
     println(itoa(flags.args().len))
@@ -359,20 +358,15 @@ documents parsed by Qi and Python in both directions, 149 byte-level fuzz cases,
 
 ## `std/sort`: in-place heapsort
 
-Use `sort.sort_generic[i64](xs, less)` with explicit type arguments and a
-`fun(i64, i64): i64` comparator; `str` and other supported element types use
-the same API. `less(a, b)` returns any nonzero value if `a` precedes `b`, and
-zero otherwise, and must define a strict weak order (including transitive
-equivalence). The sort mutates the list, is unstable, takes O(n log n) worst
-case time and O(1) auxiliary space, and the algorithm allocates no scratch
-list. Comparators can have their own side effects or allocations. Strings
-need an explicit comparator; Qi does not provide `<` for `str`.
+Use `sort.by[T](xs, less)` with explicit type arguments and a `fun(T, T): bool`
+comparator (`less(a, b)` returns `true` iff `a` strictly precedes `b`, and must
+define a strict weak order). Convenience helpers `sort.i64s(xs)` and
+`sort.strs(xs)` cover ascending `i64` and bytewise `str` lists. The sort
+mutates the list, is unstable, takes O(n log n) worst case time and O(1)
+auxiliary space, and allocates no scratch list.
 
-`sort.sort_i64(xs)` and `sort.sort_by(xs, less)` remain i64-only compatibility
-entry points. Use `sort_generic[T]` for new comparator-based calls; explicit
-type arguments are required because Qi has neither overloading nor inference.
 Caller-defined structs and structs imported from a third package can be
-sorted with `sort.sort_generic[Record](rows, record_less)`: type arguments
+sorted with `sort.by[Record](rows, record_less)`: type arguments
 resolve in the caller's scope even when the library defines a same-named type.
 See `tests/generics/cross_scope` for cross-package examples.
 

@@ -1,45 +1,28 @@
 # std/sort: in-place ordering for list[T].
 #
-# sort_generic[T] uses a caller-supplied comparator; sort_i64 and sort_by
-# remain available for existing i64 callers. All mutate the original list.
+# All functions sort the original list in place using iterative heapsort:
+#   * Worst case is O(n log n) with O(1) extra space and zero recursion.
+#   * Heapsort is not stable: equal-key elements may change relative order.
 #
-# Why heapsort:
-#   * Worst case is O(n log n), not just the average case. Quicksort is shorter
-#     to write, but on adversarial input (already sorted, reverse sorted, all
-#     equal) it degrades to O(n^2) and O(n) recursion depth. A library sorts
-#     whatever it is handed, so it should not depend on the input being kind.
-#   * It is iterative. There is no recursion, so no input can grow the native
-#     stack: a list of a million elements uses the same frames as a list of
-#     ten. Merge sort would need either O(n) scratch space or log n frames.
-#   * It needs no scratch list, only a few i64 locals, so sorting is allocation
-#     free within the algorithm; the comparator may allocate or fail.
-#   * Heapsort is not stable: equal-key records may change relative order.
-#
-# Comparator contract for `sort_generic` and `sort_by`: `less(a, b)` returns
-# a non-zero i64 when `a` comes before `b`, and 0 otherwise. It must describe
-# a strict weak order (including transitive equivalence). An inconsistent
-# comparator can return any
-# permutation, but the loops stay bounded, so it cannot read out of bounds or
-# spin forever.
+# Comparator contract for `by[T]`: `less(a, b)` returns true when `a` comes
+# strictly before `b`, and false otherwise. It must describe a strict weak
+# order. An inconsistent comparator can produce any permutation, but loops stay
+# bounded so it cannot read out of bounds or spin forever.
+
+import "std/strings"
 
 # In-place ascending sort of i64 values.
-pub fun sort_i64(xs: list[i64]): void {
-    sort_by(xs, fun(a: i64, b: i64): i64 {
-        if a < b {
-            ret 1
-        }
-        ret 0
-    })
+pub fun i64s(xs: list[i64]): void {
+    by[i64](xs, fun(a: i64, b: i64): bool { ret a < b })
 }
 
-# In-place sort using a caller-supplied comparator. Equal elements may end up
-# in any relative order; see the note on stability above.
-pub fun sort_by(xs: list[i64], less: fun(i64, i64): i64): void {
-    sort_generic[i64](xs, less)
+# In-place ascending bytewise lexicographic sort of str values.
+pub fun strs(xs: list[str]): void {
+    by[str](xs, fun(a: str, b: str): bool { ret strings.compare(a, b) < 0 })
 }
 
 # Generic in-place heapsort. Type arguments are explicit.
-pub fun sort_generic[T](xs: list[T], less: fun(T, T): i64): void {
+pub fun by[T](xs: list[T], less: fun(T, T): bool): void {
     let n = xs.len
     if n < 2 {
         ret
@@ -65,10 +48,10 @@ pub fun sort_generic[T](xs: list[T], less: fun(T, T): i64): void {
             if child >= size {
                 break
             }
-            if child + 1 < size && less(xs[child], xs[child + 1]) != 0 {
+            if child + 1 < size && less(xs[child], xs[child + 1]) {
                 child += 1
             }
-            if less(xs[pos], xs[child]) == 0 {
+            if !less(xs[pos], xs[child]) {
                 break
             }
             let tmp = xs[pos]

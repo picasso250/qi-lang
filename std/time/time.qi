@@ -1,22 +1,26 @@
 # UTC Unix milliseconds and an intentionally bounded RFC3339 profile.
 # Proleptic Gregorian years 0001..9999; no leap seconds, named zones or DST.
 # Parse numeric offsets to UTC; discard sub-millisecond fractional precision.
-import "std/os"
 
 pub enum Error {
     InvalidTimestamp
     OutOfRange
+    Os(i64)
 }
 
 pub fun (e: Error) message(): str {
     ret match e {
         Error.InvalidTimestamp => "invalid RFC3339 timestamp"
         Error.OutOfRange => "timestamp outside supported Gregorian years 0001..9999"
+        Error.Os(code) => "OS clock error " + itoa(code)
     }
 }
 
+# Milliseconds since the Unix epoch (UTC wall clock, not monotonic).
 pub fun now_ms(): !i64 {
-    ret os.unix_ms()
+    let value = __os_unix_ms()
+    if value < 0 { err Error.Os(value) }
+    ret value
 }
 
 fun leap(year: i64): bool {

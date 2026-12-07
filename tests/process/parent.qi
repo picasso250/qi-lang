@@ -1,15 +1,16 @@
 import "std/os"
 import "std/process"
+import "std/time"
 
 fun wait_complete(child: process.Child, timeout: i64): i64 {
-    let start = os.unix_ms() ?? panic("clock")
+    let start = time.now_ms() ?? panic("clock")
     for true {
         let observed = child.try_wait() ?? panic("process wait failed")
         match observed {
             some(code) => ret code
             none => {}
         }
-        let now = os.unix_ms() ?? panic("clock")
+        let now = time.now_ms() ?? panic("clock")
         assert(now - start < timeout, "process wait timeout")
         os.sleep_ms(10) ?? panic("sleep")
     }

@@ -1,6 +1,4 @@
 # Native Win64 subprocess stdout capture, no shell helper.
-# Keep the legacy M9 platform API for source compatibility.
-pub fun build_target(): str { ret "windows" }
 
 # Windows exposes the native application path + raw command-line string.
 # Unlike Linux execve, Windows does NOT define universal argv parsing.

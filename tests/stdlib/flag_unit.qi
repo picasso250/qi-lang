@@ -5,7 +5,7 @@ fun new_cli(): flag.FlagSet {
     let f = flag.new_set()
     f.bool("verbose", false, "verbose output")
     f.i64("port", 8080, "listening port")
-    f.string("output", "out.txt", "output file")
+    f.str("output", "out.txt", "output file")
     ret f
 }
 
@@ -173,7 +173,7 @@ test "bad syntax" {
 test "duplicate definition" {
     let f = flag.new_set()
     f.i64("port", 1, "listening port")
-    f.string("port", "2", "listening port")
+    f.str("port", "2", "listening port")
     assert(msg_of(f, ["--port=3"][..]) == "flag \"port\" is defined more than once", "duplicate report")
 }
 
@@ -248,11 +248,11 @@ test "invalid definition names rejected" {
     let empty: list[str] = []
     for name in ["", "a=b", "-leading", "bad name", "bad	name"] {
         let f = flag.new_set()
-        f.string(name, "value", "invalid flag")
+        f.str(name, "value", "invalid flag")
         assert(msg_of(f, empty[..]) == "bad flag syntax \"" + name + "\"", "invalid flag name")
     }
     let f = flag.new_set()
-    f.string("file.path", "x", "dots remain valid")
+    f.str("file.path", "x", "dots remain valid")
     f.bool("dry-run", false, "hyphens remain valid")
     match f.parse(["--file.path=y", "--dry-run"][..]) {
         ok(_) => {},

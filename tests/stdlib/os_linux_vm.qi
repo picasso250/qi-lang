@@ -1,14 +1,15 @@
 import "std/os"
+import "std/time"
 
 fun main(): void {
     assert(os.platform() == "linux", "host")
     assert(os.pid() > 0, "pid")
     let start = os.cwd() ?? panic("cwd")
     assert(start.len > 0, "cwd nonempty")
-    let before = os.unix_ms() ?? panic("unix_ms")
+    let before = time.now_ms() ?? panic("unix_ms")
     assert(before > 1700000000000, "time")
     os.sleep_ms(30) ?? panic("sleep")
-    assert((os.unix_ms() ?? panic("second unix_ms")) >= before + 30, "sleep duration")
+    assert((time.now_ms() ?? panic("second unix_ms")) >= before + 30, "sleep duration")
     match os.getenv("QI_OS_UNLIKELY_MISSING_TEST") {
         none => {}
         some(_) => panic("unexpected environment variable")

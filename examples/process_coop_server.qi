@@ -1,6 +1,7 @@
 # Standalone proof: schedule a child process and keep accepting HTTP requests.
 # This is a manual per-connection state machine, NOT language async/await.
 import "std/os"
+import "std/time"
 import "std/net"
 import "std/bytes"
 import "std/process"
@@ -30,7 +31,7 @@ fun response(status: i64, reason: str, body: str): list[u8] {
 fun finish(c: Client, status: i64, reason: str, body: str): Client {
     c.output = response(status, reason, body)
     c.sent = 0
-    c.started = os.unix_ms() ?? c.started
+    c.started = time.now_ms() ?? c.started
     c.state = 2
     ret c
 }
@@ -60,7 +61,7 @@ fun enter_request(c: Client, executable: str): Client {
             err(e) => ret finish(c, 500, "Internal Server Error", "spawn failed\n")
         }
         c.child = some(child)
-        c.started = os.unix_ms() ?? c.started
+        c.started = time.now_ms() ?? c.started
         c.state = 1
         println("QI_PROCESS_SPAWNED")
         ret c
@@ -194,7 +195,7 @@ fun main(): void {
             })
         }
         let events = netpoll.wait(watches, 20) ?? panic("poll failed")
-        let now = os.unix_ms() ?? panic("clock failed")
+        let now = time.now_ms() ?? panic("clock failed")
         if events[0].readable {
             for attempts in 0..16 {
                 let offered = netpoll.try_accept(listener) ?? panic("accept failed")
@@ -256,7 +257,7 @@ fun main(): void {
         }
     }
     # Shutdown only: bounded drain of killed children, never abandon Child.
-    let deadline = (os.unix_ms() ?? panic("clock failed")) + 3000
+    let deadline = (time.now_ms() ?? panic("clock failed")) + 3000
     for orphans.len > 0 {
         let pending: list[process.Child] = []
         for orphan in orphans {
@@ -272,7 +273,7 @@ fun main(): void {
         }
         orphans = pending
         if orphans.len > 0 {
-            assert((os.unix_ms() ?? panic("clock failed")) < deadline, "child reap timeout")
+            assert((time.now_ms() ?? panic("clock failed")) < deadline, "child reap timeout")
             os.sleep_ms(10) ?? panic("shutdown sleep failed")
         }
     }

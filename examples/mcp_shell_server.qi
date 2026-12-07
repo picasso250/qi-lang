@@ -1,4 +1,5 @@
 import "std/os"
+import "std/time"
 import "std/net"
 import "std/encoding/json"
 import "../lib/http"
@@ -96,7 +97,7 @@ fun snapshot(job: Job): json.Value {
 }
 
 fun refresh(state: State): void {
-    let now = os.unix_ms() ?? 0
+    let now = time.now_ms() ?? 0
     for i in 0..state.jobs.len {
         let job = state.jobs[i]
         if job.finished { continue }
@@ -181,7 +182,7 @@ fun start_shell(id: json.Value, state: State, args: json.Value): http.Response {
         ok(value) => value
         err(e) => ret tool_failure(id, "failed to start PowerShell")
     }
-    let now = os.unix_ms() ?? 0
+    let now = time.now_ms() ?? 0
     let job = Job {
         id: job_id, child: child, started: now, timeout_ms: timeout,
         finished: false, interrupted: false, kill_requested: false, code: -1,
@@ -214,13 +215,13 @@ fun finish_jobs(state: State): void {
     for job in state.jobs {
         if !job.finished { job.child.kill() ?? eprintln("shutdown process kill failed") }
     }
-    let deadline = (os.unix_ms() ?? 0) + 3000
+    let deadline = (time.now_ms() ?? 0) + 3000
     for true {
         refresh(state)
         let pending = 0
         for job in state.jobs { if !job.finished { pending += 1 } }
         if pending == 0 { break }
-        if (os.unix_ms() ?? 0) > deadline { panic("shutdown children did not exit") }
+        if (time.now_ms() ?? 0) > deadline { panic("shutdown children did not exit") }
         os.sleep_ms(10) ?? panic("shutdown sleep failed")
     }
 }

@@ -39,8 +39,8 @@ def main() -> None:
         print('PASS qi doc std/net: self-contained root lookup, API-only, both targets, deterministic')
 
         sort = must_ok('doc', 'std/sort', cwd=other)
-        assert 'pub fun sort_generic[T](xs: list[T], less: fun(T, T): i64): void' in sort, sort
-        assert 'pub fun sort_by(xs: list[i64], less: fun(i64, i64): i64): void' in sort
+        assert 'pub fun by[T](xs: list[T], less: fun(T, T): bool): void' in sort, sort
+        assert 'pub fun i64s(xs: list[i64]): void' in sort and 'pub fun strs(xs: list[str]): void' in sort
         json = must_ok('doc', 'std/encoding/json', cwd=other)
         assert '    Array(list[Value])' in json and '    Object(map[str, Value])' in json
         assert 'pub fun parse(text: str): !Value' in json

@@ -2,7 +2,7 @@ import "std/fs"
 import "std/os"
 # M9.1 std imports and target-selected Qi platform implementation.
 fun main(): void {
-    assert(os.build_target() == host_os(), "target-selected source must match guest OS")
+    assert(os.platform() == host_os(), "target-selected source must match guest OS")
     assert(os.pid() > 0, "process ID")
     if host_os() == "linux" {
         assert(fs.is_dir("/"), "Linux root directory")

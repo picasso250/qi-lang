@@ -1,6 +1,7 @@
 # Single-threaded cooperative HTTP/1.1 proof of concept.
 # Nonblocking sockets + portable readiness. No async syntax, threads or GC changes.
 import "std/os"
+import "std/time"
 import "std/net"
 import "std/bytes"
 import "../lib/netpoll"
@@ -132,7 +133,7 @@ fun main(): void {
             })
         }
         let ready = netpoll.wait(watches, 100) ?? panic("poll failed")
-        let now = os.unix_ms() ?? panic("clock failed")
+        let now = time.now_ms() ?? panic("clock failed")
         if ready[0].readable {
             for attempts in 0..32 {
                 let next = netpoll.try_accept(listener) ?? panic("accept failed")

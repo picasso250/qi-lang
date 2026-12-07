@@ -53,9 +53,9 @@ def main() -> None:
             # FILETIME->Unix conversion needs a full 64-bit offset.
             clock_src = work / 'clock.qi'
             clock_src.write_text(
-                'import "std/os"\n'
+                'import "std/time"\n'
                 'fun main(): void {\n'
-                '    println(itoa(os.unix_ms() ?? panic("clock")))\n'
+                '    println(itoa(time.now_ms() ?? panic("clock")))\n'
                 '}\n', encoding='utf8'
             )
             clock_exe = work / ('clock.exe' if target == 'windows' else 'clock')

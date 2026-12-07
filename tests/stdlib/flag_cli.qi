@@ -9,7 +9,7 @@ fun main(): void {
     let flags = flag.new_set()
     flags.bool("verbose", false, "verbose output")
     flags.i64("port", 8080, "listening port")
-    flags.string("output", "out.txt", "output file")
+    flags.str("output", "out.txt", "output file")
     flags.parse_or_exit("app", cli_args[1..])
     let verbose = flags.get_bool("verbose")
     println("port=" + itoa(flags.get_i64("port")))

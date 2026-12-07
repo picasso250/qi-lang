@@ -7,17 +7,15 @@ type Record {
     label: str
 }
 type RootBox[T] { payload: T }
-fun foreign_less(a: types.External, b: types.External): i64 {
-    if a.rank < b.rank { ret 1 }
-    ret 0
+fun foreign_less(a: types.External, b: types.External): bool {
+    ret a.rank < b.rank
 }
-fun record_less(a: Record, b: Record): i64 {
-    if a.rank < b.rank { ret 1 }
-    ret 0
+fun record_less(a: Record, b: Record): bool {
+    ret a.rank < b.rank
 }
 fun main(): void {
     let rows: list[Record] = [Record { rank: 2, label: "b" }, Record { rank: 1, label: "a" }]
-    sort.sort_generic[Record](rows, record_less)
+    sort.by[Record](rows, record_less)
     assert(rows[0].rank == 1 && rows[0].label == "a")
     let copy = library.identity[Record](rows[0])
     assert(copy.label == "a")
@@ -31,7 +29,7 @@ fun main(): void {
     let through_library = library.identity[RootBox[Record]](generic_box)
     assert(through_library.payload.rank == 1)
     let foreign: list[types.External] = [types.External { rank: 3, label: "c" }, types.External { rank: 1, label: "a" }]
-    sort.sort_generic[types.External](foreign, foreign_less)
+    sort.by[types.External](foreign, foreign_less)
     assert(foreign[0].rank == 1 && foreign[1].rank == 3)
     let foreign_box = library.Box[types.External] { value: foreign[0] }
     assert(foreign_box.value.label == "a")

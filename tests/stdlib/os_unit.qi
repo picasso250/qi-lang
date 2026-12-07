@@ -1,4 +1,5 @@
 import "std/os"
+import "std/time"
 
 fun main(): void {
     let cli_args = os.args()
@@ -21,14 +22,14 @@ fun main(): void {
     }
     let original = os.cwd() ?? panic("getcwd")
     assert(original.len > 0, "cwd")
-    let ms = os.unix_ms() ?? panic("unix_ms")
+    let ms = time.now_ms() ?? panic("unix_ms")
     assert(ms > 1700000000000, "unix_ms plausible")
     match os.sleep_ms(-1) {
         ok(_) => panic("negative sleep accepted")
         err(e) => assert(e.is(os.Error), "typed sleep error")
     }
     os.sleep_ms(2) ?? panic("sleep")
-    let after = os.unix_ms() ?? panic("unix_ms after sleep")
+    let after = time.now_ms() ?? panic("unix_ms after sleep")
     assert(after >= ms, "time monotonic for short test")
     let dir = cli_args[1] + "/created"
     os.mkdir(dir) ?? panic("mkdir")

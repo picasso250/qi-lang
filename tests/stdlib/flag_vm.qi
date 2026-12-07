@@ -5,7 +5,7 @@ fun main(): void {
     let flags = flag.new_set()
     flags.bool("verbose", false, "verbose output")
     flags.i64("port", 8080, "listening port")
-    flags.string("output", "out.txt", "output file")
+    flags.str("output", "out.txt", "output file")
     let cmd = ["app", "--port=9000", "--verbose", "--output", "result.txt", "input.json"]
     match flags.parse(cmd[1..]) {
         ok(_) => {},
