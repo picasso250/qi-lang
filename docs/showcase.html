@@ -838,7 +838,7 @@
           <a class="btn btn-primary" href="#playground">看 6 段真实代码与 AI 裁判 →</a>
           <a class="btn btn-ghost" href="#quickstart">下载 334 KB 独立包</a>
         </div>
-        <div class="hero-quote">0 GCC · 0 LLVM · 0 NASM · 0 libc · 23 个 std/ 包 · 单文件 &lt; 1 MiB</div>
+        <div class="hero-quote">0 GCC · 0 LLVM · 0 NASM · 0 libc · 24 个 std/ 包 · 单文件 &lt; 1 MiB</div>
       </div>
 
       <div class="term-card">
@@ -869,8 +869,8 @@
   <!-- ── REAL METRICS ── -->
   <div class="metrics">
     <div class="metric">
-      <div class="metric-val">978 <span class="unit">KB</span></div>
-      <div class="metric-label">单个 <code>qi.exe</code> 包含完整前端、泛型、DCE、Linter、格式化器、x64 汇编器、双端 GC 与 PE/ELF 写入器（独立分发 ZIP 仅 334 KB）</div>
+      <div class="metric-val">~1 <span class="unit">MB</span></div>
+      <div class="metric-label">单个 <code>qi.exe</code>（&lt; 1 MiB）包含完整前端、泛型、DCE、Linter、格式化器、x64 汇编器、双端 GC 与 PE/ELF 写入器（独立分发 ZIP 仅 ~340 KB）</div>
     </div>
     <div class="metric">
       <div class="metric-val">&lt; 1 <span class="unit">s</span></div>
@@ -882,7 +882,7 @@
     </div>
     <div class="metric">
       <div class="metric-val">20 <span class="unit">关键字</span></div>
-      <div class="metric-label">全仓彻底移除 <code>new</code> / <code>return</code> / <code>while</code>，连 390 行冷启动种子也 100% 无 <code>null</code></div>
+      <div class="metric-label">无分号、无 <code>null</code>、无继承与隐式异常；单一 <code>for</code> 循环 + 穷尽 <code>match</code>，一份 <code>AI_SPEC.md</code> 即可写准</div>
     </div>
     <div class="metric">
       <div class="metric-val">7 <span class="unit">CLI</span></div>
@@ -918,7 +918,7 @@
           <h3>极致显式，零魔法（Explicit over Magic）</h3>
           <p>
             没有继承链、没有方法重载、没有自由运算符重载、没有宏展开黑箱、没有隐式 <code>try/catch</code> 异常。
-            所有函数显式 <code>ret</code>；新代码用 <code>!T</code> 表达开放错误，<code>?</code> 原样传播错误。不同库的错误不必先统一塞进某个封闭枚举，减少重复分支而不隐藏失败。
+            所有函数显式 <code>ret</code>；用 <code>!T</code> 表达开放错误，<code>?</code> 原样传播错误。不同库的错误不必先统一塞进某个封闭枚举，减少重复分支而不隐藏失败。
           </p>
           <div class="vs">vs C++ / Rust：砍掉模板体操和生命周期死循环，只留高价值护栏</div>
         </div>
@@ -1008,16 +1008,18 @@
 
       <div class="kw-panel">
         <div class="kw-panel-head">
-          <h3>全部内建数据类型也只有 14 种——全小写、零 <code>null</code>、零隐式窄化</h3>
+          <h3>全部内建数据类型也只有 16 种——全小写、零 <code>null</code>、零隐式窄化</h3>
           <span class="kw-panel-meta">非关键字 · 统一 name[Args...] · 用户自定义用 type / enum</span>
         </div>
         <div class="kw-groups">
           <div>
-            <div class="kw-group-title">基础原语与错误类型（8）</div>
+            <div class="kw-group-title">基础原语与错误类型（10）</div>
             <div class="kw-chips">
               <span class="kw-chip">bool</span>
               <span class="kw-chip">i64</span>
               <span class="kw-chip">u8</span>
+              <span class="kw-chip">u16</span>
+              <span class="kw-chip">u32</span>
               <span class="kw-chip">f32</span>
               <span class="kw-chip">f64</span>
               <span class="kw-chip">str</span>
@@ -1043,7 +1045,7 @@
           </div>
         </div>
         <p class="kw-foot">
-          <strong>全是 prelude 类型名而非关键字：</strong> 所有普通类型 100% 非空，只有显式 <code>option[T]</code> 表达缺失；所有数值转换全部显式（<code>i64(x)</code> / <code>u8(x)</code> / <code>f64(x)</code>），整数不会隐式变成浮点；字符串支持无符号字节序 <code>&lt; &lt;= &gt; &gt;=</code> 比较。
+          <strong>全是 prelude 类型名而非关键字：</strong> 所有普通类型 100% 非空，只有显式 <code>option[T]</code> 表达缺失；所有窄化与浮点转换全部显式（<code>i64(x)</code> / <code>u8/u16/u32(x)</code> / <code>f32/f64(x)</code>），整数不会隐式变成浮点；字符串支持无符号字节序 <code>&lt; &lt;= &gt; &gt;=</code> 比较。
         </p>
       </div>
 
@@ -1090,13 +1092,13 @@
           </div>
         </div>
         <p class="kw-foot">
-          <strong>为什么强调前导关键字（朱红标注）？</strong> 读到句首第 1 个 token 就 100% 确定语法分支，零回溯、O(N) 线性解析；出错时跳过到下一个前导词即可精准恢复（不吞后续函数）；同时天然顺应 LLM 从左到右的自回归决策流。<code>return</code>、<code>while</code> 与旧版 <code>new</code> 均已彻底移除（<code>E0114</code>），整套自举链仅靠 390 行 <code>bootstrap/seed.py</code> 单事实源冷启动；<code>as</code> / <code>in</code> / <code>pre</code> / <code>post</code> / <code>requires</code> 均为上下文词而非全局关键字。
+          <strong>为什么强调前导关键字（朱红标注）？</strong> 读到句首第 1 个 token 就 100% 确定语法分支，零回溯、O(N) 线性解析；出错时跳过到下一个前导词即可精准恢复（不吞后续函数）；同时天然顺应 LLM 从左到右的自回归决策流。若误写 <code>return</code> / <code>while</code> 等习惯词，编译器会直接给 <code>E0114</code> 纠错提示；<code>as</code> / <code>in</code> / <code>pre</code> / <code>post</code> 均为上下文词而非全局关键字。
         </p>
       </div>
 
       <div class="kw-panel">
         <div class="kw-panel-head">
-          <h3>全部核心内建只有 25 个函数——OS 与文件归口 <code>std/os</code> · <code>std/fs</code></h3>
+          <h3>全部核心内建只有 24 个函数——OS 与文件归口 <code>std/os</code> · <code>std/fs</code></h3>
           <span class="kw-panel-meta">非关键字 · 静态类型检查 · API 概览见 AI_SPEC.md</span>
         </div>
         <div class="kw-groups kw-groups-4">
@@ -1124,14 +1126,13 @@
             </div>
           </div>
           <div>
-            <div class="kw-group-title">字符串与解析（6）</div>
+            <div class="kw-group-title">字符串与解析（5）</div>
             <div class="kw-chips">
               <span class="kw-chip builtin">itoa</span>
               <span class="kw-chip builtin">parse_i64</span>
               <span class="kw-chip builtin">bytes</span>
               <span class="kw-chip builtin">str</span>
               <span class="kw-chip builtin">str_new</span>
-              <span class="kw-chip builtin">str_slice</span>
             </div>
           </div>
           <div>
@@ -1177,12 +1178,12 @@
               <span class="tok-pill">: i64<em>最后定返回</em></span>
             </div>
             <div class="tok-row">
-              <span class="tok-tag tok-tag-good">Qi 显式返回</span>
-              <span class="tok-pill">ret<em>决定返回</em></span>
+              <span class="tok-tag tok-tag-good">Qi 显式报错</span>
+              <span class="tok-pill">err<em>直接进入错误分支</em></span>
               <span class="tok-arr">→</span>
-              <span class="tok-pill">err(<em>进入错误分支</em></span>
+              <span class="tok-pill">CalcErr<em>选错误枚举</em></span>
               <span class="tok-arr">→</span>
-              <span class="tok-pill">CalcErr.Negative(a))<em>再选具体变体</em></span>
+              <span class="tok-pill">.Negative(a)<em>再选具体变体</em></span>
             </div>
           </div>
           <p>
@@ -1191,10 +1192,10 @@
         </div>
 
         <div class="insight-card">
-          <div class="insight-kicker">Locality · Folder-as-Package</div>
+          <div class="insight-kicker">Locality · File &amp; Folder Modules</div>
           <h3><code>import</code> / <code>pub</code>：让 AI 不用把全仓库塞进上下文</h3>
           <p>
-            目录即包：同一文件夹下的 <code>*.qi</code> 共享私有命名空间；外部只能看见显式标了 <code>pub</code> 的类型、枚举、函数与方法。
+            单文件与目录统一作模块：无扩展名的 <code>import "path/name"</code> 自动解析 <code>path/name.qi</code> 或目录 <code>path/name/</code>（同在必报 <code>E0505</code>）；外部只能看见显式标了 <code>pub</code> 的类型、枚举、函数、常量与方法。
           </p>
           <div class="pkg-tree">app/
 ├─ main.qi       <span class="cm"># import "geom"（默认直接用目录名；仅重名冲突时用 as 消歧）</span>
@@ -1253,7 +1254,7 @@
               <td>动态类型易藏隐性 bug</td>
               <td>低（显式直白）</td>
               <td>生命周期 / Trait 体操易陷入死循环</td>
-              <td class="col-qi">极低（53 行 <code>AI_SPEC</code> + <code>qi doc</code> + 双端 GC）</td>
+              <td class="col-qi">极低（~60 行 <code>AI_SPEC</code> + <code>qi doc</code> + 双端 GC）</td>
             </tr>
             <tr>
               <td>AI 诊断舒适度</td>
@@ -1267,7 +1268,7 @@
               <td>解释器 + 虚拟环境依赖</td>
               <td>数百 MB 工具链</td>
               <td>GB 级 LLVM + Cargo</td>
-              <td class="col-qi">978 KB 单文件（独立 ZIP 仅 334 KB），内置 23 个 <code>std/</code> 包与双端 GC</td>
+              <td class="col-qi">~1 MB 单文件（&lt; 1 MiB），内置 24 个 <code>std/</code> 包与双端 GC</td>
             </tr>
           </tbody>
         </table>
@@ -1374,7 +1375,7 @@ python test.py                                            # 跑全套语言、�
 <div class="wrap">
   <footer>
     <span>Qi (契) · MIT License · github.com/picasso250/qi-lang</span>
-    <span>Docs: <a href="stdlib.html" style="text-decoration:underline;">stdlib.html</a> · AI_SPEC.md · DESIGN.md</span>
+    <span>Docs: <a href="stdlib.html" style="text-decoration:underline;">stdlib.html</a> · <a href="AI_SPEC.md" style="text-decoration:underline;">AI_SPEC.md</a> · <a href="UNSAFE_FFI.md" style="text-decoration:underline;">UNSAFE_FFI.md</a> · <a href="https://github.com/picasso250/qi-lang/blob/master/DESIGN.md" target="_blank" rel="noopener" style="text-decoration:underline;">DESIGN.md</a></span>
   </footer>
 </div>
 
