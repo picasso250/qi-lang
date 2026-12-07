@@ -39,6 +39,9 @@ Windows logman controller rather than implementing session creation in Qi.
 
 Current validation: x64 layout probe and synthetic decoder test passed
 (all supported versions, invalid provider, truncated/unknown payloads,
-buffer overflow). Real kernel-event test NOT yet verified because the
-elevation prompt was not accepted within the interactive test window.
+buffer overflow). On 2026-12-07, the elevated real-time smoke test passed:
+all five test child process starts and stops were received, each start
+had the expected parent PID, and the listener exited successfully after
+the controller stopped its session. The listener reported 28 events,
+15 starts, 13 stops, zero rejected layouts and zero local buffer overflows.
 ETW lost-event accounting and sustained performance remain unmeasured.
