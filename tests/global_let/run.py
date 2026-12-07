@@ -52,7 +52,8 @@ type Packet {
 }
 fun get(): i64 { ret cap }
 fun shadow(): i64 {
-    let cap = 8
+    let cap = 3
+    cap += 5
     ret cap
 }
 fun main(): void {
@@ -64,6 +65,9 @@ fun main(): void {
     assert(text == "hi! world" && yes && !no && cmp)
     assert(ratio == ratio2 && ratio == -1.5 && z == 0.0)
     assert(shadow() == 8)
+    let var = 1
+    var += 2
+    assert(var == 3)
     let f = fun(): i64 { ret cap }
     assert(f() == 512)
     println("QI_GLOBAL_LET_OK")

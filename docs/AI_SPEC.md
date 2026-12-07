@@ -6,7 +6,7 @@ Run `qi check` early and follow its typed diagnostics. Inspect exact library sig
 
 ```text
 qi check [--error-format=json] <file.qi | dir>...
-qi lint [--exact-only] [--error-format=json] <file.qi | dir>... # advisory binding and exact/near duplicate warnings
+qi lint [--exact-only] [--error-format=json] <file.qi | dir>... # advisory exact/near duplicate warnings
 qi test [--filter text] [--emit-only] <file.qi | dir>
 qi build [--target windows|linux] [-o out] <file.qi | dir>
 qi fmt [--check] <file.qi | dir>...
