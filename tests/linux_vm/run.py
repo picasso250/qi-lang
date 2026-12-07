@@ -155,7 +155,16 @@ def standard_sources(work: Path) -> list[tuple[str, Path, bytes]]:
     roundtrip = work / "roundtrip.qi"
     oracle.write_text(module.oracle_program(), encoding="ascii")
     roundtrip.write_text(module.roundtrip_program(), encoding="ascii")
+    binary_spec = importlib.util.spec_from_file_location("qi_binary_vectors", ROOT / "tests/stdlib/binary_run.py")
+    if binary_spec is None or binary_spec.loader is None:
+        raise VMError("Could not import binary test generator")
+    binary_module = importlib.util.module_from_spec(binary_spec)
+    binary_spec.loader.exec_module(binary_module)
+    binary_oracle = work / "binary_oracle.qi"
+    binary_oracle.write_text(binary_module.oracle_program(), encoding="utf8")
     return [
+        ("binary_oracle", binary_oracle, b"QI_BINARY_ORACLE_OK"),
+        ("binary_errors", ROOT / "tests/stdlib/binary_errors.qi", b"QI_BINARY_ERRORS_OK"),
         ("features", ROOT / "tests/floats/features.qi", b"native floats OK"),
         ("oracle", oracle, b"oracle OK"),
         ("roundtrip", roundtrip, b"roundtrip OK"),

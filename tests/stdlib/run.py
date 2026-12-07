@@ -55,6 +55,10 @@ def main() -> None:
     strings_time = subprocess.run([sys.executable, str(SRC.with_name('strings_time_run.py'))], cwd=ROOT, capture_output=True, text=True, timeout=180)
     assert strings_time.returncode == 0, (strings_time.stdout, strings_time.stderr)
     print(strings_time.stdout.strip())
+    binary_suite = subprocess.run([sys.executable, str(SRC.with_name('binary_run.py'))],
+                                  cwd=ROOT, capture_output=True, text=True, timeout=180)
+    assert binary_suite.returncode == 0, (binary_suite.stdout, binary_suite.stderr)
+    print(binary_suite.stdout.strip())
     checked = subprocess.run([sys.executable, str(Path(__file__).with_name('checked_run.py'))],
                              cwd=ROOT, capture_output=True, text=True, timeout=90)
     assert checked.returncode == 0, (checked.stdout, checked.stderr)

@@ -387,3 +387,20 @@ independent byte list. `to_text()` does not validate UTF-8 and is intended
 only where byte content is already known to be textual.
 
 Run `python tests/bytes/run.py` and inspect `docs/stdlib.html#bytes`.
+
+
+## `std/encoding/binary`
+
+Explicit little-endian (`_le`) and big-endian (`_be`) operations for
+`u16`, `u32` and `i64` (suffixes describe the serialized width and signedness,
+not additional language types). For each combination:
+
+- `read_*(data: slice[u8], offset: i64): !i64` reads an integer.
+- `put_*(data: list[u8], offset: i64, value: i64): !void` overwrites existing bytes.
+- `append_*(data: list[u8], value: i64)` appends bytes; u16/u32 return
+  `!void`, i64 returns `void`.
+
+Unsigned widths reject negative and oversized values. i64 preserves all 64
+bits, including negative values (two's complement). Bounds are checked before
+any byte access and invalid put/append operations do not mutate the buffer.
+No implicit byte order, stream I/O, varints or native dependencies.

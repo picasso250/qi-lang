@@ -1,0 +1,128 @@
+# Fixed-width integers with explicit byte order. All values are carried in i64.
+# Unsigned 16/32-bit values are range checked; i64 preserves every 64-bit pattern.
+pub enum Error {
+    OutOfBounds
+    OutOfRange
+}
+
+pub fun (e: Error) message(): str {
+    ret match e {
+        Error.OutOfBounds => "binary integer extends beyond buffer"
+        Error.OutOfRange => "binary integer value out of range"
+    }
+}
+
+fun fits(length: i64, offset: i64, width: i64): bool {
+    ret offset >= 0 && offset <= length && width <= length - offset
+}
+
+fun shift_for(i: i64, width: i64, big: bool): i64 {
+    if big { ret (width - 1 - i) * 8 }
+    ret i * 8
+}
+
+fun read_bits(data: slice[u8], offset: i64, width: i64, big: bool): !i64 {
+    if !fits(data.len, offset, width) { err Error.OutOfBounds }
+    let value = 0
+    for i in 0..width {
+        value |= i64(data[offset + i]) << shift_for(i, width, big)
+    }
+    ret value
+}
+
+fun check_value(value: i64, width: i64): !void {
+    if width == 2 && (value < 0 || value > 65535) { err Error.OutOfRange }
+    if width == 4 && (value < 0 || value > 4294967295) { err Error.OutOfRange }
+    ret
+}
+
+fun put_bits(data: list[u8], offset: i64, value: i64, width: i64, big: bool): !void {
+    if !fits(data.len, offset, width) { err Error.OutOfBounds }
+    check_value(value, width)?
+    for i in 0..width { data[offset + i] = u8(value >> shift_for(i, width, big)) }
+    ret
+}
+
+fun append_bits(data: list[u8], value: i64, width: i64, big: bool): void {
+    for i in 0..width { push(data, u8(value >> shift_for(i, width, big))) }
+}
+
+pub fun read_u16_le(data: slice[u8], offset: i64): !i64 {
+    ret read_bits(data, offset, 2, false)
+}
+
+pub fun put_u16_le(data: list[u8], offset: i64, value: i64): !void {
+    ret put_bits(data, offset, value, 2, false)
+}
+
+pub fun append_u16_le(data: list[u8], value: i64): !void {
+    check_value(value, 2)?
+    append_bits(data, value, 2, false)
+    ret
+}
+
+pub fun read_u32_le(data: slice[u8], offset: i64): !i64 {
+    ret read_bits(data, offset, 4, false)
+}
+
+pub fun put_u32_le(data: list[u8], offset: i64, value: i64): !void {
+    ret put_bits(data, offset, value, 4, false)
+}
+
+pub fun append_u32_le(data: list[u8], value: i64): !void {
+    check_value(value, 4)?
+    append_bits(data, value, 4, false)
+    ret
+}
+
+pub fun read_i64_le(data: slice[u8], offset: i64): !i64 {
+    ret read_bits(data, offset, 8, false)
+}
+
+pub fun put_i64_le(data: list[u8], offset: i64, value: i64): !void {
+    ret put_bits(data, offset, value, 8, false)
+}
+
+pub fun append_i64_le(data: list[u8], value: i64): void {
+    append_bits(data, value, 8, false)
+}
+
+pub fun read_u16_be(data: slice[u8], offset: i64): !i64 {
+    ret read_bits(data, offset, 2, true)
+}
+
+pub fun put_u16_be(data: list[u8], offset: i64, value: i64): !void {
+    ret put_bits(data, offset, value, 2, true)
+}
+
+pub fun append_u16_be(data: list[u8], value: i64): !void {
+    check_value(value, 2)?
+    append_bits(data, value, 2, true)
+    ret
+}
+
+pub fun read_u32_be(data: slice[u8], offset: i64): !i64 {
+    ret read_bits(data, offset, 4, true)
+}
+
+pub fun put_u32_be(data: list[u8], offset: i64, value: i64): !void {
+    ret put_bits(data, offset, value, 4, true)
+}
+
+pub fun append_u32_be(data: list[u8], value: i64): !void {
+    check_value(value, 4)?
+    append_bits(data, value, 4, true)
+    ret
+}
+
+pub fun read_i64_be(data: slice[u8], offset: i64): !i64 {
+    ret read_bits(data, offset, 8, true)
+}
+
+pub fun put_i64_be(data: list[u8], offset: i64, value: i64): !void {
+    ret put_bits(data, offset, value, 8, true)
+}
+
+pub fun append_i64_be(data: list[u8], value: i64): void {
+    append_bits(data, value, 8, true)
+}
