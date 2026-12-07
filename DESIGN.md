@@ -160,6 +160,7 @@ fun describe(e: Expr): str {
       ret p.tokens[p.pos]
   }
   ```
+- 带函数体的函数、方法和闭包可以省略返回类型，此时固定为 `void`（不是类型推导）；显式 `: void` 等价。函数类型及无函数体的 extern/asm 声明仍须显式声明返回类型。
 - 函数体采用**显式 `ret`**（单义直白，降低 AI 混淆隐式尾返回值与语句的可能）；`match` 分支与三元/表达式 `if` 直接产出值。
 - 循环：`for cond { ... }`、整数半开区间 `for i in 0..n { ... }` 与集合遍历 `for x in collection`（`list[T]` / `view[T]` / `str`），支持 `break` / `continue`；`in` 为上下文词，不是词法关键字。
 - 突破 `yi-lang` 的 4 参数限制，支持任意数量函数参数（Windows x64 / System V 统一内部调用约定，外部 FFI 边界按目标 OS ABI 适配）。

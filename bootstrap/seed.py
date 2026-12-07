@@ -343,7 +343,8 @@ class Translate:
                     param=self.take();self.need(":");self.skip_type({",",")"})
                     params.append(self.bind(param))
                     if not self.accept(","):break
-                self.need(")");self.need(":");self.skip_type({"{"})
+                self.need(")")
+                if self.accept(":"):self.skip_type({"{"})
                 self.emit(f"def {qname(name)}("+",".join(params)+"):")
                 self.block()
             else:self.fail(f"unsupported declaration {t}")

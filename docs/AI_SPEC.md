@@ -15,14 +15,14 @@ qi doc [--target windows|linux] std/<package>
 qi fetch [--pkg-cache PATH]
 ```
 
-- `qi build` and `qi run` require `fun main(): void`; run compiles a temporary native executable, inherits stdio/cwd/env, forwards arguments after `--` and returns its exit status; `qi test` runs `test "name" { ... }` (including `*_test.qi`).
+- `qi build` and `qi run` require `fun main()` (or explicit `fun main(): void`); run compiles a temporary native executable, inherits stdio/cwd/env, forwards arguments after `--` and returns its exit status; `qi test` runs `test "name" { ... }` (including `*_test.qi`).
 - Optional root `qi.json`: `{"deps":{"pkg":{"repo":"...","rev":"<40-hex>"}}}` (`qi fetch` downloads offline cache `<root>/.qi/pkg/`; `import "./pkg"` disambiguates a local dir).
 
 ## Syntax & Types
 
 - Newline-terminated statements (**no `;`**), `#` comments, no ternary `?:`, no `while`.
 - Keywords (20): `fun type enum extern asm test import pub let ret err if else for match break continue defer true false`.
-- Functions & methods: `fun f(x: i64): i64 { ret x + 1 }`; `fun (p: Point) len(): i64 { ret p.n }`. Non-`void` functions must explicitly `ret` on all paths (`void` allows bare `ret`). Local `let` bindings may be reassigned; inner declarations shadow outer names.
+- Functions & methods: `fun f(x: i64): i64 { ret x + 1 }`; `fun (p: Point) len(): i64 { ret p.n }`. Omit the return annotation for a void body: `fun hello() { println("hi") }`; explicit `: void` is equivalent. Applies to named functions, methods and closures with bodies. No inference: value returns and `!void` require explicit annotations; function types and bodyless extern/asm declarations retain explicit return types. Non-`void` functions must explicitly `ret` on all paths. Local `let` bindings may be reassigned; inner declarations shadow outer names.
 - Control flow: strict `bool` conditions; `if` expressions require `else`. Loops: `for cond { ... }`, `for i in 0..n { ... }` (half-open), `for x in coll { ... }`, `for k, v in m { ... }` (no tuple destructuring).
 - Package bindings: top-level `let name = expression` (optional scalar type annotation, optional `pub`) is a compile-time constant, visible throughout the package; no runtime calls or mutable values. Supports scalar/str literals, constant references (including forward and imported public names), layout queries, integer/boolean/string operators and float literals/signs (not float arithmetic). No runtime initialization or new GC roots.
 - Primitives: `i64`, `u8`, `u16`, `u32`, `bool`, `str`, `f32`, `f64`, `void`. Integer literals default to i64; fitting literals use context. Lossless u8→u16→u32→i64 widening is implicit; u8/u16/u32(x) explicitly truncate low N bits. Ordinary integer arithmetic yields i64; ints do not implicitly become floats; floats have `+ - * /` (no `%`, bitwise, or map keys); `parse_f32`/`parse_f64` return `option`, `format_f32`/`format_f64` emit exact stored decimals.
