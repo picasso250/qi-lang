@@ -13,9 +13,9 @@ HOST="linux" if sys.platform.startswith("linux") else "windows"
 def run(*args):
     return subprocess.run([str(QI),*map(str,args)],cwd=ROOT,capture_output=True,timeout=30)
 
-def check(path,source,code=0):
+def check(path,source,code=0,mode="check",*flags):
     path.write_text(source,encoding="utf8")
-    p=run("check","--error-format=json",path)
+    p=run(mode,*flags,"--error-format=json",path)
     assert p.returncode==code,(source,p.stdout,p.stderr)
     return json.loads(p.stdout)
 
@@ -80,16 +80,27 @@ fun main(): void {
             assert len(e)==1 and e[0]["line"]==3 and ":2:" in e[0]["def"],d
         # Shadowed names are independent; writes in a nested scope count
         # only for the resolved binding, not another same-named variable.
-        d=check(src,"fun main(): void {\n    var n = 1\n    if true { var n = 2\n        n += 1\n    }\n}\n")
+        shadow="fun main(): void {\n    var n = 1\n    if true { var n = 2\n        n += 1\n    }\n}\n"
+        assert check(src,shadow)==[]
+        d=check(src,shadow,0,"lint")
         assert len(d)==1 and d[0]["code"]=="W0318" and d[0]["line"]==2,d
         d=check(src,"fun main(): void {\n    var n = 1\n    if true { let n = 2\n        n += 1\n    }\n}\n",1)
         assert any(x["code"]=="E0318" and ":3:" in x["def"] for x in d),d
         assert check(src,"fun main(): void {\n    var n = 0\n    if true { n = 1 }\n}\n")==[]
-        d=check(src,"type P { x: i64 }\nfun main(): void {\n    var p = P { x: 1 }\n    p.x += 1\n}\n")
-        assert len(d)==1 and d[0]["severity"]=="warning" and d[0]["code"]=="W0318",d
+        field="type P { x: i64 }\nfun main(): void {\n    var p = P { x: 1 }\n    p.x += 1\n}\n"
+        assert check(src,field)==[]
+        assert run("check",src).stdout.strip()==b"OK"
+        for flags in ((),("--exact-only",)):
+            d=check(src,field,0,"lint",*flags)
+            assert len(d)==1 and d[0]["severity"]=="warning" and d[0]["code"]=="W0318",d
+        p=run("build","-o",tmp/("unused.exe" if HOST=="windows" else "unused"),src)
+        assert p.returncode==0 and b"W0318" not in p.stdout+p.stderr,(p.stdout,p.stderr)
+        assert check(src,"fun main(): void {\n    var n = 0\n    n += 1\n}\n",0,"lint")==[]
+        d=check(src,"fun main(): void {\n    let n = 1\n    n = 2\n}\n",1,"lint")
+        assert any(x["code"]=="E0318" and x["severity"]=="error" for x in d),d
         d=check(src,"fun main(): void {\n    var n = 1\n    let f = fun(): void { n += 1 }\n}\n",1)
         assert any(x["code"]=="E0317" for x in d),d
-    print("PASS let/var: all 11 rebinding operators, aliases, fields/list/map, shadowing, generics, closure captures, warnings, fmt, PE/ELF")
+    print("PASS let/var: all 11 rebinding operators, aliases, fields/list/map, shadowing, generics, closure captures, lint-only warnings, fmt, PE/ELF")
 
 if __name__=="__main__":
     main()

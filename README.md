@@ -63,7 +63,7 @@ Unmatched error variants propagate automatically; wildcards are disallowed so un
 
 - **Ergonomic tooling in one binary**:
   - `qi check` (self-contained typed diagnostics + JSON mode)
-  - `qi lint` (advisory exact/near function-clone detector `W1001`/`W1002`; `--exact-only`, JSON mode)
+  - `qi lint` (advisory unnecessary mutable bindings `W0318` and exact/near function clones `W1001`/`W1002`; `--exact-only`, JSON mode)
   - `qi test` (native test runner that detects early `exit(0)` false-greens)
   - `qi fmt` (lossless canonical formatter; hoists append-only late imports)
   - `qi doc` (public API extractor from target-filtered package sources)
@@ -128,9 +128,9 @@ Experimental bootstrap: **Python live-source translator (`bootstrap/seed.py`) �
 - **[`std/README.md`](std/README.md)** — Standard library layout, target-specific `*_windows.qi`/`*_linux.qi` rules, and `qi doc`.
 - **[`docs/STAGE2.md`](docs/STAGE2.md)**, **[`docs/STRUCTURED_ASM.md`](docs/STRUCTURED_ASM.md)**, **[`docs/STD_BENCH.md`](docs/STD_BENCH.md)** — Stage 2 bootstrap metrics, structured ASM backend parity, and cold-agent stdlib baseline.
 
-## Advisory Clone Lint (`qi lint`)
+## Advisory Lint (`qi lint`)
 
-`qi lint <file.qi | package-directory>` typechecks the program, then reports advisory warnings (`W1001` exact structural clones including renamed locals; `W1002` shared consecutive top-level statement runs, skippable via `--exact-only`). Warnings exit `0`; invalid programs exit nonzero.
+`qi lint <file.qi | package-directory>` typechecks the program, then reports advisory warnings (`W0318` var bindings that are never rebound; `W1001` exact structural clones including renamed locals; `W1002` shared consecutive top-level statement runs, skippable via `--exact-only`). Warnings exit `0`; invalid programs exit nonzero. `qi check` and ordinary builds do not report W0318. `--exact-only` skips only near-clone detection, not binding advice.
 
 ## License
 
