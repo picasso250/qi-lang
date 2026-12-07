@@ -149,7 +149,7 @@ pub fun read_window(path: str): option[Window] {
     let mem = seek_back(path, stat.size, ",\"memoryEvidence\":")
     if mem >= 0 {
         let tail = chunk(path, mem, 16384)
-        let end_at = tail.find(",\"notes\":") ?? -1
+        let end_at = tail.find(",\"locationEvidence\":") ?? (tail.find(",\"notes\":") ?? -1)
         if end_at >= 0 {
             match json.parse(tail[0..end_at]) {
                 ok(m) => {

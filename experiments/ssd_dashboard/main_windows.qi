@@ -1,3 +1,4 @@
+import "std/gc"
 import "../../lib/gui"
 import "data"
 
@@ -54,6 +55,7 @@ fun main(): void {
         let pressed = ui.button(gui.rect(825, 27, 113, 36), "刷新数据")
         if ui.tick || pressed { state[0] = data.load(cache) }
         dashboard(ui, state[0])
+        if ui.tick || pressed { gc.collect() }
     }
     match gui.run("磁盘观察站 · Qi GUI 库", 960, 720, 20000, gui.dark(), frame) {
         ok(_) => {}
