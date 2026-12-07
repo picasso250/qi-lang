@@ -52,7 +52,7 @@ GROUPS = [
 ]
 
 KW = {"pub", "asm", "fun", "type", "enum", "let", "ret", "err", "if", "else", "for", "match", "defer", "true", "false"}
-TY = {"bool", "i64", "u8", "f32", "f64", "str", "void", "error", "list", "view", "map", "option", "result"}
+TY = {"bool", "i64", "u8", "u16", "u32", "f32", "f64", "str", "void", "error", "list", "view", "map", "option", "result"}
 TOK_RE = re.compile(r'("(?:\\.|[^"\\])*")|(\b[A-Za-z_][A-Za-z0-9_]*\b)')
 
 
