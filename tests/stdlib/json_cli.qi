@@ -52,7 +52,7 @@ fun encode_value(v: json.Value, buf: list[u8]): void {
             for name in fields.keys() {
                 put_header(buf, u8(115), name.len)
                 extend(buf, name)
-                encode_value(fields.get(name) ?? json.Value.Null, buf)
+                encode_value(fields[name] ?? json.Value.Null, buf)
             }
         }
     }

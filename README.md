@@ -19,7 +19,7 @@ installer is required to use the prebuilt compiler. See the included
 To build from source, cold bootstrap requires only **Python 3.10+** (standard library only):
 
 ```powershell
-python build.py                                           # reuse frozen Stage 1 -> build/qi.exe (~1.3s)
+python build.py                                           # reuse frozen compiler chain -> build/qi.exe
 python verify.py                                          # prove byte-identical Stage 2 Gen 2 == Gen 3 fixed point
 python test.py                                            # run language, compiler & stdlib suites
 python test.py --linux-vm                                 # optional: also execute Linux ELF binaries in QEMU
@@ -39,7 +39,7 @@ checksums in `build/release/` from a clean Git checkout.
 
 ## Language At a Glance
 
-- **17 keywords, zero `null`, zero semicolons**: `fun type enum extern test import pub let ret if else for match break continue true false` (contextual words: `as`, `in`, `pre`, `post`, `defer`, `requires`).
+- **20 active keywords, zero `null`, zero semicolons**: `fun type enum extern asm test import pub let ret err if else for match break continue defer true false` (contextual words: `as`, `in`, `pre`, `post`, `requires`).
 - **Explicit types & containers**: `bool`, `i64`, `u8`, `f32`, `f64`, `str`, `void`; `list[T]`, `view[T]`, `map[K, V]` (with `m[k]: option[V]`, `m[k] = v`, `for k, v in m`), `option[T]`, `result[T, E]`, first-class `fun(A): R` value-capture closures, and explicit Tier-2 monomorphized generics (`type Box[T]`, `fun sort_generic[T](...)`).
 - **Open `!T` errors + selective recovery**:
 
@@ -98,13 +98,14 @@ Non-`std` packages in `lib/` (experimental or tool-adjacent): `lib/http`, `lib/n
 
 ## Architecture & Repository Layout
 
-Bootstrapping follows a three-stage chain: **Stage 0 (Python, `stage0/`) → frozen hash-locked Stage 1 (`stage1/`) → evolving modular Stage 2 (`src/`)**. `build.py` caches the verified Stage 1 binary and builds Gen 1 and then publishes Gen 2; `verify.py` proves `Gen 2 == Gen 3` byte-identical self-hosting.
+Bootstrapping follows a three-stage chain: **Stage 0 (Python, `stage0/`) → frozen hash-locked Stage 1 (`stage1/`) → locked source snapshots (`bridges/`) → evolving modular Stage 2 (`src/`)**. `build.py` caches the verified frozen compiler chain and builds Gen 1 and then publishes Gen 2; `verify.py` proves `Gen 2 == Gen 3` byte-identical self-hosting.
 
 | Directory | Contents |
 | --- | --- |
 | `src/` | Stage 2 self-hosted compiler (`qi.qi`, `lexer.qi`, `parser.qi`, `sema_types.qi`, `sema_builtins.qi`, `sema_expr.qi`, `sema.qi`, `mono.qi`, `codegen_core.qi`, `codegen_expr.qi`, `codegen.qi`, `asm.qi`, `pe.qi`, `elf.qi`, `fmt.qi`, `diag.qi`, `decimal.qi`) |
 | `runtime/` | Dual-OS assembly runtime (Windows & Linux OS shims, conservative GC, maps, strings, floats, CPUID) |
 | `stage0/` & `stage1/` | Cold-start Python bootstrapper and frozen Stage 1 snapshot (`SNAPSHOT.json`) |
+| `bridges/` | SHA-256-locked rolling source-only compiler snapshots with dependencies |
 | `std/` & `lib/` | Standard library packages and non-`std` libraries |
 | `tests/` | Language, compiler, stdlib, Linux QEMU VM, and metric/benchmark suites |
 | `experiments/` | Standalone R&D prototypes (e.g. `gpu_sm89` pure-Qi SM89 CUBIN generator, `ai_quota_gui`, `qi_win32_callback`) |

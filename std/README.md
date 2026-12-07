@@ -56,6 +56,8 @@ TCP adapter after closing the underlying stream. No concurrency guarantees.
 | `stat(path)` | `!Stat` | `size`, `modified_ms` (Unix UTC milliseconds), `is_dir`, `is_file`; final symlinks/reparse points rejected |
 | `read_at(path, offset, limit)` | `!list[u8]` | Byte range, at most limit (0..2^31-1); short/empty on EOF; ordinary regular files |
 | `append(path, data)` | `!i64` | Create if absent; append without truncating; failures may leave partial writes |
+| `create(path, data)` | `!i64` | Exclusive new file creation; existing path fails, partial new file possible on I/O error |
+| `truncate(path, size)` | `!void` | Shrink existing regular file only, preserve prefix; no create or growth |
 | `rename(source, destination)` | `!void` | Same-filesystem replacement where supported; no copy fallback or power-loss durability guarantee |
 
 `write` and `remove` also use checked native calls; Windows paths are converted
@@ -561,3 +563,30 @@ fun main(): void {
   check. It does not handle reserved names, filesystem normalization,
   case collisions, trailing Windows dots/spaces, or actual symlink targets.
   Archive paths have separate strict validation in std/archive/names.
+
+
+## `std/gc`
+
+Explicit control and counter snapshots for Qi's conservative non-moving
+mark-and-sweep collector.
+
+```qi
+import "std/gc"
+
+fun run_batch(): void {
+    let prev = gc.set_auto(false)
+    defer { gc.set_auto(prev) }
+    # ... allocation-heavy work ...
+    gc.collect()
+}
+```
+
+- `collect(): void` runs a full stop-the-world conservative mark-and-sweep cycle
+  immediately, even while automatic triggering is disabled.
+- `set_auto(enabled: bool): bool` toggles automatic threshold-triggered
+  collection during allocation and returns the previous state (single boolean
+  flag, no hidden counter; save and restore `prev` around scoped suppression).
+- `stats(): Stats` snapshots `live_bytes`, `threshold`, `collections`, and
+  `auto_enabled` before allocating the returned record.
+- `set_auto(false)` does not exempt programs from OS OOM or the 1 GiB small-slab
+  arena cap, and is not a substitute for FFI pointer lifetime discipline.

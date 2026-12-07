@@ -27,6 +27,10 @@ _gc_small_object_count:
     dq 0
 _gc_threshold:
     dq 8388608
+_gc_auto_enabled:
+    dq 1
+_gc_collections:
+    dq 0
 _gc_low_addr:
     dq 0x7fffffffffffffff
 _gc_high_addr:
@@ -886,6 +890,9 @@ _gc_collect:
     call _gc_sweep_large
     call _gc_sweep_small
     call _gc_release_collection
+    mov rax, [_gc_collections]
+    inc rax
+    mov [_gc_collections], rax
     mov rsp, rbp
     pop rbp
     ret
@@ -918,6 +925,9 @@ _rt_alloc_size_ok:
     mov rax, 8
 _rt_alloc_charge_ok:
     mov [rbp-120], rax
+    mov r8, [_gc_auto_enabled]
+    test r8, r8
+    jz _rt_alloc_after_gc
     add rax, [_gc_live_bytes]
     cmp rax, [_gc_threshold]
     jl _rt_alloc_after_gc
@@ -970,4 +980,57 @@ _rt_alloc_return:
     mov rdi, [rbp-80]
     mov rsp, rbp
     pop rbp
+    ret
+
+; Explicit stop-the-world GC cycle. Spills callee-saved registers for stack scan.
+_rt_gc_collect:
+    push rbp
+    mov rbp, rsp
+    sub rsp, 96
+    mov [rbp-8], rbx
+    mov [rbp-16], rsi
+    mov [rbp-24], rdi
+    call _gc_collect
+    mov rbx, [rbp-8]
+    mov rsi, [rbp-16]
+    mov rdi, [rbp-24]
+    xor eax, eax
+    mov rsp, rbp
+    pop rbp
+    ret
+
+; Toggle automatic threshold GC. rcx=0 disables, nonzero enables. Returns previous state (0 or 1).
+_rt_gc_set_auto:
+    mov rax, [_gc_auto_enabled]
+    xor edx, edx
+    test rcx, rcx
+    jz _rt_gc_set_auto_store
+    mov edx, 1
+_rt_gc_set_auto_store:
+    mov [_gc_auto_enabled], rdx
+    ret
+
+; Read GC counters: 0=live_bytes, 1=threshold, 2=collections, 3=auto_enabled.
+_rt_gc_stat:
+    cmp rcx, 0
+    je _rt_gc_stat_live
+    cmp rcx, 1
+    je _rt_gc_stat_threshold
+    cmp rcx, 2
+    je _rt_gc_stat_collections
+    cmp rcx, 3
+    je _rt_gc_stat_auto
+    xor eax, eax
+    ret
+_rt_gc_stat_live:
+    mov rax, [_gc_live_bytes]
+    ret
+_rt_gc_stat_threshold:
+    mov rax, [_gc_threshold]
+    ret
+_rt_gc_stat_collections:
+    mov rax, [_gc_collections]
+    ret
+_rt_gc_stat_auto:
+    mov rax, [_gc_auto_enabled]
     ret

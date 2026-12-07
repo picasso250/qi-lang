@@ -121,7 +121,7 @@ fun run_features(): void {
         "b": [1, 2, 3],
         "a": [4],
     }
-    let a = match dict.get("a") { some(v) => v, none => { exit(1) } }
+    let a = match dict["a"] { some(v) => v, none => { exit(1) } }
     assert(dict.len == 2 && a[0] == 4)
     let flags = match true {
         true => {
@@ -129,14 +129,14 @@ fun run_features(): void {
         }
         false => { false: "other" }
     }
-    assert(flags.get(true) == some("yes"))
+    assert(flags[true] == some("yes"))
     let computed = match true {
         true => { [5, 6][1]: 8, (1 + 2): 9 }
         false => { 7: 0 }
     }
-    assert(computed.get(6) == some(8) && computed.get(3) == some(9))
+    assert(computed[6] == some(8) && computed[3] == some(9))
     let m: map[u8, u8] = if false { {} } else { {255: 254} }
-    assert(m.get(255) == some(u8(254)))
+    assert(m[255] == some(u8(254)))
     let maybe: option[i64] = if true { none } else { some(42) }
     let empty: list[str] = if true { [] } else { ["x"] }
     assert(maybe == none && empty.len == 0)
@@ -144,7 +144,7 @@ fun run_features(): void {
     let fs = [fun(): str { ret "list" }]
     let fm = {1: fun(): str { ret "map" }}
     let fn = if true { fun(): str { ret "if" } } else { fs[0] }
-    let from_map = match fm.get(1) { some(f) => f, none => { exit(1) } }
+    let from_map = match fm[1] { some(f) => f, none => { exit(1) } }
     assert(fs[0]() + from_map() + fn() == "listmapif")
     let iife_ran = 0
     match true {
@@ -160,7 +160,7 @@ fun run_features(): void {
     let u8s: list[u8] = [if false { ret } else { 255 }, 0]
     assert(u8s[0] == 255 && u8s[1] == 0)
     let roots = {itoa(41): live, itoa(42): [churn("map")]}
-    let saved = match roots.get("41") { some(v) => v, none => { exit(1) } }
+    let saved = match roots["41"] { some(v) => v, none => { exit(1) } }
     assert(saved[0] == "42" && saved[1] == "list!")
     assert(parse_i64("0") == some(0) && parse_i64("-0000") == some(0))
     assert(parse_i64("42") == some(42) && parse_i64("-42") == some(-42))

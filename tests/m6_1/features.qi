@@ -139,7 +139,7 @@ fun main(): void {
     let m = om ?? {}
     assert(m.len == 0)
     let m2 = om ?? { "k": 1 }
-    assert(m2.get("k") == some(1))
+    assert(m2["k"] == some(1))
     let ou: option[u8] = none
     let byte = ou ?? 255
     assert(byte == 255)

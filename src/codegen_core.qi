@@ -553,14 +553,14 @@ fun codegen_error(message: str): i64 {
     ret 0
 }
 fun get_string_id(e: EmitterState, text: str): i64 {
-    let found = e.string_ids.get(text) ?? 0
+    let found = e.string_ids[text] ?? 0
     if found != 0 {
         ret found
     }
     e.string_counter = e.string_counter + 1
     let s = StringLit { text: text, id: e.string_counter }
     push(e.strings, s)
-    e.string_ids.set(text, s.id)
+    e.string_ids[text] = s.id
     ret s.id
 }
 # Compile-time source locations: no runtime line table.

@@ -55,7 +55,7 @@ fun sema_is_builtin_value(name: str): i64 {
     if name == "__net_tcp_listen" || name == "__net_tcp_connect" || name == "__net_tcp_accept" || name == "__net_tcp_local_port" || name == "__net_tcp_recv" || name == "__net_tcp_send" || name == "__net_tcp_close" {
         ret 1
     }
-    if name == "__os_args" || name == "host_os" || name == "embed" || name == "os_pid" || name == "os_run" || name == "os_remove" || name == "os_is_dir" || name == "os_list_dir" || name == "__fs_list_dir_checked" || name == "syscall" || name == "__os_getenv" || name == "__os_cwd" || name == "__os_chdir" || name == "__os_mkdir" || name == "__os_sleep_ms" || name == "__os_unix_ms" || name == "__os_envp" || name == "__os_stdin_read" {
+    if name == "__os_args" || name == "host_os" || name == "embed" || name == "os_pid" || name == "os_run" || name == "os_remove" || name == "os_is_dir" || name == "os_list_dir" || name == "__fs_list_dir_checked" || name == "syscall" || name == "__os_getenv" || name == "__os_cwd" || name == "__os_chdir" || name == "__os_mkdir" || name == "__os_sleep_ms" || name == "__os_unix_ms" || name == "__os_envp" || name == "__os_stdin_read" || name == "__gc_collect" || name == "__gc_set_auto" || name == "__gc_stat" {
         ret 1
     }
     if name == "some" || name == "ok" || name == "err" || name == "none" {
@@ -557,36 +557,19 @@ fun sema_check_method_or_enum_tuple(ctx: SemaCtx, expr: AstExpr): str {
     }
     if sema_is_map(obj_t) == 1 {
         let kt = sema_map_key(obj_t)
-        let vt = sema_map_val(obj_t)
-        let mdef = "methods on " + sema_fmt_type(obj_t) + ": set(" + sema_fmt_type(kt) + ", " + sema_fmt_type(vt) + "): void, get(" + sema_fmt_type(kt) + "): option[" + sema_fmt_type(vt) + "], has(" + sema_fmt_type(kt) + "): bool, del(" + sema_fmt_type(kt) + "): bool, keys(): list[" + sema_fmt_type(kt) + "]"
+        let mdef = "map " + sema_fmt_type(obj_t) + ": m[k]: option[" + sema_fmt_type(sema_map_val(obj_t)) + "], m[k] = v; has, del, keys"
         expr.kind = "MapMethod"
         expr.type_name = obj_t
-        if expr.name == "set" {
-            if expr.args.len != 2 {
-                let d = sema_err_expr(ctx, "E0311", expr, "map.set expects 2 arguments, got " + itoa(expr.args.len))
-                diag_detail(d, "(" + sema_fmt_type(kt) + ", " + sema_fmt_type(vt) + ")", itoa(expr.args.len) + " args", "")
-                diag_def(d, mdef)
-                ret "void"
-            }
-            let at0 = sema_check_expr_expect(ctx, expr.args.data[0], kt)
-            let at1 = sema_check_expr_expect(ctx, expr.args.data[1], vt)
-            if sema_types_compat(kt, at0) == 0 {
-                let d = sema_err_expr(ctx, "E0311", expr.args.data[0], "map.set key type mismatch")
-                diag_detail(d, sema_fmt_type(kt), sema_fmt_type(at0), "")
-                diag_def(d, mdef)
-            }
-            if sema_types_compat(vt, at1) == 0 {
-                let d = sema_err_expr(ctx, "E0311", expr.args.data[1], "map.set value type mismatch")
-                diag_detail(d, sema_fmt_type(vt), sema_fmt_type(at1), "")
-                diag_def(d, mdef)
-            }
-            ret "void"
+        if expr.name == "get" || expr.name == "set" {
+            let hint = "use m[k] instead"
+            if expr.name == "set" { hint = "use m[k] = v instead" }
+            let d = sema_err_expr(ctx, "E0311", expr, "map." + expr.name + " was removed")
+            diag_detail(d, "map indexing", expr.name, hint)
+            diag_def(d, mdef)
+            ret "<error>"
         }
-        if expr.name == "get" || expr.name == "has" || expr.name == "del" {
+        if expr.name == "has" || expr.name == "del" {
             let ret_t = "bool"
-            if expr.name == "get" {
-                ret_t = "option[" + vt + "]"
-            }
             if expr.args.len != 1 {
                 let d = sema_err_expr(ctx, "E0311", expr, "map." + expr.name + " expects 1 argument, got " + itoa(expr.args.len))
                 diag_detail(d, "(" + sema_fmt_type(kt) + ")", itoa(expr.args.len) + " args", "")
@@ -615,7 +598,7 @@ fun sema_check_method_or_enum_tuple(ctx: SemaCtx, expr: AstExpr): str {
             i = i + 1
         }
         let d = sema_err_expr(ctx, "E0311", expr, "type '" + sema_fmt_type(obj_t) + "' has no method '" + expr.name + "'")
-        diag_detail(d, "set | get | has | del | keys", expr.name, "")
+        diag_detail(d, "has | del | keys", expr.name, "")
         diag_def(d, mdef)
         ret "<error>"
     }
@@ -1221,13 +1204,12 @@ fun sema_check_binary(ctx: SemaCtx, expr: AstExpr, expected: str): str {
         ret "bool"
     }
     if op == "<" || op == "<=" || op == ">" || op == ">=" {
-        if sema_is_err(lt) == 0 && sema_is_int(lt) == 0 {
-            let d = sema_err_expr(ctx, "E0313", expr_left(expr), "ordering operator '" + op + "' requires integer operand")
-            diag_detail(d, "i64 | u8", sema_fmt_type(lt), "")
-        }
-        if sema_is_err(rt) == 0 && sema_is_int(rt) == 0 {
-            let d = sema_err_expr(ctx, "E0313", expr_right(expr), "ordering operator '" + op + "' requires integer operand")
-            diag_detail(d, "i64 | u8", sema_fmt_type(rt), "")
+        if lt == "str" && rt == "str" { ret "bool" }
+        if sema_is_err(lt) == 0 && sema_is_err(rt) == 0 && rt != "<never>" {
+            if sema_is_int(lt) == 0 || sema_is_int(rt) == 0 {
+                let d = sema_err_expr(ctx, "E0313", expr, "ordering requires integer operands or two strings")
+                diag_detail(d, "i64 | u8, or str with str", sema_fmt_type(lt) + " " + op + " " + sema_fmt_type(rt), "")
+            }
         }
         ret "bool"
     }
@@ -1495,12 +1477,12 @@ fun sema_check_selective_try(ctx: SemaCtx, expr: AstExpr): str {
                     diag_push(ctx.bag, d)
                 } else {
                     let key = resolved + "." + arm.variant_name
-                    if covered.get(key) ?? false {
+                    if covered[key] ?? false {
                         let d = diag_new("E0402", arm.file, arm.line, arm.col)
                         diag_msg(d, arm.end_col, "duplicate selective error handler for '" + key + "'")
                         diag_push(ctx.bag, d)
                     }
-                    covered.set(key, true)
+                    covered[key] = true
                     let v = en.variants.data[vidx]
                     if v.kind == "Unit" {
                         if arm.bindings.len != 0 {

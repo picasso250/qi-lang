@@ -3,3 +3,4 @@
 *.asm text eol=lf
 *.py text eol=lf
 *.md text eol=lf
+bridges/*.zip binary

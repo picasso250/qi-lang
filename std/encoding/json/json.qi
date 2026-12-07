@@ -235,7 +235,7 @@ pub fun (v: Value) as_f64(): option[f64] {
 # is absent. A member whose value is null is `some(Value.Null)`.
 pub fun (v: Value) get(name: str): option[Value] {
     ret match v {
-        Value.Object(fields) => fields.get(name)
+        Value.Object(fields) => fields[name]
         _ => none
     }
 }
@@ -300,9 +300,9 @@ fun objects_equal(xs: map[str, Value], ys: map[str, Value]): bool {
         ret false
     }
     for name in xs.keys() {
-        match ys.get(name) {
+        match ys[name] {
             some(other) => {
-                if !equal(xs.get(name) ?? Value.Null, other) {
+                if !equal(xs[name] ?? Value.Null, other) {
                     ret false
                 }
             }
@@ -327,7 +327,7 @@ fun hex2(b: i64): str {
     let out: list[u8] = []
     push(out, hex_digit((b >> 4) & 15))
     push(out, hex_digit(b & 15))
-    ret str_new(out.data, out.len)
+    ret str(view(out))
 }
 
 fun hex_digit(v: i64): u8 {
@@ -341,14 +341,14 @@ fun hex_digit(v: i64): u8 {
 fun str_char(b: u8): str {
     let tmp: list[u8] = []
     push(tmp, b)
-    ret str_new(tmp.data, tmp.len)
+    ret str(view(tmp))
 }
 
 fun text_of(buf: list[u8]): str {
     if buf.len == 0 {
         ret ""
     }
-    ret str_new(buf.data, buf.len)
+    ret str(view(buf))
 }
 
 # Length in bytes of the UTF-8 sequence starting at `at`, or 0 when the bytes
@@ -949,19 +949,6 @@ pub fun parse(text: str): !Value {
 # Name order is not preserved by a map, so the printer sorts names by their
 # UTF-8 bytes. That makes output canonical: the same value always prints the
 # same bytes, on every platform and every run.
-fun key_less(a: str, b: str): bool {
-    let n = a.len
-    if b.len < n {
-        n = b.len
-    }
-    for i in 0..n {
-        if a[i] != b[i] {
-            ret i64(a[i]) < i64(b[i])
-        }
-    }
-    ret a.len < b.len
-}
-
 fun sorted_keys(fields: map[str, Value]): list[str] {
     let keys = fields.keys()
     let i = 1
@@ -969,7 +956,7 @@ fun sorted_keys(fields: map[str, Value]): list[str] {
         let key = keys[i]
         let j = i - 1
         for j >= 0 {
-            if key_less(key, keys[j]) {
+            if key < keys[j] {
                 keys[j + 1] = keys[j]
                 j -= 1
             } else {
@@ -1078,7 +1065,7 @@ fun emit_object(fields: map[str, Value], out: list[u8], indent: i64, level: i64)
         if indent > 0 {
             push(out, u8(32))
         }
-        emit(fields.get(names[i]) ?? Value.Null, out, indent, level + 1)?
+        emit(fields[names[i]] ?? Value.Null, out, indent, level + 1)?
     }
     newline_indent(out, indent, level)
     extend(out, "}")

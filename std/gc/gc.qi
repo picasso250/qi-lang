@@ -1,0 +1,41 @@
+# Explicit control and observability for Qi's conservative mark-and-sweep GC.
+#
+# `set_auto(false)` disables automatic threshold-triggered collections during
+# allocation. Explicit `collect()` still runs, and raw OS OOM fallback still
+# applies. Do not use `set_auto(false)` as a substitute for FFI pointer
+# lifetime discipline.
+
+pub type Stats {
+    live_bytes: i64
+    threshold: i64
+    collections: i64
+    auto_enabled: bool
+}
+
+# Run a full stop-the-world conservative mark-and-sweep collection now.
+pub fun collect(): void {
+    __gc_collect()
+}
+
+# Enable or disable automatic threshold-triggered GC and return the previous
+# state. Save and restore `prev` around scoped suppression:
+#   let prev = gc.set_auto(false)
+#   defer { gc.set_auto(prev) }
+#   ...
+pub fun set_auto(enabled: bool): bool {
+    ret __gc_set_auto(enabled)
+}
+
+# Snapshot current GC counters before allocating the returned Stats record.
+pub fun stats(): Stats {
+    let live = __gc_stat(0)
+    let threshold = __gc_stat(1)
+    let collections = __gc_stat(2)
+    let auto_on = __gc_stat(3) != 0
+    ret Stats {
+        live_bytes: live,
+        threshold: threshold,
+        collections: collections,
+        auto_enabled: auto_on
+    }
+}

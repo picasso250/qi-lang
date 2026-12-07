@@ -20,20 +20,20 @@ qi fetch [--pkg-cache PATH]
 ## Syntax & Types
 
 - Newline-terminated statements (**no `;`**), `#` comments, no ternary `?:`, no `while`.
-- Keywords (17): `fun type enum extern test import pub let ret if else for match break continue true false`.
+- Keywords (20): `fun type enum extern asm test import pub let ret err if else for match break continue defer true false`.
 - Functions & methods: `fun f(x: i64): i64 { ret x + 1 }`; `fun (p: Point) len(): i64 { ret p.n }`. Non-`void` functions must explicitly `ret` on all paths (`void` allows bare `ret`). Inner `let` shadows; use `=` to mutate.
 - Control flow: strict `bool` conditions; `if` expressions require `else`. Loops: `for cond { ... }`, `for i in 0..n { ... }` (half-open), `for x in coll { ... }`, `for k, v in m { ... }` (no tuple destructuring).
 - Primitives: `i64`, `u8`, `bool`, `str`, `f32`, `f64`, `void`. All numeric casts are explicit (`i64(x)`, `u8(x)` low byte, `f64(x)`); ints do not implicitly become floats; floats have `+ - * /` (no `%`, bitwise, or map keys); `parse_f32`/`parse_f64` return `option`, `format_f32`/`format_f64` emit exact stored decimals.
 - Compound assignments `+= -= *= /= %= &= |= ^= <<= >>=` evaluate the target once. On `u8` targets the RHS is integer (`i64` or `u8`); compute as i64 then store the low 8 bits (mod 256). Shift counts must be 0..63; division/remainder by zero fail. Ordinary byte assignment still requires a u8.
-- Strings: immutable byte-indexed UTF-8 `str`; `s.len`, `s[i]: u8`, `s[a..b]`, `+`/`+=`, `'x'` byte char; methods `contains`, `starts_with`, `ends_with`, `find` (`option[i64]`), `trim`, `split`. No `<`/`>` on `str` (`==`/`!=` work). Opt-in interpolation: `f"hi {x}"` (`str`/numeric/`bool` only; `{{` escapes `{`; no format specifiers).
+- Strings: immutable byte-indexed UTF-8 `str`; `s.len`, `s[i]: u8`, `s[a..b]`, `+`/`+=`, `'x'` byte char; methods `contains`, `starts_with`, `ends_with`, `find` (`option[i64]`), `trim`, `split`. String comparisons `== != < <= > >=` use unsigned byte lexicographic order, shorter prefix first. Opt-in interpolation: `f"hi {x}"` (`str`/numeric/`bool` only; `{{` escapes `{`; no format specifiers).
 - Containers:
   - `list[T]`: `[]`, `xs.len`, `xs[i]`, `push(xs, v)`, `pop(xs): option[T]`, `truncate(xs,n)` (shrink only, clears removed slots), `list_fill(n, v)`.
   - `view[T]`: explicit zero-copy read-only window: `view(xs)`, `xs[a..b]`, `view(s): view[u8]`; `view(v)` returns v. Fixed range, follows owner buffer on growth; reads beyond current owner length fail. No implicit conversions. `bytes(s)` copies into a mutable list; `str(view[u8])` copies raw bytes into an immutable string (no UTF-8 validation); `s[a..b]` returns str.
-  - `map[K, V]`: `{}`, `m.len`, `m[k]: option[V]`, `m[k] = v`, methods `m.get(k)`, `m.set(k, v)`, `m.has(k)`, `m.del(k)`, `m.keys()`. Empty `[]`/`{}`/`none` need type context.
+  - `map[K, V]`: `{}`, `m.len`, `m[k]: option[V]`, `m[k] = v`, methods `m.has(k)`, `m.del(k)`, `m.keys()`. Empty `[]`/`{}`/`none` need type context.
 - Structs & enums: `type P { ... }` (one `field: Type` per line; construct with all fields `P { x: 1, y: 2 }`). `enum E { ... }` (**one variant per line, no commas**; unit, `Tuple(T)`, or `Struct { a: A }`; recursive allowed). Exhaustive `match` arms: `E.V(x) => expr` or `=> { stmts }` (or single `ret`/`err`/`break`/`continue`/assign). `option[T]` uses `some(v)`/`none`.
 - First-class `fun(A): R` and value-capture closures `fun(x: i64): i64 { ret x + n }` (captures are read-only).
 - Explicit Tier-2 generics: `type Box[T] { v: T }`, `fun id[T](x: T): T { ret x }`. **Always pass `[T]` explicitly** (`Box[str]`, `id[i64](1)`). No inference, traits, generic methods, generic enums, or closures inside generic functions.
-- Contracts & `defer`: `pre cond` / `post cond` (`result` = return value) go between return type and `{`. Experimental `defer { expr() }` takes one `void` expression in the outer function body only (runs LIFO on `ret`/`err`/`?`, not `panic`/`exit`; no `?`/`match`/loops/branches inside).
+- Contracts & `defer`: `pre cond` / `post cond` (`result` = return value) go between return type and `{`. Experimental `defer { expr() }` takes one expression (ordinary return values discarded; unhandled results forbidden) in the outer function body only (runs LIFO on `ret`/`err`/`?`, not `panic`/`exit`; no `?`/`match`/loops/branches inside).
 
 ## Errors (`!T` & `error`)
 
@@ -47,7 +47,7 @@ qi fetch [--pkg-cache PATH]
 
 - Folder-as-package; export with `pub`. `import "rel/dir"` or `import "std/pkg"` (imports may appear anywhere at file scope; `qi fmt` hoists them). Target files `*_windows.qi` / `*_linux.qi` auto-select by `--target`.
 - Shipped `std/` packages (use **`qi doc std/<pkg>`** for exact signatures):
-  `std/fs`, `std/path`, `std/io`, `std/os`, `std/bytes`, `std/strings`, `std/time`, `std/net`, `std/process`, `std/flag`, `std/sort`, `std/encoding/json`, `std/encoding/csv`, `std/encoding/base64`, `std/encoding/binary`, `std/compress/flate`, `std/compress/gzip`, `std/archive/zip`, `std/archive/tar`, `std/hash/sha256`, `std/hash/crc32`, `std/ffi`.
+  `std/fs`, `std/path`, `std/io`, `std/os`, `std/gc`, `std/bytes`, `std/strings`, `std/time`, `std/net`, `std/process`, `std/flag`, `std/sort`, `std/encoding/json`, `std/encoding/csv`, `std/encoding/base64`, `std/encoding/binary`, `std/compress/flate`, `std/compress/gzip`, `std/archive/zip`, `std/archive/tar`, `std/hash/sha256`, `std/hash/crc32`, `std/ffi`.
 - Key OS/CLI rules: process args come from `os.args(): list[str]` (e.g. `flag_set.parse(os.args()[1..])`; there is no global `argv`). Subprocess stdout capture is platform-explicit: Linux `os.capture_argv(exe, argv, max_bytes, timeout_ms)` vs Windows `os.capture_command_line(exe, cmdline, max_bytes, timeout_ms)` (both return `!os.Captured` with `stdout`/`exit_code`). Prefer `std/fs` over legacy `read_file`/`os_list_dir`.
 - Global builtins: `print`/`println`/`eprint`/`eprintln`, `itoa`, `parse_i64` (`option[i64]`), `bytes(str)`, `str(view[u8])`, unsafe `str_new(ptr, len)`, `push`, `extend(dst: list[T], src: view[T] | list[T])` (same element type; str also accepted for byte lists), `list_fill`, `assert(bool[, str])`, `panic(str)`, `exit(i64)`.
 - Unsafe native interfaces (`asm`, `extern`, `syscall`, `std/ffi.cstr`, `ptr`): see `docs/UNSAFE_FFI.md`.

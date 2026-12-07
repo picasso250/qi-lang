@@ -432,6 +432,9 @@ fun lex_with_diags(src: str, file: str, bag: DiagBag): Token[] {
             if text == "ret" {
                 kind = "RETURN"
             }
+            if text == "err" {
+                kind = "ERR"
+            }
             if text == "return" {
                 kind = "REMOVED_KEYWORD"
             }
@@ -452,6 +455,9 @@ fun lex_with_diags(src: str, file: str, bag: DiagBag): Token[] {
             }
             if text == "continue" {
                 kind = "CONTINUE"
+            }
+            if text == "defer" {
+                kind = "DEFER"
             }
             if text == "type" {
                 kind = "TYPE"

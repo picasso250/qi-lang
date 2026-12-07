@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Build Qi from its frozen bootstrap bridge (no verification).
 
-The frozen Seed and Stage 1 are hash-checked and reused by default.
-Stage 1 builds Gen 1; Gen 1 builds the published Stage 2 Gen 2 image.
+The frozen Seed, Stage 1 and source snapshots are hash-checked and reused.
+The last frozen compiler builds Gen 1; Gen 1 builds the published Gen 2.
 Run verify.py separately to prove the Gen 2 == Gen 3 fixed point.
 """
 
@@ -18,9 +18,12 @@ import subprocess
 import sys
 import time
 
+from bridge import load_chain, extract_snapshot
+
 
 ROOT = Path(__file__).resolve().parent
 BUILD = ROOT / "build"
+BRIDGES = ROOT / "bridges"
 IS_LINUX = sys.platform.startswith("linux")
 EXE_EXT = "" if IS_LINUX else ".exe"
 HOST_TARGET = "linux" if IS_LINUX else "windows"
@@ -87,36 +90,40 @@ def sha256_file(path: Path) -> str:
 
 
 def stage1_cache_key() -> str:
-    """Hash the *full* Stage 0 implementation and the locked Stage 1 tree."""
+    """Hash Stage 0, the locked source chain and the build implementation."""
     digest = hashlib.sha256()
     for path in sorted((ROOT / 'stage0').rglob('*.py')):
         digest.update(path.relative_to(ROOT).as_posix().encode('utf8') + bytes([0]))
         digest.update(path.read_bytes())
     lock = ROOT / 'stage1' / 'SNAPSHOT.json'
     digest.update(lock.read_bytes())
+    digest.update((BRIDGES / "LOCK.json").read_bytes())
+    for filename in ("build.py", "bridge.py"):
+        digest.update((ROOT / filename).read_bytes())
     digest.update(sys.platform.encode('ascii'))
     digest.update(sys.version.encode('utf8'))
     digest.update(str(ROOT.resolve()).encode('utf8'))
     return digest.hexdigest()
 
 
-def frozen_stage1_cached(seed: Path, stage1: Path, key: str) -> bool:
+def frozen_stage1_cached(seed: Path, stage1: Path, key: str,
+                         snapshots: tuple[Path, ...] = ()) -> bool:
     marker = BUILD / 'cache' / 'frozen-stage1.json'
     try:
         meta = json.loads(marker.read_text('utf8'))
-        return (meta.get('schema') == 1 and meta.get('key') == key
-                and seed.is_file() and stage1.is_file()
-                and meta['seed_sha256'] == sha256_file(seed)
-                and meta['stage1_sha256'] == sha256_file(stage1))
+        binaries = (seed, stage1, *snapshots)
+        return (meta.get('schema') == 2 and meta.get('key') == key
+                and meta['sha256'] == [sha256_file(p) for p in binaries])
     except (OSError, ValueError, KeyError, TypeError):
         return False
 
 
-def save_stage1_cache(seed: Path, stage1: Path, key: str) -> None:
+def save_stage1_cache(seed: Path, stage1: Path, key: str,
+                      snapshots: tuple[Path, ...] = ()) -> None:
     path = BUILD / 'cache' / 'frozen-stage1.json'
     path.parent.mkdir(parents=True, exist_ok=True)
-    doc = {'schema': 1, 'key': key, 'seed_sha256': sha256_file(seed),
-           'stage1_sha256': sha256_file(stage1)}
+    doc = {'schema': 2, 'key': key,
+           'sha256': [sha256_file(p) for p in (seed, stage1, *snapshots)]}
     tmp = path.with_suffix('.tmp')
     tmp.write_text(json.dumps(doc, indent=2) + chr(10), encoding='utf8')
     tmp.replace(path)
@@ -146,12 +153,16 @@ def build_seed(seed_exe: Path) -> float:
     return elapsed
 
 
-def compile_self(compiler: Path, output: Path, sources: tuple[str, ...]) -> float:
+def compile_self(compiler: Path, output: Path, sources: tuple[str, ...],
+                 *, cwd: Path = ROOT, std_root: Path | None = None) -> float:
     output.parent.mkdir(parents=True, exist_ok=True)
     if output.exists():
         output.unlink()
     start = time.perf_counter()
-    run([str(compiler), "-o", str(output), *sources])
+    args = [str(compiler), "-o", str(output)]
+    if std_root is not None:
+        args.extend(("--std-root", str(std_root)))
+    subprocess.run([*args, *sources], cwd=cwd, check=True)
     elapsed = time.perf_counter() - start
     if not output.is_file():
         raise RuntimeError(f"compiler did not produce {output}")
@@ -165,6 +176,7 @@ def bootstrap(clean: bool = False, reuse_stage1: bool = True) -> Path:
     if old_report.is_file():
         old_report.unlink()
     validate_stage1_snapshot()
+    chain = load_chain(BRIDGES)
     if clean and BUILD.exists():
         shutil.rmtree(BUILD)
 
@@ -175,13 +187,16 @@ def bootstrap(clean: bool = False, reuse_stage1: bool = True) -> Path:
     gen3 = BUILD / "gen3" / f"qi{EXE_EXT}"
     final = BUILD / f"qi{EXE_EXT}"
 
-    total_phases = 4
+    snapshot_bins = tuple(BUILD / "bridges" / entry["archive"][:-4] / f"qi{EXE_EXT}"
+                          for entry in chain)
+    frozen_names = ["seed", "stage1", *(f"bridge_{i+1}" for i in range(len(chain)))]
+    total_phases = 4 + len(chain)
     key = stage1_cache_key()
-    cached = reuse_stage1 and not clean and frozen_stage1_cached(seed, stage1, key)
+    cached = reuse_stage1 and not clean and frozen_stage1_cached(seed, stage1, key, snapshot_bins)
     if cached:
         t_seed = None
         t_stage1 = None
-        print(f'=== [1-2/{total_phases}] Reusing verified frozen Stage 1 binaries (hash-checked) ===', flush=True)
+        print(f'=== [1-2/{total_phases}] Reusing verified frozen seed and Stage 1 (hash-checked) ===', flush=True)
         print(f"seed sha256={sha256_file(seed)}; stage1 sha256={sha256_file(stage1)}", flush=True)
     else:
         print(f"=== [1/{total_phases}] Stage-0 (Python) -> frozen stage1 seed ===", flush=True)
@@ -192,8 +207,26 @@ def bootstrap(clean: bool = False, reuse_stage1: bool = True) -> Path:
         t_stage1 = compile_self(seed, stage1, STAGE1_SOURCES)
         print(f"stage1: {stage1.stat().st_size} bytes sha256={sha256_file(stage1)} ({t_stage1:.3f} s)", flush=True)
 
-    print(f"=== [3/{total_phases}] Stage 1 -> evolving Stage 2 (generation 1) ===", flush=True)
-    t_gen1 = compile_self(stage1, gen1, STAGE2_SOURCES)
+    previous = stage1
+    snapshot_stages = []
+    for i, (entry, binary) in enumerate(zip(chain, snapshot_bins)):
+        name = frozen_names[i+2]
+        seconds = None
+        if not cached:
+            print(f"=== [{i+3}/{total_phases}] Compile frozen source snapshot {entry['commit'][:7]} ===", flush=True)
+            source_dir = binary.parent / "source"
+            sources = extract_snapshot(BRIDGES, entry, source_dir)
+            sources = tuple(Path(p).relative_to(source_dir).as_posix() for p in sources)
+            seconds = compile_self(previous, binary, sources, cwd=source_dir,
+                                   std_root=source_dir / "std")
+        else:
+            print(f"=== [{i+3}/{total_phases}] Reusing frozen source snapshot {entry['commit'][:7]} ===", flush=True)
+        print(f"{name}: {binary.stat().st_size} bytes sha256={sha256_file(binary)}", flush=True)
+        snapshot_stages.append((name, binary, seconds))
+        previous = binary
+
+    print(f"=== [{total_phases-1}/{total_phases}] Frozen bridge -> evolving Stage 2 (generation 1) ===", flush=True)
+    t_gen1 = compile_self(previous, gen1, STAGE2_SOURCES)
     h1 = sha256_file(gen1)
     print(f"gen1: {gen1.stat().st_size} bytes  sha256={h1}  ({t_gen1:.3f} s)\n", flush=True)
 
@@ -201,34 +234,37 @@ def bootstrap(clean: bool = False, reuse_stage1: bool = True) -> Path:
     # Publish Gen 2, built by the current compiler; verify Gen 3 separately.
     if gen3.exists():
         gen3.unlink()
-    print(f"=== [4/{total_phases}] Gen 1 -> Stage 2 Gen 2 ===", flush=True)
+    print(f"=== [{total_phases}/{total_phases}] Gen 1 -> Stage 2 Gen 2 ===", flush=True)
     t_gen2 = compile_self(gen1, gen2, STAGE2_SOURCES)
     print(f"gen2: {gen2.stat().st_size} bytes sha256={sha256_file(gen2)} ({t_gen2:.3f}s)", flush=True)
     shutil.copy2(gen2, final)
-    save_stage1_cache(seed, stage1, key)
+    save_stage1_cache(seed, stage1, key, snapshot_bins)
     stages = [
         ('seed', seed, t_seed),
         ('stage1', stage1, t_stage1),
+        *snapshot_stages,
         ('stage2_gen1', gen1, t_gen1),
         ('stage2_gen2', gen2, t_gen2),
         ('stage2_final', final, 0.0),
     ]
     report = {
-        'schema': 3,
+        'schema': 4,
         'measured_at_utc': datetime.now(timezone.utc).isoformat(),
         'platform': sys.platform,
         'unit_time': 'seconds_wall',
         'unit_size': 'bytes',
         'fixed_point': None,
-        'phase_count': 4,
-        'mode': 'reused_frozen_stage1' if cached else 'cold',
+        'phase_count': total_phases,
+        'mode': 'reused_frozen_bridge' if cached else 'cold',
+        'frozen_stages': frozen_names,
+        'bridge_commits': [entry['commit'] for entry in chain],
         'reused_stage1': cached,
         'total_seconds': round(time.perf_counter() - start_total, 6),
         'stages': {
             name: {
                 'binary': str(path.relative_to(ROOT)).replace(chr(92), '/'),
                 'seconds': round(seconds, 6) if seconds is not None else None,
-                'cached': name in ('seed', 'stage1') and cached,
+                'cached': name in frozen_names and cached,
                 'bytes': path.stat().st_size,
                 'sha256': sha256_file(path),
             } for name, path, seconds in stages
@@ -249,7 +285,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--clean", action="store_true", help="Remove build/ before bootstrapping")
     parser.add_argument("--cold", "--no-reuse-stage1", dest="reuse_stage1", action="store_false",
-                        help="Rebuild the frozen Seed and Stage 1 instead of reusing the verified cache")
+                        help="Rebuild the frozen Seed, Stage 1 and source snapshots instead of reusing the verified cache")
     parser.add_argument("--reuse-stage1", dest="reuse_stage1", action="store_true", help=argparse.SUPPRESS)
     parser.set_defaults(reuse_stage1=True)
     args = parser.parse_args()

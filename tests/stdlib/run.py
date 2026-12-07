@@ -83,6 +83,10 @@ def main() -> None:
                                 cwd=ROOT, capture_output=True, text=True, timeout=120)
     assert path_suite.returncode == 0, (path_suite.stdout, path_suite.stderr)
     print(path_suite.stdout.strip())
+    kv_suite = subprocess.run([sys.executable, str(ROOT / "tests/kv/run.py")],
+                              cwd=ROOT, capture_output=True, text=True, timeout=240)
+    assert kv_suite.returncode == 0, (kv_suite.stdout, kv_suite.stderr)
+    print(kv_suite.stdout.strip())
     checked = subprocess.run([sys.executable, str(Path(__file__).with_name('checked_run.py'))],
                              cwd=ROOT, capture_output=True, text=True, timeout=90)
     assert checked.returncode == 0, (checked.stdout, checked.stderr)
@@ -91,6 +95,10 @@ def main() -> None:
                               cwd=ROOT, capture_output=True, text=True, timeout=120)
     assert os_suite.returncode == 0, (os_suite.stdout, os_suite.stderr)
     print(os_suite.stdout.strip())
+    gc_suite = subprocess.run([sys.executable, str(Path(__file__).with_name('gc_run.py'))],
+                              cwd=ROOT, capture_output=True, text=True, timeout=120)
+    assert gc_suite.returncode == 0, (gc_suite.stdout, gc_suite.stderr)
+    print(gc_suite.stdout.strip())
     flag = subprocess.run([sys.executable, str(Path(__file__).with_name('flag_run.py'))],
                           cwd=ROOT, capture_output=True, text=True, timeout=120)
     assert flag.returncode == 0, (flag.stdout, flag.stderr)

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Verify Qi self-hosting: build Gen 2 and prove Gen 2 == Gen 3.
 
-Run test.py separately for behavioral tests. --cold rebuilds Stage 0/1.
+Run test.py separately for behavioral tests. --cold rebuilds the entire frozen compiler chain.
 """
 from __future__ import annotations
 import argparse
@@ -16,7 +16,7 @@ from build import BUILD, ROOT, STAGE2_SOURCES, EXE_EXT, compile_self, sha256_fil
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--cold', action='store_true', help='rebuild the frozen seed and Stage 1 before verifying')
+    parser.add_argument('--cold', action='store_true', help='rebuild the frozen compiler chain before verifying')
     args = parser.parse_args()
     start = time.perf_counter()
     command = [sys.executable, str(ROOT / 'build.py')]
@@ -37,10 +37,10 @@ def main() -> int:
     # Ordinary build.py always records fixed_point: null.
     report_path = BUILD / 'metrics' / 'bootstrap.json'
     report = json.loads(report_path.read_text('utf8'))
-    if report.get('schema') != 3 or report.get('fixed_point') is not None:
-        raise RuntimeError('Unexpected build report: expected an unverified schema-3 build')
+    if report.get('schema') != 4 or report.get('fixed_point') is not None:
+        raise RuntimeError('Unexpected build report: expected an unverified schema-4 build')
     report['fixed_point'] = True
-    report['phase_count'] = 5
+    report['phase_count'] += 1
     report['total_seconds'] = round(time.perf_counter() - start, 6)
     report['measured_at_utc'] = datetime.now(timezone.utc).isoformat()
     report['stages']['stage2_gen3'] = {

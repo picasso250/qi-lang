@@ -35,7 +35,7 @@ fun make_garbage(round: i64): i64 {
     let b = Cycle { id: round + 1, peer: some(a), tag: "tmp2" }
     a.peer = some(b)
     let m: map[str, i64] = {}
-    m.set("k", round)
+    m["k"] = round
     ret buf[1999]
 }
 
@@ -44,7 +44,7 @@ fun main(): void {
     keep.peer = some(keep)
     let slice_keep = str_slice("prefix-HELLO-suffix", 7, 12)
     let keep_map: map[str, i64] = {}
-    keep_map.set("answer", 42)
+    keep_map["answer"] = 42
     let acc = 0
     let r = 0
     for r < 5000 {
@@ -54,7 +54,7 @@ fun main(): void {
     assert(keep.id == 777, "keep.id")
     assert(keep.tag == "alive-root", "keep.tag")
     assert(slice_keep == "HELLO", "slice_keep")
-    assert(keep_map.get("answer") == some(42), "keep_map survived GC")
+    assert(keep_map["answer"] == some(42), "keep_map survived GC")
     let peer_ok = match keep.peer {
         some(p) => p.id == 777
         none => false
@@ -74,26 +74,26 @@ test "map[str, i64] set/get/has/del/len and overwrite" {
     let m: map[str, i64] = {}
     assert(m.len == 0, "empty len")
     assert(!m.has("a"), "not has a")
-    assert(m.get("a") == none, "missing is none")
+    assert(m["a"] == none, "missing is none")
 
-    m.set("alice", 100)
-    m.set("bob", 85)
-    m.set("alice", 120)
+    m["alice"] = 100
+    m["bob"] = 85
+    m["alice"] = 120
     assert(m.len == 2, "len 2 after overwrite")
     assert(m.has("alice"), "has alice")
-    assert(m.get("alice") == some(120), "alice == 120")
-    assert(m.get("bob") == some(85), "bob == 85")
+    assert(m["alice"] == some(120), "alice == 120")
+    assert(m["bob"] == some(85), "bob == 85")
     assert(m.del("bob"), "del bob true")
     assert(!m.del("bob"), "second del false")
     assert(m.len == 1, "len 1")
-    assert(m.get("bob") == none, "bob now none")
+    assert(m["bob"] == none, "bob now none")
 }
 
 test "map[i64, i64] rehash, tombstone purge, and keys()" {
     let big: map[i64, i64] = {}
     let i = 0
     for i < 200 {
-        big.set(i * 7, i * 100)
+        big[i * 7] = i * 100
         i = i + 1
     }
     assert(big.len == 200, "200 entries")
@@ -108,7 +108,7 @@ test "map[i64, i64] rehash, tombstone purge, and keys()" {
     let sum = 0
     i = 0
     for i < ks.len {
-        let v = match big.get(ks[i]) {
+        let v = match big[ks[i]] {
             some(n) => n
             none => -999999
         }
@@ -120,8 +120,8 @@ test "map[i64, i64] rehash, tombstone purge, and keys()" {
 
 test "map[u8, i64] keys() returns list[u8] and recursive enum keys work" {
     let bm: map[u8, i64] = {}
-    bm.set(65, 10)
-    bm.set(66, 20)
+    bm[65] = 10
+    bm[66] = 20
     let bks: list[u8] = bm.keys()
     assert(bks.len == 2, "u8 keys len 2")
     assert(bks[0] + bks[1] == 131, "65 + 66 == 131")
@@ -130,11 +130,11 @@ test "map[u8, i64] keys() returns list[u8] and recursive enum keys work" {
     let k1 = ExprKey.Add { lhs: ExprKey.Int(1), rhs: ExprKey.Zero }
     let k2 = ExprKey.Add { lhs: ExprKey.Int(1), rhs: ExprKey.Zero }
     let k3 = ExprKey.Add { lhs: ExprKey.Int(2), rhs: ExprKey.Zero }
-    em.set(ExprKey.Zero, "zero")
-    em.set(k1, "one-plus-zero")
+    em[ExprKey.Zero] = "zero"
+    em[k1] = "one-plus-zero"
     assert(em.len == 2, "enum map len 2")
-    assert(em.get(k2) == some("one-plus-zero"), "deep structural enum key match")
-    assert(em.get(k3) == none, "non-matching enum key is none")
+    assert(em[k2] == some("one-plus-zero"), "deep structural enum key match")
+    assert(em[k3] == none, "non-matching enum key is none")
 }
 """
 
@@ -254,8 +254,8 @@ test "cross-package types, methods, enums, match, maps, and zero collisions" {
     assert(label == "r:4x5", "exhaustive match on imported enum")
 
     let sm: map[g.Shape, str] = {}
-    sm.set(s3, label)
-    assert(sm.get(g.Shape.Rect { w: 4, h: 5 }) == some("r:4x5"), "imported enum as map key")
+    sm[s3] = label
+    assert(sm[g.Shape.Rect { w: 4, h: 5 }] == some("r:4x5"), "imported enum as map key")
     assert(local_offset() == 2, "same-package sibling file helper")
 }
 """
@@ -315,21 +315,21 @@ fun g_err(): result[i64, u8] {
     }
 }
 
-test "match binding passed to map.set does not clobber an outer local" {
+test "match binding assigned to map does not clobber an outer local" {
     let m: map[i64, i64] = {}
     let x: option[i64] = some(7)
-    m.set(1, match x {
+    m[1] = match x {
         some(v) => v
         none => 0
-    })
-    assert(m.get(1) == some(7), "bound value stored")
+    }
+    assert(m[1] == some(7), "bound value stored")
     let v = 99
-    m.set(2, match x {
+    m[2] = match x {
         some(v) => v
         none => 0
-    })
+    }
     assert(v == 99, "outer v preserved")
-    assert(m.get(2) == some(7), "inner binding stored")
+    assert(m[2] == some(7), "inner binding stored")
 }
 
 test "struct option fields compare equal to none" {
@@ -339,9 +339,9 @@ test "struct option fields compare equal to none" {
 
 test "explicitly narrow map keys and result errors" {
     let m: map[u8, i64] = {}
-    m.set(u8(257), 9)
+    m[u8(257)] = 9
     assert(m.has(m.keys()[0]), "stored key matches keys()[0]")
-    assert(m.get(1) == some(9), "257 truncates to 1")
+    assert(m[1] == some(9), "257 truncates to 1")
     assert(g_err() == err(1), "explicitly converted err(257) becomes err(1)")
 }
 

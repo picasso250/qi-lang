@@ -9,8 +9,6 @@
 # order. An inconsistent comparator can produce any permutation, but loops stay
 # bounded so it cannot read out of bounds or spin forever.
 
-import "std/strings"
-
 # In-place ascending sort of i64 values.
 pub fun i64s(xs: list[i64]): void {
     by[i64](xs, fun(a: i64, b: i64): bool { ret a < b })
@@ -18,7 +16,7 @@ pub fun i64s(xs: list[i64]): void {
 
 # In-place ascending bytewise lexicographic sort of str values.
 pub fun strs(xs: list[str]): void {
-    by[str](xs, fun(a: str, b: str): bool { ret strings.compare(a, b) < 0 })
+    by[str](xs, fun(a: str, b: str): bool { ret a < b })
 }
 
 # Generic in-place heapsort. Type arguments are explicit.

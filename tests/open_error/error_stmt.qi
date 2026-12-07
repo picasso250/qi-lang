@@ -16,7 +16,14 @@ fun decide(flag: bool): !i64 {
         false => ret 7
     }
 }
+fun old_failure(): result[i64, str] {
+    ret err("legacy")
+}
 fun main(): void {
+    match old_failure() {
+        ok(_) => panic("expected legacy error")
+        err(e) => assert(e == "legacy")
+    }
     match parse_number("nope") {
         ok(_) => panic("expected failure")
         err(e) => assert(e.message() == "Problem.BadNumber")
@@ -35,7 +42,7 @@ fun main(): void {
     }
     match decide(true) {
         ok(_) => panic("expected failure")
-        err(e) => match e.as(Problem) {
+        err(e) => match e.as (Problem) {
             some(raw) => match raw {
                 Problem.Missing(path) => assert(path == "item")
                 Problem.BadNumber => panic("wrong variant")

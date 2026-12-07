@@ -1258,22 +1258,22 @@ fun parse_return_stmt(p: Parser): AstStmt {
     }
     ret node
 }
-# Contextual 'err value' is a terminating failure statement.
+# Reserved 'err value' is a terminating failure statement.
 # Keep err(...) available as a legacy result constructor and match pattern.
 fun is_error_stmt(p: Parser): i64 {
-    if peek_kind(p, "ID") == 0 || peek(p).text != "err" {
+    if peek_kind(p, "ERR") == 0 {
         ret 0
     }
     if p.pos + 1 < p.tokens.len {
         let next = p.tokens.data[p.pos + 1].kind
-        if next == "LPAREN" || is_assign_kind(next) == 1 {
+        if next == "LPAREN" {
             ret 0
         }
     }
     ret 1
 }
 fun parse_error_stmt(p: Parser): AstStmt {
-    let kw = advance(p)
+    let kw = expect(p, "ERR")
     let node = ast_stmt("Return")
     set_stmt_span(node, p.source_path, kw)
     node.op = "error_syntax"
@@ -1471,7 +1471,7 @@ fun is_expr_first(kind: str): i64 {
     if kind == "TRUE" || kind == "FALSE" || kind == "BANG" || kind == "TILDE" || kind == "MINUS" {
         ret 1
     }
-    if kind == "ID" || kind == "LPAREN" || kind == "LBRACKET" || kind == "MATCH" || kind == "FUN" {
+    if kind == "ID" || kind == "ERR" || kind == "LPAREN" || kind == "LBRACKET" || kind == "MATCH" || kind == "FUN" {
         ret 1
     }
     ret 0
@@ -1497,10 +1497,10 @@ fun parse_arm_stmt(p: Parser): AstStmt {
     }
     ret parse_assign_stmt(p)
 }
-# Contextual `defer { expression }`: no new lexer keyword.
+# Deferred cleanup statement.
 # A block keeps cleanup visibly distinct from immediate calls.
 fun parse_defer_stmt(p: Parser): AstStmt {
-    let keyword = advance(p)
+    let keyword = expect(p, "DEFER")
     let node = ast_stmt("Defer")
     set_stmt_span(node, p.source_path, keyword)
     node.body = parse_block(p)
@@ -1508,7 +1508,7 @@ fun parse_defer_stmt(p: Parser): AstStmt {
 }
 fun parse_stmt(p: Parser): AstStmt {
     let t = peek(p)
-    if t.kind == "ID" && t.text == "defer" && peek_at(p, 1).kind == "LBRACE" {
+    if t.kind == "DEFER" {
         ret parse_defer_stmt(p)
     }
     if is_transfer(t.kind) == 1 || is_error_stmt(p) == 1 || is_assignment(p) == 1 {
@@ -1717,7 +1717,7 @@ fun parse_match_arm(p: Parser): AstMatchArm {
     } else if check(p, "FALSE") == 1 {
         arm.pat_kind = "Bool"
         arm.bool_val = 0
-    } else if peek_kind(p, "ID") == 1 {
+    } else if peek_kind(p, "ID") == 1 || peek_kind(p, "ERR") == 1 {
         let id = advance(p)
         if id.text == "_" {
             arm.pat_kind = "Wild"
@@ -2353,6 +2353,16 @@ fun parse_primary(p: Parser): AstExpr {
         set_expr_span(n, p.source_path, t)
         n.value = t.text
         ret parse_postfix(p, n)
+    }
+    if peek_kind(p, "ERR") == 1 {
+        let t = advance(p)
+        let node = ast_expr("Call")
+        set_expr_span(node, p.source_path, t)
+        node.name = "err"
+        expect(p, "LPAREN")
+        node.args = parse_args(p)
+        expect(p, "RPAREN")
+        ret parse_postfix(p, node)
     }
     if peek_kind(p, "ID") == 1 {
         let t = advance(p)

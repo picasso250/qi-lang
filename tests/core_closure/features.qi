@@ -73,17 +73,17 @@ fun main(): void {
     assert((pop(floats) ?? panic("float")) == 2.5)
     let items = [Item { name: "saved" + itoa(7) }, Item { name: "last" }]
     let item = pop(items) ?? panic("pop")
-    let err = saved_error(item)
+    let saved = saved_error(item)
     truncate(items, 0)
     for i in 0..18000 {
         let junk = list_fill(128, i)
         assert(junk[127] == i)
     }
     assert(item.name == "last")
-    assert(err.is(Issue))
-    assert(err.message() == "detail: last")
+    assert(saved.is(Issue))
+    assert(saved.message() == "detail: last")
     item.name = "updated"
-    assert(err.message() == "detail: updated")
+    assert(saved.message() == "detail: updated")
     match default_error() {
         ok(_) => panic("default")
         err(e) => assert(e.message() == "Default.Plain")

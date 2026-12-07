@@ -139,6 +139,21 @@ fun main(): void {
             errors = json.loads(qi('check', '--error-format=json', bad, success=False))
             assert code in [x['code'] for x in errors], (body, errors)
         print('PASS err: invalid return type, missing payload, legacy syntax migration diagnostic')
+        reserved = [
+            'fun main(): void { let err = 1 }',
+            'fun err(): void {}',
+            'fun f(err: i64): void {}',
+            'type X { err: i64 }',
+            'enum X { err }',
+            'fun main(): void { let x = err }',
+        ]
+        for source in reserved:
+            bad.write_text(source, encoding='utf8')
+            for target in ('windows', 'linux'):
+                errors = json.loads(qi('check', '--target', target, '--error-format=json', bad, success=False))
+                assert any(e['code'] == 'E0101' for e in errors), (source, target, errors)
+        print('PASS reserved err: local, function, parameter, field, enum variant and bare expression rejected')
+
         selective_negative = [
             ('let n = read()? { _ => 0 }', '!i64', 'E0401'),
             ('let n = read()? { Other.Missing(_) => 0 }', '!i64', 'E0401'),

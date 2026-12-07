@@ -10,6 +10,8 @@ compiler-adjacent tools). Import them by relative path or vendor them.
   Linux.
 - `lib/coophttp/`: controlled callback-reuse experiment comparing a manual
   cooperative HTTP state machine against a reusable driver.
+- `lib/kv/`: experimental single-file append-log KV with CRC checks, tail recovery
+  and compaction; see [format and ownership contract](kv/README.md).
 - `lib/qi_fetch/`: Git pinned-commit dependency fetcher backing `qi fetch`.
 
 The early `lib/fs/` and `lib/os/` prototypes have been promoted to `std/fs` and
