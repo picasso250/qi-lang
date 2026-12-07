@@ -2,7 +2,7 @@
 
 > **契（契约与静态护栏）· 器（全自动 AI 时代的原生利器）**
 
-An AI-first, explicit, zero-dependency, self-hosting native x86-64 programming language and compiler targeting **Windows (PE32+)** and **Linux (static zero-libc ELF64)**, with a portable conservative Mark-and-Sweep GC, built-in assembler, formatter, test runner, and doc extractor in a single ~1.1 MB native binary.
+An AI-first, explicit, zero-dependency, self-hosting native x86-64 programming language and compiler targeting **Windows (PE32+)** and **Linux (static zero-libc ELF64)**, with a portable conservative Mark-and-Sweep GC, built-in assembler, formatter, test runner, and doc extractor in a single native binary under 1 MiB.
 
 No GCC, no LLVM, no NASM, no MSVC, no libc.
 
@@ -10,7 +10,13 @@ No GCC, no LLVM, no NASM, no MSVC, no libc.
 
 ## Quick Start
 
-Cold bootstrap requires only **Python 3.10+** (standard library only):
+Download the standalone Windows x86-64 ZIP or Linux x86-64 tar.gz from
+[GitHub Releases](https://github.com/picasso250/qi-lang/releases).
+Extract it and keep the bundled `std/` next to `qi.exe` / `qi`. No Python or
+installer is required to use the prebuilt compiler. See the included
+`AI_SPEC.md` for the agent quick reference.
+
+To build from source, cold bootstrap requires only **Python 3.10+** (standard library only):
 
 ```powershell
 python build.py                                           # reuse frozen Stage 1 -> build/qi.exe (~1.3s)
@@ -25,6 +31,9 @@ python test.py --linux-vm                                 # optional: also execu
 .\build\qi.exe build -o hello.exe examples\00_hello_world.qi
 .\build\qi.exe build --target linux -o hello-linux examples\00_hello_world.qi
 ```
+
+For maintainers, `python release.py` builds verified archives and SHA-256
+checksums in `build/release/` from a clean Git checkout.
 
 ---
 
