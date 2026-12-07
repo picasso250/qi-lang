@@ -176,7 +176,15 @@ def standard_sources(work: Path) -> list[tuple[str, Path, bytes]]:
     gzip_spec.loader.exec_module(gzip_module)
     gzip_oracle = work / "gzip_oracle.qi"
     gzip_oracle.write_text(gzip_module.guest_program(), encoding="utf8")
+    crc_spec = importlib.util.spec_from_file_location("qi_crc_vectors", ROOT / "tests/stdlib/crc32_run.py")
+    if crc_spec is None or crc_spec.loader is None:
+        raise VMError("Could not import CRC32 test generator")
+    crc_module = importlib.util.module_from_spec(crc_spec)
+    crc_spec.loader.exec_module(crc_module)
+    crc_oracle = work / "crc_oracle.qi"
+    crc_oracle.write_text(crc_module.oracle_program(), encoding="ascii")
     return [
+        ("crc_oracle", crc_oracle, b"QI_CRC32_ORACLE_OK"),
         ("owner_view", ROOT / "tests/view/owner.qi", b"QI_OWNER_VIEW_OK"),
         ("u8_compound", ROOT / "tests/compound_assign/u8.qi", b"QI_U8_COMPOUND_OK"),
         ("gzip_oracle", gzip_oracle, b"QI_GZIP_VM_OK"),

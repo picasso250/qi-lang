@@ -437,4 +437,5 @@ limit for untrusted compressed data; no wall-clock limit is implied.
 In-memory only, no streaming API or metadata encoding. CRC32 detects
 accidental corruption, not malicious modification. CRC32 exposes
 `update(crc, data: view[u8])` and `checksum(data: view[u8])`.
+CRC32 uses a 256-entry lookup table (pure Qi, no CPU features required).
 Read-only binary inputs use views; use `view(list)`, `view(str)` or a subrange.
