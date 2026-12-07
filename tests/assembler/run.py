@@ -4,6 +4,7 @@
 import os
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 
@@ -37,7 +38,39 @@ def main() -> int:
     if run.returncode != 0:
         print(f"  FAIL  relocation addends, exit {run.returncode}")
         return 1
-    print("  PASS  RIP-relative memory-immediate addends and compact MOV encodings")
+    print("  PASS  RIP-relative addends, compact MOV, 16-bit exact encodings (legacy and structured)")
+    with tempfile.TemporaryDirectory(dir=ROOT / "build") as directory:
+        folder = Path(directory)
+        host = "linux" if sys.platform.startswith("linux") else "windows"
+        for target in ("windows", "linux"):
+            path = folder / ("word.exe" if target == "windows" else "word-linux")
+            built = subprocess.run([str(COMPILER), "build", "--target", target, "-o", str(path),
+                                    str(SOURCE.with_name("word_runtime.qi"))],
+                                   cwd=ROOT, capture_output=True, timeout=30)
+            assert built.returncode == 0, (built.stdout, built.stderr)
+            if target == host:
+                ran = subprocess.run([str(path)], cwd=ROOT, capture_output=True, timeout=5)
+                assert ran.returncode == 0 and ran.stdout.strip() == b"WORD_RUNTIME_OK", ran
+        cases = [
+            ("movzx eax, [rcx]", "movzx requires"),
+            ("movzx eax, dword [rcx]", "movzx requires"),
+            ("movzx ax, dx", "movzx requires"),
+            ("movzx eax, word dl", "size qualifier requires"),
+            ("mov word [rcx], edx", "mov operand width mismatch"),
+            ("mov eax, word [rcx]", "mov operand width mismatch"),
+            ("cmp word [rcx], edx", "16-bit ALU operand width mismatch"),
+            ("inc word [rcx]", "unsupported 16-bit operands"),
+            ("mov word [cx], dx", "memory address requires a 64-bit register"),
+        ]
+        bad = folder / "bad.qi"
+        bad.write_text('asm "./bad.asm" fun bad(a: i64, b: i64): i64\nfun main(): void { println(itoa(bad(1, 2))) }\n', encoding="utf8")
+        for inst, message in cases:
+            (folder / "bad.asm").write_text("bad:\n    " + inst + "\n    ret\n", encoding="utf8")
+            proc = subprocess.run([str(COMPILER), "build", "--target", host, "-o",
+                                   str(folder / ("bad.exe" if host == "windows" else "bad")), str(bad)],
+                                  cwd=ROOT, capture_output=True, text=True, timeout=30)
+            assert proc.returncode != 0 and message in proc.stdout + proc.stderr, (inst, proc)
+    print("  PASS  native word memory canaries, compare, arithmetic; PE/ELF; 9 invalid-width diagnostics")
     return 0
 
 

@@ -1,0 +1,18 @@
+asm "./word_runtime.asm" fun word_roundtrip(address: i64, value: i64): i64
+asm "./word_runtime.asm" fun word_compare(address: i64): i64
+asm "./word_runtime.asm" fun word_alu(address: i64): i64
+
+fun main(): void {
+    let data = list_fill(16, u8(170))
+    let address = ptr(data.data)
+    assert(word_roundtrip(address, 0x12fedc) == 0xfedc)
+    assert(data[0] == u8(170) && data[1] == u8(220) && data[2] == u8(254) && data[3] == u8(170))
+    data[0] = u8(0)
+    data[1] = u8(0)
+    assert(word_compare(address) == 1)
+    data[1] = u8(1)
+    assert(word_compare(address) == 0)
+    assert(word_alu(address) == 0x1235)
+    assert(data[0] == u8(53) && data[1] == u8(18) && data[2] == u8(254))
+    println("WORD_RUNTIME_OK")
+}

@@ -28,6 +28,7 @@ fun compress(state: i64, data: i64, count: i64): void {
 - Each `.asm` file defines the declared function's symbol name (`compress:`); Qi renames internal symbols per variant so multiple files never collide.
 - **ABI**: Only `i64` parameters and `i64`/`void` results are supported. Both targets use the internal Win64-style calling convention (`rcx`, `rdx`, `r8`, `r9`, then stack; return in `rax`; 32-byte shadow space; 16-byte call-site alignment; preserve nonvolatile registers).
 - **Assembler subset**: Restricted x86-64 subset including `ror reg, cl`, 32/64-bit immediate shifts, `bswap r32`, SHA-NI (`sha256rnds2`, `sha256msg1`, `sha256msg2`), SIMD (`movdqu`, `movdqa`, `paddd`, `pxor`, `pand`, `por`, `psrlw`, `psllw`, `psrldq`, `pslldq`, `aesenc`, `aesenclast`, `pclmulqdq`, `pshufb`, `pshufd`, `palignr`, `pblendw`), and `xmm0..xmm15` (shuffle immediates take a third operand; packed shift immediates are second operands). No automatic GC pinning.
+- **16-bit operands**: existing GPRs have word aliases (ax..di, r8w..r11w); `word [address]` selects 16-bit memory. MOV, MOVZX (explicit byte/word source), ADD/SUB/AND/OR/XOR/CMP support word operands. Other word operations are rejected until implemented; addresses require 64-bit registers.
 - See `tests/asm_functions/`, `tests/asm_dispatch/`, and `std/hash/sha256/` for working examples.
 
 ---
