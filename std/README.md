@@ -479,3 +479,44 @@ fun main(): void {
 - No extract-to-disk API: callers must separately handle filesystem-specific
   path rules, case/normalization collisions, reserved names, symlinks and
   directory containment. Valid ZIP names are not safe filesystem capabilities.
+
+
+## `std/archive/tar`
+
+In-memory POSIX ustar; ordinary GNU headers are also accepted on read.
+The same two operations and Entry shape as ZIP, with a separate entry type.
+
+```qi
+import "std/archive/tar"
+import "std/compress/gzip"
+
+fun main(): void {
+    let entries = [tar.Entry { name: "hello.txt", data: bytes("hello") }]
+    let raw = tar.pack(view(entries)) ?? panic("pack")
+    let tgz = gzip.compress(view(raw))
+    let decoded = gzip.decompress(view(tgz), 4096) ?? panic("gunzip")
+    let files = tar.unpack(view(decoded), 1024, 1) ?? panic("unpack")
+    assert(files[0].name == "hello.txt")
+}
+```
+
+- `pack(entries: view[Entry]): !list[u8]` writes deterministic ustar:
+  input order, uid/gid/mtime zero, regular file mode 0644, directory mode
+  0755, 512-byte alignment and two final zero blocks.
+- `unpack(data: view[u8], max_output: i64, max_entries: i64): !list[Entry]`
+  returns independent byte lists in archive order. Checks unsigned header
+  checksum, octal size, bounds, zero padding, end marker and cumulative
+  payload/entry limits. Extra trailing zero blocks are accepted.
+- Names use the same UTF-8, relative path and duplicate-name policy as ZIP;
+  directory entries are empty and normalized to a trailing slash. Ustar name
+  fields support up to 100 bytes directly, or a 155-byte prefix and a
+  100-byte final name separated by a slash (256 bytes when splittable).
+- Deliberately unsupported: PAX, GNU long names, base-256 numbers, old
+  non-ustar formats, sparse files, links, device files, metadata preservation,
+  streaming and filesystem extraction. Root-relative names such as
+  "./file" are rejected under the strict shared name policy.
+- TAR checks header integrity, not payload integrity; compose with
+  `std/compress/gzip` for a .tar.gz with a CRC32 over the uncompressed
+  archive. Gzip output limit must include TAR headers and padding, and TAR
+  output limit counts only payloads. Neither is a complete heap limit.
+  Neither archive package guarantees names are safe to extract to disk.

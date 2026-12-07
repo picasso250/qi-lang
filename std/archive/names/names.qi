@@ -1,0 +1,52 @@
+# Strict UTF-8: reject overlong encodings, surrogates and > U+10FFFF.
+fun valid_utf8(s: str): bool {
+    let i = 0
+    for i < s.len {
+        let a = i64(s[i])
+        if a < 128 { i += 1
+            continue }
+        let n = 0
+        let lo = 128
+        let hi = 191
+        if a >= 194 && a <= 223 { n = 2 }
+        else if a >= 224 && a <= 239 {
+            n = 3
+            if a == 224 { lo = 160 }
+            if a == 237 { hi = 159 }
+        } else if a >= 240 && a <= 244 {
+            n = 4
+            if a == 240 { lo = 144 }
+            if a == 244 { hi = 143 }
+        } else { ret false }
+        if n > s.len - i { ret false }
+        let b = i64(s[i + 1])
+        if b < lo || b > hi { ret false }
+        for j in 2..n {
+            let c = i64(s[i + j])
+            if c < 128 || c > 191 { ret false }
+        }
+        i += n
+    }
+    ret true
+}
+
+# Archive-relative UTF-8 name, not a filesystem path authorization.
+pub fun valid_name(name: str): bool {
+    if name.len == 0 || !valid_utf8(name) { ret false }
+    for b in name {
+        if b < 32 || b == 127 || b == 92 || b == 58 { ret false }
+    }
+    let start = 0
+    for i in 0..name.len {
+        if name[i] == 47 {
+            let part = name[start..i]
+            if part == "" || part == "." || part == ".." { ret false }
+            start = i + 1
+        }
+    }
+    if start < name.len {
+        let part = name[start..]
+        if part == "." || part == ".." { ret false }
+    }
+    ret true
+}

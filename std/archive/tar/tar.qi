@@ -1,0 +1,195 @@
+# In-memory POSIX ustar. Ordinary GNU headers also accepted on read.
+import "std/archive/names"
+
+pub type Entry {
+    name: str
+    data: list[u8]
+}
+pub enum Error {
+    InvalidLimit
+    LimitExceeded
+    InvalidArchive
+    Unsupported
+    InvalidName
+    DuplicateName
+    HeaderChecksum
+    SizeOutOfRange
+}
+pub fun (e: Error) message(): str {
+    ret match e {
+        Error.InvalidLimit => "negative TAR limit"
+        Error.LimitExceeded => "TAR entry or output limit exceeded"
+        Error.InvalidArchive => "invalid TAR structure"
+        Error.Unsupported => "unsupported TAR feature"
+        Error.InvalidName => "invalid TAR entry name"
+        Error.DuplicateName => "duplicate TAR entry name"
+        Error.HeaderChecksum => "TAR header checksum mismatch"
+        Error.SizeOutOfRange => "TAR entry size out of range"
+    }
+}
+fun zeros(data: view[u8]): bool {
+    for b in data {
+        if b != 0 { ret false }
+    }
+    ret true
+}
+# Octal fields may have leading spaces and trailing NUL/space padding.
+# Base-256 (GNU binary numeric extension) is deliberately not supported.
+fun number(data: view[u8]): !i64 {
+    if (data[0] & 128) != 0 { err Error.Unsupported }
+    let pos = 0
+    for pos < data.len && data[pos] == 32 { pos += 1 }
+    let start = pos
+    let n = 0
+    for pos < data.len && data[pos] >= 48 && data[pos] <= 55 {
+        n = n * 8 + i64(data[pos]) - 48
+        pos += 1
+    }
+    if pos == start { err Error.InvalidArchive }
+    for pos < data.len {
+        if data[pos] != 0 && data[pos] != 32 { err Error.InvalidArchive }
+        pos += 1
+    }
+    ret n
+}
+fun field(data: view[u8]): !str {
+    let n = 0
+    for n < data.len && data[n] != 0 { n += 1 }
+    if !zeros(data[n..]) { err Error.InvalidArchive }
+    ret str_new(data.data, n)
+}
+fun checksum(h: view[u8]): i64 {
+    let sum = 0
+    for i in 0..512 {
+        if i >= 148 && i < 156 { sum += 32 }
+        else { sum += i64(h[i]) }
+    }
+    ret sum
+}
+fun padded(n: i64): i64 {
+    ret ((n + 511) / 512) * 512
+}
+fun header_name(h: view[u8], gnu: bool): !str {
+    let name = field(h[..100])?
+    if !gnu {
+        let prefix = field(h[345..500])?
+        if prefix != "" {
+            if name == "" { err Error.InvalidName }
+            name = prefix + "/" + name
+        }
+    }
+    ret name
+}
+# No filesystem extraction. Directory entries are normalized to trailing /.
+pub fun unpack(data: view[u8], max_output: i64, max_entries: i64): !list[Entry] {
+    if max_output < 0 || max_entries < 0 { err Error.InvalidLimit }
+    if data.len < 1024 || data.len % 512 != 0 { err Error.InvalidArchive }
+    let entries: list[Entry] = []
+    let seen: map[str, bool] = {}
+    let pos = 0
+    let total = 0
+    for data.len - pos >= 512 {
+        let h = data[pos..pos + 512]
+        if zeros(h) {
+            if data.len - pos < 1024 || !zeros(data[pos..]) { err Error.InvalidArchive }
+            ret entries
+        }
+        if number(h[148..156])? != checksum(h) { err Error.HeaderChecksum }
+        for i in 0..5 { if h[257 + i] != "ustar"[i] { err Error.Unsupported } }
+        let ustar = h[262] == 0 && h[263] == 48 && h[264] == 48
+        let gnu = h[262] == 32 && h[263] == 32 && h[264] == 0
+        if !ustar && !gnu { err Error.Unsupported }
+        let kind = h[156]
+        if kind != 0 && kind != 48 && kind != 53 { err Error.Unsupported }
+        if !zeros(h[157..257]) { err Error.Unsupported }
+        let n = number(h[124..136])?
+        let name = header_name(h, gnu)?
+        if name == "" { err Error.InvalidName }
+        if kind == 53 {
+            if n != 0 { err Error.InvalidArchive }
+            if !name.ends_with("/") { name += "/" }
+        } else if name.ends_with("/") { err Error.InvalidName }
+        if !names.valid_name(name) { err Error.InvalidName }
+        if seen.has(name) { err Error.DuplicateName }
+        if entries.len >= max_entries || n > max_output - total { err Error.LimitExceeded }
+        pos += 512
+        let span = padded(n)
+        if span > data.len - pos { err Error.InvalidArchive }
+        if !zeros(data[pos + n..pos + span]) { err Error.InvalidArchive }
+        let payload: list[u8] = []
+        extend(payload, data[pos..pos + n])
+        push(entries, Entry { name: name, data: payload })
+        seen[name] = true
+        total += n
+        pos += span
+    }
+    err Error.InvalidArchive
+}
+type NameParts {
+    name: str
+    prefix: str
+}
+fun split_name(name: str): !NameParts {
+    if name.len <= 100 { ret NameParts { name: name, prefix: "" } }
+    let i = name.len - 2
+    for i > 0 {
+        if name[i] == 47 && i <= 155 && name.len - i - 1 <= 100 {
+            ret NameParts { name: name[i + 1..], prefix: name[..i] }
+        }
+        i -= 1
+    }
+    err Error.InvalidName
+}
+fun text(h: list[u8], pos: i64, value: str): void {
+    for i in 0..value.len { h[pos + i] = value[i] }
+}
+# width includes a trailing NUL. Caller bounds all values.
+fun octal(h: list[u8], pos: i64, width: i64, value: i64): void {
+    let n = value
+    let i = pos + width - 2
+    for i >= pos {
+        h[i] = u8(48 + (n & 7))
+        n >>= 3
+        i -= 1
+    }
+}
+fun header(e: Entry, parts: NameParts): list[u8] {
+    let h: list[u8] = list_fill(512, u8(0))
+    text(h, 0, parts.name)
+    text(h, 345, parts.prefix)
+    let dir = e.name.ends_with("/")
+    let mode = 420
+    if dir { mode = 493 }
+    octal(h, 100, 8, mode)
+    octal(h, 108, 8, 0)
+    octal(h, 116, 8, 0)
+    octal(h, 124, 12, e.data.len)
+    octal(h, 136, 12, 0)
+    h[156] = u8(48)
+    if dir { h[156] = u8(53) }
+    text(h, 257, "ustar")
+    text(h, 263, "00")
+    octal(h, 329, 8, 0)
+    octal(h, 337, 8, 0)
+    octal(h, 148, 7, checksum(view(h)))
+    h[155] = u8(32)
+    ret h
+}
+# Deterministic POSIX ustar, ordinary files and directories, input order.
+pub fun pack(entries: view[Entry]): !list[u8] {
+    let seen: map[str, bool] = {}
+    let out: list[u8] = []
+    for e in entries {
+        if !names.valid_name(e.name) { err Error.InvalidName }
+        if seen.has(e.name) { err Error.DuplicateName }
+        if e.name.ends_with("/") && e.data.len != 0 { err Error.InvalidName }
+        if e.data.len > 8589934591 { err Error.SizeOutOfRange }
+        let parts = split_name(e.name)?
+        extend(out, header(e, parts))
+        extend(out, view(e.data))
+        extend(out, list_fill(padded(e.data.len) - e.data.len, u8(0)))
+        seen[e.name] = true
+    }
+    extend(out, list_fill(1024, u8(0)))
+    ret out
+}

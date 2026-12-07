@@ -87,6 +87,7 @@ Shipped under `std/` (resolved automatically next to `qi.exe`; override with `--
 | `std/compress/flate` | Raw DEFLATE, bounded decode, fixed Huffman/LZ77 encode |
 | `std/compress/gzip` | RFC 1952 gzip members with CRC32/ISIZE checks and bounded decoding |
 | `std/archive/zip` | Classic in-memory ZIP, stored/DEFLATE entries, checked headers and bounded unpacking |
+| `std/archive/tar` | In-memory POSIX ustar files/directories, bounded unpacking, composable with gzip |
 | `std/hash/{sha256,crc32}` | FIPS 180-4 SHA-256 (native SHA-NI dispatch + pure-Qi fallback) and CRC-32/ISO-HDLC |
 | `std/ffi` | Explicit `cstr(str)` NUL-terminated buffer boundary for synchronous C/Win32 calls |
 

@@ -190,7 +190,15 @@ def standard_sources(work: Path) -> list[tuple[str, Path, bytes]]:
     zip_spec.loader.exec_module(zip_module)
     zip_oracle = work / "zip_oracle.qi"
     zip_oracle.write_text(zip_module.guest_program(), encoding="utf8")
+    tar_spec = importlib.util.spec_from_file_location("qi_tar_vectors", ROOT / "tests/stdlib/tar_run.py")
+    if tar_spec is None or tar_spec.loader is None:
+        raise VMError("Could not import TAR test generator")
+    tar_module = importlib.util.module_from_spec(tar_spec)
+    tar_spec.loader.exec_module(tar_module)
+    tar_oracle = work / "tar_oracle.qi"
+    tar_oracle.write_text(tar_module.guest_program(), encoding="utf8")
     return [
+        ("tar_oracle", tar_oracle, b"QI_TAR_VM_OK"),
         ("zip_oracle", zip_oracle, b"QI_ZIP_VM_OK"),
         ("bulk_extend", ROOT / "tests/extend/bulk.qi", b"QI_EXTEND_OK"),
         ("crc_oracle", crc_oracle, b"QI_CRC32_ORACLE_OK"),

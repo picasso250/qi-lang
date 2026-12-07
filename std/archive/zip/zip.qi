@@ -3,6 +3,7 @@ import "std/compress/flate"
 import "std/encoding/binary"
 import "std/hash/crc32"
 import "std/sort"
+import "std/archive/names"
 
 pub type Entry {
     name: str
@@ -42,54 +43,12 @@ fun a16(out: list[u8], value: i64): void {
 fun a32(out: list[u8], value: i64): void {
     binary.append_u32_le(out, value) ?? panic("internal ZIP u32")
 }
-# Strict UTF-8: reject overlong encodings, surrogates and > U+10FFFF.
-fun valid_utf8(s: str): bool {
-    let i = 0
-    for i < s.len {
-        let a = i64(s[i])
-        if a < 128 { i += 1
-            continue }
-        let n = 0
-        let lo = 128
-        let hi = 191
-        if a >= 194 && a <= 223 { n = 2 }
-        else if a >= 224 && a <= 239 {
-            n = 3
-            if a == 224 { lo = 160 }
-            if a == 237 { hi = 159 }
-        } else if a >= 240 && a <= 244 {
-            n = 4
-            if a == 240 { lo = 144 }
-            if a == 244 { hi = 143 }
-        } else { ret false }
-        if n > s.len - i { ret false }
-        let b = i64(s[i + 1])
-        if b < lo || b > hi { ret false }
-        for j in 2..n {
-            let c = i64(s[i + j])
-            if c < 128 || c > 191 { ret false }
-        }
-        i += n
-    }
-    ret true
-}
 fun check_name(name: str, flags: i64): !void {
-    if name.len == 0 || name.len > 65535 || !valid_utf8(name) { err Error.InvalidName }
-    for b in name {
-        if b < 32 || b == 127 || b == 92 || b == 58 { err Error.InvalidName }
-        if b >= 128 && (flags & 2048) == 0 { err Error.Unsupported }
-    }
-    let start = 0
-    for i in 0..name.len {
-        if name[i] == 47 {
-            let part = name[start..i]
-            if part == "" || part == "." || part == ".." { err Error.InvalidName }
-            start = i + 1
+    if name.len > 65535 || !names.valid_name(name) { err Error.InvalidName }
+    if (flags & 2048) == 0 {
+        for b in name {
+            if b >= 128 { err Error.Unsupported }
         }
-    }
-    if start < name.len {
-        let part = name[start..]
-        if part == "." || part == ".." { err Error.InvalidName }
     }
     ret
 }
