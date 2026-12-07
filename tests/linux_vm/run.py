@@ -169,7 +169,15 @@ def standard_sources(work: Path) -> list[tuple[str, Path, bytes]]:
     flate_spec.loader.exec_module(flate_module)
     flate_oracle = work / "flate_oracle.qi"
     flate_oracle.write_text(flate_module.guest_program(), encoding="utf8")
+    gzip_spec = importlib.util.spec_from_file_location("qi_gzip_vectors", ROOT / "tests/stdlib/gzip_run.py")
+    if gzip_spec is None or gzip_spec.loader is None:
+        raise VMError("Could not import gzip test generator")
+    gzip_module = importlib.util.module_from_spec(gzip_spec)
+    gzip_spec.loader.exec_module(gzip_module)
+    gzip_oracle = work / "gzip_oracle.qi"
+    gzip_oracle.write_text(gzip_module.guest_program(), encoding="utf8")
     return [
+        ("gzip_oracle", gzip_oracle, b"QI_GZIP_VM_OK"),
         ("flate_oracle", flate_oracle, b"QI_FLATE_VM_OK"),
         ("binary_oracle", binary_oracle, b"QI_BINARY_ORACLE_OK"),
         ("binary_errors", ROOT / "tests/stdlib/binary_errors.qi", b"QI_BINARY_ERRORS_OK"),

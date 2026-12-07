@@ -423,3 +423,19 @@ Raw RFC 1951 DEFLATE (no zlib/gzip headers or preset dictionary).
 
 Both directions are in-memory and pure Qi. Always choose a realistic output
 limit for untrusted compressed data; no wall-clock limit is implied.
+
+## `std/compress/gzip`
+
+- `compress(data: slice[u8]): list[u8]`: deterministic single gzip member
+  (MTIME=0, OS=255, no optional metadata), using `std/compress/flate`.
+- `decompress(data: slice[u8], max_output: i64): !list[u8]`: decode one or
+  more concatenated RFC 1952 members, checking the header, optional fields
+  (FEXTRA/FNAME/FCOMMENT/FHCRC), CRC32 and ISIZE modulo 2^32 for each member.
+  FTEXT, MTIME, XFL and OS are accepted but not returned. The output limit
+  is cumulative. Empty encoded input and trailing bytes, including zero
+  padding, are rejected. Raw DEFLATE errors propagate unchanged.
+
+In-memory only, no streaming API or metadata encoding. CRC32 detects
+accidental corruption, not malicious modification. CRC32 now also exposes
+`update_slice(crc, data: slice[u8])` and `checksum_slice(data: slice[u8])`;
+the existing list-based APIs retain their signatures.
