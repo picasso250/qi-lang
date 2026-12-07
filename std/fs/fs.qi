@@ -12,6 +12,8 @@ pub enum Error {
     Os(i64)
     InvalidRange
     AlreadyExists
+    Closed
+    ReadOnly
 }
 
 pub fun (e: Error) message(): str {
@@ -25,6 +27,8 @@ pub fun (e: Error) message(): str {
         Error.Os(code) => "filesystem OS error " + itoa(code)
         Error.InvalidRange => "invalid file offset or length"
         Error.AlreadyExists => "file already exists"
+        Error.Closed => "file handle is closed"
+        Error.ReadOnly => "file handle is read-only"
     }
 }
 

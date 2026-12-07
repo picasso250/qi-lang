@@ -14,6 +14,7 @@ fun bench(): !void {
     }
     let wrote = time.now_ms()?
     let before = fs.stat(file)?
+    kv.close(db)?
     let db2 = kv.open(file)?
     let reopened = time.now_ms()?
     for i in 0..1000 {
@@ -30,6 +31,7 @@ fun bench(): !void {
     println("compact_1000_ms=" + itoa(compacted - read))
     println("before=" + itoa(before.size))
     println("after=" + itoa(after.size))
+    kv.close(db2)?
     fs.remove(file)?
     ret
 }

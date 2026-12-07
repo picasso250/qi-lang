@@ -1,0 +1,84 @@
+# Explicit lifetime: aliases share the same handle state, no GC finalizer.
+pub enum Mode {
+    Read
+    ReadWrite
+    Create
+    CreateNew
+}
+
+pub type File {
+    raw: i64
+    writable: bool
+    scratch: list[u8]
+}
+
+# Read/ReadWrite require an existing file. Create preserves existing bytes;
+# CreateNew fails if the path exists. All modes start at byte zero.
+pub fun open(path: str, mode: Mode): !File {
+    let raw = file_open(path, mode)?
+    ret File { raw: raw, writable: mode != Mode.Read, scratch: list_fill(144, u8(0)) }
+}
+
+fun require_open(f: File): !void {
+    if f.raw < 0 { err Error.Closed }
+    ret
+}
+
+fun require_write(f: File): !void {
+    require_open(f)?
+    if !f.writable { err Error.ReadOnly }
+    ret
+}
+
+# Read up to buf.len bytes into caller-owned storage; 0 means EOF for
+# nonempty buffers. Advances the position; never resizes the buffer.
+pub fun (f: File) read(buf: list[u8]): !i64 {
+    require_open(f)?
+    if buf.len > 2147483647 { err Error.InvalidRange }
+    if buf.len == 0 { ret 0 }
+    ret file_read(f, buf)
+}
+
+# Write the entire view at the current position, advancing it.
+# A failed write may have written a prefix.
+pub fun (f: File) write(data: view[u8]): !i64 {
+    require_write(f)?
+    if data.len == 0 { ret 0 }
+    ret file_write(f, data)
+}
+
+# Absolute byte position; seeking past EOF does not extend the file.
+pub fun (f: File) seek(offset: i64): !void {
+    require_open(f)?
+    if offset < 0 { err Error.InvalidRange }
+    ret file_seek(f, offset)
+}
+
+pub fun (f: File) size(): !i64 {
+    require_open(f)?
+    ret file_size(f)
+}
+
+# Shrink only, and set the position to the new end.
+pub fun (f: File) truncate(size: i64): !void {
+    require_write(f)?
+    if size < 0 { err Error.InvalidRange }
+    let current = f.size()?
+    if size > current { err Error.InvalidRange }
+    ret file_truncate(f, size)
+}
+
+# Flush file contents and file metadata; not a parent-directory sync.
+pub fun (f: File) sync(): !void {
+    require_write(f)?
+    ret file_sync(f)
+}
+
+# Idempotent; invalidate every alias before closing. Never retry a failed
+# close (the OS may already have released/reused the descriptor).
+pub fun (f: File) close(): !void {
+    if f.raw < 0 { ret }
+    let raw = f.raw
+    f.raw = -1
+    ret file_close(raw)
+}

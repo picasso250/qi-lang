@@ -17,7 +17,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[2]
 PAGE = ROOT / 'docs/stdlib.html'
 COMPILER = ROOT / 'build' / ('qi.exe' if sys.platform.startswith('win') else 'qi')
-SOURCES = ('std/fs/fs.qi', 'std/os/os.qi', 'std/os/os_windows.qi',
+SOURCES = ('std/fs/fs.qi', 'std/fs/file.qi', 'std/os/os.qi', 'std/os/os_windows.qi',
            'std/os/os_linux.qi', 'std/bytes/bytes.qi', 'std/flag/flag.qi', 'std/net/net.qi',
            'std/encoding/csv/csv.qi', 'std/encoding/base64/base64.qi',
            'std/encoding/json/json.qi', 'std/strings/strings.qi', 'std/time/time.qi', 'std/io/io.qi')

@@ -12,11 +12,13 @@ Import by relative path (this is a companion library, not shipped std).
 - `get(db: DB, key: str): !option[list[u8]]`: independent value copy, or none.
 - `del(db: DB, key: str): !bool`: true if an existing key was deleted.
 - `compact(db: DB): !void`: replace the log with its current live records.
+- `sync(db: DB): !void`: request file flush, not directory sync.
+- `close(db: DB): !void`: close the owned file (idempotent).
 
 Keys are raw string bytes, including empty strings and embedded NUL; maximum
 64 KiB. Values are arbitrary bytes, including empty, maximum 16 MiB.
-An empty value is distinct from a missing key. No explicit close is required:
-all file operations close their own OS handle. The DB object owns its index;
+An empty value is distinct from a missing key. Explicit close is required: each DB owns a persistent read/write File.
+Call close before reopening or deleting the database. The DB owns its index;
 treat its exposed struct fields as internal and do not mutate them.
 Use one active DB object per file, only from one thread/process at a time.
 There is **no locking**, even between two opens in the same process.
@@ -24,8 +26,8 @@ Reopen replaces the old handle; never use both handles. Relative filenames
 are anchored to the cwd at open, without lexical collapsing of symlink paths.
 Use an ordinary local filesystem and a trusted, exclusively controlled
 directory, with no concurrent renames, modifications, hardlink or symlink
-aliases. The size check detects some external changes, not file identity
-or same-size edits. This is not a sandbox or adversarial filesystem API.
+aliases. The open-handle size check detects some external changes, not replacement
+of the pathname, file identity or same-size edits. This is not a sandbox or adversarial filesystem API.
 
 ## Disk format (all integers little-endian)
 
@@ -68,20 +70,21 @@ original type. An absent key is none, not an error.
 
 Compaction exclusively creates `<filename>.qi-kv-compact`, writes verified
 live records, then replaces the original using same-filesystem rename.
-The original is unchanged until rename. The index is switched only after
-success. An interrupted/failed compaction may leave the sidecar; never
+The original is unchanged until rename. Both handles are closed before
+rename; the replacement is reopened and the index switched only after
+success. Close the poisoned DB before reopening after any uncertain failure. An interrupted/failed compaction may leave the sidecar; never
 overwrite it or automatically trust it. After ensuring no active writer
 and checking the original database, the caller can remove the known
 stale sidecar and retry. Compaction preserves logical data, not log
 order, file metadata, or historic versions.
 
-**Durability boundary:** successful writes reach OS file APIs and close
-the handle, but there is no fsync/FlushFileBuffers or parent-directory
-sync. No guarantee against power loss, filesystem failure or write
+**Durability boundary:** successful writes reach OS file APIs but do not automatically flush.
+Explicit `sync(db)` calls fsync/FlushFileBuffers on the live file; parent-directory
+sync is not implemented, and compaction does not implicitly flush. No guarantee against power loss, filesystem failure or write
 reordering. A simulated torn tail is not a real power-cut test. No
 multi-record transactions, locks, concurrent writers, encryption,
-snapshots or replication. Read/open costs include repeated file opens;
-this is a correctness-first prototype, not a SQLite replacement.
+snapshots or replication. Reads and writes reuse the persistent descriptor; no per-record open/close.
+This is a correctness-first prototype, not a SQLite replacement.
 
 Tests: `python tests/kv/run.py` with QI_TEST_COMPILER set to the built
 compiler; also included in the full suite and Linux QEMU guest.

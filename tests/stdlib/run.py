@@ -52,6 +52,16 @@ def main() -> None:
                 run = subprocess.run([str(binary)], cwd=ROOT, capture_output=True, timeout=30)
                 assert run.returncode == 0 and run.stdout == b'QI_FS_INCREMENTAL_OK\n', (run.returncode, run.stdout, run.stderr)
         print('PASS fs incremental: stat/append/read_at/rename, UTF-8 path, EOF, errors, replacement')
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as directory:
+        for target in ('windows', 'linux'):
+            binary = Path(directory) / ('file-handle.exe' if target == 'windows' else 'file-handle')
+            proc = subprocess.run([str(compiler), 'build', '--target', target, '-o', str(binary), str(SRC.with_name('file_handle.qi'))],
+                                  cwd=ROOT, capture_output=True, text=True, timeout=60)
+            assert proc.returncode == 0, (target, proc.stdout, proc.stderr)
+            if target == host:
+                run = subprocess.run([str(binary)], cwd=ROOT, capture_output=True, timeout=30)
+                assert run.returncode == 0 and run.stdout == b'QI_FS_FILE_OK\n', (run.returncode, run.stdout, run.stderr)
+        print('PASS fs.File: modes, cursor, EOF, sync, truncate, aliases, explicit close, GC and borrowed io adapters')
     strings_time = subprocess.run([sys.executable, str(SRC.with_name('strings_time_run.py'))], cwd=ROOT, capture_output=True, text=True, timeout=180)
     assert strings_time.returncode == 0, (strings_time.stdout, strings_time.stderr)
     print(strings_time.stdout.strip())
