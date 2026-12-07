@@ -372,7 +372,8 @@ def main():
     if not args:raise SystemExit("usage: python bootstrap/seed.py --target windows -o build/seed.exe src/*.qi")
     if (ROOT/"qi.json").exists() or (ROOT/"src"/"qi.json").exists():
         raise SystemExit("bootstrap does not support dependency manifests")
-    paths=list((ROOT/"src").glob("*.qi"))
+    paths=[p for p in (ROOT/"src").glob("*.qi")
+           if not (p.stem.endswith("_test") or p.stem.endswith("_test_windows") or p.stem.endswith("_test_linux"))]
     # Fixed source order is only for the Python namespace; native compiler
     # uses the exact argv source list supplied by the caller.
     generated="".join(Translate(path).translate() for path in paths)

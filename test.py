@@ -48,9 +48,9 @@ def qi_file_matches_host(path: Path, host: str) -> bool:
 
 
 def discover_pkg_test_dirs(host: str) -> list[str]:
-    """Find every std/ or lib/ package containing native `qi test` cases for this host."""
+    """Find every src/, std/, or lib/ package containing native `qi test` cases for this host."""
     dirs: set[str] = set()
-    for base in (ROOT / "std", ROOT / "lib"):
+    for base in (ROOT / "src", ROOT / "std", ROOT / "lib"):
         if not base.is_dir():
             continue
         for qi in sorted(base.rglob("*.qi")):
