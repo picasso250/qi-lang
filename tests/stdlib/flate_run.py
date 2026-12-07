@@ -3,6 +3,8 @@ from pathlib import Path
 import base64
 import random
 import subprocess
+from contextlib import ExitStack
+from batch_client import BatchClient
 import sys
 import tempfile
 import zlib
@@ -115,7 +117,7 @@ def main():
     compiler = compiler_path()
     host = "windows" if sys.platform.startswith("win") else "linux"
     samples = corpus()
-    with tempfile.TemporaryDirectory(dir=ROOT / "build", ignore_cleanup_errors=True) as folder:
+    with tempfile.TemporaryDirectory(dir=ROOT / "build", ignore_cleanup_errors=True) as folder, ExitStack() as stack:
         folder = Path(folder)
         for target in ("windows", "linux"):
             exe = folder / ("flate.exe" if target == "windows" else "flate")
@@ -126,11 +128,10 @@ def main():
             if target == host:
                 native = exe
 
+        worker = stack.enter_context(BatchClient(native, ROOT))
+
         def call(mode, data, limit=200000):
-            r = subprocess.run([str(native),mode,str(limit)],input=base64.b64encode(data),
-                               capture_output=True,timeout=30,cwd=ROOT)
-            assert r.returncode == 0, (mode,r.returncode,r.stdout,r.stderr)
-            return r.stdout.splitlines()
+            return worker.call([mode, str(limit)], base64.b64encode(data)).splitlines()
 
         def decode(data, limit, mode="decode"):
             result = call(mode,data,limit)

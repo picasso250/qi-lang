@@ -1,0 +1,38 @@
+import "std/os"
+import "std/encoding/base64"
+
+# One request in flight. The body is base64 so tabs/newlines are framing only.
+# Responses are the original CLI lines, terminated by a reserved non-base64 line.
+pub fun serve(action: fun(list[str], str): void): void {
+    let buf = list_fill(65536, u8(0))
+    for true {
+        let line: list[u8] = []
+        for true {
+            let n = os.read_stdin_into(buf) ?? panic("batch stdin")
+            if n == 0 {
+                assert(line.len == 0)
+                ret
+            }
+            assert(line.len + n <= 16777216)
+            let last = buf[n - 1] == u8(10)
+            if last { n -= 1 }
+            extend(line, buf[..n])
+            if last { break }
+        }
+        let fields = str_new(line.data, line.len).split("\t")
+        assert(fields.len >= 3)
+        let args: list[str] = []
+        for i in 0..fields.len - 1 { push(args, fields[i]) }
+        let body = base64.decode_text(fields[fields.len - 1]) ?? panic("batch body")
+        action(args, body)
+        println("@QI_BATCH_END@")
+    }
+}
+
+# Binary replies can contain arbitrary bytes, embedded newlines, or no final
+# newline. Encode the entire response before using the line framing above.
+pub fun serve_value(action: fun(list[str], str): str): void {
+    serve(fun(args: list[str], body: str): void {
+        println(base64.encode(view(action(args, body))))
+    })
+}

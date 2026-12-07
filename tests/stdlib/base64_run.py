@@ -13,6 +13,8 @@ import base64 as pybase64
 import binascii
 import random
 import subprocess
+from contextlib import ExitStack
+from batch_client import BatchClient
 import sys
 import tempfile
 from pathlib import Path
@@ -107,7 +109,7 @@ def build(binary: Path, target: str) -> None:
     assert magic == (b'MZ' if target == 'windows' else b'\x7fE'), (target, magic)
 
 
-def run_cli(binary: Path, mode: str, payload: bytes) -> bytes:
+def file_call(binary: Path, mode: str, payload: bytes) -> bytes:
     with tempfile.NamedTemporaryFile(delete=False, suffix='.bin') as handle:
         handle.write(payload)
         path = Path(handle.name)
@@ -119,9 +121,12 @@ def run_cli(binary: Path, mode: str, payload: bytes) -> bytes:
     finally:
         path.unlink(missing_ok=True)
 
+def run_cli(worker: BatchClient, mode: str, payload: bytes) -> bytes:
+    return worker.call([mode], payload)
 
-def encode(binary: Path, payload: bytes) -> str:
-    out = run_cli(binary, 'encode', payload)
+
+def encode(worker: BatchClient, payload: bytes) -> str:
+    out = run_cli(worker, 'encode', payload)
     assert out.endswith(b'\n'), out[:40]
     text = out[:-1]
     assert all(32 <= b < 127 for b in text), text[:40]
@@ -153,34 +158,37 @@ def main() -> None:
     assert '0 failed' in summary, summary
     passed = int(summary.split(' passed')[0])
 
-    with tempfile.TemporaryDirectory(prefix='qi-b64-', ignore_cleanup_errors=True) as folder:
+    with tempfile.TemporaryDirectory(prefix='qi-b64-', ignore_cleanup_errors=True) as folder, ExitStack() as stack:
         work = Path(folder)
         for target in ('windows', 'linux'):
             build(work / ('base64_cli.exe' if target == 'windows' else 'base64_cli'), target)
         cli = work / ('base64_cli.exe' if HOST == 'windows' else 'base64_cli')
+        worker = stack.enter_context(BatchClient(cli, ROOT,
+            one_shot_call=lambda args, data: file_call(cli, args[0], data),
+            encoded_reply=True))
 
         # 1. Fixed RFC vectors and curated payloads through native code.
         for name, payload, want in CASES:
-            got = encode(cli, payload)
+            got = encode(worker, payload)
             assert got == want, (name, payload, got, want)
             assert len(got) == 4 * ((len(payload) + 2) // 3), (name, len(got))
-            outcome = interpret(run_cli(cli, 'decode', got.encode('ascii')))
+            outcome = interpret(run_cli(worker, 'decode', got.encode('ascii')))
             assert outcome == ('ok', payload), (name, outcome)
-            rt = interpret(run_cli(cli, 'rt', payload))
+            rt = interpret(run_cli(worker, 'rt', payload))
             assert rt == ('ok', payload), (name, 'rt', rt)
 
         # 2. Error kind, offset and message from the same binary.
         for name, text, kind, offset, message in ERRORS:
-            outcome = interpret(run_cli(cli, 'decode', text.encode('ascii')))
+            outcome = interpret(run_cli(worker, 'decode', text.encode('ascii')))
             assert outcome == ('error', kind, offset, message), (name, outcome)
 
         # 3. Differential test in both directions against Python.
         agreed = 0
         for name, payload, _want in CASES:
             theirs = pybase64.b64encode(payload).decode('ascii')
-            assert encode(cli, payload) == theirs, (name, payload)
-            assert pybase64.b64decode(encode(cli, payload), validate=True) == payload, name
-            assert interpret(run_cli(cli, 'decode', theirs.encode('ascii'))) == ('ok', payload), name
+            assert encode(worker, payload) == theirs, (name, payload)
+            assert pybase64.b64decode(encode(worker, payload), validate=True) == payload, name
+            assert interpret(run_cli(worker, 'decode', theirs.encode('ascii'))) == ('ok', payload), name
             agreed += 1
 
         # 4. Random payloads: Qi encodes what Python encodes, each decodes the
@@ -191,17 +199,17 @@ def main() -> None:
             size = rng.choice([0, 1, 2, 3, 4, 5, 6, 7, 8, 15, 16, 17,
                                rng.randint(0, 64), rng.randint(0, 300)])
             payload = bytes(rng.randrange(256) for _ in range(size))
-            ours = encode(cli, payload)
+            ours = encode(worker, payload)
             theirs = pybase64.b64encode(payload).decode('ascii')
             assert ours == theirs, (size, payload, ours, theirs)
             assert pybase64.b64decode(ours, validate=True) == payload, (size, 'python read ours')
-            assert interpret(run_cli(cli, 'decode', theirs.encode('ascii'))) == ('ok', payload), (size, 'qi read python')
-            assert interpret(run_cli(cli, 'rt', payload)) == ('ok', payload), (size, 'rt')
+            assert interpret(run_cli(worker, 'decode', theirs.encode('ascii'))) == ('ok', payload), (size, 'qi read python')
+            assert interpret(run_cli(worker, 'rt', payload)) == ('ok', payload), (size, 'rt')
             random_cases += 1
 
         # 5. Divergences are pinned, not accidental.
         for name, text, ours, theirs in DIVERGENT:
-            outcome = interpret(run_cli(cli, 'decode', text.encode('ascii')))
+            outcome = interpret(run_cli(worker, 'decode', text.encode('ascii')))
             assert outcome[:3] == ours, (name, outcome, ours)
             python_result = pybase64.b64decode(text, validate=False)
             if isinstance(theirs, tuple):

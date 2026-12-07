@@ -5,6 +5,8 @@ import io
 import random
 import struct
 import subprocess
+from contextlib import ExitStack
+from batch_client import BatchClient
 import sys
 import tempfile
 import zipfile
@@ -81,17 +83,17 @@ def guest_program():
 def main():
     compiler=compiler_path()
     host="windows" if sys.platform.startswith("win") else "linux"
-    with tempfile.TemporaryDirectory(dir=ROOT/"build",ignore_cleanup_errors=True) as folder:
+    with tempfile.TemporaryDirectory(dir=ROOT/"build",ignore_cleanup_errors=True) as folder, ExitStack() as stack:
         folder=Path(folder)
         for target in ("windows","linux"):
             exe=folder/("zip.exe" if target=="windows" else "zip")
             r=subprocess.run([str(compiler),"build","--target",target,"-o",str(exe),str(Path(__file__).with_name("zip_cli.qi"))],cwd=ROOT,capture_output=True,timeout=60)
             assert r.returncode==0,(r.stdout,r.stderr)
             if target==host:native=exe
+        worker = stack.enter_context(BatchClient(native, ROOT))
+
         def call(args,data):
-            r=subprocess.run([str(native),*args],input=data,cwd=ROOT,capture_output=True,timeout=30)
-            assert r.returncode==0,(args,r.returncode,r.stdout,r.stderr)
-            return r.stdout.splitlines()
+            return worker.call(args, data).splitlines()
         def pack(entries):
             rows=[str(len(entries))]
             for name,data in entries:

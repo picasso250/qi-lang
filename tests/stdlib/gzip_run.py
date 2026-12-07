@@ -4,6 +4,8 @@ import base64
 import gzip
 import random
 import subprocess
+from contextlib import ExitStack
+from batch_client import BatchClient
 import sys
 import tempfile
 import zlib
@@ -75,7 +77,7 @@ def guest_program():
 def main():
     compiler=compiler_path()
     host="windows" if sys.platform.startswith("win") else "linux"
-    with tempfile.TemporaryDirectory(dir=ROOT/"build",ignore_cleanup_errors=True) as folder:
+    with tempfile.TemporaryDirectory(dir=ROOT/"build",ignore_cleanup_errors=True) as folder, ExitStack() as stack:
         folder=Path(folder)
         for target in ("windows","linux"):
             exe=folder/("gzip.exe" if target=="windows" else "gzip")
@@ -85,11 +87,10 @@ def main():
             if target==host:
                 native=exe
 
+        worker = stack.enter_context(BatchClient(native, ROOT))
+
         def call(mode,data,limit=300000):
-            r=subprocess.run([str(native),mode,str(limit)],input=base64.b64encode(data),
-                             cwd=ROOT,capture_output=True,timeout=30)
-            assert r.returncode==0,(r.returncode,r.stdout,r.stderr)
-            return r.stdout.strip()
+            return worker.call([mode, str(limit)], base64.b64encode(data)).strip()
 
         def decode(data,limit=300000):
             r=call("decode",data,limit)
