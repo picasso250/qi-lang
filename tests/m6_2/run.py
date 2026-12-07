@@ -25,6 +25,9 @@ DIAGS = [
     ('fun f(): i64 {\n    ret syscall(1, "bad")\n}\n', ["E0312"]),
     ("fun f(): i64 {\n    ret syscall(1, true)\n}\n", ["E0312"]),
     ("fun f(): void {\n    let g = syscall\n}\n", ["E0311"]),
+    ("fun f(): i64 {\n    ret os_pid()\n}\n", ["E0311"]),
+    ("fun f(): str {\n    ret host_os()\n}\n", ["E0311"]),
+    ('fun f(): list[u8] {\n    ret read_file("x")\n}\n', ["E0311"]),
 ]
 
 
@@ -108,8 +111,8 @@ def main() -> None:
             'import "std/os"\n'
             'fun main(): void {\n'
             '    let cli_args = os.args()\n'
-            '    let rc = os_run(cli_args[1])\n'
-            '    assert(rc == 7, "os_run child exit 7")\n'
+            '    let rc = os.run_unchecked(cli_args[1])\n'
+            '    assert(rc == 7, "os.run_unchecked child exit 7")\n'
             '    println("RUN OK")\n'
             '}\n',
             encoding="utf-8",

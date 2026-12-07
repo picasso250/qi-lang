@@ -3,7 +3,7 @@ import "std/os"
 
 fun main(): void {
     assert(os.pid() > 0, "os.pid")
-    if host_os() == "windows" {
+    if os.platform() == "windows" {
         assert(fs.is_dir("std/fs"), "fs.is_dir")
         assert(fs.exists("std/fs/fs.qi"), "fs.exists")
     } else {
@@ -17,7 +17,7 @@ fun main(): void {
     }
     assert(!fs.exists("missing-file-qi-test"), "fs.exists missing")
     let file = "build/qi-stdlib-smoke.tmp"
-    if host_os() == "linux" && !fs.exists("tests/stdlib/smoke.qi") {
+    if os.platform() == "linux" && !fs.exists("tests/stdlib/smoke.qi") {
         file = "/qi-stdlib-smoke.tmp"
     }
     let data = bytes("Qi standard library prototype!")
@@ -49,7 +49,7 @@ fun main(): void {
         err(_) => {}
     }
     let missing = os.run_unchecked("does-not-exist-qi-test.exe")
-    if host_os() == "windows" {
+    if os.platform() == "windows" {
         assert(missing == -1, "os.run_unchecked windows missing")
     } else {
         assert(missing == 127, "os.run_unchecked linux missing execve")

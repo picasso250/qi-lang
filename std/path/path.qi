@@ -16,7 +16,7 @@ type Parts {
     rooted: bool
     parts: list[str]
 }
-fun windows(): bool { ret host_os() == "windows" }
+fun windows(): bool { ret __os_platform() == "windows" }
 fun letter(b: u8): bool {
     ret (b >= 'A' && b <= 'Z') || (b >= 'a' && b <= 'z')
 }

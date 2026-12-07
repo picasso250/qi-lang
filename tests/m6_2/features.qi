@@ -1,29 +1,31 @@
+import "std/fs"
 import "std/os"
 fun main(): void {
     let cli_args = os.args()
-    let pid = os_pid()
-    assert(pid > 0, "os_pid positive")
+    let pid = os.pid()
+    assert(pid > 0, "os.pid positive")
     let dir = cli_args[1]
-    assert(os_is_dir(dir) == 1, "os_is_dir true for directory")
+    assert(fs.is_dir(dir), "fs.is_dir true for directory")
     let fpath = dir + "/probe.txt"
     let payload: list[u8] = bytes("ok")
-    assert(write_file(fpath, payload) == payload.len, "write_file ok")
-    assert(file_exists(fpath) == 1, "file_exists true")
-    assert(os_is_dir(fpath) == 0, "os_is_dir false for file")
-    let entries = os_list_dir(dir)
+    let written = fs.write_all(fpath, view(payload)) ?? panic("fs.write_all failed")
+    assert(written == payload.len, "fs.write_all ok")
+    assert(fs.exists(fpath), "fs.exists true")
+    assert(!fs.is_dir(fpath), "fs.is_dir false for file")
+    let entries = fs.list_names(dir) ?? panic("fs.list_names failed")
     let found = false
     for name in entries {
         if name == "probe.txt" {
             found = true
         }
     }
-    assert(found, "os_list_dir finds probe.txt")
-    assert(os_remove(fpath) == 0, "os_remove ok")
-    assert(file_exists(fpath) == 0, "file_exists false after remove")
+    assert(found, "fs.list_names finds probe.txt")
+    fs.remove(fpath) ?? panic("fs.remove failed")
+    assert(!fs.exists(fpath), "fs.exists false after remove")
 
-    if host_os() == "linux" {
+    if os.platform() == "linux" {
         let sys_pid = syscall(39)
-        assert(sys_pid == pid, "SYS_getpid matches os_pid")
+        assert(sys_pid == pid, "SYS_getpid matches os.pid")
         let msg = "SYS_WRITE\n"
         let wrote = syscall(1, 1, msg.data, msg.len)
         assert(wrote == msg.len, "SYS_write wrote full length")

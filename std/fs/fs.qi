@@ -1,6 +1,5 @@
 # Checked filesystem APIs. Directory listing uses a private intrinsic;
 # its negative-length failure sentinel never escapes here.
-# Legacy raw read_file/os_list_dir builtins remain for frozen Stage 1.
 
 pub enum Error {
     NotFound
@@ -33,7 +32,7 @@ pub fun (e: Error) message(): str {
 }
 
 fun from_os_error(code: i64): Error {
-    if host_os() == "windows" {
+    if __os_platform() == "windows" {
         if code == -2 || code == -3 { ret Error.NotFound }
         if code == -5 { ret Error.PermissionDenied }
         if code == -267 { ret Error.NotDirectory }
@@ -51,7 +50,7 @@ fun from_os_error(code: i64): Error {
 }
 
 pub fun exists(path: str): bool {
-    ret file_exists(path) == 1
+    ret __fs_exists(path) == 1
 }
 
 pub fun is_dir(path: str): bool {

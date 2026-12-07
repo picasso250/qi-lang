@@ -1052,7 +1052,7 @@ fun emit_hash_helpers(e: EmitterState): i64 {
 # Internal names keep identically named functions from distinct ASM variants
 # separate. Other labels should be local (.loop) or unique across files.
 fun asm_source_with_variant_names(ast: AstProgram, path: str): u8[] {
-    let source = read_file(path)
+    let source = __fs_read_file(path)
     let out: list[u8] = []
     let start = 0
     for start < source.len {
@@ -1202,7 +1202,7 @@ fun emit_program(e: EmitterState, ast: AstProgram): i64 {
         e.asm_line.len = 0
     }
     if e.out_path.len > 0 {
-        let written = write_file(e.out_path, e.out_buf)
+        let written = __fs_write_file(e.out_path, e.out_buf)
         if written != e.out_buf.len {
             codegen_error("failed to write assembly output: " + e.out_path)
         }

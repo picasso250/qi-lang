@@ -1,5 +1,4 @@
-# Frozen Stage 1 has no argv-spawn intrinsic. On Linux, use its existing
-# os_run executable primitive with a short, carefully shell-quoted helper.
+# Compiler-internal Linux git launcher using private __os_run / __fs_* intrinsics.
 # The script is temporary; Git itself handles repository transport.
 fun git_quote_sh(s: str): str {
     let output = "'"
@@ -16,14 +15,14 @@ fun git_quote_sh(s: str): str {
 }
 fun git_native(arguments: list[str]): i64 {
     let exe = "/usr/bin/git"
-    if file_exists(exe) == 0 { exe = "/bin/git" }
-    if file_exists(exe) == 0 { ret -1 }
+    if __fs_exists(exe) == 0 { exe = "/bin/git" }
+    if __fs_exists(exe) == 0 { ret -1 }
     let random = list_fill(8, u8(0))
     if syscall(318, random.data, 8, 0) != 8 { ret -1 } # getrandom
     let suffix = ""
     for b in random { suffix = suffix + itoa(i64(b)) + "_" }
-    let file = ".qi_git_" + itoa(os_pid()) + "_" + suffix + ".sh"
-    if file_exists(file) == 1 { ret -1 }
+    let file = ".qi_git_" + itoa(__os_pid()) + "_" + suffix + ".sh"
+    if __fs_exists(file) == 1 { ret -1 }
     let script = "#!/bin/sh\nexec " + git_quote_sh(exe)
     for arg in arguments {
         let q = git_quote_sh(arg)
@@ -31,14 +30,14 @@ fun git_native(arguments: list[str]): i64 {
         script = script + " " + q
     }
     script = script + "\n"
-    if write_file(file, bytes(script)) != script.len { ret -1 }
+    if __fs_write_file(file, bytes(script)) != script.len { ret -1 }
     let pathname = bytes(file)
     push(pathname, u8(0))
     if syscall(90, pathname.data, 448) != 0 { # chmod 0700
-        os_remove(file)
+        __fs_remove(file)
         ret -1
     }
-    let status = os_run("./" + file)
-    os_remove(file)
+    let status = __os_run("./" + file)
+    __fs_remove(file)
     ret status
 }

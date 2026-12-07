@@ -1,5 +1,7 @@
 # M8 QEMU integration: orchestrator is /test; server & client are separate
 # independently compiled static Qi ELF executables in the same initramfs.
+import "std/fs"
+import "std/os"
 fun fail(where: str, code: i64): void {
     println("QI_M8_2PROC_FAIL:" + where + ":" + itoa(code))
     exit(1)
@@ -25,8 +27,8 @@ fun launch(path: str): i64 {
     let pid = syscall(57)
     if pid < 0 { fail("fork", pid) }
     if pid == 0 {
-        # os_run uses fork+execve+wait4; child exits with the real exit code.
-        exit(os_run(path))
+        # os.run_unchecked uses fork+execve+wait4; child exits with the real exit code.
+        exit(os.run_unchecked(path))
     }
     ret pid
 }
@@ -42,11 +44,15 @@ fun main(): void {
     let delay: list[i64] = [0, 50000000]  # 50 ms nanosleep
     let ready = false
     for attempt in 0..100 {
-        if file_exists("/m8-port") == 1 {
-            let portfile = read_file("/m8-port")
-            if portfile.len >= 2 && portfile[portfile.len - 1] == 10 {
-                ready = true
-                break
+        if fs.exists("/m8-port") {
+            match fs.read_all("/m8-port") {
+                ok(portfile) => {
+                    if portfile.len >= 2 && portfile[portfile.len - 1] == 10 {
+                        ready = true
+                        break
+                    }
+                }
+                err(_) => {}
             }
         }
         let slept = syscall(35, delay.data, 0)
@@ -56,6 +62,6 @@ fun main(): void {
     let client = launch("/client")
     wait_success(client)
     wait_success(server)
-    assert(os_remove("/m8-port") == 0, "portfile cleanup")
+    fs.remove("/m8-port") ?? panic("portfile cleanup")
     println("QI_M8_2PROCESS_OK")
 }

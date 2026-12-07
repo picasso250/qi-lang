@@ -89,8 +89,9 @@ fun main(): void { println(fixture.selected()) }
 
         # Root directory packages obey the same selection rule.
         root_pkg = work/'root_pkg'
-        write(root_pkg/'main.qi', '''fun main(): void { println(platform_value()) }
-test "target selection" { assert(platform_value() == host_os()) }
+        write(root_pkg/'main.qi', '''import "std/os"
+fun main(): void { println(platform_value()) }
+test "target selection" { assert(platform_value() == os.platform()) }
 ''')
         write(root_pkg/'flavor_windows.qi', 'fun platform_value(): str { ret "windows" }\n')
         write(root_pkg/'flavor_linux.qi', 'fun platform_value(): str { ret "linux" }\n')
@@ -137,7 +138,7 @@ test "target selection" { assert(platform_value() == host_os()) }
         # Both suffix variants of both targets execute as Qi tests.
         for selected, filename in variants:
             write(test_pkg/filename,
-                  f'test "{filename}" {{ assert(host_os() == "{selected}") }}' + chr(10))
+                  f'import "std/os"\ntest "{filename}" {{ assert(os.platform() == "{selected}") }}' + chr(10))
         native = qi('test', '--target', HOST, str(test_pkg))
         assert 'PASS' in native.stdout or 'passed' in native.stdout.lower(), native.stdout
         cross = 'linux' if HOST == 'windows' else 'windows'

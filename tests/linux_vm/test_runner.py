@@ -86,8 +86,8 @@ class BatchProtocolTests(unittest.TestCase):
 
     def test_generated_runner_preserves_separate_executables(self):
         source = runner.batch_runner_source(self.cases, self.token)
-        self.assertIn('os_run("/alpha")', source)
-        self.assertIn('os_run("/beta")', source)
+        self.assertIn('os.run_unchecked("/alpha")', source)
+        self.assertIn('os.run_unchecked("/beta")', source)
         self.assertIn("if failed != 0 { exit(1) }", source)
 
     def test_success_and_independent_case_logs(self):

@@ -165,10 +165,8 @@ contents does not alter later calls or the runtime's saved process arguments.
 `argv` is now an ordinary identifier (no implicit global); users may name
 local variables or function parameters `argv` without special behavior.
 Wall-clock timestamps live in `std/time.now_ms()`.
-The raw `host_os`, `os_pid`, `os_is_dir`, `os_remove`, `os_list_dir`, and
-`os_run` compiler primitives are retained for frozen Stage 1 and legacy
-programs; new application code should use `os` / `fs` wrappers. This is
-**documentation-level deprecation**, not a new compiler warning or syntax.
+The underlying `__os_*` and `__fs_*` compiler intrinsics are internal to the
+compiler bootstrap and `std/` wrappers; user code uses `std/os` and `std/fs`.
 
 `os.Error` preserves negative OS codes as `Error.Os(code)`. The implementation
 uses Linux syscalls and Windows Kernel32 APIs. The new Windows capture API

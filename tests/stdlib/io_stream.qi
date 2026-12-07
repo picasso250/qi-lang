@@ -40,7 +40,7 @@ fun enable_loopback(): void {
 
 
 fun main(): void {
-    if host_os() == "linux" { enable_loopback() }
+    if os.platform() == "linux" { enable_loopback() }
     let input = bytes("hello 世界")
     let reader = io.memory_reader(input[..])
     input[0] = u8(0)

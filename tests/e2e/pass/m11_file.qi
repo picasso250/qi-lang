@@ -1,10 +1,11 @@
 # EXIT: 0
 # CLEAN: test_out.txt
+import "std/fs"
 extern "kernel32.dll" fun ExitProcess(code: i64): void
 fun main(): void {
     let s = "42"
-    let n = write_file("test_out.txt", bytes(s))
-    let inp = read_file("test_out.txt")
+    let n = fs.write_all("test_out.txt", view(bytes(s))) ?? panic("write failed")
+    let inp = fs.read_all("test_out.txt") ?? panic("read failed")
     if n != 2 || inp.len != 2 || inp.data[0] != '4' || inp.data[1] != '2' {
         ExitProcess(1)
     }

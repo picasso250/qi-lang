@@ -2030,11 +2030,11 @@ fun embed_resolve_path(source_path: str, path: str): str {
 }
 fun read_embed(p: Parser, path_tok: Token): str {
     let resolved = embed_resolve_path(p.source_path, path_tok.text)
-    if file_exists(resolved) == 0 {
+    if __fs_exists(resolved) == 0 {
         parser_err_tok(p, "E0117", path_tok, "embed file not found: " + path_tok.text)
         ret ""
     }
-    let data = read_file(resolved)
+    let data = __fs_read_file(resolved)
     ret str_new(data.data, data.len)
 }
 fun parse_if_branch(p: Parser, arm: AstMatchArm): i64 {

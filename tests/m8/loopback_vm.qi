@@ -3,6 +3,7 @@
 # Deliberately uses raw Linux syscalls: no compiler or TCP runtime changes.
 # Parent and child are separate Linux processes, created by fork(2).
 
+import "std/os"
 fun fail(where: str, code: i64): void {
     println("QI_M8_FAIL:" + where + ":" + itoa(code))
     exit(1)
@@ -59,7 +60,7 @@ fun address_loopback(): list[u8] {
 }
 
 fun main(): void {
-    if host_os() != "linux" { exit(90) }
+    if os.platform() != "linux" { exit(90) }
     enable_loopback()
     println("QI_M8_LOOPBACK_UP")
 

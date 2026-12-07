@@ -1,3 +1,4 @@
+import "std/fs"
 import "std/os"
 # ARGV: examples/00_hello_world.qi
 # EXIT: 0
@@ -44,7 +45,7 @@ fun main(): void {
         exit(1)
     }
     let path = cli_args.data[1]
-    let data = read_file(path)
+    let data = fs.read_all(path) ?? panic("cannot read file: " + path)
     let c = wc_count(data)
     print(itoa(c.lines) + " " + itoa(c.words) + " " + itoa(c.bytes) + " " + path + "\n")
 }

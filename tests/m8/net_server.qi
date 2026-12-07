@@ -1,3 +1,4 @@
+import "std/fs"
 import "std/os"
 import "std/net"
 # Two-process TCP echo server, launched by tests/m8/run.py.
@@ -13,7 +14,10 @@ fun main(): void {
     let port = listener.local_port() ?? panic("local port failed")
     # The newline is a completion marker for readers racing file creation.
     let message = bytes(itoa(port) + "\n")
-    if write_file(portfile, message) != message.len { fail("portfile", port) }
+    match fs.write_all(portfile, view(message)) {
+        ok(_) => {}
+        err(_) => fail("portfile", port)
+    }
     let socket = listener.accept() ?? panic("accept failed")
     let i = 0
     for i in 0..16 {

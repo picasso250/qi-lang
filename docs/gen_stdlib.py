@@ -51,7 +51,7 @@ GROUPS = [
     ]),
 ]
 
-KW = {"pub", "asm", "fun", "type", "enum", "let", "ret", "err", "if", "else", "for", "match", "defer", "true", "false"}
+KW = {"pub", "asm", "fun", "type", "enum", "let", "ret", "err", "if", "else", "for", "match", "defer", "pre", "post", "true", "false"}
 TY = {"bool", "i64", "u8", "u16", "u32", "f32", "f64", "str", "void", "error", "list", "view", "map", "option", "result"}
 TOK_RE = re.compile(r'("(?:\\.|[^"\\])*")|(\b[A-Za-z_][A-Za-z0-9_]*\b)')
 
@@ -91,6 +91,14 @@ def split_blocks(doc_text: str) -> list[str]:
                 blocks.append("\n".join(cur))
                 cur = []
             continue
+        if depth == 0 and not cur and blocks and line[:1].isspace():
+            cur = [blocks.pop(), line]
+            depth += line.count("{") - line.count("}")
+            if depth <= 0 and not line.strip().endswith("{"):
+                blocks.append("\n".join(cur))
+                cur = []
+                depth = 0
+            continue
         cur.append(line)
         depth += line.count("{") - line.count("}")
         if depth <= 0 and not line.strip().endswith("{"):
@@ -119,6 +127,9 @@ def block_kind_and_name(block: str) -> tuple[str, str]:
     m = re.match(r'^pub asm "[^"]+" fun ([A-Za-z0-9_]+)', first)
     if m:
         return "fun", m.group(1)
+    m = re.match(r"^pub let ([A-Za-z0-9_]+)", first)
+    if m:
+        return "const", m.group(1)
     return "decl", first
 
 

@@ -49,13 +49,13 @@ fun sema_is_builtin_value(name: str): i64 {
     if is_float_builtin(name) == 1 || sema_is_int(name) == 1 || name == "list_fill" || name == "print" || name == "println" || name == "eprint" || name == "eprintln" || name == "exit" || name == "itoa" || name == "assert" || name == "push" || name == "extend" || name == "pop" || name == "truncate" || name == "str" {
         ret 1
     }
-    if name == "view" || name == "bytes" || name == "parse_i64" || name == "str_slice" || name == "str_new" || name == "file_exists" || name == "read_file" || name == "write_file" {
+    if name == "view" || name == "bytes" || name == "parse_i64" || name == "str_slice" || name == "str_new" || name == "__fs_exists" || name == "__fs_read_file" || name == "__fs_write_file" {
         ret 1
     }
     if name == "__net_tcp_listen" || name == "__net_tcp_connect" || name == "__net_tcp_accept" || name == "__net_tcp_local_port" || name == "__net_tcp_recv" || name == "__net_tcp_send" || name == "__net_tcp_close" {
         ret 1
     }
-    if name == "__os_args" || name == "host_os" || name == "embed" || name == "os_pid" || name == "os_run" || name == "os_remove" || name == "os_is_dir" || name == "os_list_dir" || name == "__fs_list_dir_checked" || name == "syscall" || name == "__os_getenv" || name == "__os_cwd" || name == "__os_chdir" || name == "__os_mkdir" || name == "__os_sleep_ms" || name == "__os_unix_ms" || name == "__os_envp" || name == "__os_stdin_read" || name == "__gc_collect" || name == "__gc_set_auto" || name == "__gc_stat" {
+    if name == "__os_args" || name == "__os_platform" || name == "embed" || name == "__os_pid" || name == "__os_run" || name == "__fs_remove" || name == "__fs_is_dir" || name == "__fs_list_dir" || name == "__fs_list_dir_checked" || name == "syscall" || name == "__os_getenv" || name == "__os_cwd" || name == "__os_chdir" || name == "__os_mkdir" || name == "__os_sleep_ms" || name == "__os_unix_ms" || name == "__os_envp" || name == "__os_stdin_read" || name == "__gc_collect" || name == "__gc_set_auto" || name == "__gc_stat" {
         ret 1
     }
     if name == "some" || name == "ok" || name == "err" || name == "none" {

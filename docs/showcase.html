@@ -1096,7 +1096,7 @@
 
       <div class="kw-panel">
         <div class="kw-panel-head">
-          <h3>全部内建原语也只有 32 个函数——零隐藏标准库黑箱 + 双端系统逃生舱</h3>
+          <h3>全部核心内建只有 25 个函数——OS 与文件归口 <code>std/os</code> · <code>std/fs</code></h3>
           <span class="kw-panel-meta">非关键字 · 静态类型检查 · API 概览见 AI_SPEC.md</span>
         </div>
         <div class="kw-groups kw-groups-4">
@@ -1109,7 +1109,7 @@
             </div>
           </div>
           <div>
-            <div class="kw-group-title">容器与转换（8）</div>
+            <div class="kw-group-title">容器与数值转换（10）</div>
             <div class="kw-chips">
               <span class="kw-chip builtin">view</span>
               <span class="kw-chip builtin">push</span>
@@ -1118,6 +1118,8 @@
               <span class="kw-chip builtin">extend</span>
               <span class="kw-chip builtin">list_fill</span>
               <span class="kw-chip builtin">u8</span>
+              <span class="kw-chip builtin">u16</span>
+              <span class="kw-chip builtin">u32</span>
               <span class="kw-chip builtin">i64</span>
             </div>
           </div>
@@ -1133,28 +1135,19 @@
             </div>
           </div>
           <div>
-            <div class="kw-group-title">I/O、OS 与系统调用（15）</div>
+            <div class="kw-group-title">I/O 与系统逃生舱（6）</div>
             <div class="kw-chips">
               <span class="kw-chip builtin">print</span>
               <span class="kw-chip builtin">println</span>
               <span class="kw-chip builtin">eprint</span>
               <span class="kw-chip builtin">eprintln</span>
-              <span class="kw-chip builtin">file_exists</span>
-              <span class="kw-chip builtin">read_file</span>
-              <span class="kw-chip builtin">write_file</span>
-              <span class="kw-chip builtin">host_os</span>
               <span class="kw-chip builtin">embed</span>
-              <span class="kw-chip builtin">os_pid</span>
-              <span class="kw-chip builtin">os_is_dir</span>
-              <span class="kw-chip builtin">os_list_dir</span>
-              <span class="kw-chip builtin">os_remove</span>
-              <span class="kw-chip builtin">os_run</span>
               <span class="kw-chip lead">syscall</span>
             </div>
           </div>
         </div>
         <p class="kw-foot">
-          <strong>极简运行时 + 原生系统逃生舱：</strong> 不堆砌庞大跨平台标准库，需要摸底层时两端各有直通门——Windows 用 <code>extern "user32.dll" fun MessageBoxA(...): i64</code> 零头文件直写 PE IAT，Linux 静态 ELF64 用 <code>syscall(nr, a1..a6)</code> 直出 x86-64 <code>syscall</code> 指令（<code>.data</code> 传裸指针，<code>host_os()</code> 区分平台）。另附 6 个内建 <code>str</code> 方法、3 个 <code>map</code> 方法（<code>has</code> / <code>del</code> / <code>keys</code>）与 <code>os.args(): list[str]</code>。
+          <strong>逐步披露 + 原生系统逃生舱：</strong> 文件与 OS 能力全部归口 <code>std/fs</code>、<code>std/os</code>（按需 <code>qi doc std/&lt;pkg&gt;</code> 查精确签名与契约），全局只保留最小核心内建与底层布局/指针查询（<code>sizeof</code> / <code>alignof</code> / <code>offsetof</code> / <code>ptr</code>）。需要摸底层时两端各有直通门——Windows 用 <code>extern "user32.dll"</code> 零头文件直写 PE IAT，Linux 静态 ELF64 用 <code>syscall(nr, a1..a6)</code> 直出 <code>syscall</code> 指令（<code>os.platform()</code> 区分平台）。
         </p>
       </div>
 

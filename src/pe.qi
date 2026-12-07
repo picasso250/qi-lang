@@ -444,7 +444,7 @@ fun pe_build_exe(image: ExeImage, externs: AstExternDef[]): u8[] {
 }
 fun pe_write_exe(path: str, image: ExeImage, externs: AstExternDef[]): i64 {
     let out = pe_build_exe(image, externs)
-    let written = write_file(path, out)
+    let written = __fs_write_file(path, out)
     if written != out.len {
         pe_die("failed to write executable: " + path)
     }

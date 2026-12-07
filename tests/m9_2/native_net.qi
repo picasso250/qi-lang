@@ -1,5 +1,6 @@
 import "std/fs"
 import "std/net"
+import "std/os"
 
 # Both error types retain their nominal identities inside open !T values.
 # Internal calls can gain new error sources without changing this signature.
@@ -24,7 +25,7 @@ fun choose(path: str, first: bool): !i64 {
 
 fun main(): void {
     let path = "build/m9-2-net.tmp"
-    if host_os() == "linux" && !fs.exists("tests/m9_2/native_net.qi") {
+    if os.platform() == "linux" && !fs.exists("tests/m9_2/native_net.qi") {
         path = "/m9-2-net.tmp"
     }
     match choose(path, true) {
@@ -37,6 +38,6 @@ fun main(): void {
             }
         }
     }
-    assert(os_remove(path) == 0)
+    fs.remove(path) ?? panic("remove failed")
     println("QI_M9_2_NET_OK")
 }

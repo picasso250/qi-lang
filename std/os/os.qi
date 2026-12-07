@@ -19,11 +19,11 @@ pub fun (e: Error) message(): str {
 }
 
 pub fun platform(): str {
-    ret host_os()
+    ret __os_platform()
 }
 
 pub fun pid(): i64 {
-    ret os_pid()
+    ret __os_pid()
 }
 
 # Return an independent list snapshot; do not expose the runtime's mutable
@@ -118,9 +118,9 @@ pub type Captured {
 }
 
 # Preserve raw process-launch semantics. On Linux, a failed execve in the
-# current os_run implementation exits 127, indistinguishable from a program
+# current __os_run implementation exits 127, indistinguishable from a program
 # that actually returned 127. Windows creation failures return -1.
 # No argv array, environment override, shell expansion, or stdout capture.
 pub fun run_unchecked(path: str): i64 {
-    ret os_run(path)
+    ret __os_run(path)
 }

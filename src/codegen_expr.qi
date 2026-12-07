@@ -238,13 +238,13 @@ fun emit_call_expr(e: EmitterState, expr: AstExpr): i64 {
         emit_call_inst(e, "_rt_exit")
         ret 0
     }
-    if name == "file_exists" {
+    if name == "__fs_exists" {
         if expr.args.len != 1 {
-            codegen_error("file_exists expects (str)")
+            codegen_error("__fs_exists expects (str)")
         }
         let path_type = expr_type(e, expr.args.data[0])
         if path_type.kind != "str" {
-            codegen_error("file_exists expects (str)")
+            codegen_error("__fs_exists expects (str)")
         }
         emit_expr(e, expr.args.data[0])
         emit_mov(e, "rcx", "rax")
@@ -256,51 +256,51 @@ fun emit_call_expr(e: EmitterState, expr: AstExpr): i64 {
         emit_mov(e, "rax", "[_argv]")
         ret 0
     }
-    if name == "host_os" {
+    if name == "__os_platform" {
         if expr.args.len != 0 {
-            codegen_error("host_os expects no arguments")
+            codegen_error("__os_platform expects no arguments")
         }
         emit_call_inst(e, "_host_os")
         ret 0
     }
-    if name == "os_pid" {
+    if name == "__os_pid" {
         if expr.args.len != 0 {
-            codegen_error("os_pid expects no arguments")
+            codegen_error("__os_pid expects no arguments")
         }
         emit_call_inst(e, "_os_pid")
         ret 0
     }
-    if name == "os_run" {
+    if name == "__os_run" {
         if expr.args.len != 1 {
-            codegen_error("os_run expects (str)")
+            codegen_error("__os_run expects (str)")
         }
         emit_expr(e, expr.args.data[0])
         emit_mov(e, "rcx", "rax")
         emit_call_inst(e, "_os_run")
         ret 0
     }
-    if name == "os_remove" {
+    if name == "__fs_remove" {
         if expr.args.len != 1 {
-            codegen_error("os_remove expects (str)")
+            codegen_error("__fs_remove expects (str)")
         }
         emit_expr(e, expr.args.data[0])
         emit_mov(e, "rcx", "rax")
         emit_call_inst(e, "_os_remove")
         ret 0
     }
-    if name == "os_is_dir" {
+    if name == "__fs_is_dir" {
         if expr.args.len != 1 {
-            codegen_error("os_is_dir expects (str)")
+            codegen_error("__fs_is_dir expects (str)")
         }
         emit_expr(e, expr.args.data[0])
         emit_mov(e, "rcx", "rax")
         emit_call_inst(e, "_os_is_dir")
         ret 0
     }
-    if name == "os_list_dir" || name == "__fs_list_dir_checked" {
+    if name == "__fs_list_dir" || name == "__fs_list_dir_checked" {
         if name == "__fs_list_dir_checked" { e.fs_used = 1 }
         if expr.args.len != 1 {
-            codegen_error("os_list_dir expects (str)")
+            codegen_error(name + " expects (str)")
         }
         emit_expr(e, expr.args.data[0])
         emit_mov(e, "rcx", "rax")
@@ -485,27 +485,27 @@ fun emit_call_expr(e: EmitterState, expr: AstExpr): i64 {
         emit_inst(e, "add rsp, 32")
         ret 0
     }
-    if name == "read_file" {
+    if name == "__fs_read_file" {
         if expr.args.len != 1 {
-            codegen_error("read_file expects (str)")
+            codegen_error("__fs_read_file expects (str)")
         }
         let path_type = expr_type(e, expr.args.data[0])
         if path_type.kind != "str" {
-            codegen_error("read_file expects (str)")
+            codegen_error("__fs_read_file expects (str)")
         }
         emit_expr(e, expr.args.data[0])
         emit_mov(e, "rcx", "rax")
         emit_call_inst(e, "_read_file")
         ret 0
     }
-    if name == "write_file" {
+    if name == "__fs_write_file" {
         if expr.args.len != 2 {
-            codegen_error("write_file expects (str, u8[])")
+            codegen_error("__fs_write_file expects (str, u8[])")
         }
         let path_type = expr_type(e, expr.args.data[0])
         let data_type = expr_type(e, expr.args.data[1])
         if path_type.kind != "str" || data_type.kind != "array" || data_type.name != "u8" {
-            codegen_error("write_file expects (str, u8[])")
+            codegen_error("__fs_write_file expects (str, u8[])")
         }
         let slots = spill_args(e, expr.args)
         emit_stack_load(e, "rcx", slots.data[0])

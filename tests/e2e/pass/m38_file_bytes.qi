@@ -1,29 +1,36 @@
 # EXIT: 0
 # CLEAN: test_file_bytes.bin
+import "std/fs"
 extern "kernel32.dll" fun ExitProcess(code: i64): void
 fun main(): void {
     let data: list[u8] = []
     push(data, 'A')
     push(data, 0)
     push(data, 'B')
-    if write_file("test_file_bytes.bin", data) != 3 {
+    let n = fs.write_all("test_file_bytes.bin", view(data)) ?? panic("write failed")
+    if n != 3 {
         ExitProcess(1)
     }
-    let loaded = read_file("test_file_bytes.bin")
+    let loaded = fs.read_all("test_file_bytes.bin") ?? panic("read failed")
     if loaded.len != 3 || loaded.data[0] != 'A' || loaded.data[1] != 0 || loaded.data[2] != 'B' {
         ExitProcess(2)
     }
 
     let empty: list[u8] = []
-    if write_file("test_file_bytes.bin", empty) != 0 {
+    let n0 = fs.write_all("test_file_bytes.bin", view(empty)) ?? panic("write empty failed")
+    if n0 != 0 {
         ExitProcess(3)
     }
-    let loaded_empty = read_file("test_file_bytes.bin")
+    let loaded_empty = fs.read_all("test_file_bytes.bin") ?? panic("read empty failed")
     if loaded_empty.len != 0 {
         ExitProcess(4)
     }
-    let missing = read_file("missing-file-for-m38")
-    if missing.len != 0 {
+    let missing_failed = false
+    match fs.read_all("missing-file-for-m38") {
+        ok(_) => {}
+        err(_) => { missing_failed = true }
+    }
+    if !missing_failed {
         ExitProcess(5)
     }
 
@@ -31,7 +38,12 @@ fun main(): void {
     push(bad_path_bytes, 0)
     push(bad_path_bytes, 'y')
     let bad_path = str_new(bad_path_bytes.data, bad_path_bytes.len)
-    if write_file(bad_path, data) + 1 != 0 {
+    let bad_failed = false
+    match fs.write_all(bad_path, view(data)) {
+        ok(_) => {}
+        err(_) => { bad_failed = true }
+    }
+    if !bad_failed {
         ExitProcess(6)
     }
     ExitProcess(0)

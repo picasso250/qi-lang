@@ -1,8 +1,9 @@
+import "std/os"
 # Minimal initramfs supervisor: run the test as a child, report its real
 # exit status, then power off cleanly. The host substitutes a unique token
 # for each run so test stdout cannot accidentally be mistaken for a result.
 fun main(): void {
-    let status = os_run("/test")
+    let status = os.run_unchecked("/test")
     println("QI_VM_RESULT:__RUN_TOKEN__:" + itoa(status))
     # Linux x86-64 SYS_reboot(169), LINUX_REBOOT_MAGIC1 / MAGIC2,
     # LINUX_REBOOT_CMD_POWER_OFF. PID 1 runs as root with CAP_SYS_BOOT.

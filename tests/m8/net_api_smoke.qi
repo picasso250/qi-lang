@@ -1,4 +1,5 @@
 import "std/net"
+import "std/os"
 fun fail(where: str, code: i64): void {
     panic(where + ":" + itoa(code))
 }
@@ -22,7 +23,7 @@ fun enable_loopback(): void {
 }
 
 fun main(): void {
-    if host_os() == "linux" {
+    if os.platform() == "linux" {
         enable_loopback()
     }
     assert((net.parse_ipv4("127.0.0.1") ?? panic("parse loopback")) == 0x7f000001, "parse loopback")

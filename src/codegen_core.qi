@@ -1196,16 +1196,16 @@ fun expr_type(e: EmitterState, expr: AstExpr): TypeInfo {
         if expr.name == "str_slice" {
             ret type_str()
         }
-        if expr.name == "read_file" {
+        if expr.name == "__fs_read_file" {
             ret type_array("u8")
         }
-        if expr.name == "write_file" {
+        if expr.name == "__fs_write_file" {
             ret type_i64()
         }
-        if expr.name == "file_exists" || expr.name == "os_pid" || expr.name == "os_run" || expr.name == "os_remove" || expr.name == "os_is_dir" || expr.name == "syscall" || expr.name == "__net_tcp_listen" || expr.name == "__net_tcp_local_port" || expr.name == "__net_tcp_accept" || expr.name == "__net_tcp_connect" || expr.name == "__net_tcp_recv" || expr.name == "__net_tcp_send" || expr.name == "__net_tcp_close" {
+        if expr.name == "__fs_exists" || expr.name == "__os_pid" || expr.name == "__os_run" || expr.name == "__fs_remove" || expr.name == "__fs_is_dir" || expr.name == "syscall" || expr.name == "__net_tcp_listen" || expr.name == "__net_tcp_local_port" || expr.name == "__net_tcp_accept" || expr.name == "__net_tcp_connect" || expr.name == "__net_tcp_recv" || expr.name == "__net_tcp_send" || expr.name == "__net_tcp_close" {
             ret type_i64()
         }
-        if expr.name == "os_list_dir" || expr.name == "__fs_list_dir_checked" {
+        if expr.name == "__fs_list_dir" || expr.name == "__fs_list_dir_checked" {
             ret type_array("str")
         }
         if expr.name == "__os_getenv" || expr.name == "__os_cwd" {
@@ -1217,7 +1217,7 @@ fun expr_type(e: EmitterState, expr: AstExpr): TypeInfo {
         if expr.name == "__os_args" {
             ret type_array("str")
         }
-        if expr.name == "host_os" {
+        if expr.name == "__os_platform" {
             ret type_str()
         }
         if expr.name == "extend" || expr.name == "exit" || expr.name == "print" || expr.name == "println" || expr.name == "eprint" || expr.name == "eprintln" || expr.name == "assert" {

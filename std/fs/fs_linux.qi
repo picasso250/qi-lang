@@ -33,5 +33,5 @@ fun platform_remove(path: str): !void {
 }
 
 fun platform_is_dir(path: str): bool {
-    ret os_is_dir(path) == 1
+    ret __fs_is_dir(path) == 1
 }

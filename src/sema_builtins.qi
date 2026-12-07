@@ -643,108 +643,108 @@ fun sema_check_builtin_call(ctx: SemaCtx, expr: AstExpr, expected: str): str {
         }
         ret "str"
     }
-    if name == "read_file" {
+    if name == "__fs_read_file" {
         if argc != 1 {
-            let d = sema_err_expr(ctx, "E0312", expr, "read_file expects (str)")
+            let d = sema_err_expr(ctx, "E0312", expr, "__fs_read_file expects (str)")
             diag_detail(d, "(str)", itoa(argc) + " args", "")
             ret "u8[]"
         }
         let t0 = sema_check_expr(ctx, expr.args.data[0])
         if sema_is_err(t0) == 0 && t0 != "str" {
-            let d = sema_err_expr(ctx, "E0312", expr.args.data[0], "read_file expects (str)")
+            let d = sema_err_expr(ctx, "E0312", expr.args.data[0], "__fs_read_file expects (str)")
             diag_detail(d, "str", sema_fmt_type(t0), "")
         }
         ret "u8[]"
     }
-    if name == "write_file" {
+    if name == "__fs_write_file" {
         if argc != 2 {
-            let d = sema_err_expr(ctx, "E0312", expr, "write_file expects (str, u8[])")
+            let d = sema_err_expr(ctx, "E0312", expr, "__fs_write_file expects (str, u8[])")
             diag_detail(d, "(str, list[u8])", itoa(argc) + " args", "")
             ret "i64"
         }
         let t0 = sema_check_expr(ctx, expr.args.data[0])
         let t1 = sema_check_expr(ctx, expr.args.data[1])
         if (sema_is_err(t0) == 0 && t0 != "str") || (sema_is_err(t1) == 0 && t1 != "u8[]") {
-            let d = sema_err_expr(ctx, "E0312", expr, "write_file expects (str, u8[])")
+            let d = sema_err_expr(ctx, "E0312", expr, "__fs_write_file expects (str, u8[])")
             diag_detail(d, "(str, list[u8])", "(" + sema_fmt_type(t0) + ", " + sema_fmt_type(t1) + ")", "")
         }
         ret "i64"
     }
-    if name == "file_exists" {
+    if name == "__fs_exists" {
         if argc != 1 {
-            let d = sema_err_expr(ctx, "E0312", expr, "file_exists expects (str)")
+            let d = sema_err_expr(ctx, "E0312", expr, "__fs_exists expects (str)")
             diag_detail(d, "(str)", itoa(argc) + " args", "")
             ret "i64"
         }
         let t0 = sema_check_expr(ctx, expr.args.data[0])
         if sema_is_err(t0) == 0 && t0 != "str" {
-            let d = sema_err_expr(ctx, "E0312", expr.args.data[0], "file_exists expects (str)")
+            let d = sema_err_expr(ctx, "E0312", expr.args.data[0], "__fs_exists expects (str)")
             diag_detail(d, "str", sema_fmt_type(t0), "")
         }
         ret "i64"
     }
-    if name == "host_os" {
+    if name == "__os_platform" {
         if argc != 0 {
-            let d = sema_err_expr(ctx, "E0312", expr, "host_os expects no arguments")
+            let d = sema_err_expr(ctx, "E0312", expr, "__os_platform expects no arguments")
             diag_detail(d, "()", itoa(argc) + " args", "")
         }
         ret "str"
     }
-    if name == "os_pid" {
+    if name == "__os_pid" {
         if argc != 0 {
-            let d = sema_err_expr(ctx, "E0312", expr, "os_pid expects no arguments")
+            let d = sema_err_expr(ctx, "E0312", expr, "__os_pid expects no arguments")
             diag_detail(d, "()", itoa(argc) + " args", "")
         }
         ret "i64"
     }
-    if name == "os_run" {
+    if name == "__os_run" {
         if argc != 1 {
-            let d = sema_err_expr(ctx, "E0312", expr, "os_run expects (str)")
+            let d = sema_err_expr(ctx, "E0312", expr, "__os_run expects (str)")
             diag_detail(d, "(str)", itoa(argc) + " args", "")
             ret "i64"
         }
         let t0 = sema_check_expr(ctx, expr.args.data[0])
         if sema_is_err(t0) == 0 && t0 != "str" {
-            let d = sema_err_expr(ctx, "E0312", expr.args.data[0], "os_run expects (str)")
+            let d = sema_err_expr(ctx, "E0312", expr.args.data[0], "__os_run expects (str)")
             diag_detail(d, "str", sema_fmt_type(t0), "")
         }
         ret "i64"
     }
-    if name == "os_remove" {
+    if name == "__fs_remove" {
         if argc != 1 {
-            let d = sema_err_expr(ctx, "E0312", expr, "os_remove expects (str)")
+            let d = sema_err_expr(ctx, "E0312", expr, "__fs_remove expects (str)")
             diag_detail(d, "(str)", itoa(argc) + " args", "")
             ret "i64"
         }
         let t0 = sema_check_expr(ctx, expr.args.data[0])
         if sema_is_err(t0) == 0 && t0 != "str" {
-            let d = sema_err_expr(ctx, "E0312", expr.args.data[0], "os_remove expects (str)")
+            let d = sema_err_expr(ctx, "E0312", expr.args.data[0], "__fs_remove expects (str)")
             diag_detail(d, "str", sema_fmt_type(t0), "")
         }
         ret "i64"
     }
-    if name == "os_is_dir" {
+    if name == "__fs_is_dir" {
         if argc != 1 {
-            let d = sema_err_expr(ctx, "E0312", expr, "os_is_dir expects (str)")
+            let d = sema_err_expr(ctx, "E0312", expr, "__fs_is_dir expects (str)")
             diag_detail(d, "(str)", itoa(argc) + " args", "")
             ret "i64"
         }
         let t0 = sema_check_expr(ctx, expr.args.data[0])
         if sema_is_err(t0) == 0 && t0 != "str" {
-            let d = sema_err_expr(ctx, "E0312", expr.args.data[0], "os_is_dir expects (str)")
+            let d = sema_err_expr(ctx, "E0312", expr.args.data[0], "__fs_is_dir expects (str)")
             diag_detail(d, "str", sema_fmt_type(t0), "")
         }
         ret "i64"
     }
-    if name == "os_list_dir" || name == "__fs_list_dir_checked" {
+    if name == "__fs_list_dir" || name == "__fs_list_dir_checked" {
         if argc != 1 {
-            let d = sema_err_expr(ctx, "E0312", expr, "os_list_dir expects (str)")
+            let d = sema_err_expr(ctx, "E0312", expr, name + " expects (str)")
             diag_detail(d, "(str)", itoa(argc) + " args", "")
             ret "str[]"
         }
         let t0 = sema_check_expr(ctx, expr.args.data[0])
         if sema_is_err(t0) == 0 && t0 != "str" {
-            let d = sema_err_expr(ctx, "E0312", expr.args.data[0], "os_list_dir expects (str)")
+            let d = sema_err_expr(ctx, "E0312", expr.args.data[0], name + " expects (str)")
             diag_detail(d, "str", sema_fmt_type(t0), "")
         }
         ret "str[]"

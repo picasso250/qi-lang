@@ -775,13 +775,13 @@ fun fmt_skip_dir(name: str): i64 {
     ret 0
 }
 fun fmt_collect_dir(out: str[], dir: str): i64 {
-    let entries = os_list_dir(dir)
+    let entries = __fs_list_dir(dir)
     sort_strs(entries)
     let i = 0
     for i < entries.len {
         let name = entries.data[i]
         let full = path_join(dir, name)
-        if os_is_dir(full) == 1 {
+        if __fs_is_dir(full) == 1 {
             if fmt_skip_dir(name) == 0 {
                 fmt_collect_dir(out, full)
             }
@@ -796,9 +796,9 @@ fun fmt_collect_inputs(out: str[], inputs: str[]): i64 {
     let i = 0
     for i < inputs.len {
         let inp = inputs.data[i]
-        if os_is_dir(inp) == 1 {
+        if __fs_is_dir(inp) == 1 {
             fmt_collect_dir(out, inp)
-        } else if file_exists(inp) == 1 {
+        } else if __fs_exists(inp) == 1 {
             push(out, inp)
         } else {
             die_driver("fmt: no such file or directory: " + inp)
@@ -809,11 +809,11 @@ fun fmt_collect_inputs(out: str[], inputs: str[]): i64 {
     ret 0
 }
 fun fmt_read_text(path: str): str {
-    let raw = read_file(path)
+    let raw = __fs_read_file(path)
     ret str_new(raw.data, raw.len)
 }
 fun fmt_write_text(path: str, text: str): i64 {
-    ret write_file(path, bytes(text))
+    ret __fs_write_file(path, bytes(text))
 }
 # ── CLI entry: parse-only safety gate, then --stdout / --check / in place ──
 fun fmt_run(inputs: str[], check: i64, to_stdout: i64, error_format: str): i64 {

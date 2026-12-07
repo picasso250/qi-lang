@@ -82,20 +82,20 @@ def qstr(x):
     return x if type(x) is S else S(x)
 def itoa(n): return S(str(i64(n)).encode())
 def qprint(s): sys.stdout.buffer.write(bytes(s));sys.stdout.buffer.flush()
-def read_file(path):
+def __fs_read_file(path):
     try:return L(Path(os.fsdecode(path)).read_bytes())
     except OSError:return L()
-def write_file(path, data):
+def __fs_write_file(path, data):
     try:
         raw=bytes(data); target=Path(os.fsdecode(path))
         n=target.write_bytes(raw)
         if os.name!="nt" and raw.startswith(b"\x7fELF"): target.chmod(0o755)
         return n
     except OSError:return -1
-def os_list_dir(path):
+def __fs_list_dir(path):
     try:return L(S(n.encode("utf8")) for n in os.listdir(os.fsdecode(path)) if n not in (".",".."))
     except OSError:return L()
-def os_remove(path):
+def __fs_remove(path):
     try:Path(os.fsdecode(path)).unlink();return 0
     except OSError:return -1
 def parse_i64(s):
@@ -356,11 +356,11 @@ def environment(argv):
         "list_fill":lambda n,v:L([v]*n), "push":lambda a,v:a.append(v),
         "extend":lambda a,b:a.extend(list(b) if a is b else b),
         "view":lambda a:a, "some":lambda a:a,
-        "file_exists":lambda p:int(Path(os.fsdecode(p)).is_file()),
-        "os_is_dir":lambda p:int(Path(os.fsdecode(p)).is_dir()),
+        "__fs_exists":lambda p:int(Path(os.fsdecode(p)).is_file()),
+        "__fs_is_dir":lambda p:int(Path(os.fsdecode(p)).is_dir()),
         "__os_cwd":lambda:S(os.getcwd().encode("utf8")),
-        "os_pid":os.getpid, "os_run":unsupported,
-        "host_os":lambda:S(b"windows" if os.name=="nt" else b"linux"),
+        "__os_pid":os.getpid, "__os_run":unsupported,
+        "__os_platform":lambda:S(b"windows" if os.name=="nt" else b"linux"),
         "__os_args":lambda:L(S(x.encode("utf8")) for x in argv),
         "exit":sys.exit, "assert":qassert, "q_assert":qassert,
         "json":UnavailableModule(), "qi_fetch":UnavailableModule(),

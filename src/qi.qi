@@ -171,7 +171,7 @@ fun path_join(dir: str, rel: str): str {
     ret path_normalize(dir + "/" + rel)
 }
 # File selection applies to any folder-as-package (root or imported).
-# Unlike host_os(), target is the output platform requested by --target.
+# Unlike __os_platform(), target is the output platform requested by --target.
 # Both *_windows_test.qi and *_test_windows.qi are platform-specific tests;
 # neither may appear in a production `qi build`.
 fun qi_file_is_test(name: str): i64 {
@@ -205,7 +205,7 @@ fun qi_file_for_target(name: str, target: str): i64 {
     ret 1
 }
 fun list_qi_files_in_dir(dir: str, include_tests: i64, target: str): str[] {
-    let entries = os_list_dir(dir)
+    let entries = __fs_list_dir(dir)
     let out: list[str] = []
     let i = 0
     for i < entries.len {
@@ -213,7 +213,7 @@ fun list_qi_files_in_dir(dir: str, include_tests: i64, target: str): str[] {
         if qi_file_for_target(name, target) == 1 {
             if include_tests == 1 || qi_file_is_test(name) == 0 {
                 let full = path_join(dir, name)
-                if os_is_dir(full) == 0 {
+                if __fs_is_dir(full) == 0 {
                     push(out, full)
                 }
             }
@@ -227,9 +227,9 @@ fun list_qi_files_in_dir(dir: str, include_tests: i64, target: str): str[] {
 # Test for both before choosing; an empty or target-incompatible directory
 # still conflicts with a file of the same logical name.
 fun module_kind(path: str): i64 {
-    let kind = os_is_dir(path)
+    let kind = __fs_is_dir(path)
     let source = path + ".qi"
-    if file_exists(source) == 1 && os_is_dir(source) == 0 { kind += 2 }
+    if __fs_exists(source) == 1 && __fs_is_dir(source) == 0 { kind += 2 }
     ret kind
 }
 fun module_source(bag: DiagBag, path: str, kind: i64, imp: AstImport): str {
@@ -283,12 +283,12 @@ fun std_default_root(): str {
     let args = __os_args()
     let exe_dir = path_dirname(args.data[0])
     let parent = path_join(exe_dir, "../std")
-    if os_is_dir(parent) == 1 {
+    if __fs_is_dir(parent) == 1 {
         ret parent
     }
     # Supports a stand-alone compiler next to its std directory.
     let sibling = path_join(exe_dir, "std")
-    if os_is_dir(sibling) == 1 {
+    if __fs_is_dir(sibling) == 1 {
         ret sibling
     }
     ret parent
@@ -300,7 +300,7 @@ fun path_ascii_lower(c: i64): i64 {
     ret c
 }
 fun path_key_eq(a: str, b: str): i64 {
-    if host_os() != "windows" {
+    if __os_platform() != "windows" {
         if a == b {
             ret 1
         }
@@ -396,13 +396,13 @@ fun preflight_tokens(tokens: list[Token], file: str, bag: DiagBag): i64 {
     ret 0
 }
 fun parse_file_diags(path: str, bag: DiagBag): AstProgram {
-    if file_exists(path) == 0 {
+    if __fs_exists(path) == 0 {
         let d = diag_new("E0000", path, 1, 1)
         diag_msg(d, 1, "file not found: " + path)
         diag_push(bag, d)
         ret ast_program()
     }
-    let source_bytes = read_file(path)
+    let source_bytes = __fs_read_file(path)
     let src = str_new(source_bytes.data, source_bytes.len)
     diag_register_source(bag, path, src)
     let tokens = lex_with_diags(src, path, bag)
@@ -760,7 +760,7 @@ fun parse_driver_options(): DriverOptions {
         asm_path: "",
         asm_only: 0,
         legacy_asm: 0,
-        target: host_os(),
+        target: __os_platform(),
         std_root: "",
         pkg_cache: "",
         fmt_check: 0,
@@ -929,8 +929,8 @@ fun qi_dep_string(value: json.Value, name: str, path: str): str {
 fun qi_read_deps(root_dir: str): QiDep[] {
     let deps: list[QiDep] = []
     let path = path_join(root_dir, "qi.json")
-    if file_exists(path) == 0 { ret deps }
-    let raw = read_file(path)
+    if __fs_exists(path) == 0 { ret deps }
+    let raw = __fs_read_file(path)
     let parsed = match json.parse(str_new(raw.data, raw.len)) {
         ok(v) => v
         err(e) => {
@@ -981,7 +981,7 @@ fun qi_project_root(source_dir: str): str {
     # With src/main.qi, qi.json belongs at the nearest enclosing project root.
     let dir = path_normalize(source_dir)
     for attempt in 0..64 {
-        if file_exists(path_join(dir, "qi.json")) == 1 { ret dir }
+        if __fs_exists(path_join(dir, "qi.json")) == 1 { ret dir }
         let parent = path_dirname(dir)
         if parent == dir { break }
         if dir == "." { break }
@@ -1326,12 +1326,12 @@ fun pkg_process_imports(loader: PkgLoader, imps: AstImport[]): i64 {
                                     let root = path_join(loader.pkg_cache, dep.repo + "@" + dep.rev)
                                     cand = root
                                     if suffix.len > 0 { cand = path_join(root, str_new(suffix.data + 1, suffix.len - 1)) }
-                                    if file_exists(path_join(root, ".qi-incomplete")) == 1 {
+                                    if __fs_exists(path_join(root, ".qi-incomplete")) == 1 {
                                         let d = diag_new("E0502", imp.file, imp.line, imp.col)
                                         diag_msg(d, imp.end_col, "dependency fetch incomplete for '" + dep.alias + "'; rerun qi fetch")
                                         diag_push(loader.bag, d)
                                         invalid_std = 1
-                                    } else if os_is_dir(root) == 0 || module_kind(cand) == 0 {
+                                    } else if __fs_is_dir(root) == 0 || module_kind(cand) == 0 {
                                         let d = diag_new("E0502", imp.file, imp.line, imp.col)
                                         diag_msg(d, imp.end_col, "missing cached dependency '" + dep.alias + "' (" + dep.repo + "@" + dep.rev + ")")
                                         diag_detail(d, "offline source cache", cand, "populate .qi/pkg or pass --pkg-cache PATH; compilation never downloads")
@@ -1363,7 +1363,7 @@ fun load_program_packages(inputs: str[], options: DriverOptions, bag: DiagBag): 
     let root_files: list[str] = []
     let root_is_dir = 0
     let root_dir = "."
-    if inputs.len == 1 && os_is_dir(inputs.data[0]) == 1 {
+    if inputs.len == 1 && __fs_is_dir(inputs.data[0]) == 1 {
         root_is_dir = 1
         root_dir = path_normalize(inputs.data[0])
         let inc_tests = 1
@@ -1465,7 +1465,7 @@ fun make_write_status_stmt(status_path: str, token: str): AstStmt {
     b_call.resolved_type = "u8[]"
     push(b_call.args, t_expr)
     let w_call = ast_expr("Call")
-    w_call.name = "write_file"
+    w_call.name = "__fs_write_file"
     w_call.args = []
     w_call.resolved_type = "i64"
     push(w_call.args, p_expr)
@@ -1588,7 +1588,7 @@ fun build_test_program(ast: AstProgram, filter: str, status_path: str): TestBuil
     ret TestBuildResult { program: out, matched_count: matched_count }
 }
 fun unique_tmp_base(target: str): str {
-    let pid = os_pid()
+    let pid = __os_pid()
     let prefix = ".qi_test_"
     if target == "linux" {
         prefix = "./.qi_test_"
@@ -1601,7 +1601,7 @@ fun unique_tmp_base(target: str): str {
             exe_p = base
         }
         let st_p = base + ".ok"
-        if file_exists(exe_p) == 0 && file_exists(st_p) == 0 {
+        if __fs_exists(exe_p) == 0 && __fs_exists(st_p) == 0 {
             ret base
         }
         seq = seq + 1
@@ -1641,7 +1641,7 @@ fun asm_check_sources(ast: AstProgram, bag: DiagBag): i64 {
     for decl in ast.externs {
         if text_starts_with(decl.library, "asm:") == 0 { continue }
         let path = asm_decl_path(decl)
-        if file_exists(path) == 0 {
+        if __fs_exists(path) == 0 {
             let d = diag_new("E0502", decl.file, decl.line, decl.col)
             diag_msg(d, decl.end_col, "assembly source not found: " + path)
             diag_push(bag, d)
@@ -1653,7 +1653,7 @@ fun asm_check_sources(ast: AstProgram, bag: DiagBag): i64 {
         }
         if seen { continue }
         push(checked, path)
-        let source_bytes = read_file(path)
+        let source_bytes = __fs_read_file(path)
         let source = str_new(source_bytes.data, source_bytes.len)
         let image = asm_image_new(source.len)
         image.section = 1
@@ -1703,13 +1703,13 @@ fun asm_check_sources(ast: AstProgram, bag: DiagBag): i64 {
                 diag_push(bag, d)
                 continue
             }
-            if file_exists(path) == 0 {
+            if __fs_exists(path) == 0 {
                 let d = diag_new("E0502", choice.file, choice.line, 1)
                 diag_msg(d, 1, "assembly source not found: " + path)
                 diag_push(bag, d)
                 continue
             }
-            let source_bytes = read_file(path)
+            let source_bytes = __fs_read_file(path)
             let source = str_new(source_bytes.data, source_bytes.len)
             let image = asm_image_new(source.len)
             image.section = 1
@@ -1957,8 +1957,8 @@ fun main(): void {
         }
     }
     if options.mode == "test" {
-        if options.emit_only == 0 && options.target != host_os() {
-            die_driver("cannot execute --target " + options.target + " test binary on " + host_os() + " (pass --emit-only to cross-compile)")
+        if options.emit_only == 0 && options.target != __os_platform() {
+            die_driver("cannot execute --target " + options.target + " test binary on " + __os_platform() + " (pass --emit-only to cross-compile)")
         }
         let tmp_base = unique_tmp_base(options.target)
         let runner_path = options.output_path
@@ -1985,19 +1985,19 @@ fun main(): void {
             print("\n")
             exit(0)
         }
-        let rc = os_run(runner_path)
+        let rc = __os_run(runner_path)
         let expected_token = f"OK:{built.matched_count}"
         let completed_ok = 0
-        if file_exists(status_path) == 1 {
-            let st_bytes = read_file(status_path)
+        if __fs_exists(status_path) == 1 {
+            let st_bytes = __fs_read_file(status_path)
             let st_str = str_new(st_bytes.data, st_bytes.len)
             if st_str == expected_token {
                 completed_ok = 1
             }
-            os_remove(status_path)
+            __fs_remove(status_path)
         }
         if cleanup_runner == 1 {
-            os_remove(runner_path)
+            __fs_remove(runner_path)
         }
         if rc < 0 {
             die_driver("failed to execute test runner: " + runner_path)
@@ -2037,22 +2037,22 @@ fun qi_fetch_verify_head(directory: str, rev: str): void {
 fun qi_fetch_one(cache: str, dep: QiDep): str {
     let target = path_join(cache, dep.repo + "@" + dep.rev)
     let marker = path_join(target, ".qi-incomplete")
-    if os_is_dir(target) == 1 && file_exists(marker) == 0 {
+    if __fs_is_dir(target) == 1 && __fs_exists(marker) == 0 {
         # Preserve manually populated offline caches. Git-managed caches must
         # still point to the requested immutable commit, not a moving branch.
-        if os_is_dir(path_join(target, ".git")) == 1 {
+        if __fs_is_dir(path_join(target, ".git")) == 1 {
             qi_fetch_verify_head(target, dep.rev)
         }
         print("cached " + dep.repo + "@" + dep.rev + "\n")
         ret target
     }
-    if os_is_dir(target) == 0 {
+    if __fs_is_dir(target) == 0 {
         # git init creates missing parent directories as well.
         qi_fetch_git_ok(["init", "--quiet", target], "git init")
-        let written = write_file(marker, bytes("incomplete\n"))
+        let written = __fs_write_file(marker, bytes("incomplete\n"))
         if written != 11 { die_driver("cannot write fetch marker: " + marker) }
     }
-    if os_is_dir(path_join(target, ".git")) == 0 {
+    if __fs_is_dir(path_join(target, ".git")) == 0 {
         die_driver("incomplete cache does not contain a Git repository: " + target)
     }
     let url = "https://" + dep.repo
@@ -2064,13 +2064,13 @@ fun qi_fetch_one(cache: str, dep: QiDep): str {
     }
     qi_fetch_git_ok(["-C", target, "checkout", "--quiet", "--detach", "--force", dep.rev], "git checkout")
     qi_fetch_verify_head(target, dep.rev)
-    if os_remove(marker) != 0 { die_driver("cannot clear fetch marker: " + marker) }
+    if __fs_remove(marker) != 0 { die_driver("cannot clear fetch marker: " + marker) }
     print("fetched " + dep.repo + "@" + dep.rev + "\n")
     ret target
 }
 fun qi_fetch_run(options: DriverOptions): void {
     let root = "."
-    if file_exists(path_join(root, "qi.json")) == 0 {
+    if __fs_exists(path_join(root, "qi.json")) == 0 {
         die_driver("qi fetch requires qi.json in the project directory")
     }
     let cache = qi_dep_cache_root(root)

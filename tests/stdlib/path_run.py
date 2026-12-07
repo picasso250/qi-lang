@@ -15,7 +15,8 @@ ROOT = Path(__file__).resolve().parents[2]
 
 def guest_program():
     q = lambda s: json.dumps(s, ensure_ascii=False)
-    lines = ['import "std/path"',
+    lines = ['import "std/os"',
+             'import "std/path"',
              'fun check(raw: str, clean: str, dir: str, base: str, ext: str, absolute: bool): void {',
              '    assert((path.clean(raw) ?? panic("clean")) == clean, "clean " + raw)',
              '    assert((path.dir(raw) ?? panic("dir")) == dir, "dir " + raw)',
@@ -50,7 +51,7 @@ def guest_program():
         lines.append(f"    joined({q(a)}, {q(b)}, {q(c)})")
     for row in common: case(row)
     lines += ['    let nul: list[u8] = [97,0,98]', '    reject(str_new(nul.data,nul.len))',
-              '    if host_os() == "windows" {']
+              '    if os.platform() == "windows" {']
     for row in [
         (r"C:\a\..\b", "C:/b", "C:/", "b", "", True),
         ("C:/../../", "C:/", "C:/", "C:/", "", True),
@@ -88,7 +89,7 @@ def guest_program():
     # Compare ordinary paths with independently implemented Python semantics.
     rng = random.Random(20261207)
     for win, lib in [(False,posixpath),(True,ntpath)]:
-        lines.append('    if host_os() == "' + ("windows" if win else "linux") + '" {')
+        lines.append('    if os.platform() == "' + ("windows" if win else "linux") + '" {')
         def norm(s):
             if win:
                 # Split drive with ntpath, normalize the tail independently.

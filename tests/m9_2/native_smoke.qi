@@ -1,4 +1,5 @@
 import "std/fs"
+import "std/os"
 
 enum LocalError { Missing }
 
@@ -22,7 +23,7 @@ fun combined(path: str, want_fail: bool): !i64 {
 
 fun main(): void {
     let path = "build/m9-2-native.tmp"
-    if host_os() == "linux" && !fs.exists("tests/m9_2/native_smoke.qi") {
+    if os.platform() == "linux" && !fs.exists("tests/m9_2/native_smoke.qi") {
         path = "/m9-2-native.tmp"
     }
     match combined(path, false) {
@@ -39,6 +40,6 @@ fun main(): void {
             }
         }
     }
-    assert(os_remove(path) == 0)
+    fs.remove(path) ?? panic("remove failed")
     println("QI_M9_2_NATIVE_OK")
 }
