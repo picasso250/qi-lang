@@ -5,6 +5,8 @@ extern "kernel32.dll" fun GetFileAttributesExW(path: i64, level: i64, info: i64)
 extern "kernel32.dll" fun CreateFileW(path: i64, access: i64, share: i64, sa: i64, creation: i64, flags: i64, template: i64): i64
 extern "kernel32.dll" fun GetFileType(handle: i64): i64
 extern "kernel32.dll" fun SetFilePointerEx(handle: i64, offset: i64, position: i64, method: i64): i64
+extern "kernel32.dll" fun GetFileSizeEx(handle: i64, size: i64): i64
+extern "kernel32.dll" fun SetEndOfFile(handle: i64): i64
 extern "kernel32.dll" fun ReadFile(handle: i64, buf: i64, size: i64, count: i64, overlapped: i64): i64
 extern "kernel32.dll" fun WriteFile(handle: i64, buf: i64, size: i64, count: i64, overlapped: i64): i64
 extern "kernel32.dll" fun CloseHandle(handle: i64): i64
@@ -70,16 +72,17 @@ fun platform_read_at(path: str, offset: i64, limit: i64): !list[u8] {
     ret out
 }
 
-fun platform_write(path: str, data: view[u8], append_mode: bool): !i64 {
+fun platform_write(path: str, data: view[u8], mode: i64): !i64 {
     let addr = ptr(data.data)
     let name = native_path(path)?
     # FILE_APPEND_DATA alone ensures append rather than overwriting.
     let access = 1073741824
     let creation = 2
-    if append_mode {
+    if mode == 1 {
         access = 4
         creation = 4
     }
+    if mode == 2 { creation = 1 }
     let handle = CreateFileW(name.data, access, 7, 0, creation, 128, 0)
     if handle == -1 { err from_os_error(-GetLastError()) }
     if GetFileType(handle) != 1 {
@@ -125,4 +128,28 @@ fun platform_is_dir(path: str): bool {
     let info = list_fill(36, u8(0))
     if GetFileAttributesExW(name.data, 0, info.data) == 0 { ret false }
     ret (read_uint(info, 0, 4) & 16) != 0
+}
+
+fun platform_truncate(path: str, size: i64): !void {
+    let info = platform_stat(path)?
+    if !info.is_file { err Error.InvalidPath }
+    let name = native_path(path)?
+    let handle = CreateFileW(name.data, 1073741824, 7, 0, 3, 128, 0)
+    if handle == -1 { err from_os_error(-GetLastError()) }
+    if GetFileType(handle) != 1 {
+        CloseHandle(handle)
+        err Error.Io
+    }
+    let cell = list_fill(8, u8(0))
+    let failure = 0
+    if GetFileSizeEx(handle, cell.data) == 0 { failure = -GetLastError() }
+    else if size > read_uint(cell, 0, 8) {
+        CloseHandle(handle)
+        err Error.InvalidRange
+    } else if SetFilePointerEx(handle, size, 0, 0) == 0 { failure = -GetLastError() }
+    else if SetEndOfFile(handle) == 0 { failure = -GetLastError() }
+    let closed = CloseHandle(handle)
+    if failure < 0 { err from_os_error(failure) }
+    if closed == 0 { err from_os_error(-GetLastError()) }
+    ret
 }

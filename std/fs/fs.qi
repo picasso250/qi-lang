@@ -11,6 +11,7 @@ pub enum Error {
     Io
     Os(i64)
     InvalidRange
+    AlreadyExists
 }
 
 pub fun (e: Error) message(): str {
@@ -22,7 +23,8 @@ pub fun (e: Error) message(): str {
         Error.InvalidPath => "invalid path"
         Error.Io => "filesystem I/O failure"
         Error.Os(code) => "filesystem OS error " + itoa(code)
-        Error.InvalidRange => "invalid file read offset or length"
+        Error.InvalidRange => "invalid file offset or length"
+        Error.AlreadyExists => "file already exists"
     }
 }
 
@@ -32,12 +34,14 @@ fun from_os_error(code: i64): Error {
         if code == -5 { ret Error.PermissionDenied }
         if code == -267 { ret Error.NotDirectory }
         if code == -87 { ret Error.InvalidPath }
+        if code == -80 || code == -183 { ret Error.AlreadyExists }
     } else {
         if code == -2 { ret Error.NotFound }
         if code == -13 || code == -1 { ret Error.PermissionDenied }
         if code == -20 { ret Error.NotDirectory }
         if code == -21 { ret Error.IsDirectory }
         if code == -22 { ret Error.InvalidPath }
+        if code == -17 { ret Error.AlreadyExists }
     }
     ret Error.Os(code)
 }
@@ -67,7 +71,7 @@ pub fun list_names(dir: str): !list[str] {
 }
 
 pub fun write(path: str, data: view[u8]): !i64 {
-    ret platform_write(path, data, false)
+    ret platform_write(path, data, 0)
 }
 
 pub fun remove(path: str): !void {
@@ -91,7 +95,7 @@ pub fun read_at(path: str, offset: i64, max_bytes: i64): !list[u8] {
 
 # Append all bytes, creating a missing file. Never truncate existing content.
 pub fun append(path: str, data: view[u8]): !i64 {
-    ret platform_write(path, data, true)
+    ret platform_write(path, data, 1)
 }
 
 # Replace destination on the same filesystem; no copy/delete fallback.
@@ -108,4 +112,16 @@ fun read_uint(buf: list[u8], offset: i64, width: i64): i64 {
     let n = 0
     for i in 0..width { n = n | (i64(buf[offset + i]) << (8 * i)) }
     ret n
+}
+
+# Create a new regular file, failing if the path already exists.
+# An I/O failure can leave a partial newly created file.
+pub fun create(path: str, data: view[u8]): !i64 {
+    ret platform_write(path, data, 2)
+}
+
+# Shrink an existing regular file, preserving its prefix. Never create or grow.
+pub fun truncate(path: str, size: i64): !void {
+    if size < 0 { err Error.InvalidRange }
+    ret platform_truncate(path, size)
 }

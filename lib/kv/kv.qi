@@ -1,0 +1,250 @@
+import "std/fs"
+import "std/os"
+import "std/path"
+import "std/encoding/binary"
+import "std/hash/crc32"
+
+pub enum Error {
+    InvalidPath
+    InvalidFile
+    Corrupt(i64)
+    TooLarge
+    Changed
+    ReopenRequired
+}
+
+pub fun (e: Error) message(): str {
+    ret match e {
+        Error.InvalidPath => "invalid database path"
+        Error.InvalidFile => "not a QIKV0001 database"
+        Error.Corrupt(at) => "corrupt KV record at byte " + itoa(at)
+        Error.TooLarge => "KV key, value or file exceeds format limits"
+        Error.Changed => "database changed outside its active handle"
+        Error.ReopenRequired => "write outcome uncertain; reopen database"
+    }
+}
+
+type Entry {
+    offset: i64
+    size: i64
+}
+
+# One exclusively owned active handle per path. Do not mutate internal fields.
+pub type DB {
+    file: str
+    end: i64
+    index: map[str, Entry]
+    ready: bool
+}
+
+type Record {
+    key: str
+    deleted: bool
+    body: list[u8]
+    size: i64
+}
+
+fun absolute(filename: str): !str {
+    if filename == "" { err Error.InvalidPath }
+    let rooted = path.is_absolute(filename)?
+    if rooted { ret filename }
+    # Reject Windows drive-relative and current-drive-root-relative names.
+    if host_os() == "windows" && (filename.contains(":") || filename[0] == 47 || filename[0] == 92) {
+        err Error.InvalidPath
+    }
+    let cwd = os.cwd()?
+    ret cwd + "/" + filename
+}
+
+fun file_size(filename: str): !i64 {
+    let info = fs.stat(filename)?
+    if !info.is_file || info.size < 0 { err Error.InvalidFile }
+    ret info.size
+}
+
+fun exact(filename: str, offset: i64, size: i64): !list[u8] {
+    let data = fs.read_at(filename, offset, size)?
+    if data.len != size { err Error.Changed }
+    ret data
+}
+
+fun create_header(filename: str): !void {
+    let n = fs.create(filename, view("QIKV0001"))?
+    assert(n == 8)
+    ret
+}
+
+fun check_key(key: str): !void {
+    if key.len > 65536 { err Error.TooLarge }
+    ret
+}
+
+# Record header: magic[4], op u32, key length u32, value length u32,
+# body CRC32 u32, header CRC32 u32. Body = raw key bytes + raw value.
+fun encode(key: str, value: view[u8], deleted: bool): !list[u8] {
+    check_key(key)?
+    if value.len > 16777216 { err Error.TooLarge }
+    let out = bytes("QKR1")
+    let op = 1
+    if deleted { op = 2 }
+    binary.append_u32_le(out, op)?
+    binary.append_u32_le(out, key.len)?
+    binary.append_u32_le(out, value.len)?
+    binary.append_u32_le(out, 0)?
+    binary.append_u32_le(out, 0)?
+    extend(out, key)
+    extend(out, value)
+    binary.put_u32_le(out, 16, crc32.checksum(out[24..]))?
+    binary.put_u32_le(out, 20, crc32.checksum(out[..20]))?
+    ret out
+}
+
+# Only a structurally plausible, incomplete final record is recoverable.
+# Full headers and complete records with incorrect checksums are corruption.
+fun read_record(filename: str, at: i64, remaining: i64): !option[Record] {
+    if remaining < 24 {
+        let prefix = exact(filename, at, remaining)?
+        let n = remaining
+        if n > 4 { n = 4 }
+        if str(prefix[..n]) != "QKR1"[..n] { err Error.Corrupt(at) }
+        ret none
+    }
+    let head = exact(filename, at, 24)?
+    let h = view(head)
+    if str(h[..4]) != "QKR1" { err Error.Corrupt(at) }
+    let hc = binary.read_u32_le(h, 20)?
+    if crc32.checksum(h[..20]) != hc { err Error.Corrupt(at) }
+    let op = binary.read_u32_le(h, 4)?
+    let kn = binary.read_u32_le(h, 8)?
+    let vn = binary.read_u32_le(h, 12)?
+    if (op != 1 && op != 2) || kn > 65536 || vn > 16777216 || (op == 2 && vn != 0) {
+        err Error.Corrupt(at)
+    }
+    let size = 24 + kn + vn
+    if size > remaining { ret none }
+    let body = exact(filename, at + 24, kn + vn)?
+    let bc = binary.read_u32_le(h, 16)?
+    if crc32.checksum(view(body)) != bc { err Error.Corrupt(at) }
+    ret some(Record { key: str(body[..kn]), deleted: op == 2, body: body, size: size })
+}
+
+pub fun open(filename: str): !DB {
+    let name = absolute(filename)?
+    let size = 0
+    match fs.stat(name) {
+        ok(info) => {
+            if !info.is_file || info.size < 0 { err Error.InvalidFile }
+            size = info.size
+        }
+        err(e) => {
+            if e.as (fs.Error) != some(fs.Error.NotFound) { err e }
+            create_header(name)?
+            size = 8
+        }
+    }
+    if size < 8 {
+        let head = exact(name, 0, size)?
+        if str(view(head)) != "QIKV0001"[..size] { err Error.InvalidFile }
+        let n = fs.append(name, view("QIKV0001")[size..])?
+        assert(n == 8 - size)
+        size = 8
+    } else {
+        let head = exact(name, 0, 8)?
+        if str(view(head)) != "QIKV0001" { err Error.InvalidFile }
+    }
+    let db = DB { file: name, end: 8, index: {}, ready: true }
+    for db.end < size {
+        let record = read_record(name, db.end, size - db.end)?
+        match record {
+            some(rec) => {
+                if rec.deleted { db.index.del(rec.key) }
+                else { db.index[rec.key] = Entry { offset: db.end, size: rec.size } }
+                db.end += rec.size
+            }
+            none => { break }
+        }
+    }
+    if file_size(name)? != size { err Error.Changed }
+    if db.end < size { fs.truncate(name, db.end)? }
+    ret db
+}
+
+fun check(db: DB): !void {
+    if !db.ready { err Error.ReopenRequired }
+    if file_size(db.file)? != db.end { err Error.Changed }
+    ret
+}
+
+fun lookup(db: DB, key: str, entry: Entry): !Record {
+    let rec = read_record(db.file, entry.offset, entry.size)? ?? err Error.Corrupt(entry.offset)
+    if rec.deleted || rec.key != key || rec.size != entry.size { err Error.Corrupt(entry.offset) }
+    ret rec
+}
+
+pub fun get(db: DB, key: str): !option[list[u8]] {
+    check_key(key)?
+    check(db)?
+    let entry = db.index[key] ?? ret none
+    let rec = lookup(db, key, entry)?
+    let value: list[u8] = []
+    extend(value, rec.body[rec.key.len..])
+    ret some(value)
+}
+
+# Poison this handle before an uncertain append; reopen scans the actual log.
+fun append_record(db: DB, raw: view[u8]): !Entry {
+    if db.end > 9223372036854775807 - raw.len { err Error.TooLarge }
+    db.ready = false
+    let n = fs.append(db.file, raw)?
+    assert(n == raw.len)
+    let entry = Entry { offset: db.end, size: n }
+    db.end += n
+    db.ready = true
+    ret entry
+}
+
+pub fun put(db: DB, key: str, value: view[u8]): !void {
+    check(db)?
+    let raw = encode(key, value, false)?
+    let entry = append_record(db, view(raw))?
+    db.index[key] = entry
+    ret
+}
+
+pub fun del(db: DB, key: str): !bool {
+    check_key(key)?
+    check(db)?
+    if !db.index.has(key) { ret false }
+    let raw = encode(key, view(""), true)?
+    append_record(db, view(raw))?
+    db.index.del(key)
+    ret true
+}
+
+# Same-directory exclusive temporary file. Never overwrite an existing sidecar.
+# Failed/interrupted compaction may leave it behind; the original is retained
+# until the final rename. The caller may remove a known stale sidecar.
+pub fun compact(db: DB): !void {
+    check(db)?
+    let temp = db.file + ".qi-kv-compact"
+    create_header(temp)?
+    let next: map[str, Entry] = {}
+    let end = 8
+    for key, entry in db.index {
+        let rec = lookup(db, key, entry)?
+        let raw = encode(key, rec.body[rec.key.len..], false)?
+        if end > 9223372036854775807 - raw.len { err Error.TooLarge }
+        let n = fs.append(temp, view(raw))?
+        assert(n == raw.len)
+        next[key] = Entry { offset: end, size: n }
+        end += n
+    }
+    check(db)?
+    if file_size(temp)? != end { err Error.Changed }
+    db.ready = false
+    fs.rename(temp, db.file)?
+    db.index = next
+    db.end = end
+    db.ready = true
+    ret
+}

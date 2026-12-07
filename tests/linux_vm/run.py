@@ -212,6 +212,7 @@ def standard_sources(work: Path) -> list[tuple[str, Path, bytes]]:
     order_oracle = work / "str_order_oracle.qi"
     order_oracle.write_text(order_module.guest_program(), encoding="utf8")
     return [
+        ("kv", ROOT / "tests/kv/features.qi", b"QI_KV_OK"),
         ("str_order_oracle", order_oracle, b"QI_STR_ORDER_OK"),
         ("core_closure", ROOT / "tests/core_closure/features.qi", b"QI_CORE_CLOSURE_OK"),
         ("path_oracle", path_oracle, b"QI_PATH_OK"),

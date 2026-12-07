@@ -56,6 +56,8 @@ TCP adapter after closing the underlying stream. No concurrency guarantees.
 | `stat(path)` | `!Stat` | `size`, `modified_ms` (Unix UTC milliseconds), `is_dir`, `is_file`; final symlinks/reparse points rejected |
 | `read_at(path, offset, limit)` | `!list[u8]` | Byte range, at most limit (0..2^31-1); short/empty on EOF; ordinary regular files |
 | `append(path, data)` | `!i64` | Create if absent; append without truncating; failures may leave partial writes |
+| `create(path, data)` | `!i64` | Exclusive new file creation; existing path fails, partial new file possible on I/O error |
+| `truncate(path, size)` | `!void` | Shrink existing regular file only, preserve prefix; no create or growth |
 | `rename(source, destination)` | `!void` | Same-filesystem replacement where supported; no copy fallback or power-loss durability guarantee |
 
 `write` and `remove` also use checked native calls; Windows paths are converted
