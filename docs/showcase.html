@@ -878,20 +878,20 @@
       <div class="metric-label">单个 <code>qi.exe</code> 包含完整前端、包系统、闭包、契约、格式化器、x64 汇编器、双端 GC 与 PE/ELF 写入器</div>
     </div>
     <div class="metric">
-      <div class="metric-val">0.77 <span class="unit">s</span></div>
-      <div class="metric-label">编译器完整自举耗时（内置 GC 实跑），严格验证 <code>gen1 == gen2</code> 逐字节不动点</div>
+      <div class="metric-val">&lt; 1 <span class="unit">s</span></div>
+      <div class="metric-label">编译器单代自举耗时（内置 GC 实跑），严格验证 <code>gen2 == gen3</code> 逐字节不动点</div>
     </div>
     <div class="metric">
       <div class="metric-val">0 <span class="unit">依赖</span></div>
       <div class="metric-label">无需安装 GCC、LLVM、MSVC、NASM、ld 或 libc；Windows 上直接出 Linux 静态 ELF</div>
     </div>
     <div class="metric">
-      <div class="metric-val">17 <span class="unit">关键字</span></div>
+      <div class="metric-val">20 <span class="unit">关键字</span></div>
       <div class="metric-label">全仓彻底移除 <code>new</code> / <code>return</code> / <code>while</code>，连冷启动 <code>stage0</code> 也 100% 无 <code>null</code></div>
     </div>
     <div class="metric">
-      <div class="metric-val">4 <span class="unit">CLI</span></div>
-      <div class="metric-label"><code>qi check</code> / <code>qi test</code> / <code>qi build</code> / <code>qi fmt</code>——检、测、编、格式化收在同一个二进制里</div>
+      <div class="metric-val">7 <span class="unit">CLI</span></div>
+      <div class="metric-label"><code>check</code> / <code>lint</code> / <code>test</code> / <code>build</code> / <code>fmt</code> / <code>doc</code> / <code>fetch</code> 收在同一个 &lt;1 MiB 二进制里</div>
     </div>
   </div>
 
@@ -1173,7 +1173,7 @@ fun main(): void {
 
       <div class="kw-panel">
         <div class="kw-panel-head">
-          <h3>全部内建原语也只有 29 个函数——零隐藏标准库黑箱 + 双端系统逃生舱</h3>
+          <h3>全部内建原语也只有 32 个函数——零隐藏标准库黑箱 + 双端系统逃生舱</h3>
           <span class="kw-panel-meta">非关键字 · 静态类型检查 · API 概览见 AI_SPEC.md</span>
         </div>
         <div class="kw-groups kw-groups-4">
@@ -1186,10 +1186,12 @@ fun main(): void {
             </div>
           </div>
           <div>
-            <div class="kw-group-title">容器与转换（6）</div>
+            <div class="kw-group-title">容器与转换（8）</div>
             <div class="kw-chips">
               <span class="kw-chip builtin">view</span>
               <span class="kw-chip builtin">push</span>
+              <span class="kw-chip builtin">pop</span>
+              <span class="kw-chip builtin">truncate</span>
               <span class="kw-chip builtin">extend</span>
               <span class="kw-chip builtin">list_fill</span>
               <span class="kw-chip builtin">u8</span>
@@ -1197,11 +1199,12 @@ fun main(): void {
             </div>
           </div>
           <div>
-            <div class="kw-group-title">字符串与解析（5）</div>
+            <div class="kw-group-title">字符串与解析（6）</div>
             <div class="kw-chips">
               <span class="kw-chip builtin">itoa</span>
               <span class="kw-chip builtin">parse_i64</span>
               <span class="kw-chip builtin">bytes</span>
+              <span class="kw-chip builtin">str</span>
               <span class="kw-chip builtin">str_new</span>
               <span class="kw-chip builtin">str_slice</span>
             </div>
@@ -1228,7 +1231,7 @@ fun main(): void {
           </div>
         </div>
         <p class="kw-foot">
-          <strong>极简运行时 + 原生系统逃生舱：</strong> 不堆砌庞大跨平台标准库，需要摸底层时两端各有直通门——Windows 用 <code>extern "user32.dll" fun MessageBoxA(...): i64</code> 零头文件直写 PE IAT，Linux 静态 ELF64 用 <code>syscall(nr, a1..a6)</code> 直出 x86-64 <code>syscall</code> 指令（<code>.data</code> 传裸指针，<code>host_os()</code> 区分平台）。另附 6 个内建 <code>str</code> 方法、5 个 <code>map</code> 方法与 <code>argv: list[str]</code>。
+          <strong>极简运行时 + 原生系统逃生舱：</strong> 不堆砌庞大跨平台标准库，需要摸底层时两端各有直通门——Windows 用 <code>extern "user32.dll" fun MessageBoxA(...): i64</code> 零头文件直写 PE IAT，Linux 静态 ELF64 用 <code>syscall(nr, a1..a6)</code> 直出 x86-64 <code>syscall</code> 指令（<code>.data</code> 传裸指针，<code>host_os()</code> 区分平台）。另附 6 个内建 <code>str</code> 方法、3 个 <code>map</code> 方法（<code>has</code> / <code>del</code> / <code>keys</code>）与 <code>os.args(): list[str]</code>。
         </p>
       </div>
 

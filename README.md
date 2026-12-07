@@ -40,7 +40,7 @@ checksums in `build/release/` from a clean Git checkout.
 ## Language At a Glance
 
 - **20 active keywords, zero `null`, zero semicolons**: `fun type enum extern asm test import pub let ret err if else for match break continue defer true false` (contextual words: `as`, `in`, `pre`, `post`, `requires`).
-- **Explicit types & containers**: `bool`, `i64`, `u8`, `f32`, `f64`, `str`, `void`; `list[T]`, `view[T]`, `map[K, V]` (with `m[k]: option[V]`, `m[k] = v`, `for k, v in m`), `option[T]`, `result[T, E]`, first-class `fun(A): R` value-capture closures, and explicit Tier-2 monomorphized generics (`type Box[T]`, `fun sort_generic[T](...)`).
+- **Explicit types & containers**: `bool`, `i64`, `u8`, `f32`, `f64`, `str`, `void`; `list[T]` (`push`, `pop`, `truncate`, `extend`), `view[T]` (explicit zero-copy owner-following window), `map[K, V]` (`m[k]: option[V]`, `m[k] = v`, `for k, v in m`), `option[T]`, first-class `fun(A): R` value-capture closures, and explicit Tier-2 monomorphized generics (`type Box[T]`, `fun by[T](...)`).
 - **Open `!T` errors + selective recovery**:
 
 ```qi
@@ -61,11 +61,12 @@ Unmatched error variants propagate automatically; wildcards are disallowed so un
 
 - **Ergonomic tooling in one binary**:
   - `qi check` (self-contained typed diagnostics + JSON mode)
+  - `qi lint` (advisory exact/near function-clone detector `W1001`/`W1002`; `--exact-only`, JSON mode)
   - `qi test` (native test runner that detects early `exit(0)` false-greens)
   - `qi fmt` (lossless canonical formatter; hoists append-only late imports)
   - `qi doc` (public API extractor from target-filtered package sources)
   - `qi fetch` (offline-by-default pinned Git dependency fetcher via `qi.json`)
-- **Opt-in features**: `f"Hello {name}"` typed string interpolation, `pre`/`post` runtime contracts, experimental outer-scope `defer { cleanup() }`, and native `asm` functions with startup CPUID dispatch (`requires("sha")` / `requires("avx2")`) and pure-Qi fallback.
+- **Opt-in features**: `f"Hello {name}"` typed string interpolation, `pre`/`post` runtime contracts, outer-scope `defer { cleanup() }`, and native `asm` functions with startup CPUID dispatch (`requires("sha")` / `requires("avx2")`) and pure-Qi fallback.
 
 ---
 
@@ -75,24 +76,28 @@ Shipped under `std/` (resolved automatically next to `qi.exe`; override with `--
 
 | Package | Highlights |
 | --- | --- |
-| `std/fs` | Checked `read`, `write`, `list_dir`, `remove`, `exists`, `is_dir` on Windows & Linux |
-| `std/os` | `platform`, `pid`, `args`, `getenv`, `cwd`, `chdir`, `mkdir`, `unix_ms`, `sleep_ms`, stdin, platform-explicit `capture_argv` / `capture_command_line` |
+| `std/fs` | Persistent `File` handles (`open`, `read`, `write`, `seek`, `size`, `truncate`, `sync`, `close`) plus `read_all`, `write_all`, `append`, `list_names`, `stat`, `rename`, `remove`, `exists`, `is_dir` |
+| `std/path` | Native-target lexical path cleanup, `join`, `dir`, `base`, `ext`, `is_absolute` |
+| `std/io` | Synchronous byte streams (`Reader`, `Writer`, `read_into`, `read_exact`, `read_all`, `write_all`, `copy`, memory/file/TCP/stdin adapters) |
+| `std/os` | `platform`, `pid`, `args`, `getenv`, `cwd`, `chdir`, `mkdir`, `sleep_ms`, stdin, platform-explicit `capture_argv` / `capture_command_line` |
+| `std/gc` | Explicit GC control (`collect`, `set_auto(bool): bool`, `stats`) |
 | `std/bytes` | Growable pure-Qi `Buffer` (`append`, `append_byte`, `to_text`, `snapshot`) |
+| `std/strings` | Bytewise `compare`, `lower_ascii`, `upper_ascii` |
+| `std/time` | UTC wall-clock `now_ms`, bounded RFC 3339 `parse_rfc3339` / `format_rfc3339` |
 | `std/net` | Blocking IPv4 TCP (`listen`, `connect`, `accept`, `read`, `write_some`, `write_all`, `close`) |
 | `std/process` | Pollable child processes (`spawn`, `try_wait`, `kill`, `close`) |
-| `std/flag` | Typed CLI flag parser (`.bool`, `.i64`, `.string`, `.parse_or_exit`) |
-| `std/sort` | Explicit generic in-place heapsort `sort_generic[T](xs, less)` + `sort_i64` / `sort_by` |
+| `std/flag` | Typed CLI flag parser (`.bool`, `.i64`, `.str`, `.parse`, `.parse_or_exit`) |
+| `std/sort` | In-place heapsort `by[T](xs, less)` (`bool` comparator), `i64s`, `strs` |
 | `std/encoding/{json,csv,base64}` | RFC 8259 JSON, RFC 4180 CSV, RFC 4648 Base64 |
 | `std/encoding/binary` | Fixed-width little/big-endian integer reads, writes and appends |
-| `std/compress/flate` | Raw DEFLATE, bounded decode, fixed Huffman/LZ77 encode |
+| `std/compress/flate` | Raw DEFLATE, bounded decode (prefix tables + bulk LZ77), fixed Huffman/LZ77 encode |
 | `std/compress/gzip` | RFC 1952 gzip members with CRC32/ISIZE checks and bounded decoding |
 | `std/archive/zip` | Classic in-memory ZIP, stored/DEFLATE entries, checked headers and bounded unpacking |
 | `std/archive/tar` | In-memory POSIX ustar files/directories, bounded unpacking, composable with gzip |
-| `std/path` | Native-target lexical path cleanup, join, parent, basename, extension and absolute-path test |
-| `std/hash/{sha256,crc32}` | FIPS 180-4 SHA-256 (native SHA-NI dispatch + pure-Qi fallback) and CRC-32/ISO-HDLC |
+| `std/hash/{sha256,crc32}` | FIPS 180-4 SHA-256 (native SHA-NI dispatch + pure-Qi fallback) and table-accelerated CRC-32/ISO-HDLC |
 | `std/ffi` | Explicit `cstr(str)` NUL-terminated buffer boundary for synchronous C/Win32 calls |
 
-Non-`std` packages in `lib/` (experimental or tool-adjacent): `lib/http`, `lib/netpoll`, `lib/coophttp`, `lib/qi_fetch` (see [`lib/README.md`](lib/README.md)).
+Non-`std` packages in `lib/` (experimental or tool-adjacent): `lib/http`, `lib/netpoll`, `lib/coophttp`, `lib/kv`, `lib/gui`, `lib/qi_fetch` (see [`lib/README.md`](lib/README.md)).
 
 ---
 
@@ -102,7 +107,7 @@ Bootstrapping follows a three-stage chain: **Stage 0 (Python, `stage0/`) → fro
 
 | Directory | Contents |
 | --- | --- |
-| `src/` | Stage 2 self-hosted compiler (`qi.qi`, `lexer.qi`, `parser.qi`, `sema_types.qi`, `sema_builtins.qi`, `sema_expr.qi`, `sema.qi`, `mono.qi`, `codegen_core.qi`, `codegen_expr.qi`, `codegen.qi`, `asm.qi`, `pe.qi`, `elf.qi`, `fmt.qi`, `diag.qi`, `decimal.qi`) |
+| `src/` | Stage 2 self-hosted compiler (`qi.qi`, `lexer.qi`, `parser.qi`, `sema_types.qi`, `sema_builtins.qi`, `sema_expr.qi`, `sema.qi`, `mono.qi`, `dce.qi`, `lint.qi`, `codegen_core.qi`, `codegen_expr.qi`, `codegen.qi`, `asm.qi`, `pe.qi`, `elf.qi`, `fmt.qi`, `diag.qi`, `decimal.qi`, `common.qi`) |
 | `runtime/` | Dual-OS assembly runtime (Windows & Linux OS shims, conservative GC, maps, strings, floats, CPUID) |
 | `stage0/` & `stage1/` | Cold-start Python bootstrapper and frozen Stage 1 snapshot (`SNAPSHOT.json`) |
 | `bridges/` | SHA-256-locked rolling source-only compiler snapshots with dependencies |
@@ -114,7 +119,7 @@ Bootstrapping follows a three-stage chain: **Stage 0 (Python, `stage0/`) → fro
 
 ## Documentation Index
 
-- **[`docs/AI_SPEC.md`](docs/AI_SPEC.md)** — Compact coding-agent guide (~3.3k tokens; write first, verify with `qi check`).
+- **[`docs/AI_SPEC.md`](docs/AI_SPEC.md)** — Compact coding-agent guide (53 lines, ~2.1k tokens; write first, verify with `qi check`).
 - **[`docs/UNSAFE_FFI.md`](docs/UNSAFE_FFI.md)** — Native `asm` & CPUID dispatch, Linux `syscall`, Windows `extern`, `std/ffi`, and `ptr` callbacks.
 - **[`docs/stdlib.html`](docs/stdlib.html)** — Self-contained offline standard-library API reference (verified against source by `tests/docs/run.py`).
 - **[`docs/showcase.html`](docs/showcase.html)** — Visual project showcase and verified runnable code demos.
@@ -122,29 +127,10 @@ Bootstrapping follows a three-stage chain: **Stage 0 (Python, `stage0/`) → fro
 - **[`std/README.md`](std/README.md)** — Standard library layout, target-specific `*_windows.qi`/`*_linux.qi` rules, and `qi doc`.
 - **[`docs/STAGE2.md`](docs/STAGE2.md)**, **[`docs/STRUCTURED_ASM.md`](docs/STRUCTURED_ASM.md)**, **[`docs/STD_BENCH.md`](docs/STD_BENCH.md)** — Stage 2 bootstrap metrics, structured ASM backend parity, and cold-agent stdlib baseline.
 
+## Advisory Clone Lint (`qi lint`)
+
+`qi lint <file.qi | package-directory>` typechecks the program, then reports advisory warnings (`W1001` exact structural clones including renamed locals; `W1002` shared consecutive top-level statement runs, skippable via `--exact-only`). Warnings exit `0`; invalid programs exit nonzero.
+
 ## License
 
 MIT — see [`LICENSE`](LICENSE).
-
-### Advisory clone lint
-
-`qi lint <file.qi | package-directory>` checks the program, then reports W1001
-for structurally identical nontrivial checked function bodies, including
-renamed local variables. `--error-format=json` emits structured warnings.
-Warnings exit 0; invalid programs still exit nonzero. `qi check` is unchanged.
-The analysis compares the loaded package graph (only reports pairs involving
-the root), not every directory on disk or unimported standard packages. It
-keeps types, literals, operators, resolved names and contracts, ignores source
-spans and local names, and skips closures, match arms, embeds, generic
-instances, assembly definitions and very small functions. This is a reuse
-candidate detector, not a semantic equivalence proof or automatic rewrite.
-
-By default `qi lint .` also reports W1002 for substantial
-shared runs of consecutive top-level statements in functions with matching
-parameter and receiver types. It requires at least 3 statements, 24 AST
-nodes, and 70% of the shorter function's top-level statements; it reports
-at most one near candidate per function and examines at most 32 indexed
-occurrences per window. Exact duplicates are not reported again as near
-pairs. Use `qi lint --exact-only .` to skip near detection. Both rules are
-advisory and deliberately incomplete. Keep independent
-implementations when a shared helper would make the code harder to understand.
