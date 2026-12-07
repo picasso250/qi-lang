@@ -44,6 +44,15 @@ fun main(): void {
     clone[0] = u8(90)
     assert(raw[0] == u8(97))
     assert(view("").len == 0)
+    let empty_v: view[u8] = view([])
+    assert(empty_v.len == 0)
+    let opt_v: view[option[i64]] = view([none, some(7)])
+    assert(opt_v.len == 2 && (opt_v[1] ?? 0) == 7)
+    let opt_xs: list[option[i64]] = []
+    extend(opt_xs, [])
+    extend(opt_xs, view([]))
+    extend(opt_xs, [none, some(9)])
+    assert(opt_xs.len == 2 && (opt_xs[1] ?? 0) == 9)
     let saved = from_temp()
     let churn = 0
     for i in 0..18000 {

@@ -61,7 +61,13 @@ fun sema_check_builtin_call(ctx: SemaCtx, expr: AstExpr, expected: str): str {
             sema_err_expr(ctx, "E0312", expr, "view expects one list, str or view")
             ret "<error>"
         }
-        let t = sema_check_expr(ctx, expr.args.data[0])
+        let arg = expr.args.data[0]
+        let t = ""
+        if sema_is_slice(expected) == 1 && (arg.kind == "EmptyList" || arg.kind == "ListLit") {
+            t = sema_check_expr_expect(ctx, arg, sema_list_type(sema_slice_elem(expected)))
+        } else {
+            t = sema_check_expr(ctx, arg)
+        }
         if sema_is_array(t) == 1 { ret "view[" + sema_array_elem(t) + "]" }
         if t == "str" { ret "view[u8]" }
         if sema_is_slice(t) == 1 || sema_is_err(t) == 1 { ret t }
@@ -633,7 +639,19 @@ fun sema_check_builtin_call(ctx: SemaCtx, expr: AstExpr, expected: str): str {
             ret "void"
         }
         let t0 = sema_check_expr(ctx, expr.args.data[0])
-        let t1 = sema_check_expr(ctx, expr.args.data[1])
+        let arg1 = expr.args.data[1]
+        let t1 = ""
+        if sema_is_array(t0) == 1 {
+            if arg1.kind == "EmptyList" || arg1.kind == "ListLit" {
+                t1 = sema_check_expr_expect(ctx, arg1, t0)
+            } else if arg1.kind == "Call" && arg1.name == "view" && arg1.type_name == "" {
+                t1 = sema_check_expr_expect(ctx, arg1, "view[" + sema_array_elem(t0) + "]")
+            } else {
+                t1 = sema_check_expr(ctx, arg1)
+            }
+        } else {
+            t1 = sema_check_expr(ctx, arg1)
+        }
         if sema_is_err(t0) == 1 || sema_is_err(t1) == 1 { ret "void" }
         let elem = sema_array_elem(t0)
         let valid = false

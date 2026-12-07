@@ -35,8 +35,8 @@ API:
   `buffer.len` bytes, returning 0 for EOF. Empty receive buffers are rejected.
 - `stream.write_some(data: view[u8]): !i64` may return fewer
   bytes than requested; `stream.write_all(data: view[u8])` loops to completion
-  or returns an error (including zero-progress send). A `list[u8]` becomes a
-  slice with `data[..]`.
+  or returns an error (including zero-progress send). A `list[u8]` or `str`
+  becomes a view with `view(data)`.
 - `stream.close()` and `listener.close()` return `!void`.
   A successful `close()` sets the receiver's handle to `-1`; further operations
   on **that same receiver** return `net.Error.Closed`. This does **not** provide
