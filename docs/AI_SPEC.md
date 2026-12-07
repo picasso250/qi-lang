@@ -20,7 +20,7 @@ qi fetch [--pkg-cache PATH]
 ## Syntax & Types
 
 - Newline-terminated statements (**no `;`**), `#` comments, no ternary `?:`, no `while`.
-- Keywords (19): `fun type enum extern asm test import pub let ret if else for match break continue defer true false`.
+- Keywords (20): `fun type enum extern asm test import pub let ret err if else for match break continue defer true false`.
 - Functions & methods: `fun f(x: i64): i64 { ret x + 1 }`; `fun (p: Point) len(): i64 { ret p.n }`. Non-`void` functions must explicitly `ret` on all paths (`void` allows bare `ret`). Inner `let` shadows; use `=` to mutate.
 - Control flow: strict `bool` conditions; `if` expressions require `else`. Loops: `for cond { ... }`, `for i in 0..n { ... }` (half-open), `for x in coll { ... }`, `for k, v in m { ... }` (no tuple destructuring).
 - Primitives: `i64`, `u8`, `bool`, `str`, `f32`, `f64`, `void`. All numeric casts are explicit (`i64(x)`, `u8(x)` low byte, `f64(x)`); ints do not implicitly become floats; floats have `+ - * /` (no `%`, bitwise, or map keys); `parse_f32`/`parse_f64` return `option`, `format_f32`/`format_f64` emit exact stored decimals.

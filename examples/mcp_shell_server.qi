@@ -81,18 +81,18 @@ fun ascii_preview(raw: list[u8]): str {
 
 fun snapshot(job: Job): json.Value {
     let out = fs.read(job.stdout_file) ?? []
-    let err = fs.read(job.stderr_file) ?? []
+    let stderr = fs.read(job.stderr_file) ?? []
     let fields: map[str, json.Value] = {}
     fields["job_id"] = json.Value.String(job.id)
     fields["running"] = json.Value.Bool(!job.finished)
     fields["timed_out"] = json.Value.Bool(job.interrupted)
     if job.finished { fields["exit_code"] = json.int(job.code) }
     fields["stdout"] = json.Value.String(ascii_preview(out))
-    fields["stderr"] = json.Value.String(ascii_preview(err))
+    fields["stderr"] = json.Value.String(ascii_preview(stderr))
     fields["stdout_base64"] = json.Value.String(base64.encode(view(out)))
-    fields["stderr_base64"] = json.Value.String(base64.encode(view(err)))
+    fields["stderr_base64"] = json.Value.String(base64.encode(view(stderr)))
     fields["stdout_bytes"] = json.int(out.len)
-    fields["stderr_bytes"] = json.int(err.len)
+    fields["stderr_bytes"] = json.int(stderr.len)
     ret json.Value.Object(fields)
 }
 

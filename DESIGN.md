@@ -431,3 +431,5 @@ String ordering (`< <= > >=`) is unsigned byte lexicographic, including embedded
 Map read/write uses only `m[k]: option[V]` and `m[k] = v`. Builtin map get/set aliases are removed; has/del/keys remain. User-defined methods are unaffected.
 
 2026-12-07: `defer` is now reserved; cleanup may discard ordinary return values, but not unhandled open or typed results. Existing outer-body, single-expression, and early-exit restrictions are unchanged. The active keyword count is 19, including the previously omitted `asm`.
+
+2026-12-07: reserve `err` (20 active keywords). Failure statement `err value`, legacy constructor `err(value)`, and match patterns keep their existing semantics; user identifiers named err must be renamed.
