@@ -137,6 +137,43 @@ def main():
         literal_only=bits(fields)
         assert zlib.decompress(literal_only,-15)==b"A"
         assert decode(literal_only,1)==(len(literal_only),b"A")
+        # A complete skewed literal tree: EOB is one bit, the longest codes
+        # are 15 bits. Exercise both prefix hits and the canonical fallback.
+        # Encode all code lengths with a complete 4-bit code-length alphabet.
+        lengths = [0] * 258
+        lengths[256] = 1
+        for i in range(14):
+            lengths[65+i] = i+2
+        lengths[79] = 15
+        codes = {}
+        code = 0
+        for width in range(1,16):
+            for sym, n in enumerate(lengths[:257]):
+                if n == width:
+                    codes[sym] = (reverse(code,width),width)
+                    code += 1
+            code <<= 1
+        def skewed(final, data):
+            fields = [(5 if final else 4,3),(0,5),(0,5),(15,4)]
+            for sym in order+[15]:
+                fields.append((4 if sym<16 else 0,3))
+            fields.extend((reverse(n,4),4) for n in lengths)
+            fields.extend(codes[sym] for sym in data)
+            fields.append(codes[256])
+            return fields
+        for i in range(8):
+            data = b"ABCDEFGHIJKLMNO" + b"A"*i
+            encoded = bits(skewed(True,data))
+            assert zlib.decompress(encoded,-15)==data
+            assert decode(encoded,len(data))==(len(encoded),data)
+            assert decode(encoded+b"trailer",len(data),"prefix")== (len(encoded),data)
+            assert decode(encoded+b"trailer",len(data)).startswith(b"ERR:")
+            # A short EOB followed by an aligned stored block must preserve
+            # prefetched bytes, including the stored LEN/NLEN and payload.
+            tail=b"stored"
+            mixed=bits(skewed(False,data)+[(1,3)])+len(tail).to_bytes(2,"little")+(65535-len(tail)).to_bytes(2,"little")+tail
+            assert zlib.decompress(mixed,-15)==data+tail
+            assert decode(mixed,len(data)+len(tail))==(len(mixed),data+tail)
         # Multi-block with dictionary carried over the sync-flush boundary.
         obj=zlib.compressobj(6,zlib.DEFLATED,-15)
         text=b"abc123"*5000

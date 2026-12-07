@@ -49,6 +49,8 @@ type Tree {
     counts: list[i64]
     symbols: list[i64]
     max_len: i64
+    fast: list[i64]
+    fast_bits: i64
 }
 # Canonical codes grouped by length then symbol. Incomplete trees are
 # rejected except the single one-bit code (and an unused distance tree).
@@ -84,9 +86,43 @@ fun tree(lengths: list[i64], single: bool, empty: bool): !Tree {
             offsets[n] += 1
         }
     }
-    ret Tree { counts: counts, symbols: symbols, max_len: max_len }
+    # LSB-first prefix table. Entry packs symbol and bit length; zero
+    # means the canonical slow path (long code or invalid prefix).
+    let fast_bits = max_len
+    if fast_bits > 9 { fast_bits = 9 }
+    let fast = list_fill(1 << fast_bits, 0)
+    let first = 0
+    let offset = 0
+    for n in 1..fast_bits + 1 {
+        for i in 0..counts[n] {
+            let entry = (symbols[offset + i] << 4) | n
+            let slot = reverse_bits(first + i, n)
+            let step = 1 << n
+            for slot < fast.len {
+                fast[slot] = entry
+                slot += step
+            }
+        }
+        offset += counts[n]
+        first = (first + counts[n]) << 1
+    }
+    ret Tree { counts: counts, symbols: symbols, max_len: max_len, fast: fast, fast_bits: fast_bits }
 }
 fun symbol(b: Bits, t: Tree): !i64 {
+    # Read ahead without requiring a full prefix at EOF: the last code
+    # may be shorter. Do not consume any bits on a table miss.
+    for b.count < t.fast_bits && b.pos < b.data.len {
+        b.acc |= i64(b.data[b.pos]) << b.count
+        b.pos += 1
+        b.count += 8
+    }
+    let entry = t.fast[b.acc & ((1 << t.fast_bits) - 1)]
+    let used = entry & 15
+    if used > 0 && used <= b.count {
+        b.acc >>= used
+        b.count -= used
+        ret entry >> 4
+    }
     let code = 0
     let first = 0
     let offset = 0
@@ -192,6 +228,8 @@ fun inflate_block(b: Bits, t: Trees, table: Lengths, out: list[u8], limit: i64):
     }
 }
 fun stored_block(b: Bits, out: list[u8], limit: i64): !void {
+    # Discard only alignment bits, rewind any complete lookahead bytes.
+    b.pos -= b.count / 8
     b.acc = 0
     b.count = 0
     let n = take(b, 16)?
@@ -224,7 +262,7 @@ pub fun decompress_prefix(data: view[u8], max_output: i64): !Decoded {
         } else {
             err Error.InvalidBlock
         }
-        if final == 1 { ret Decoded { data: out, consumed: b.pos } }
+        if final == 1 { ret Decoded { data: out, consumed: b.pos - b.count / 8 } }
     }
 }
 pub fun decompress(data: view[u8], max_output: i64): !list[u8] {

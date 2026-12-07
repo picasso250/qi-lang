@@ -413,7 +413,8 @@ Raw RFC 1951 DEFLATE (no zlib/gzip headers or preset dictionary).
   when smaller. No dynamic Huffman encoder, compression-level option or
   streaming API.
 - `decompress(data: view[u8], max_output: i64): !list[u8]`: accepts stored,
-  fixed and dynamic blocks; checks code trees, back-references, truncation,
+  fixed and dynamic blocks; uses up to 9-bit Huffman prefix tables with a
+  canonical fallback for longer codes; checks trees, back-references, truncation,
   and output limit. Rejects trailing bytes; ignores padding bits in the last
   byte. Empty uncompressed data is valid; empty encoded input is not.
 - `decompress_prefix(data, max_output): !Decoded`: returns bytes and
