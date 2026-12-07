@@ -71,7 +71,7 @@ type ProcessRow {
     version: u8
 }
 
-# The two embedded Windows aggregates still need inline storage support.
+# The two embedded Windows aggregates are represented by reserved bytes.
 # These sizes are checked against the actual C headers by --layout.
 fun trace_tail_offset(): i64 { ret sizeof(TracePrefix) + 88 + 280 }
 fun trace_size(): i64 { ret trace_tail_offset() + sizeof(TraceTail) }
@@ -98,7 +98,7 @@ fun layout_report(): void {
     println("EVENT_RECORD.UserContext=" + itoa(offsetof(EventRecord, user_context)))
 }
 
-# Context counters followed by 512 packed, naturally aligned ProcessRows.
+# Context counters followed by a ring of 512 naturally aligned ProcessRows.
 
 fun increment(address: i64): void {
     ffi.store_i64(address, ffi.load_i64(address) + 1)
@@ -138,16 +138,23 @@ fun record(event: i64): void {
         increment(ctx + offsetof(Counters, stops))
     }
     let count = ffi.load_i64(ctx + offsetof(Counters, stored))
-    if count >= 512 {
-        increment(ctx + offsetof(Counters, overflow))
-        ret
-    }
-    let row = ctx + sizeof(Counters) + count * sizeof(ProcessRow)
+    let overwritten = ffi.load_i64(ctx + offsetof(Counters, overflow))
+    let slot = (count + overwritten) % 512
+    let row = ctx + sizeof(Counters) + slot * sizeof(ProcessRow)
     ffi.store_u32(row + offsetof(ProcessRow, id), id)
     ffi.store_u32(row + offsetof(ProcessRow, pid), ffi.load_u32(data))
     ffi.store_u32(row + offsetof(ProcessRow, parent), parent)
     ffi.store_u8(row + offsetof(ProcessRow, version), version)
-    increment(ctx + offsetof(Counters, stored))
+    if count < 512 {
+        increment(ctx + offsetof(Counters, stored))
+    } else {
+        increment(ctx + offsetof(Counters, overflow))
+    }
+}
+
+fun recent_row(ctx: i64, i: i64): i64 {
+    let overwritten = ffi.load_i64(ctx + offsetof(Counters, overflow))
+    ret ctx + sizeof(Counters) + ((overwritten + i) % 512) * sizeof(ProcessRow)
 }
 
 fun put(buf: list[u8], at: i64, n: i64, value: i64): void {
@@ -207,10 +214,17 @@ fun self_test(): void {
     record(ptr(event))
     assert(ffi.load_i64(base + offsetof(Counters, total)) == 9)
     event.provider_low = i64(0x422b0e7b22fb2cd6)
-    for i in 0..600 { record(ptr(event)) }
+    for i in 0..600 {
+        put(data, 0, 4, i)
+        record(ptr(event))
+    }
     assert(ffi.load_i64(base + offsetof(Counters, stored)) == 512)
     assert(ffi.load_i64(base + offsetof(Counters, overflow)) == 95)
     assert(ffi.load_i64(base + offsetof(Counters, total)) == 609)
+    for i in 0..512 {
+        let row = recent_row(base, i)
+        assert(ffi.load_u32(row + offsetof(ProcessRow, pid)) == 88 + i)
+    }
     assert(ffi.load_i64(base + context_size()) == 0x123456789abcdef0)
     println("QI_ETW_DECODER_OK")
 }
@@ -252,7 +266,7 @@ fun main(): void {
     let address = ptr(ctx.data)
     println("SUMMARY " + itoa(ffi.load_i64(address + offsetof(Counters, total))) + " " + itoa(ffi.load_i64(address + offsetof(Counters, starts))) + " " + itoa(ffi.load_i64(address + offsetof(Counters, stops))) + " " + itoa(ffi.load_i64(address + offsetof(Counters, unsupported))) + " " + itoa(ffi.load_i64(address + offsetof(Counters, overflow))))
     for i in 0..ffi.load_i64(address + offsetof(Counters, stored)) {
-        let row = address + sizeof(Counters) + i * sizeof(ProcessRow)
+        let row = recent_row(address, i)
         println("EVENT " + itoa(ffi.load_u32(row + offsetof(ProcessRow, id))) + " " + itoa(ffi.load_u32(row + offsetof(ProcessRow, pid))) + " " + itoa(ffi.load_u32(row + offsetof(ProcessRow, parent))) + " " + itoa(ffi.load_u8(row + offsetof(ProcessRow, version))))
     }
     println("STATUS " + itoa(status) + " " + itoa(close))

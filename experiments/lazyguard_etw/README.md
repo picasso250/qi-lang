@@ -23,10 +23,13 @@ Unknown/truncated layouts are counted, not guessed. Start events include
 the designated parent PID, which is not necessarily the creating process.
 
 The callback performs bounded scalar operations and uses a 512-row
-fixed-capacity buffer plus counters (overflow explicitly counted).
-It does not allocate, print, block or access files inside the callback.
-This is a bounded smoke probe, not a permanent monitor: it prints its
-buffer at the end. The controller owns the session lifetime.
+fixed-capacity ring plus cumulative counters. Once full, it overwrites
+the oldest row and increments the overwrite counter; this is deliberate
+history eviction, not ETW loss. It does not allocate, print, block or
+access files inside the callback. It emits READY at startup and the
+counters and retained rows in arrival order at shutdown. The controller
+owns the session lifetime. This is an observation-only probe, not a
+complete live reporting daemon.
 
 For actual kernel-event verification, launch smoke.ps1 in an elevated
 PowerShell with -ResultDir pointing to a newly created directory. It starts
@@ -52,7 +55,7 @@ The listener now uses scalar-only natural-layout mirrors of EVENT_RECORD
 and the prefix/tail of EVENT_TRACE_LOGFILEW. Every accessed header field
 uses sizeof/offsetof rather than a hand-computed byte index. Two embedded
 aggregate sizes (EVENT_TRACE = 88 and TRACE_LOGFILE_HEADER = 280 bytes)
-remain explicit until inline aggregate storage is designed; the foreign
+remain explicit; no new inline aggregate syntax is required; the foreign
 event is borrowed raw memory, never treated as a managed Qi object.
 The process provider's versioned payload offsets remain explicit schema
 facts. ProcessRow is 16 bytes rather than 32; the bounded context is 8240
@@ -64,3 +67,41 @@ header oracle, Windows cross-build on Linux). The synthetic input is now a
 Qi EventRecord object with natural layout, including a high unsigned PID
 and an end-of-buffer canary. The earlier elevated smoke result refers to
 the old version; the updated consumer needs a fresh elevated smoke run.
+
+
+## Sustained observation and resource measurement
+
+After building the listener, run in elevated PowerShell:
+
+    $dir = Join-Path (Get-Location) ('build/observe-' + (Get-Date -Format yyyyMMdd-HHmmss))
+    New-Item -ItemType Directory $dir
+    pwsh -NoProfile -File experiments/lazyguard_etw/observe.ps1 -ResultDir $dir -DurationSeconds 30
+
+Duration can be 10–86400 seconds. The harness owns a unique real-time
+session, samples the consumer's CPU time, working set, private bytes and
+GetProcessIoCounters every five seconds in memory, and verifies five
+controlled child processes near each end of the window (the initial
+children are checked when none of the ring history has been overwritten).
+The session is stopped using ControlTraceW, which returns final
+EventsLost and RealTimeBuffersLost. The native x64 property offsets are
+checked against layout.c. The harness's PowerShell/.NET code is test
+infrastructure only, not a dependency of the Qi listener. Write
+cancel.flag to the result directory to request early cleanup. No
+persistent ETW file, driver, service or startup entry is created.
+
+The result.json and listener stdout/stderr are written to the result
+directory; steady-state process IO counters exclude READY and final
+report output. These are process-level logical IO counters, not physical
+SSD writes. CPU and memory measurements are for the Qi listener only;
+kernel ETW and PowerShell controller overhead are not included.
+
+2026-12-07, Windows x64, 30.066 seconds: 59 events (32 starts, 27 stops),
+zero unsupported layouts, zero ring overwrites, zero ETW events or
+real-time buffers lost, all ten controlled children verified, clean exit.
+The 34816-byte consumer had maximum sampled working set 5885952 bytes
+(5.61 MiB), maximum sampled private bytes 3395584 (3.24 MiB), and zero
+measured CPU-time, read/write-byte and read/write-operation deltas over
+30.053 seconds. CPU time is subject to Windows accounting resolution.
+These results are a short live baseline, not a multi-hour endurance or
+high-rate throughput guarantee. Ring eviction and bounded memory are
+also exercised by the synthetic decoder self-test.
