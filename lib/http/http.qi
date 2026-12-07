@@ -45,7 +45,7 @@ fun ascii_lower(text: str): str {
             push(result, b)
         }
     }
-    ret str_new(result.data, result.len)
+    ret str(view(result))
 }
 
 # HTTP token characters (RFC 9110 tchar); field names are case-insensitive.

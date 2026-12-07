@@ -1000,7 +1000,7 @@ fun default_import_alias(path: str): str {
     for start > 0 && path.data[start - 1] != 47 && path.data[start - 1] != 92 {
         start = start - 1
     }
-    ret str_new(path.data + start, end - start)
+    ret __str_new(path.data + start, end - start)
 }
 fun parse_import_def(p: Parser): AstImport {
     let kw = expect(p, "IMPORT")
@@ -2023,7 +2023,7 @@ fun embed_resolve_path(source_path: str, path: str): str {
             if i == 0 {
                 ret "/" + path
             }
-            ret str_new(source_path.data, i) + "/" + path
+            ret __str_new(source_path.data, i) + "/" + path
         }
     }
     ret path
@@ -2035,7 +2035,7 @@ fun read_embed(p: Parser, path_tok: Token): str {
         ret ""
     }
     let data = __fs_read_file(resolved)
-    ret str_new(data.data, data.len)
+    ret __str_new(data.data, data.len)
 }
 fun parse_if_branch(p: Parser, arm: AstMatchArm): i64 {
     let start = p.pos
@@ -2236,7 +2236,7 @@ fun parse_fstring(p: Parser): AstExpr {
             if buf.len > 0 {
                 let piece = ast_expr("String")
                 set_expr_span(piece, p.source_path, tok)
-                piece.value = str_new(buf.data, buf.len)
+                piece.value = __str_new(buf.data, buf.len)
                 push(node.args, piece)
                 buf = []
             }
@@ -2271,7 +2271,7 @@ fun parse_fstring(p: Parser): AstExpr {
                 parser_err_tok(p, "E0101", tok, "unclosed {expression} in interpolated string")
                 break
             }
-            let inner_text = str_new(raw.data + start, i - start)
+            let inner_text = __str_new(raw.data + start, i - start)
             let toks = lex_with_diags(inner_text, p.source_path, p.bag)
             if toks.len == 0 {
                 parser_err_tok(p, "E0101", tok, "empty interpolation expression")
@@ -2305,7 +2305,7 @@ fun parse_fstring(p: Parser): AstExpr {
     if buf.len > 0 || node.args.len == 0 {
         let piece = ast_expr("String")
         set_expr_span(piece, p.source_path, tok)
-        piece.value = str_new(buf.data, buf.len)
+        piece.value = __str_new(buf.data, buf.len)
         push(node.args, piece)
     }
     ret node

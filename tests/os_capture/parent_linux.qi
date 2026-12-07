@@ -4,7 +4,7 @@ fun expect_capture(exe: str, args: list[str], expected: str): void {
     # Linux cli_args is an array. The OS API does not insert cli_args[0].
     let result = os.capture_argv(exe, args, 50000, 10000) ?? panic("capture failed")
     assert(result.exit_code == 0, "expected exit 0")
-    let stdout = str_new(result.stdout.data, result.stdout.len)
+    let stdout = str(view(result.stdout))
     assert(stdout == expected, "stdout mismatch: " + stdout)
 }
 
@@ -19,7 +19,7 @@ fun main(): void {
     expect_capture(child, ["custom-cli_args-zero", "self"], "ARGV0=custom-cli_args-zero\n")
     let nonzero = os.capture_argv(child, [child, "status"], 50000, 10000) ?? panic("nonzero process")
     assert(nonzero.exit_code == 7, "nonzero exit code")
-    assert(str_new(nonzero.stdout.data, nonzero.stdout.len) == "EXITING", "nonzero stdout")
+    assert(str(view(nonzero.stdout)) == "EXITING", "nonzero stdout")
     match os.capture_argv(child, [child, "many"], 100, 10000) {
         ok(_) => panic("failed to cap stdout")
         err(e) => assert(e.is(os.Error), "wrong oversize error type")
@@ -33,7 +33,7 @@ fun main(): void {
         err(e) => assert(e.is(os.Error), "wrong launch error")
     }
     let nul: list[u8] = [u8(65), u8(0), u8(66)]
-    match os.capture_argv(child, [child, str_new(nul.data, nul.len)], 5000, 1000) {
+    match os.capture_argv(child, [child, str(view(nul))], 5000, 1000) {
         ok(_) => panic("NUL argument accepted")
         err(e) => assert(e.is(os.Error), "wrong argument validation error")
     }

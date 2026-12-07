@@ -151,14 +151,14 @@ pub fun (f: FlagSet) parse(items: view[str]): !void {
         if arg[1] == '-' {
             start = 2
         }
-        let body = str_slice(arg, start, arg.len)
+        let body = arg[start..arg.len]
         let name = body
         let inline = ""
         let has_inline = false
         match body.find("=") {
             some(at) => {
-                name = str_slice(body, 0, at)
-                inline = str_slice(body, at + 1, body.len)
+                name = body[0..at]
+                inline = body[at + 1..body.len]
                 has_inline = true
             }
             none => {}

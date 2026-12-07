@@ -21,7 +21,7 @@ fun hex(data: list[u8]): str {
     if out.len == 0 {
         ret ""
     }
-    ret str_new(out.data, out.len)
+    ret str(view(out))
 }
 
 fun kind_name(e: base64.Error): str {
@@ -80,7 +80,7 @@ fun main(): void {
                 eprintln("unknown mode: " + mode)
                 exit(2)
             }
-            print(run_case(cli_args, str_new(raw.data, raw.len)))
+            print(run_case(cli_args, str(view(raw))))
         }
         err(e) => {
             eprintln(e.message())

@@ -24,5 +24,5 @@ fun main(): void {
         ret
     }
     let input = os.read_stdin_all() ?? panic("stdin")
-    run_case(args, str_new(input.data, input.len))
+    run_case(args, str(view(input)))
 }

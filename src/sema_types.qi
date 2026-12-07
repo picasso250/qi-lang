@@ -86,7 +86,7 @@ fun sema_is_slice(t: str): i64 {
 }
 fun sema_slice_elem(t: str): str {
     if sema_is_slice(t) == 1 {
-        ret str_new(t.data + 5, t.len - 6)
+        ret __str_new(t.data + 5, t.len - 6)
     }
     ret ""
 }
@@ -144,12 +144,12 @@ fun sema_fn_params(t: str): str[] {
         } else if c == 93 {
             br = br - 1
         } else if c == 44 && pa == 0 && br == 0 {
-            push(out, str_new(t.data + start, i - start))
+            push(out, __str_new(t.data + start, i - start))
             start = i + 1
         }
         i = i + 1
     }
-    push(out, str_new(t.data + start, end - start))
+    push(out, __str_new(t.data + start, end - start))
     ret out
 }
 fun sema_fn_ret(t: str): str {
@@ -160,7 +160,7 @@ fun sema_fn_ret(t: str): str {
     if end + 2 > t.len {
         ret ""
     }
-    ret str_new(t.data + end + 2, t.len - (end + 2))
+    ret __str_new(t.data + end + 2, t.len - (end + 2))
 }
 fun sema_fn_join(parts: str[], ret_t: str): str {
     let s = "fun("
@@ -196,9 +196,9 @@ fun sema_array_elem(t: str): str {
     if sema_is_array(t) == 0 {
         ret ""
     }
-    let inner = str_new(t.data, t.len - 2)
+    let inner = __str_new(t.data, t.len - 2)
     if inner.len >= 2 && inner.data[0] == 40 && inner.data[inner.len - 1] == 41 {
-        let mid = str_new(inner.data + 1, inner.len - 2)
+        let mid = __str_new(inner.data + 1, inner.len - 2)
         if sema_is_fn(mid) == 1 {
             ret mid
         }
@@ -219,10 +219,10 @@ fun sema_is_any_ptr(t: str): i64 {
 }
 fun sema_ptr_elem(t: str): str {
     if sema_is_cptr(t) == 1 {
-        ret str_new(t.data + 5, t.len - 5)
+        ret __str_new(t.data + 5, t.len - 5)
     }
     if sema_is_ptr(t) == 1 {
-        ret str_new(t.data + 4, t.len - 4)
+        ret __str_new(t.data + 4, t.len - 4)
     }
     ret ""
 }
@@ -257,7 +257,7 @@ fun sema_is_option(t: str): i64 {
 }
 fun sema_option_inner(t: str): str {
     if sema_is_option(t) == 1 {
-        ret str_new(t.data + 7, t.len - 8)
+        ret __str_new(t.data + 7, t.len - 8)
     }
     ret ""
 }
@@ -295,7 +295,7 @@ fun sema_result_ok(t: str): str {
     if sema_is_result(t) == 1 {
         let pos = sema_result_comma_pos(t)
         if pos > 7 {
-            ret str_new(t.data + 7, pos - 7)
+            ret __str_new(t.data + 7, pos - 7)
         }
     }
     ret ""
@@ -304,7 +304,7 @@ fun sema_result_err(t: str): str {
     if sema_is_result(t) == 1 {
         let pos = sema_result_comma_pos(t)
         if pos > 7 && pos + 1 < t.len - 1 {
-            ret str_new(t.data + pos + 1, t.len - 1 - (pos + 1))
+            ret __str_new(t.data + pos + 1, t.len - 1 - (pos + 1))
         }
     }
     ret ""
@@ -322,7 +322,7 @@ fun sema_map_key(t: str): str {
     if sema_is_map(t) == 1 {
         let pos = sema_map_comma_pos(t)
         if pos > 4 {
-            ret str_new(t.data + 4, pos - 4)
+            ret __str_new(t.data + 4, pos - 4)
         }
     }
     ret ""
@@ -331,7 +331,7 @@ fun sema_map_val(t: str): str {
     if sema_is_map(t) == 1 {
         let pos = sema_map_comma_pos(t)
         if pos > 4 && pos + 1 < t.len - 1 {
-            ret str_new(t.data + pos + 1, t.len - 1 - (pos + 1))
+            ret __str_new(t.data + pos + 1, t.len - 1 - (pos + 1))
         }
     }
     ret ""
@@ -348,7 +348,7 @@ fun sema_display_name(s: str): str {
             i = i + 1
         }
     }
-    ret str_new(buf.data, buf.len)
+    ret __str_new(buf.data, buf.len)
 }
 fun sema_fmt_type(t: str): str {
     if sema_is_fn(t) == 1 {
@@ -428,10 +428,10 @@ fun sema_resolve_type(program: AstProgram, file: str, raw: str): str {
     # Internal monomorphization marker for a type in the root package.
     if raw.len > 2 && raw.data[0] == 58 && raw.data[1] == 58 {
         # Also normalize nested root-package arguments in ::Box[::Record].
-        ret sema_resolve_type(program, "", str_new(raw.data + 2, raw.len - 2))
+        ret sema_resolve_type(program, "", __str_new(raw.data + 2, raw.len - 2))
     }
     if raw.data[0] == 33 {
-        let inner = sema_resolve_type(program, file, str_new(raw.data + 1, raw.len - 1))
+        let inner = sema_resolve_type(program, file, __str_new(raw.data + 1, raw.len - 1))
         ret "result[" + inner + ",error]"
     }
     if sema_is_int(raw) == 1 || raw == "bool" || raw == "str" || raw == "error" || raw == "void" || is_float_type(raw) == 1 {
@@ -466,7 +466,7 @@ fun sema_resolve_type(program: AstProgram, file: str, raw: str): str {
     # Resolve arguments in the *caller's* package before specializing.
     let bracket = mono_bracket(raw)
     if bracket > 0 && raw.data[raw.len - 1] == 93 {
-        let head = str_new(raw.data, bracket)
+        let head = __str_new(raw.data, bracket)
         let parts = mono_args(raw)
         let name = sema_resolve_type(program, file, head)
         let text = name + "["
@@ -487,8 +487,8 @@ fun sema_resolve_type(program: AstProgram, file: str, raw: str): str {
     }
     let dot = sema_find_dot(raw)
     if dot >= 0 {
-        let alias = str_new(raw.data, dot)
-        let sub = str_new(raw.data + dot + 1, raw.len - dot - 1)
+        let alias = __str_new(raw.data, dot)
+        let sub = __str_new(raw.data + dot + 1, raw.len - dot - 1)
         let target_pkg = sema_find_import_pkg(program, file, alias)
         if target_pkg.len > 0 {
             ret sema_qualify_name(target_pkg, sub)
@@ -979,7 +979,7 @@ fun sema_fields_hint(owner: str, fields: AstStructField[]): str {
         extend(buf, fields.data[i].name)
         i = i + 1
     }
-    ret str_new(buf.data, buf.len)
+    ret __str_new(buf.data, buf.len)
 }
 fun sema_fmt_loc(file: str, line: i64): str {
     if file.len > 0 && line > 0 {
@@ -999,7 +999,7 @@ fun sema_fmt_fields(fields: AstStructField[]): str {
         extend(buf, sema_fmt_type(fields.data[i].type_name))
         i = i + 1
     }
-    ret str_new(buf.data, buf.len)
+    ret __str_new(buf.data, buf.len)
 }
 fun sema_fmt_struct_def(st: AstStructDef): str {
     let buf: list[u8] = []
@@ -1013,7 +1013,7 @@ fun sema_fmt_struct_def(st: AstStructDef): str {
         extend(buf, " }")
     }
     extend(buf, sema_fmt_loc(st.file, st.line))
-    ret str_new(buf.data, buf.len)
+    ret __str_new(buf.data, buf.len)
 }
 fun sema_fmt_enum_variant_short(v: AstEnumVariant): str {
     if v.kind == "Tuple" {
@@ -1045,7 +1045,7 @@ fun sema_fmt_enum_def(en: AstEnumDef): str {
     }
     extend(buf, " }")
     extend(buf, sema_fmt_loc(en.file, en.line))
-    ret str_new(buf.data, buf.len)
+    ret __str_new(buf.data, buf.len)
 }
 fun sema_fmt_func_def(fn: AstFunDef): str {
     let buf: list[u8] = []
@@ -1072,7 +1072,7 @@ fun sema_fmt_func_def(fn: AstFunDef): str {
     extend(buf, "): ")
     extend(buf, sema_fmt_type(fn.type_name))
     extend(buf, sema_fmt_loc(fn.file, fn.line))
-    ret str_new(buf.data, buf.len)
+    ret __str_new(buf.data, buf.len)
 }
 fun sema_fmt_type_methods_or_def(program: AstProgram, typ: str): str {
     let buf: list[u8] = []
@@ -1103,7 +1103,7 @@ fun sema_fmt_type_methods_or_def(program: AstProgram, typ: str): str {
         i = i + 1
     }
     if count > 0 {
-        ret str_new(buf.data, buf.len)
+        ret __str_new(buf.data, buf.len)
     }
     let sidx = sema_find_struct(program, typ)
     if sidx >= 0 {

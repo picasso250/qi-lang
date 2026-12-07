@@ -9,7 +9,7 @@ fun main(): void {
         for j < text.len && text.data[j] == text.data[i] {
             j += 1
         }
-        output = output + str_new(text.data + i, 1) + itoa(j - i)
+        output = output + text[i..i + 1] + itoa(j - i)
         i = j
     }
     println(output)

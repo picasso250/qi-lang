@@ -46,7 +46,7 @@ fun main(): void {
     extend(self_buf, "123")
     extend(self_buf, self_buf)
     extend(self_buf, self_buf)
-    if str_new(self_buf.data, self_buf.len) != "123123123123" {
+    if str(view(self_buf)) != "123123123123" {
         ExitProcess(6)
     }
 

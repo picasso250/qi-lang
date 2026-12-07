@@ -27,6 +27,6 @@ fun main(): void {
         push(s, digits[i64(b) >> 4])
         push(s, digits[i64(b) & 15])
     }
-    println("sha256=" + str_new(s.data,s.len))
+    println("sha256=" + str(view(s)))
     println("elapsed_ns=" + itoa(elapsed_ns))
 }

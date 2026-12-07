@@ -14,7 +14,7 @@ fun main(): void {
     } else {
         let raw = fs.read_all("/m8-port") ?? panic("read portfile failed")
         assert(raw.len >= 2 && raw[raw.len - 1] == 10, "incomplete port file")
-        port_arg = str_new(raw.data, raw.len - 1)
+        port_arg = str(raw[..raw.len - 1])
     }
     let parsed = parse_i64(port_arg)
     let port = parsed ?? panic("invalid port")

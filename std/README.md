@@ -301,7 +301,7 @@ fun main(): void {
     let coded = base64.encode(view("hello, 世界"))
     assert(coded == "aGVsbG8sIOS4lueVjA==")
     let raw = base64.decode(coded) ?? panic("bad base64")
-    println(str_new(raw.data, raw.len))
+    println(str(view(raw)))
 }
 ```
 

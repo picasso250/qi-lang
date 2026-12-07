@@ -91,7 +91,7 @@ fun is_i64_min_magnitude(text: str, hex: i64): i64 {
     for start + 1 < text.len && text.data[start] == 48 {
         start = start + 1
     }
-    let rest = str_new(text.data + start, text.len - start)
+    let rest = __str_new(text.data + start, text.len - start)
     if hex == 1 {
         if rest == "8000000000000000" {
             ret 1
@@ -215,7 +215,7 @@ fun lex_with_diags(src: str, file: str, bag: DiagBag): Token[] {
                 d.col = start_col
                 diag_msg(d, pos - line_start + 1, "unterminated interpolated string")
             }
-            let raw = str_new(p + start, pos - start)
+            let raw = __str_new(p + start, pos - start)
             if finished == 1 {
                 pos = pos + 1
             }
@@ -290,7 +290,7 @@ fun lex_with_diags(src: str, file: str, bag: DiagBag): Token[] {
             if pos < n && p[pos] == 34 {
                 pos = pos + 1
             }
-            let text = str_new(buf.data, buf.len)
+            let text = __str_new(buf.data, buf.len)
             let tok = push_token_span(tokens, "STRING", text, start_line)
             emit_tok(tokens, tok, start_col, pos - line_start)
             consumed = 1
@@ -398,7 +398,7 @@ fun lex_with_diags(src: str, file: str, bag: DiagBag): Token[] {
                     }
                 }
             }
-            let text = str_new(p + start, pos - start)
+            let text = __str_new(p + start, pos - start)
             if kind == "NUMBER" && (hex == 0 || text.len > 2) {
                 if check_literal_range(text, hex) == 0 && is_i64_min_magnitude(text, hex) == 0 {
                     let d = lex_err(bag, "E0005", file, start_line)
@@ -418,7 +418,7 @@ fun lex_with_diags(src: str, file: str, bag: DiagBag): Token[] {
             for pos < n && ascii_ident_continue(p[pos]) == 1 {
                 pos = pos + 1
             }
-            let text = str_new(p + start, pos - start)
+            let text = __str_new(p + start, pos - start)
             let kind = "ID"
             if text == "fun"    {
                 kind = "FUN"

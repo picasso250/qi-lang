@@ -13,7 +13,7 @@ fun main(): void {
     let result = list_fill(needed, u8(0))
     let converted = WideCharToMultiByte(65001, 0, wide, -1, result.data, needed, 0, 0)
     assert(converted == needed)
-    println("RAW=" + str_new(result.data, needed - 1))
+    println("RAW=" + str(result[..needed - 1]))
     # Close stdout before process exit, forcing parent to see
     # ERROR_BROKEN_PIPE (109) while WaitForSingleObject is still WAIT_TIMEOUT.
     # This is EOF, not an OS capture failure.

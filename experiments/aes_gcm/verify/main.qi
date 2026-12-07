@@ -24,7 +24,7 @@ fun hexdigest(input: list[u8]): str {
         push(out, hex[i64(x) >> 4])
         push(out, hex[i64(x) & 15])
     }
-    ret str_new(out.data, out.len)
+    ret str(view(out))
 }
 fun check_gcm(hardware: bool): void {
     let key = list_fill(16, u8(0))

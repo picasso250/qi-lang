@@ -37,7 +37,7 @@ fun main(): void {
     let bad_path_bytes = bytes("x")
     push(bad_path_bytes, 0)
     push(bad_path_bytes, 'y')
-    let bad_path = str_new(bad_path_bytes.data, bad_path_bytes.len)
+    let bad_path = str(view(bad_path_bytes))
     let bad_failed = false
     match fs.write_all(bad_path, view(data)) {
         ok(_) => {}

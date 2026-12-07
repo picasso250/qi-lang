@@ -190,7 +190,7 @@ pub fun decode(text: str): !list[u8] {
 }
 
 # Convenience for text payloads: returns the decoded bytes as a str without
-# validating UTF-8, exactly as `str_new` does. Use `decode` when the payload is
+# validating UTF-8, exactly as `str(view(...))` does. Use `decode` when the payload is
 # arbitrary binary data and you need to inspect it as bytes.
 pub fun decode_text(text: str): !str {
     let data = decode(text)?

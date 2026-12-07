@@ -18,7 +18,7 @@ fun mono_bracket(text: str): i64 {
 fun mono_head(text: str): str {
     let b = mono_bracket(text)
     if b < 0 { ret text }
-    ret str_new(text.data, b)
+    ret __str_new(text.data, b)
 }
 fun mono_args(text: str): str[] {
     let out: list[str] = []
@@ -34,13 +34,13 @@ fun mono_args(text: str): str[] {
         if c == 91 || c == 40 { depth = depth + 1 }
         if c == 93 || c == 41 { depth = depth - 1 }
         if c == 44 && depth == 0 {
-            push(out, str_new(text.data + start, i - start))
+            push(out, __str_new(text.data + start, i - start))
             start = i + 1
         }
         i = i + 1
     }
     if start < text.len - 1 {
-        push(out, str_new(text.data + start, text.len - 1 - start))
+        push(out, __str_new(text.data + start, text.len - 1 - start))
     }
     ret out
 }
@@ -69,7 +69,7 @@ fun mono_subst(raw: str, params: str[], args: str[]): str {
                     i = i + 1
                 } else { break }
             }
-            let word = str_new(raw.data + start, i - start)
+            let word = __str_new(raw.data + start, i - start)
             let j = 0
             for j < params.len {
                 if word == params.data[j] { break }
@@ -87,7 +87,7 @@ fun mono_subst(raw: str, params: str[], args: str[]): str {
             i = i + 1
         }
     }
-    ret str_new(out.data, out.len)
+    ret __str_new(out.data, out.len)
 }
 fun mono_name(raw: str, params: str[], args: str[]): str {
     if mono_bracket(raw) < 0 { ret raw }
@@ -233,7 +233,7 @@ fun mono_guard_root_types(program: AstProgram, raw: str): str {
                     i = i + 1
                 } else { break }
             }
-            let word = str_new(raw.data + start, i - start)
+            let word = __str_new(raw.data + start, i - start)
             # A root-package generic type argument (RootBox[i64]) needs the
             # same scope protection as an ordinary root-package Record.
             let candidate = word
@@ -245,7 +245,7 @@ fun mono_guard_root_types(program: AstProgram, raw: str): str {
                     if raw.data[j] == 93 {
                         depth = depth - 1
                         if depth == 0 {
-                            candidate = str_new(raw.data + start, j + 1 - start)
+                            candidate = __str_new(raw.data + start, j + 1 - start)
                             break
                         }
                     }
@@ -264,7 +264,7 @@ fun mono_guard_root_types(program: AstProgram, raw: str): str {
             i = i + 1
         }
     }
-    ret str_new(out.data, out.len)
+    ret __str_new(out.data, out.len)
 }
 fun mono_scoped_args(program: AstProgram, args: str[]): str[] {
     let out: list[str] = []

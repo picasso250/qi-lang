@@ -1060,7 +1060,7 @@ fun asm_source_with_variant_names(ast: AstProgram, path: str): u8[] {
         for end < source.len && source[end] != u8(10) {
             end = end + 1
         }
-        let line = str_new(source.data + start, end - start)
+        let line = __str_new(source.data + start, end - start)
         let label = asm_trim(line)
         let semi = asm_find(label, 59)
         if semi >= 0 { label = asm_trim(asm_slice(label, 0, semi)) }
@@ -1198,7 +1198,7 @@ fun emit_program(e: EmitterState, ast: AstProgram): i64 {
     emit_runtime_helpers(e)
     emit_asm_sources(e, ast)
     if e.structured == 1 && e.asm_line.len > 0 {
-        asm_program_line(e.asm_program, str_new(e.asm_line.data, e.asm_line.len))
+        asm_program_line(e.asm_program, __str_new(e.asm_line.data, e.asm_line.len))
         e.asm_line.len = 0
     }
     if e.out_path.len > 0 {

@@ -111,7 +111,7 @@ pub fun snapshot_path(): str {
 pub fun read(): Snapshot {
     match fs.read_all(snapshot_path()) {
         ok(bytes) => {
-            let raw = str_new(bytes.data, bytes.len)
+            let raw = str(view(bytes))
             match decode(raw) {
                 ok(s) => ret s
                 err(_) => {}

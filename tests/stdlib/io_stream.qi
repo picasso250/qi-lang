@@ -45,12 +45,12 @@ fun main(): void {
     let reader = io.memory_reader(input[..])
     input[0] = u8(0)
     let out = io.read_all(reader, 20) ?? panic("read")
-    assert(str_new(out.data, out.len) == "hello 世界")
+    assert(str(view(out)) == "hello 世界")
     let empty: list[u8] = []
     assert((io.read_all(io.memory_reader(empty[..]), 0) ?? panic("empty")).len == 0)
     let exact = list_fill(5, u8(0))
     io.read_exact(short_reader("abcde"), exact) ?? panic("exact")
-    assert(str_new(exact.data, exact.len) == "abcde")
+    assert(str(view(exact)) == "abcde")
     match io.read_exact(short_reader("abc"), exact) {
         ok(_) => panic("unexpected success")
         err(e) => assert(e.as(io.Error) == some(io.Error.UnexpectedEof))
@@ -66,7 +66,7 @@ fun main(): void {
         ret 1
     } }
     assert((io.copy(writer, short_reader("abcde")) ?? panic("copy")) == 5)
-    assert(str_new(output.data, output.len) == "abcde")
+    assert(str(view(output)) == "abcde")
     let broken = io.Reader { read: fun(buf: list[u8]): !i64 { err Failure.Broken } }
     match io.read_all(broken, 10) {
         ok(_) => panic("failure lost")
@@ -103,7 +103,7 @@ fun main(): void {
     io.write_all(io.tcp_writer(client), message[..]) ?? panic("send")
     client.close() ?? panic("close client")
     let got = io.read_all(io.tcp_reader(peer), 100) ?? panic("recv")
-    assert(str_new(got.data, got.len) == "tcp stream")
+    assert(str(view(got)) == "tcp stream")
     peer.close() ?? panic("close peer")
     listener.close() ?? panic("close listener")
     println("QI_IO_STREAM_OK")

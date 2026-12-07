@@ -91,7 +91,7 @@ fun parse_mode(text: str): str {
         ok(v) => {
             let buf: list[u8] = []
             encode_value(v, buf)
-            ret str_new(buf.data, buf.len)
+            ret str(view(buf))
         }
         err(e) => ret err_line(e)
     }
@@ -112,7 +112,7 @@ fun rt_mode(text: str): str {
     }
     let body: list[u8] = []
     encode_value(back, body)
-    ret "S" + itoa(encoded.len) + "\n" + encoded + "\n" + str_new(body.data, body.len)
+    ret "S" + itoa(encoded.len) + "\n" + encoded + "\n" + str(view(body))
 }
 
 fun pretty_mode(text: str): str {
@@ -152,7 +152,7 @@ fun main(): void {
     }
     match fs.read_all(cli_args[2]) {
         ok(data) => {
-            print(run_case(cli_args, str_new(data.data, data.len)))
+            print(run_case(cli_args, str(view(data))))
         }
         err(e) => {
             eprintln(e.message())

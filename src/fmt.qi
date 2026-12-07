@@ -176,13 +176,13 @@ fun ft_tokenize(src: str): FTok[] {
             for i < n && p[i] != 10 && p[i] != 13 {
                 i = i + 1
             }
-            push(toks, ft_new(5, str_new(p + start, i - start)))
+            push(toks, ft_new(5, __str_new(p + start, i - start)))
             consumed = 1
         }
         if consumed == 0 && ch == 102 && i + 1 < n && p[i + 1] == 34 {
             let start = i
             i = ft_scan_fstring_end(src, start)
-            push(toks, ft_new(2, str_new(p + start, i - start)))
+            push(toks, ft_new(2, __str_new(p + start, i - start)))
             consumed = 1
         }
         if consumed == 0 && (ch == 34 || ch == 39) {
@@ -194,7 +194,7 @@ fun ft_tokenize(src: str): FTok[] {
                 kind = 3
             }
             i = ft_scan_end(src, start, quote)
-            push(toks, ft_new(kind, str_new(p + start, i - start)))
+            push(toks, ft_new(kind, __str_new(p + start, i - start)))
             consumed = 1
         }
         if consumed == 0 && ascii_digit(ch) == 1 {
@@ -210,7 +210,7 @@ fun ft_tokenize(src: str): FTok[] {
                 }
                 i = decimal_suffix_end(src, i)
             }
-            push(toks, ft_new(1, str_new(p + start, i - start)))
+            push(toks, ft_new(1, __str_new(p + start, i - start)))
             consumed = 1
         }
         if consumed == 0 && ascii_ident_start(ch) == 1 {
@@ -218,7 +218,7 @@ fun ft_tokenize(src: str): FTok[] {
             for i < n && ascii_ident_continue(p[i]) == 1 {
                 i = i + 1
             }
-            push(toks, ft_new(1, str_new(p + start, i - start)))
+            push(toks, ft_new(1, __str_new(p + start, i - start)))
             consumed = 1
         }
         if consumed == 0 {
@@ -230,7 +230,7 @@ fun ft_tokenize(src: str): FTok[] {
                 wide = 1
             }
             i = i + wide + 1
-            push(toks, ft_new(4, str_new(p + start, i - start)))
+            push(toks, ft_new(4, __str_new(p + start, i - start)))
         }
     }
     ret toks
@@ -607,7 +607,7 @@ fun ft_format_layout(src: str): str {
     }
     let text = ""
     if out.len > 0 {
-        text = str_new(out.data, out.len)
+        text = __str_new(out.data, out.len)
     }
     ret text
 }
@@ -621,13 +621,13 @@ fun ft_split_lines(text: str): list[str] {
     let i = 0
     for i < text.len {
         if text.data[i] == 10 {
-            push(lines, str_new(text.data + start, i - start))
+            push(lines, __str_new(text.data + start, i - start))
             start = i + 1
         }
         i = i + 1
     }
     if start < text.len {
-        push(lines, str_new(text.data + start, text.len - start))
+        push(lines, __str_new(text.data + start, text.len - start))
     }
     ret lines
 }
@@ -638,7 +638,7 @@ fun ft_comment_line(line: str): i64 {
     ret 0
 }
 fun ft_import_line(line: str): i64 {
-    if line.len >= 8 && str_new(line.data, 7) == "import " && line.data[7] == 34 {
+    if line.len >= 8 && __str_new(line.data, 7) == "import " && line.data[7] == 34 {
         ret 1
     }
     ret 0
@@ -670,7 +670,7 @@ fun ft_join_lines(lines: str[]): str {
     if out.len == 0 {
         ret ""
     }
-    ret str_new(out.data, out.len)
+    ret __str_new(out.data, out.len)
 }
 fun ft_hoist_imports(layout: str): str {
     let lines = ft_split_lines(layout)
@@ -810,7 +810,7 @@ fun fmt_collect_inputs(out: str[], inputs: str[]): i64 {
 }
 fun fmt_read_text(path: str): str {
     let raw = __fs_read_file(path)
-    ret str_new(raw.data, raw.len)
+    ret __str_new(raw.data, raw.len)
 }
 fun fmt_write_text(path: str, text: str): i64 {
     ret __fs_write_file(path, bytes(text))

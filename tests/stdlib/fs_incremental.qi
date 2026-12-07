@@ -30,7 +30,7 @@ fun main(): void {
     fs.rename(a, b) ?? panic("replace")
     assert(!fs.exists(a))
     let final = fs.read_all(b) ?? panic("renamed")
-    assert(str_new(final.data, final.len) == "abcdef")
+    assert(str(view(final)) == "abcdef")
     match fs.rename(a, b) {
         ok(_) => panic("missing source accepted")
         err(_) => {}

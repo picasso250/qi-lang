@@ -51,7 +51,7 @@ fun quoted(s: str): str {
     }
     for i in 0..slashes * 2 { push(out, u8(92)) }
     push(out, u8(34))
-    ret str_new(out.data, out.len)
+    ret str(view(out))
 }
 
 fun platform_spawn(executable: str, args: list[str]): !i64 {

@@ -28,6 +28,8 @@ DIAGS = [
     ("fun f(): i64 {\n    ret os_pid()\n}\n", ["E0311"]),
     ("fun f(): str {\n    ret host_os()\n}\n", ["E0311"]),
     ('fun f(): list[u8] {\n    ret read_file("x")\n}\n', ["E0311"]),
+    ('fun f(): str {\n    ret str_new(0, 0)\n}\n', ["E0311"]),
+    ('fun f(): str {\n    ret str_slice("ab", 0, 1)\n}\n', ["E0311"]),
 ]
 
 

@@ -12,7 +12,7 @@ fun route(request: http.Request): http.Response {
         if (request.headers["content-type"] ?? "") != "application/json" {
             ret http.Response { status: 400, content_type: "text/plain; charset=utf-8", body: "Bad Request\n" }
         }
-        let data = str_new(request.body.data, request.body.len)
+        let data = str(view(request.body))
         let value = match json.parse(data) {
             ok(v) => v
             err(e) => ret http.Response { status: 400, content_type: "text/plain; charset=utf-8", body: "Bad Request\n" }

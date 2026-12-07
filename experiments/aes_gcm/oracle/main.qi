@@ -20,7 +20,7 @@ fun tohex(input: list[u8]): str {
         push(b, symbols[i64(c) >> 4])
         push(b, symbols[i64(c) & 15])
     }
-    ret str_new(b.data, b.len)
+    ret str(view(b))
 }
 fun main(): void {
     let argv = os.args()

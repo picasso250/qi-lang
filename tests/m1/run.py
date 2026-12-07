@@ -181,7 +181,7 @@ fun widen(e: error): bool {
 fun bad_checks(): void {
     let a = noop() == noop()
     Sleep(true)
-    let s = str_new("not_a_ptr", 1)
+    let s = str(123)
     main()
 }
 
@@ -363,7 +363,7 @@ def main() -> int:
             return 1
         print(f"  PASS  cross-target qi test guarded execution and emitted valid {cross_target} binary with --emit-only")
 
-        # 9. `type error`, `void == void`, extern arg type, str_new arg type, and direct `main()` call
+        # 9. `type error`, `void == void`, extern arg type, str() arg type, and direct `main()` call
         (work / "type_safety.qi").write_text(TYPE_SAFETY_REGRESS_SRC, encoding="utf-8", newline="\n")
         res = run_qi(compiler, work, "check", "--error-format=json", "type_safety.qi")
         if res.returncode == 0:
@@ -373,7 +373,7 @@ def main() -> int:
         if ts_codes != ["E0305", "E0313", "E0311", "E0312", "E0311"]:
             print(f"  FAIL  type_safety expected [E0305, E0313, E0311, E0312, E0311], got {ts_codes}\n{res.stdout}")
             return 1
-        print("  PASS  user 'type error', void==void, extern/str_new types, and main() calls all caught")
+        print("  PASS  user 'type error', void==void, extern/str types, and main() calls all caught")
 
         # 10. Multi-file check inspects main() regardless of input order
         (work / "entry_bad.qi").write_text("fun main(): void {\n    let z = ghost_var\n}\n", encoding="utf-8", newline="\n")

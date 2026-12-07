@@ -20,7 +20,7 @@ test "empty text gets one NUL byte" {
 
 test "interior NUL is rejected, not silently truncated" {
     let raw: list[u8] = [u8(65), u8(0), u8(66)]
-    let embedded = str_new(raw.data, raw.len)
+    let embedded = str(view(raw))
     match ffi.cstr(embedded) {
         ok(_) => panic("accepted embedded NUL")
         err(e) => match e.as (ffi.Error) {
@@ -28,4 +28,12 @@ test "interior NUL is rejected, not silently truncated" {
             none => panic("wrong error type")
         }
     }
+}
+
+test "read_str copies raw bytes from a foreign address" {
+    let buf = bytes("Hello, FFI!")
+    let copied = ffi.read_str(ptr(buf.data), 5)
+    buf[0] = u8('X')
+    assert(copied == "Hello")
+    assert(ffi.read_str(0, 0) == "")
 }

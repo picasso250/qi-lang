@@ -7,13 +7,13 @@ fun make_nul_str(last: u8): str {
     buf.data[0] = 'a'
     buf.data[1] = 0
     buf.data[2] = last
-    ret str_new(buf.data, 3)
+    ret str(buf[..3])
 }
 
 fun main(): void {
     # Empty strings (static and heap)
     let empty_buf = list_fill(0, u8(0))
-    let empty_heap = str_new(empty_buf.data, 0)
+    let empty_heap = str(view(empty_buf))
     if "" != empty_heap {
         ExitProcess(1)
     }
@@ -61,7 +61,7 @@ fun main(): void {
         ExitProcess(8)
     }
 
-    # Static literal with \0 vs str_new
+    # Static literal with \0 vs heap str
     let lit_nul = "a\0b"
     if lit_nul != n1 || lit_nul == n3 || lit_nul == "a" {
         ExitProcess(9)

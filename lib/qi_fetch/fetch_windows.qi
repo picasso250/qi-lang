@@ -21,7 +21,7 @@ fun git_quote_windows(arg: str): str {
                 for j in 0..slashes { result = result + "\\" }
             }
             slashes = 0
-            result = result + str_new(arg.data + i, 1)
+            result = result + arg[i..i + 1]
         }
     }
     for j in 0..(slashes * 2) { result = result + "\\" }

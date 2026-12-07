@@ -8,7 +8,7 @@ fun git_quote_sh(s: str): str {
         if c == 39 {
             output = output + "'\\''"
         } else {
-            output = output + str_new(s.data + i, 1)
+            output = output + s[i..i + 1]
         }
     }
     ret output + "'"

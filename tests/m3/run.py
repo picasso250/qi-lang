@@ -42,7 +42,7 @@ fun make_garbage(round: i64): i64 {
 fun main(): void {
     let keep = Cycle { id: 777, peer: none, tag: "alive-root" }
     keep.peer = some(keep)
-    let slice_keep = str_slice("prefix-HELLO-suffix", 7, 12)
+    let slice_keep = "prefix-HELLO-suffix"[7..12]
     let keep_map: map[str, i64] = {}
     keep_map["answer"] = 42
     let acc = 0
@@ -362,7 +362,7 @@ test "str.data stays readable and usable as a pointer" {
     assert(k.data[0] == 97, "read data[0]")
     let p = k.data
     assert(p[0] == 97, "read through local pointer")
-    assert(str_new(k.data, k.len) == "ab", "str_new from data")
+    assert(str(view(k)) == "ab", "str(view(k)) from str")
     let q = k.data + 1
     assert(q[0] == 98, "pointer add")
 }

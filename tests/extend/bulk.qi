@@ -29,11 +29,11 @@ fun main(): void {
     let bytes_dst = bytes("abcdef")
     let sub = view(bytes_dst)[1..5]
     extend(bytes_dst, sub)
-    assert(str_new(bytes_dst.data, bytes_dst.len) == "abcdefbcde")
+    assert(str(view(bytes_dst)) == "abcdefbcde")
     extend(bytes_dst, view(bytes_dst))
-    assert(str_new(bytes_dst.data, bytes_dst.len) == "abcdefbcdeabcdefbcde")
+    assert(str(view(bytes_dst)) == "abcdefbcdeabcdefbcde")
     extend(bytes_dst, view("!世界?")[1..7])
-    assert(str_new(bytes_dst.data, bytes_dst.len) == "abcdefbcdeabcdefbcde世界")
+    assert(str(view(bytes_dst)) == "abcdefbcdeabcdefbcde世界")
     let xs = [10,20,30]
     let v = view(xs)
     let old = ptr(xs.data)

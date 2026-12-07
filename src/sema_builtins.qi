@@ -585,20 +585,20 @@ fun sema_check_builtin_call(ctx: SemaCtx, expr: AstExpr, expected: str): str {
         }
         ret "str"
     }
-    if name == "str_new" {
+    if name == "__str_new" {
         if argc != 2 {
-            let d = sema_err_expr(ctx, "E0312", expr, "str_new expects 2 arguments")
+            let d = sema_err_expr(ctx, "E0312", expr, "__str_new expects 2 arguments")
             diag_detail(d, "(ptr, i64)", itoa(argc) + " args", "")
             ret "str"
         }
         let t0 = sema_check_expr(ctx, expr.args.data[0])
         let t1 = sema_check_expr(ctx, expr.args.data[1])
         if sema_is_err(t0) == 0 && sema_is_any_ptr(t0) == 0 && sema_is_int(t0) == 0 {
-            let d = sema_err_expr(ctx, "E0312", expr.args.data[0], "str_new first argument must be a byte pointer or address")
+            let d = sema_err_expr(ctx, "E0312", expr.args.data[0], "__str_new first argument must be a byte pointer or address")
             diag_detail(d, "ptr | i64", sema_fmt_type(t0), "")
         }
         if sema_is_err(t1) == 0 && sema_is_int(t1) == 0 {
-            let d = sema_err_expr(ctx, "E0312", expr.args.data[1], "str_new length must be i64")
+            let d = sema_err_expr(ctx, "E0312", expr.args.data[1], "__str_new length must be i64")
             diag_detail(d, "i64", sema_fmt_type(t1), "")
         }
         ret "str"
@@ -619,29 +619,6 @@ fun sema_check_builtin_call(ctx: SemaCtx, expr: AstExpr, expected: str): str {
             diag_detail(d, "str", sema_fmt_type(t0), "")
         }
         ret rt
-    }
-    if name == "str_slice" {
-        if argc != 3 {
-            let d = sema_err_expr(ctx, "E0312", expr, "str_slice expects (str, i64, i64)")
-            diag_detail(d, "(str, i64, i64)", itoa(argc) + " args", "")
-            ret "str"
-        }
-        let t0 = sema_check_expr(ctx, expr.args.data[0])
-        let t1 = sema_check_expr(ctx, expr.args.data[1])
-        let t2 = sema_check_expr(ctx, expr.args.data[2])
-        if sema_is_err(t0) == 0 && t0 != "str" {
-            let d = sema_err_expr(ctx, "E0312", expr.args.data[0], "str_slice first argument must be str")
-            diag_detail(d, "str", sema_fmt_type(t0), "")
-        }
-        if sema_is_err(t1) == 0 && sema_is_int(t1) == 0 {
-            let d = sema_err_expr(ctx, "E0312", expr.args.data[1], "str_slice start must be i64")
-            diag_detail(d, "i64", sema_fmt_type(t1), "")
-        }
-        if sema_is_err(t2) == 0 && sema_is_int(t2) == 0 {
-            let d = sema_err_expr(ctx, "E0312", expr.args.data[2], "str_slice end must be i64")
-            diag_detail(d, "i64", sema_fmt_type(t2), "")
-        }
-        ret "str"
     }
     if name == "__fs_read_file" {
         if argc != 1 {

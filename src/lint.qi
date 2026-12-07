@@ -114,7 +114,7 @@ fun lint_function(f: AstFunDef): str {
     lint_block(k, f.body)
     # Ignore tiny getters, constant returns and simple forwarding wrappers.
     if k.valid == 0 || k.nodes < 6 { ret "" }
-    ret str_new(k.data.data, k.data.len)
+    ret __str_new(k.data.data, k.data.len)
 }
 fun lint_run(ast: AstProgram, bag: DiagBag): void {
     let seen: map[str, i64] = {}
@@ -175,7 +175,7 @@ fun lint_near_body(f: AstFunDef, fn_index: i64): LintNearBody {
         lint_part(sig, f.params.data[i].type_name)
         i = i + 1
     }
-    b.signature = str_new(sig.data.data, sig.data.len)
+    b.signature = __str_new(sig.data.data, sig.data.len)
     i = 0
     for i < f.body.stmts.len {
         let k = LintKey { data: [], nodes: 0, valid: 1 }
@@ -185,7 +185,7 @@ fun lint_near_body(f: AstFunDef, fn_index: i64): LintNearBody {
             b.keys = []
             ret b
         }
-        push(b.keys, str_new(k.data.data, k.data.len))
+        push(b.keys, __str_new(k.data.data, k.data.len))
         push(b.counts, k.nodes)
         i = i + 1
     }
@@ -199,7 +199,7 @@ fun lint_window_key(b: LintNearBody, start: i64): str {
         lint_part(k, b.keys.data[start+i])
         i = i + 1
     }
-    ret str_new(k.data.data, k.data.len)
+    ret __str_new(k.data.data, k.data.len)
 }
 fun lint_near_match(a: LintNearBody, b: LintNearBody, x: i64, y: i64): LintNearMatch {
     let m = LintNearMatch { count: 0, first: x, other_first: y }

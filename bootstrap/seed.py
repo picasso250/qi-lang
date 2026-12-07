@@ -72,7 +72,7 @@ def qclass(name, fields):
          "".join(f" self.{f}={f}\n" for f in fields),ns)
     return type(name,(),{"__slots__":fields,"__init__":ns["__init__"]})
 
-def str_new(p,n):
+def __str_new(p,n):
     if type(p) is Pointer: p=p.owner[p.at:p.at+n]
     else: p=p[:n]
     return p if type(p) is S else S(p)

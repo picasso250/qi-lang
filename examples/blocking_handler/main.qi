@@ -20,7 +20,7 @@ fun route(request: http.Request, executable: str): http.Response {
         if captured.exit_code != 0 {
             ret http.Response { status: 500, content_type: "text/plain", body: "child nonzero exit\n" }
         }
-        let content = str_new(captured.stdout.data, captured.stdout.len)
+        let content = str(view(captured.stdout))
         if content != "QI_CHILD_DONE\n" {
             ret http.Response { status: 500, content_type: "text/plain", body: "child output mismatch\n" }
         }

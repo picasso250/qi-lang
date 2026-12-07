@@ -7,7 +7,7 @@ fun alloc_cell(n: i64): list[u8] {
 }
 fun vector_tests(): void {
     let src = fs.read_all("experiments/gpu_sm89/vector_add.sass") ?? panic("missing GPU asm file")
-    let code = assemble_sm89(str_new(src.data, src.len))
+    let code = assemble_sm89(str(view(src)))
     let known = vector_kernel()
     assert(code.len == known.len, "assembled code length differs from original")
     for i in 0..code.len { assert(code[i] == known[i], f"SASS mismatch at byte {i}") }

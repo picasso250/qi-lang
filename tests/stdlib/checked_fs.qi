@@ -58,7 +58,7 @@ fun main(): void {
     let invalid_bytes = bytes("bad")
     push(invalid_bytes, u8(0))
     push(invalid_bytes, u8(120))
-    let invalid_path = str_new(invalid_bytes.data, invalid_bytes.len)
+    let invalid_path = str(view(invalid_bytes))
     match fs.read_all(invalid_path) {
         ok(_) => panic("NUL path became success"),
         err(e) => {

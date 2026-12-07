@@ -315,12 +315,12 @@ fun emit_call_expr(e: EmitterState, expr: AstExpr): i64 {
         e.os_used = 1
         emit_expr(e, expr.args.data[0])
         emit_mov(e, "rcx", "rax")
-        emit_call_inst(e, "_os_" + str_new(name.data + 5, name.len - 5))
+        emit_call_inst(e, "_os_" + __str_new(name.data + 5, name.len - 5))
         ret 0
     }
     if name == "__os_cwd" || name == "__os_unix_ms" || name == "__os_envp" {
         e.os_used = 1
-        emit_call_inst(e, "_os_" + str_new(name.data + 5, name.len - 5))
+        emit_call_inst(e, "_os_" + __str_new(name.data + 5, name.len - 5))
         ret 0
     }
     if name == "__os_sleep_ms" {
@@ -462,7 +462,7 @@ fun emit_call_expr(e: EmitterState, expr: AstExpr): i64 {
         e.temp_count = mark
         ret 0
     }
-    if name == "str_new" {
+    if name == "__str_new" {
         let slots = spill_args(e, expr.args)
         emit_stack_load(e, "rcx", slots.data[0])
         emit_stack_load(e, "rdx", slots.data[1])
@@ -473,16 +473,6 @@ fun emit_call_expr(e: EmitterState, expr: AstExpr): i64 {
         emit_expr(e, expr.args.data[0])
         emit_mov(e, "rcx", "rax")
         emit_call_inst(e, "_bytes")
-        ret 0
-    }
-    if name == "str_slice" {
-        let slots = spill_args(e, expr.args)
-        emit_stack_load(e, "rcx", slots.data[0])
-        emit_stack_load(e, "rdx", slots.data[1])
-        emit_stack_load(e, "r8", slots.data[2])
-        emit_inst(e, "sub rsp, 32")
-        emit_call_inst(e, "_str_slice")
-        emit_inst(e, "add rsp, 32")
         ret 0
     }
     if name == "__fs_read_file" {

@@ -133,5 +133,5 @@ pub fun capture(exe: str, script: str): !str {
     if got_code == 0 { err Error.ProcessFailed(-1) }
     let exit_code = get64(exit_cell, 0)
     if exit_code != 0 { err Error.ProcessFailed(exit_code) }
-    ret str_new(out.data, out.len)
+    ret str(view(out))
 }

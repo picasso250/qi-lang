@@ -50,7 +50,7 @@ fun main(): void {
     assert(first == 4, "stdin read four bytes")
     assert(buffer[0] == u8(97) && buffer[3] == u8(100), "stdin data abcd")
     let tail = os.read_stdin_all() ?? panic("stdin rest")
-    assert(str_new(tail.data, tail.len) == "XYZ", "stdin tail")
+    assert(str(view(tail)) == "XYZ", "stdin tail")
     let done = os.read_stdin_into(buffer) ?? panic("stdin EOF")
     assert(done == 0, "stdin EOF")
     println("OS_UNIT_OK")

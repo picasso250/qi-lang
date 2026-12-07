@@ -20,7 +20,7 @@ fun main(): void {
     let simple = "\"" + child + "\" \"hello world\" plain \"\""
     let normal = capture(child, simple, 50000, 10000)
     assert(normal.exit_code == 0)
-    let stdout = str_new(normal.stdout.data, normal.stdout.len)
+    let stdout = str(view(normal.stdout))
     assert(stdout == "ARG1=hello world\nARG2=plain\nARG3=\n", "basic child cli_args mismatch: " + stdout)
 
     # Critical Windows-only contract: pass opaque raw command-line text as-is.
@@ -29,12 +29,12 @@ fun main(): void {
     let opaque = "\"different argv0 🪴\" \"a\\\"b\" \"trail\\\\\" \"x\\\\\\\\\\\"z\""
     let seen = capture(rawchild, opaque, 50000, 10000)
     assert(seen.exit_code == 0)
-    let raw = str_new(seen.stdout.data, seen.stdout.len)
+    let raw = str(view(seen.stdout))
     assert(raw == "RAW=" + opaque + "\n", "CreateProcess command line was changed: " + raw)
 
     let nonzero = capture(child, "\"" + child + "\" status", 50000, 10000)
     assert(nonzero.exit_code == 7)
-    assert(str_new(nonzero.stdout.data, nonzero.stdout.len) == "EXITING")
+    assert(str(view(nonzero.stdout)) == "EXITING")
 
     match os.capture_command_line(child, "\"" + child + "\" many", 100, 10000) {
         ok(_) => panic("exceeded stdout cap")
@@ -49,7 +49,7 @@ fun main(): void {
         err(e) => assert(e.is(os.Error))
     }
     let nul: list[u8] = [u8(65), u8(0), u8(66)]
-    match os.capture_command_line(child, str_new(nul.data, nul.len), 5000, 1000) {
+    match os.capture_command_line(child, str(view(nul)), 5000, 1000) {
         ok(_) => panic("embedded NUL accepted")
         err(e) => assert(e.is(os.Error))
     }

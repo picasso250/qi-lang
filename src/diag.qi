@@ -74,7 +74,7 @@ fun diag_get_line(bag: DiagBag, path: str, target_line: i64): str {
     if end > start && src.data[end - 1] == 13 {
         end = end - 1
     }
-    ret str_new(src.data + start, end - start)
+    ret __str_new(src.data + start, end - start)
 }
 fun diag_new(code: str, file: str, line: i64, col: i64): Diagnostic {
     ret Diagnostic {
@@ -279,7 +279,7 @@ fun diag_format_json(bag: DiagBag): str {
         i = i + 1
     }
     extend(buf, "]\n")
-    ret str_new(buf.data, buf.len)
+    ret __str_new(buf.data, buf.len)
 }
 fun diag_trim_ws(s: str): str {
     let start = 0
@@ -290,7 +290,7 @@ fun diag_trim_ws(s: str): str {
     for end > start && (s.data[end - 1] == 32 || s.data[end - 1] == 9) {
         end = end - 1
     }
-    ret str_new(s.data + start, end - start)
+    ret __str_new(s.data + start, end - start)
 }
 fun diag_extract_at(src_line: str, col: i64, end_col: i64): str {
     let start = col - 1
@@ -322,7 +322,7 @@ fun diag_extract_at(src_line: str, col: i64, end_col: i64): str {
         }
         end = next_end
     }
-    let snip = diag_trim_ws(str_new(src_line.data + start, end - start))
+    let snip = diag_trim_ws(__str_new(src_line.data + start, end - start))
     if snip.len == 0 {
         ret ""
     }
@@ -396,5 +396,5 @@ fun diag_format_text(bag: DiagBag): str {
         extend(buf, itoa(bag.items.len - max_show))
         extend(buf, " more error(s)\n")
     }
-    ret str_new(buf.data, buf.len)
+    ret __str_new(buf.data, buf.len)
 }

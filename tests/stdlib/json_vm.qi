@@ -4,7 +4,7 @@ import "std/encoding/json"
 
 fun bytes1(value: i64): str {
     let buf: list[u8] = [u8(value)]
-    ret str_new(buf.data, buf.len)
+    ret str(view(buf))
 }
 
 fun parse_ok(text: str): json.Value {

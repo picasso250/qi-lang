@@ -22,7 +22,7 @@ fun emit(rows: list[list[str]]): str {
         }
     }
     extend(buf, "END\n")
-    ret str_new(buf.data, buf.len)
+    ret str(view(buf))
 }
 
 fun kind_name(e: csv.Error): str {
@@ -117,7 +117,7 @@ fun main(): void {
                 eprintln("unknown mode: " + mode)
                 exit(2)
             }
-            print(run_case(cli_args, str_new(data.data, data.len)))
+            print(run_case(cli_args, str(view(data))))
         }
         err(e) => {
             eprintln(e.message())

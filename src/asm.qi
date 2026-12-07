@@ -47,7 +47,7 @@ fun asm_die(msg: str): i64 {
     ret 0
 }
 fun asm_slice(s: str, start: i64, end: i64): str {
-    ret str_new(s.data + start, end - start)
+    ret __str_new(s.data + start, end - start)
 }
 fun asm_trim(s: str): str {
     let a = 0
@@ -79,7 +79,7 @@ fun asm_remove_spaces(s: str): str {
         }
         i = i + 1
     }
-    ret str_new(out.data, out.len)
+    ret __str_new(out.data, out.len)
 }
 fun asm_digit(c: i64): i64 {
     if c >= 48 && c <= 57 {

@@ -5,7 +5,7 @@ import "std/encoding/json"
 # escape, and the interesting cases here are exactly the non-printable bytes.
 fun bytes1(value: i64): str {
     let buf: list[u8] = [u8(value)]
-    ret str_new(buf.data, buf.len)
+    ret str(view(buf))
 }
 
 fun bytes_of(values: list[i64]): str {
@@ -13,7 +13,7 @@ fun bytes_of(values: list[i64]): str {
     for value in values {
         push(buf, u8(value))
     }
-    ret str_new(buf.data, buf.len)
+    ret str(view(buf))
 }
 
 # option[Value] is not comparable (a Value holds a map), so the tests unwrap
@@ -210,12 +210,12 @@ test "plain strings and escapes" {
 
 test "raw unicode is validated utf-8" {
     assert(must_parse("\"héllo 世界\"").as_str() == some("héllo 世界"), "raw utf-8")
-    let bad = str_new([u8(34), u8(255), u8(34)].data, 3)
+    let bad = str(view([u8(34), u8(255), u8(34)]))
     assert_error(bad, "InvalidUtf8", 1, 2)
-    let truncated = str_new([u8(34), u8(0xc3), u8(34)].data, 3)
+    let truncated = str(view([u8(34), u8(0xc3), u8(34)]))
     assert_error(truncated, "InvalidUtf8", 1, 2)
     # ED A0 80 is a surrogate encoded as UTF-8, which RFC 3629 forbids.
-    let surrogate = str_new([u8(34), u8(0xed), u8(0xa0), u8(0x80), u8(34)].data, 5)
+    let surrogate = str(view([u8(34), u8(0xed), u8(0xa0), u8(0x80), u8(34)]))
     assert_error(surrogate, "InvalidUtf8", 1, 2)
 }
 
@@ -299,9 +299,9 @@ test "empty and whitespace-only input" {
 }
 
 test "a byte order mark is rejected" {
-    let bom = str_new([u8(0xef), u8(0xbb), u8(0xbf)].data, 3)
+    let bom = str(view([u8(0xef), u8(0xbb), u8(0xbf)]))
     assert_error(bom, "ByteOrderMark", 1, 1)
-    let bom_null = str_new([u8(0xef), u8(0xbb), u8(0xbf), u8(110), u8(117), u8(108), u8(108)].data, 7)
+    let bom_null = str(view([u8(0xef), u8(0xbb), u8(0xbf), u8(110), u8(117), u8(108), u8(108)]))
     assert_error(bom_null, "ByteOrderMark", 1, 1)
 }
 
@@ -355,7 +355,7 @@ test "printing rejects a number that is not valid json" {
 }
 
 test "printing rejects a string that is not utf-8" {
-    let bad = str_new([u8(0xff)].data, 1)
+    let bad = str(view([u8(0xff)]))
     let e = print_error_of(json.Value.String(bad))
     assert(e.message() == "string value is not valid UTF-8", e.message())
     assert(e.offset() == -1, "no position")

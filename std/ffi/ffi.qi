@@ -35,4 +35,12 @@ pub fun wstr(text: str): !list[u8] {
     ret out
 }
 
+# Unsafe: copy len raw bytes from a foreign memory address into a Qi str.
+# Caller must guarantee address points to at least len readable bytes.
+pub fun read_str(address: i64, len: i64): str
+    pre len >= 0
+{
+    ret __str_new(address, len)
+}
+
 import "std/encoding/utf16"

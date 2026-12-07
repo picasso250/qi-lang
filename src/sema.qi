@@ -300,7 +300,7 @@ fun sema_check_stmt(ctx: SemaCtx, stmt: AstStmt): i64 {
         let elem = "<error>"
         if bt == "str" {
             let d = sema_err_stmt(ctx, "E0317", stmt, "cannot assign into immutable str")
-            diag_detail(d, "immutable str", stmt.op, "strings are immutable; build a new string with list[u8] and str_new")
+            diag_detail(d, "immutable str", stmt.op, "strings are immutable; build a new string with list[u8] and str(view(buf))")
             sema_check_expr(ctx, stmt.value_expr)
             ret 0
         } else if sema_is_cptr(bt) == 1 {

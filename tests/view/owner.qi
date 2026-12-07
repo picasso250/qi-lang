@@ -61,6 +61,6 @@ fun main(): void {
     }
     assert(churn > 0)
     assert(saved.len == 5 && saved[0] == u8(49) && saved[4] == u8(53))
-    assert(str_new(saved.data, saved.len) == "12345")
+    assert(str(view(saved)) == "12345")
     println("QI_OWNER_VIEW_OK")
 }

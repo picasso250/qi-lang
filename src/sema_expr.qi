@@ -49,7 +49,7 @@ fun sema_is_builtin_value(name: str): i64 {
     if is_float_builtin(name) == 1 || sema_is_int(name) == 1 || name == "list_fill" || name == "print" || name == "println" || name == "eprint" || name == "eprintln" || name == "exit" || name == "itoa" || name == "assert" || name == "push" || name == "extend" || name == "pop" || name == "truncate" || name == "str" {
         ret 1
     }
-    if name == "view" || name == "bytes" || name == "parse_i64" || name == "str_slice" || name == "str_new" || name == "__fs_exists" || name == "__fs_read_file" || name == "__fs_write_file" {
+    if name == "view" || name == "bytes" || name == "parse_i64" || name == "__str_new" || name == "__fs_exists" || name == "__fs_read_file" || name == "__fs_write_file" {
         ret 1
     }
     if name == "__net_tcp_listen" || name == "__net_tcp_connect" || name == "__net_tcp_accept" || name == "__net_tcp_local_port" || name == "__net_tcp_recv" || name == "__net_tcp_send" || name == "__net_tcp_close" {
@@ -72,7 +72,7 @@ fun sema_is_main_fn(fn: AstFunDef): i64 {
     }
     if fn.name.len >= 6 {
         let i = fn.name.len - 6
-        if str_new(fn.name.data + i, 6) == "::main" {
+        if __str_new(fn.name.data + i, 6) == "::main" {
             ret 1
         }
     }
@@ -1026,7 +1026,7 @@ fun sema_check_match(ctx: SemaCtx, expr: AstExpr, expected: str, discard: i64): 
             k = k + 1
         }
         if miss_count > 0 {
-            let mstr = str_new(missing.data, missing.len)
+            let mstr = __str_new(missing.data, missing.len)
             let d = sema_err_expr(ctx, "E0401", expr, "non-exhaustive match: missing " + mstr)
             diag_detail(d, "all variants handled", "missing: " + mstr, "add arm(s) for " + mstr)
             if kind == "enum" {

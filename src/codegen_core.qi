@@ -88,7 +88,7 @@ fun out_s(e: EmitterState, s: str): i64 {
     let i = 0
     for i < s.len {
         if s.data[i] == 10 {
-            asm_program_line(e.asm_program, str_new(e.asm_line.data, e.asm_line.len))
+            asm_program_line(e.asm_program, __str_new(e.asm_line.data, e.asm_line.len))
             e.asm_line.len = 0
         } else {
             push(e.asm_line, s.data[i])
@@ -256,7 +256,7 @@ fun align16(n: i64): i64 {
 }
 fun emit_runtime(e: EmitterState, source: u8[]): i64 {
     if e.structured == 1 {
-        out_s(e, str_new(source.data, source.len))
+        out_s(e, __str_new(source.data, source.len))
     } else {
         extend(e.out_buf, source)
     }
@@ -432,10 +432,10 @@ fun user_type(name: str): TypeInfo {
         ret type_info("slice", sema_slice_elem(name))
     }
     if name.len >= 5 && name.data[0] == 99 && name.data[1] == 112 && name.data[2] == 116 && name.data[3] == 114 && name.data[4] == 58 {
-        ret type_info("ptr", str_new(name.data + 5, name.len - 5))
+        ret type_info("ptr", __str_new(name.data + 5, name.len - 5))
     }
     if name.len >= 4 && name.data[0] == 112 && name.data[1] == 116 && name.data[2] == 114 && name.data[3] == 58 {
-        ret type_info("ptr", str_new(name.data + 4, name.len - 4))
+        ret type_info("ptr", __str_new(name.data + 4, name.len - 4))
     }
     if is_array_type_name(name) == 1 {
         ret type_array(array_elem_name(name))
@@ -1190,10 +1190,7 @@ fun expr_type(e: EmitterState, expr: AstExpr): TypeInfo {
         if expr.name == "bytes" {
             ret type_array("u8")
         }
-        if expr.name == "str_new" {
-            ret type_str()
-        }
-        if expr.name == "str_slice" {
+        if expr.name == "__str_new" {
             ret type_str()
         }
         if expr.name == "__fs_read_file" {

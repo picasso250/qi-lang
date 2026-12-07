@@ -24,7 +24,7 @@ fun hex_tag(output: list[u8]): str {
         push(digits, chars[b >> 4])
         push(digits, chars[b & 15])
     }
-    ret str_new(digits.data, digits.len)
+    ret str(view(digits))
 }
 fun main(): void {
     let args = os.args()

@@ -9,12 +9,12 @@ fun asm_tokens(line: str): list[str] {
         if c == u8(47) && i + 1 < line.len && line[i + 1] == u8(47) { break }
         if c == u8(32) || c == u8(9) || c == u8(13) || c == u8(44) || c == u8(59) {
             if word.len > 0 {
-                push(out, str_new(word.data, word.len))
+                push(out, str(view(word)))
                 word = []
             }
         } else { push(word, c) }
     }
-    if word.len > 0 { push(out, str_new(word.data, word.len)) }
+    if word.len > 0 { push(out, str(view(word))) }
     ret out
 }
 fun asm_number(s: str): i64 {

@@ -77,7 +77,7 @@ fun main(): void {
         ok(_) => panic("empty executable accepted")
         err(e) => assert(e.is(process.Error), "invalid argument error")
     }
-    match process.spawn(child_path, ["hello" + str_new([u8(0)].data, 1)]) {
+    match process.spawn(child_path, ["hello" + str(view([u8(0)]))]) {
         ok(_) => panic("NUL argument accepted")
         err(e) => assert(e.is(process.Error), "NUL error")
     }

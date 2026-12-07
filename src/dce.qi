@@ -65,7 +65,7 @@ fun dce_compact_bytes(blocks: DceBlock[], section: i64, old: u8[]): u8[] {
     for b in blocks {
         if b.section == section && b.live {
             b.new_start = out.len
-            extend(out, str_new(old.data + b.start, b.end - b.start))
+            extend(out, __str_new(old.data + b.start, b.end - b.start))
         }
     }
     ret out
