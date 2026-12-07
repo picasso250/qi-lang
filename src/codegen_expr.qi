@@ -332,6 +332,22 @@ fun emit_call_expr(e: EmitterState, expr: AstExpr): i64 {
         emit_call_inst(e, "_os_sleep_ms")
         ret 0
     }
+    if name == "__gc_collect" {
+        emit_call_inst(e, "_rt_gc_collect")
+        ret 0
+    }
+    if name == "__gc_set_auto" {
+        emit_expr(e, expr.args.data[0])
+        emit_mov(e, "rcx", "rax")
+        emit_call_inst(e, "_rt_gc_set_auto")
+        ret 0
+    }
+    if name == "__gc_stat" {
+        emit_expr(e, expr.args.data[0])
+        emit_mov(e, "rcx", "rax")
+        emit_call_inst(e, "_rt_gc_stat")
+        ret 0
+    }
     if name == "__os_stdin_read" {
         e.os_used = 1
         emit_expr(e, expr.args.data[0])

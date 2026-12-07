@@ -55,7 +55,7 @@ fun sema_is_builtin_value(name: str): i64 {
     if name == "__net_tcp_listen" || name == "__net_tcp_connect" || name == "__net_tcp_accept" || name == "__net_tcp_local_port" || name == "__net_tcp_recv" || name == "__net_tcp_send" || name == "__net_tcp_close" {
         ret 1
     }
-    if name == "__os_args" || name == "host_os" || name == "embed" || name == "os_pid" || name == "os_run" || name == "os_remove" || name == "os_is_dir" || name == "os_list_dir" || name == "__fs_list_dir_checked" || name == "syscall" || name == "__os_getenv" || name == "__os_cwd" || name == "__os_chdir" || name == "__os_mkdir" || name == "__os_sleep_ms" || name == "__os_unix_ms" || name == "__os_envp" || name == "__os_stdin_read" {
+    if name == "__os_args" || name == "host_os" || name == "embed" || name == "os_pid" || name == "os_run" || name == "os_remove" || name == "os_is_dir" || name == "os_list_dir" || name == "__fs_list_dir_checked" || name == "syscall" || name == "__os_getenv" || name == "__os_cwd" || name == "__os_chdir" || name == "__os_mkdir" || name == "__os_sleep_ms" || name == "__os_unix_ms" || name == "__os_envp" || name == "__os_stdin_read" || name == "__gc_collect" || name == "__gc_set_auto" || name == "__gc_stat" {
         ret 1
     }
     if name == "some" || name == "ok" || name == "err" || name == "none" {

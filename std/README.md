@@ -563,3 +563,30 @@ fun main(): void {
   check. It does not handle reserved names, filesystem normalization,
   case collisions, trailing Windows dots/spaces, or actual symlink targets.
   Archive paths have separate strict validation in std/archive/names.
+
+
+## `std/gc`
+
+Explicit control and counter snapshots for Qi's conservative non-moving
+mark-and-sweep collector.
+
+```qi
+import "std/gc"
+
+fun run_batch(): void {
+    let prev = gc.set_auto(false)
+    # ... allocation-heavy work ...
+    gc.collect()
+    gc.set_auto(prev)
+}
+```
+
+- `collect(): void` runs a full stop-the-world conservative mark-and-sweep cycle
+  immediately, even while automatic triggering is disabled.
+- `set_auto(enabled: bool): bool` toggles automatic threshold-triggered
+  collection during allocation and returns the previous state (single boolean
+  flag, no hidden counter; save and restore `prev` around scoped suppression).
+- `stats(): Stats` snapshots `live_bytes`, `threshold`, `collections`, and
+  `auto_enabled` before allocating the returned record.
+- `set_auto(false)` does not exempt programs from OS OOM or the 1 GiB small-slab
+  arena cap, and is not a substitute for FFI pointer lifetime discipline.

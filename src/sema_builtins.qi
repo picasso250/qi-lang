@@ -564,6 +564,39 @@ fun sema_check_builtin_call(ctx: SemaCtx, expr: AstExpr, expected: str): str {
         if name == "__os_cwd" { ret "str" }
         ret "i64"
     }
+    if name == "__gc_collect" {
+        if argc != 0 {
+            let d = sema_err_expr(ctx, "E0312", expr, "__gc_collect expects no arguments")
+            diag_detail(d, "()", itoa(argc) + " arguments", "")
+        }
+        ret "void"
+    }
+    if name == "__gc_set_auto" {
+        if argc != 1 {
+            let d = sema_err_expr(ctx, "E0312", expr, "__gc_set_auto expects one bool argument")
+            diag_detail(d, "bool", itoa(argc) + " arguments", "")
+            ret "bool"
+        }
+        let typ = sema_check_expr_expect(ctx, expr.args.data[0], "bool")
+        if sema_is_err(typ) == 0 && typ != "bool" {
+            let d = sema_err_expr(ctx, "E0312", expr.args.data[0], "__gc_set_auto argument type mismatch")
+            diag_detail(d, "bool", sema_fmt_type(typ), "")
+        }
+        ret "bool"
+    }
+    if name == "__gc_stat" {
+        if argc != 1 {
+            let d = sema_err_expr(ctx, "E0312", expr, "__gc_stat expects one i64 argument")
+            diag_detail(d, "i64", itoa(argc) + " arguments", "")
+            ret "i64"
+        }
+        let typ = sema_check_expr_expect(ctx, expr.args.data[0], "i64")
+        if sema_is_err(typ) == 0 && sema_is_int(typ) == 0 {
+            let d = sema_err_expr(ctx, "E0312", expr.args.data[0], "__gc_stat argument type mismatch")
+            diag_detail(d, "i64", sema_fmt_type(typ), "")
+        }
+        ret "i64"
+    }
     if name == "__net_tcp_listen" || name == "__net_tcp_connect" || name == "__net_tcp_accept" || name == "__net_tcp_local_port" || name == "__net_tcp_recv" || name == "__net_tcp_send" || name == "__net_tcp_close" {
         let expected_count = 1
         if name == "__net_tcp_listen" || name == "__net_tcp_connect" || name == "__net_tcp_recv" || name == "__net_tcp_send" {
