@@ -2,7 +2,7 @@
 # os_run executable primitive with a short, carefully shell-quoted helper.
 # The script is temporary; Git itself handles repository transport.
 fun git_quote_sh(s: str): str {
-    var output = "'"
+    let output = "'"
     for i in 0..s.len {
         let c = i64(s.data[i])
         if c == 0 { ret "" }
@@ -15,16 +15,16 @@ fun git_quote_sh(s: str): str {
     ret output + "'"
 }
 fun git_native(arguments: list[str]): i64 {
-    var exe = "/usr/bin/git"
+    let exe = "/usr/bin/git"
     if file_exists(exe) == 0 { exe = "/bin/git" }
     if file_exists(exe) == 0 { ret -1 }
     let random = list_fill(8, u8(0))
     if syscall(318, random.data, 8, 0) != 8 { ret -1 } # getrandom
-    var suffix = ""
+    let suffix = ""
     for b in random { suffix = suffix + itoa(i64(b)) + "_" }
     let file = ".qi_git_" + itoa(os_pid()) + "_" + suffix + ".sh"
     if file_exists(file) == 1 { ret -1 }
-    var script = "#!/bin/sh\nexec " + git_quote_sh(exe)
+    let script = "#!/bin/sh\nexec " + git_quote_sh(exe)
     for arg in arguments {
         let q = git_quote_sh(arg)
         if q.len == 0 { ret -1 }

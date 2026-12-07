@@ -53,7 +53,7 @@ fun check_name(name: str, flags: i64): !void {
     ret
 }
 fun extra(data: view[u8]): !void {
-    var p = 0
+    let p = 0
     for p < data.len {
         if data.len - p < 4 { err Error.InvalidArchive }
         let kind = read_u16(data, p)?
@@ -78,15 +78,15 @@ type Record {
 }
 fun check_flags(flags: i64, method: i64): !void {
     if method != 0 && method != 8 { err Error.Unsupported }
-    var allowed = 2056
+    let allowed = 2056
     if method == 8 { allowed |= 6 }
     if (flags & ~allowed) != 0 { err Error.Unsupported }
     ret
 }
 fun end_record(data: view[u8]): !i64 {
     if data.len < 22 { err Error.InvalidArchive }
-    var p = data.len - 22
-    var lo = p - 65535
+    let p = data.len - 22
+    let lo = p - 65535
     if lo < 0 { lo = 0 }
     for p >= lo {
         if data[p] == 80 && data[p + 1] == 75 && data[p + 2] == 5 && data[p + 3] == 6 {
@@ -146,8 +146,8 @@ pub fun unpack(data: view[u8], max_output: i64, max_entries: i64): !list[Entry] 
     if count == 65535 || cd_size == 4294967295 || cd == 4294967295 { err Error.Unsupported }
     if count > max_entries { err Error.LimitExceeded }
     if cd > end || cd_size != end - cd || count > cd_size / 46 { err Error.InvalidArchive }
-    var p = cd
-    var total = 0
+    let p = cd
+    let total = 0
     let names: map[str, bool] = {}
     let records: list[Record] = []
     for i in 0..count {
@@ -192,7 +192,7 @@ pub fun unpack(data: view[u8], max_output: i64, max_entries: i64): !list[Entry] 
     let physical: list[Record] = []
     extend(physical, records)
     sort.by[Record](physical, fun(a: Record, b: Record): bool { ret a.offset < b.offset })
-    var next = 0
+    let next = 0
     for r in physical {
         if r.offset != next { err Error.InvalidArchive }
         next = r.end
@@ -201,7 +201,7 @@ pub fun unpack(data: view[u8], max_output: i64, max_entries: i64): !list[Entry] 
     let entries: list[Entry] = []
     for r in records {
         let payload = data[r.start..r.start + r.packed]
-        var decoded: list[u8] = []
+        let decoded: list[u8] = []
         if r.method == 0 { extend(decoded, payload) }
         else { decoded = flate.decompress(payload, r.size)? }
         if decoded.len != r.size { err Error.SizeMismatch }
@@ -223,8 +223,8 @@ pub fun pack(entries: view[Entry]): !list[u8] {
         names[e.name] = true
         if e.name.ends_with("/") && e.data.len != 0 { err Error.InvalidName }
         if e.data.len >= 4294967295 || out.len >= 4294967295 { err Error.Unsupported }
-        var method = 0
-        var payload = e.data
+        let method = 0
+        let payload = e.data
         if e.data.len > 0 {
             let compressed = flate.compress(view(e.data))
             if compressed.len < e.data.len {
@@ -263,7 +263,7 @@ pub fun pack(entries: view[Entry]): !list[u8] {
         a16(central, 0)
         a16(central, 0)
         a16(central, 0)
-        var attr = 0
+        let attr = 0
         if e.name.ends_with("/") { attr = 16 }
         a32(central, attr)
         a32(central, offset)

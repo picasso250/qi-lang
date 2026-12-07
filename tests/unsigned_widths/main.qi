@@ -25,8 +25,8 @@ fun main(): void {
     assert(sizeof(u32) == 4 && alignof(u32) == 4)
     assert(sizeof(Packet) == 16 && alignof(Packet) == 8)
     assert(offsetof(Packet, word) == 2 && offsetof(Packet, wide) == 4 && offsetof(Packet, count) == 8)
-    var a: u16 = 65535
-    var b: u32 = 4294967295
+    let a: u16 = 65535
+    let b: u32 = 4294967295
     assert(a == 65535 && b == 4294967295)
     assert(a + 1 == 65536 && b + 1 == 4294967296)
     assert(a - 65536 == -1 && b >> 31 == 1)
@@ -95,7 +95,7 @@ fun main(): void {
     assert((pop(words) ?? 0) == 1 && (pop(wide) ?? 0) == 1)
     truncate(words, 3)
     truncate(wide, 3)
-    var sum = 0
+    let sum = 0
     for n in words { sum += n }
     assert(sum == 0x1234 + 1 + 0xabcd)
     sum = 0

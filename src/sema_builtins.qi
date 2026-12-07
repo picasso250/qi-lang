@@ -47,7 +47,7 @@ fun sema_fold_const(ctx: SemaCtx, e: AstExpr): bool {
             ret true }
         }
         if r.kind == "Float" && e.op == "-" {
-            var mask = -9223372036854775808
+            let mask = -9223372036854775808
             if r.resolved_type == "f32" { mask = 2147483648 }
             e.kind = "Float"
             e.type_name = itoa(asm_number(r.type_name) ^ mask)
@@ -150,7 +150,7 @@ fun sema_eval_global(ctx: SemaCtx, g: AstGlobalLet): str {
     ctx.current_file = g.decl.file
     ctx.current_pkg = g.pkg
     let e = g.decl.value_expr
-    var typ = "<error>"
+    let typ = "<error>"
     if g.decl.has_init == 0 || !sema_const_shape(e) {
         sema_err_stmt(ctx, "E0320", g.decl, "global let requires a compile-time scalar or string initializer")
     } else {
@@ -244,7 +244,7 @@ fun sema_check_builtin_call(ctx: SemaCtx, expr: AstExpr, expected: str): str {
                     sema_err_expr(ctx, "E0312", expr, "ptr callback return must be an integer or void (Win64 integer ABI)")
                     ret "<error>"
                 }
-                var i = 0
+                let i = 0
                 for i < fn.params.len {
                     let typ = fn.params.data[i].type_name
                     if sema_native_callback_param(ctx.program, typ) == 0 {
@@ -282,7 +282,7 @@ fun sema_check_builtin_call(ctx: SemaCtx, expr: AstExpr, expected: str): str {
             ret "<error>"
         }
         let arg = expr.args.data[0]
-        var t = ""
+        let t = ""
         if sema_is_slice(expected) == 1 && (arg.kind == "EmptyList" || arg.kind == "ListLit") {
             t = sema_check_expr_expect(ctx, arg, sema_list_type(sema_slice_elem(expected)))
         } else {
@@ -296,8 +296,8 @@ fun sema_check_builtin_call(ctx: SemaCtx, expr: AstExpr, expected: str): str {
         ret "<error>"
     }
     if is_float_text_builtin(name) == 1 {
-        var src = "str"
-        var dst = "str"
+        let src = "str"
+        let dst = "str"
         if name == "parse_f32" {
             dst = "option[f32]"
         } else if name == "parse_f64" {
@@ -321,8 +321,8 @@ fun sema_check_builtin_call(ctx: SemaCtx, expr: AstExpr, expected: str): str {
         ret dst
     }
     if is_float_bits_builtin(name) == 1 {
-        var src = "i64"
-        var dst = "i64"
+        let src = "i64"
+        let dst = "i64"
         if name == "f32_bits" {
             src = "f32"
         } else if name == "f64_bits" {
@@ -349,7 +349,7 @@ fun sema_check_builtin_call(ctx: SemaCtx, expr: AstExpr, expected: str): str {
             diag_detail(d, "one numeric argument", itoa(argc) + " args", "")
             ret "<error>"
         }
-        var context = ""
+        let context = ""
         if is_float_type(name) == 1 {
             context = name
         }
@@ -373,7 +373,7 @@ fun sema_check_builtin_call(ctx: SemaCtx, expr: AstExpr, expected: str): str {
             diag_detail(d, "some(value)", itoa(argc) + " args", "")
             ret "<error>"
         }
-        var inner_exp = ""
+        let inner_exp = ""
         if sema_is_option(expected) == 1 {
             inner_exp = sema_option_inner(expected)
         }
@@ -399,7 +399,7 @@ fun sema_check_builtin_call(ctx: SemaCtx, expr: AstExpr, expected: str): str {
     }
     if name == "ok" {
         if sema_is_err(expected) == 1 {
-            var i = 0
+            let i = 0
             for i < argc {
                 sema_check_expr(ctx, expr.args.data[i])
                 i = i + 1
@@ -407,7 +407,7 @@ fun sema_check_builtin_call(ctx: SemaCtx, expr: AstExpr, expected: str): str {
             ret "<error>"
         }
         if sema_is_result(expected) == 0 {
-            var i = 0
+            let i = 0
             for i < argc {
                 sema_check_expr(ctx, expr.args.data[i])
                 i = i + 1
@@ -442,7 +442,7 @@ fun sema_check_builtin_call(ctx: SemaCtx, expr: AstExpr, expected: str): str {
     }
     if name == "err" {
         if sema_is_err(expected) == 1 {
-            var i = 0
+            let i = 0
             for i < argc {
                 sema_check_expr(ctx, expr.args.data[i])
                 i = i + 1
@@ -450,7 +450,7 @@ fun sema_check_builtin_call(ctx: SemaCtx, expr: AstExpr, expected: str): str {
             ret "<error>"
         }
         if sema_is_result(expected) == 0 {
-            var i = 0
+            let i = 0
             for i < argc {
                 sema_check_expr(ctx, expr.args.data[i])
                 i = i + 1
@@ -486,7 +486,7 @@ fun sema_check_builtin_call(ctx: SemaCtx, expr: AstExpr, expected: str): str {
             let d = sema_err_expr(ctx, "E0312", expr.args.data[0], "list_fill count must be an integer")
             diag_detail(d, "i64", sema_fmt_type(ct), "")
         }
-        var elem_exp = ""
+        let elem_exp = ""
         if sema_is_array(expected) == 1 {
             elem_exp = sema_array_elem(expected)
         }
@@ -604,7 +604,7 @@ fun sema_check_builtin_call(ctx: SemaCtx, expr: AstExpr, expected: str): str {
         ret "str"
     }
     if name == "bytes" || name == "parse_i64" {
-        var rt = "u8[]"
+        let rt = "u8[]"
         if name == "parse_i64" {
             rt = "option[i64]"
         }
@@ -754,10 +754,10 @@ fun sema_check_builtin_call(ctx: SemaCtx, expr: AstExpr, expected: str): str {
             let d = sema_err_expr(ctx, "E0312", expr, name + " expects 1 argument")
             diag_detail(d, "1 argument", itoa(argc) + " arguments", "")
         }
-        var wanted = "str"
+        let wanted = "str"
         if name == "__os_sleep_ms" { wanted = "i64" }
         if name == "__os_stdin_read" { wanted = "u8[]" }
-        var i = 0
+        let i = 0
         for i < argc {
             let found = sema_check_expr(ctx, expr.args.data[i])
             if i == 0 && sema_is_err(found) == 0 && found != wanted {
@@ -818,7 +818,7 @@ fun sema_check_builtin_call(ctx: SemaCtx, expr: AstExpr, expected: str): str {
         ret "i64"
     }
     if name == "__net_tcp_listen" || name == "__net_tcp_connect" || name == "__net_tcp_accept" || name == "__net_tcp_local_port" || name == "__net_tcp_recv" || name == "__net_tcp_send" || name == "__net_tcp_close" {
-        var expected_count = 1
+        let expected_count = 1
         if name == "__net_tcp_listen" || name == "__net_tcp_connect" || name == "__net_tcp_recv" || name == "__net_tcp_send" {
             expected_count = 2
         }
@@ -826,10 +826,10 @@ fun sema_check_builtin_call(ctx: SemaCtx, expr: AstExpr, expected: str): str {
             let d = sema_err_expr(ctx, "E0312", expr, name + " expects " + itoa(expected_count) + " arguments")
             diag_detail(d, itoa(expected_count) + " arguments", itoa(argc) + " arguments", "")
         }
-        var i = 0
+        let i = 0
         for i < argc {
             let typ = sema_check_expr(ctx, expr.args.data[i])
-            var wanted = "i64"
+            let wanted = "i64"
             if i == 1 && name == "__net_tcp_recv" {
                 wanted = "u8[]"
             }
@@ -848,14 +848,14 @@ fun sema_check_builtin_call(ctx: SemaCtx, expr: AstExpr, expected: str): str {
         if argc < 1 || argc > 7 {
             let d = sema_err_expr(ctx, "E0312", expr, "syscall expects 1 to 7 arguments (nr [, a1..a6]), got " + itoa(argc))
             diag_detail(d, "1..7 args", itoa(argc) + " args", "")
-            var i = 0
+            let i = 0
             for i < argc {
                 sema_check_expr(ctx, expr.args.data[i])
                 i = i + 1
             }
             ret "i64"
         }
-        var i = 0
+        let i = 0
         for i < argc {
             let arg_t = sema_check_expr(ctx, expr.args.data[i])
             if sema_is_err(arg_t) == 0 {
@@ -878,7 +878,7 @@ fun sema_check_builtin_call(ctx: SemaCtx, expr: AstExpr, expected: str): str {
             ret "void"
         }
         let t0 = sema_check_expr(ctx, expr.args.data[0])
-        var elem_exp = ""
+        let elem_exp = ""
         if sema_is_array(t0) == 1 {
             elem_exp = sema_array_elem(t0)
         }
@@ -897,7 +897,7 @@ fun sema_check_builtin_call(ctx: SemaCtx, expr: AstExpr, expected: str): str {
         ret "void"
     }
     if name == "pop" || name == "truncate" {
-        var n = 1
+        let n = 1
         if name == "truncate" { n = 2 }
         if argc != n {
             sema_err_expr(ctx, "E0312", expr, name + " has wrong argument count")
@@ -927,7 +927,7 @@ fun sema_check_builtin_call(ctx: SemaCtx, expr: AstExpr, expected: str): str {
         }
         let t0 = sema_check_expr(ctx, expr.args.data[0])
         let arg1 = expr.args.data[1]
-        var t1 = ""
+        let t1 = ""
         if sema_is_array(t0) == 1 {
             if arg1.kind == "EmptyList" || arg1.kind == "ListLit" {
                 t1 = sema_check_expr_expect(ctx, arg1, t0)
@@ -941,7 +941,7 @@ fun sema_check_builtin_call(ctx: SemaCtx, expr: AstExpr, expected: str): str {
         }
         if sema_is_err(t0) == 1 || sema_is_err(t1) == 1 { ret "void" }
         let elem = sema_array_elem(t0)
-        var valid = false
+        let valid = false
         if sema_is_array(t0) == 1 {
             if sema_is_array(t1) == 1 { valid = elem == sema_array_elem(t1) }
             if sema_is_slice(t1) == 1 { valid = elem == sema_slice_elem(t1) }
@@ -957,7 +957,7 @@ fun sema_check_builtin_call(ctx: SemaCtx, expr: AstExpr, expected: str): str {
         if argc != 1 {
             let d = sema_err_expr(ctx, "E0312", expr, "panic expects 1 argument, got " + itoa(argc))
             diag_detail(d, "(str)", itoa(argc) + " args", "")
-            var i = 0
+            let i = 0
             for i < argc {
                 sema_check_expr(ctx, expr.args.data[i])
                 i = i + 1

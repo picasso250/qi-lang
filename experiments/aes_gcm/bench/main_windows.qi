@@ -40,7 +40,7 @@ fun main(): void {
     let t1 = list_fill(1, 0)
     assert(QueryPerformanceFrequency(frequency.data) != 0, "frequency")
     assert(QueryPerformanceCounter(t0.data) != 0, "counter start")
-    var result: list[u8] = []
+    let result: list[u8] = []
     for i in 0..reps { result = core.seal(g, nonce, aad, data) }
     assert(QueryPerformanceCounter(t1.data) != 0, "counter end")
     let ns = (t1[0] - t0[0]) * 1000000000 / frequency[0]

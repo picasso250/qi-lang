@@ -427,7 +427,7 @@ fun is_integer_text(text: str): bool {
     if n == 0 {
         ret false
     }
-    var i = 0
+    let i = 0
     if text[0] == 45 {
         i = 1
         if n == 1 {
@@ -469,8 +469,8 @@ type Cursor {
 # three-byte character still occupies one column. A malformed sequence counts
 # as one column per byte.
 fun (c: Cursor) column_at(target: i64): i64 {
-    var col = 1
-    var i = c.line_start
+    let col = 1
+    let i = c.line_start
     for i < target {
         let n = utf8_len(c.text, i)
         if n == 0 {
@@ -564,8 +564,8 @@ fun raise_int(e: Error): !i64 {
 
 # Parses the base-16 value of the four bytes after `\u`, advancing past them.
 fun (c: Cursor) hex4(): !i64 {
-    var value = 0
-    var k = 0
+    let value = 0
+    let k = 0
     for k < 4 {
         if c.pos >= c.text.len {
             ret raise_int(err_unicode(c))
@@ -755,7 +755,7 @@ fun (c: Cursor) number(): !str {
     }
     if c.pos < c.text.len && c.text[c.pos] == 46 {
         c.pos += 1
-        var digits = 0
+        let digits = 0
         for c.pos < c.text.len {
             if !is_digit(c.text[c.pos]) {
                 break
@@ -772,7 +772,7 @@ fun (c: Cursor) number(): !str {
         if c.pos < c.text.len && (c.text[c.pos] == 43 || c.text[c.pos] == 45) {
             c.pos += 1
         }
-        var digits = 0
+        let digits = 0
         for c.pos < c.text.len {
             if !is_digit(c.text[c.pos]) {
                 break
@@ -793,7 +793,7 @@ fun (c: Cursor) literal(word: str, v: Value): !Value {
     if c.pos + n > c.text.len {
         ret raise_value(err_literal(c, start))
     }
-    var k = 0
+    let k = 0
     for k < n {
         if c.text[c.pos + k] != word[k] {
             ret raise_value(err_literal(c, start))
@@ -951,10 +951,10 @@ pub fun parse(text: str): !Value {
 # same bytes, on every platform and every run.
 fun sorted_keys(fields: map[str, Value]): list[str] {
     let keys = fields.keys()
-    var i = 1
+    let i = 1
     for i < keys.len {
         let key = keys[i]
-        var j = i - 1
+        let j = i - 1
         for j >= 0 {
             if key < keys[j] {
                 keys[j + 1] = keys[j]
@@ -974,7 +974,7 @@ fun sorted_keys(fields: map[str, Value]): list[str] {
 # and the output is valid JSON (RFC 8259 section 8.2 allows raw UTF-8).
 fun write_string(out: list[u8], s: str): !void {
     push(out, u8(34))
-    var i = 0
+    let i = 0
     for i < s.len {
         let b = s[i]
         if b == 34 {

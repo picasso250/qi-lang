@@ -98,7 +98,7 @@ fun run(path: str): !void {
 }
 
 fun main(): void {
-    var dir = "build"
+    let dir = "build"
     if !fs.is_dir(dir) { dir = "/" }
     match fs.open(dir, fs.Mode.Read) {
         ok(_) => panic("directory accepted")

@@ -437,7 +437,6 @@ Map read/write uses only `m[k]: option[V]` and `m[k] = v`. Builtin map get/set a
 
 2026-12-07: reserve `err` (20 active keywords). Failure statement `err value`, legacy constructor `err(value)`, and match patterns keep their existing semantics; user identifiers named err must be renamed.
 
-2026-12-07: reserve `var` (21 active keywords). Local `let` bindings cannot be rebound (including compound assignments); `var` allows rebinding. Neither changes the mutability of referenced objects. Existing implicit parameter/receiver/loop/match bindings and zero-initialization behavior are unchanged; captures remain read-only snapshots. `qi lint` reports W0318 for a var with no rebinding. E0318 locates an illegal reassignment and its original declaration.
 
 ### Package-scope let
 

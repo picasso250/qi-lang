@@ -13,7 +13,7 @@ fun sema_assign_rhs(ctx: SemaCtx, stmt: AstStmt, typ: str): str {
             diag_detail(d, "i64 | u8 | u16 | u32", sema_fmt_type(rhs), "")
             ret "<error>"
         }
-        var allowed = 0
+        let allowed = 0
         if typ == "i64" {
             allowed = 1
         } else if is_float_type(typ) == 1 {
@@ -28,7 +28,7 @@ fun sema_assign_rhs(ctx: SemaCtx, stmt: AstStmt, typ: str): str {
             let hint = ""
             # The expected list must name what THIS operator accepts; a single
             # hard-coded sentence told 'f64 &= 1.0' that f64 was expected.
-            var expected = "i64, u8, u16, u32"
+            let expected = "i64, u8, u16, u32"
             if stmt.op == "+=" || stmt.op == "-=" || stmt.op == "*=" || stmt.op == "/=" {
                 expected = "i64, u8, u16, u32, f32, f64"
             }
@@ -52,7 +52,7 @@ fun expr_has_break(expr: AstExpr): i64 {
     if expr_has_break(expr_object(expr)) == 1 || expr_has_break(expr_base(expr)) == 1 || expr_has_break(expr_index(expr)) == 1 {
         ret 1
     }
-    var i = 0
+    let i = 0
     for i < expr.args.len {
         if expr_has_break(expr.args.data[i]) == 1 {
             ret 1
@@ -111,7 +111,7 @@ fun block_has_break(block: AstBlock): i64 {
     if block.present == 0 {
         ret 0
     }
-    var i = 0
+    let i = 0
     for i < block.stmts.len {
         if stmt_has_break(block.stmts.data[i]) == 1 {
             ret 1
@@ -157,7 +157,7 @@ fun sema_check_stmt(ctx: SemaCtx, stmt: AstStmt): i64 {
         ret 0
     }
     if stmt.kind == "Let" {
-        var ann_t = sema_resolve_type(ctx.program, ctx.current_file, stmt.type_name)
+        let ann_t = sema_resolve_type(ctx.program, ctx.current_file, stmt.type_name)
         if ann_t.len > 0 && sema_type_exists(ctx.program, ann_t, 0) == 0 {
             let d = sema_err_stmt(ctx, "E0203", stmt, "unknown type '" + stmt.type_name + "' in let declaration")
             diag_detail(d, "known type", stmt.type_name, "")
@@ -177,7 +177,7 @@ fun sema_check_stmt(ctx: SemaCtx, stmt: AstStmt): i64 {
                 }
             }
         }
-        var init_t = "i64"
+        let init_t = "i64"
         if ann_t.len > 0 {
             init_t = ann_t
         }
@@ -206,11 +206,6 @@ fun sema_check_stmt(ctx: SemaCtx, stmt: AstStmt): i64 {
             diag_detail(d, "unique variable name", stmt.name, "rename the variable or assign without 'let'")
         } else {
             stmt.binding_id = sema_add_local(ctx, stmt.name, init_t)
-            let loc = ctx.locals[ctx.locals.len - 1]
-            loc.decl_kind = stmt.op
-            loc.decl_file = stmt.file
-            loc.decl_line = stmt.line
-            loc.decl_col = stmt.col
         }
         ret 0
     }
@@ -236,12 +231,6 @@ fun sema_check_stmt(ctx: SemaCtx, stmt: AstStmt): i64 {
             diag_detail(d, "read-only capture", "assignment", "capture is a snapshot; bind a new local with 'let'")
             sema_check_expr(ctx, stmt.value_expr)
             ret 0
-        }
-        loc.writes += 1
-        if loc.decl_kind == "let" {
-            let d = sema_err_stmt(ctx, "E0318", stmt, "cannot rebind let '" + stmt.name + "'")
-            diag_detail(d, "var binding", "let binding", "change its declaration to 'var' to allow reassignment")
-            diag_def(d, loc.decl_file + ":" + itoa(loc.decl_line) + ":" + itoa(loc.decl_col))
         }
         let target_t = loc.typ
         let vt = sema_assign_rhs(ctx, stmt, target_t)
@@ -308,7 +297,7 @@ fun sema_check_stmt(ctx: SemaCtx, stmt: AstStmt): i64 {
             let d = sema_err_expr(ctx, "E0310", stmt.index, "subscript index must be an integer")
             diag_detail(d, "i64", sema_fmt_type(it), "")
         }
-        var elem = "<error>"
+        let elem = "<error>"
         if bt == "str" {
             let d = sema_err_stmt(ctx, "E0317", stmt, "cannot assign into immutable str")
             diag_detail(d, "immutable str", stmt.op, "strings are immutable; build a new string with list[u8] and str_new")
@@ -346,7 +335,7 @@ fun sema_check_stmt(ctx: SemaCtx, stmt: AstStmt): i64 {
             diag_detail(d, "bool", sema_fmt_type(ct), "use an explicit comparison such as 'x != 0'")
         }
         let then_ret = sema_check_block(ctx, stmt.then_block)
-        var else_ret = 0
+        let else_ret = 0
         if stmt.else_block.present == 1 {
             else_ret = sema_check_block(ctx, stmt.else_block)
         }
@@ -393,8 +382,8 @@ fun sema_check_stmt(ctx: SemaCtx, stmt: AstStmt): i64 {
     }
     if stmt.kind == "ForMap" {
         let ct = sema_check_expr(ctx, stmt.expr)
-        var kt = "<error>"
-        var vt = "<error>"
+        let kt = "<error>"
+        let vt = "<error>"
         if sema_is_err(ct) == 0 {
             if sema_is_map(ct) == 1 {
                 kt = sema_map_key(ct)
@@ -423,7 +412,7 @@ fun sema_check_stmt(ctx: SemaCtx, stmt: AstStmt): i64 {
     }
     if stmt.kind == "ForIn" {
         let ct = sema_check_expr(ctx, stmt.expr)
-        var elem_t = "<error>"
+        let elem_t = "<error>"
         if sema_is_err(ct) == 0 {
             if sema_is_array(ct) == 1 {
                 elem_t = sema_array_elem(ct)
@@ -527,8 +516,8 @@ fun sema_check_block(ctx: SemaCtx, block: AstBlock): i64 {
     }
     let mark = ctx.locals.len
     ctx.depth = ctx.depth + 1
-    var always_returns = 0
-    var i = 0
+    let always_returns = 0
+    let i = 0
     for i < block.stmts.len {
         let stmt = block.stmts.data[i]
         let r = sema_check_stmt(ctx, stmt)
@@ -537,30 +526,18 @@ fun sema_check_block(ctx: SemaCtx, block: AstBlock): i64 {
         }
         i = i + 1
     }
-    if ctx.warn_unused_var == 1 {
-        for j in mark..ctx.locals.len {
-            let loc = ctx.locals[j]
-            if loc.decl_kind == "var" && loc.writes == 0 {
-                let d = diag_new("W0318", loc.decl_file, loc.decl_line, loc.decl_col)
-                d.severity = "warning"
-                diag_msg(d, loc.decl_col + loc.name.len - 1, "var '" + loc.name + "' is never rebound")
-                diag_detail(d, "let", "var", "use 'let' to make the binding immutable")
-                diag_push(ctx.bag, d)
-            }
-        }
-    }
     ctx.depth = ctx.depth - 1
     ctx.locals.len = mark
     ret always_returns
 }
 fun sema_check_struct_decls(ctx: SemaCtx): i64 {
-    var i = 0
+    let i = 0
     for i < ctx.program.structs.len {
         let s = ctx.program.structs.data[i]
-        var j = 0
+        let j = 0
         for j < s.fields.len {
             let f = s.fields.data[j]
-            var k = 0
+            let k = 0
             for k < j {
                 if s.fields.data[k].name == f.name {
                     let d = sema_err_at(ctx, "E0202", f.file, f.line)
@@ -597,7 +574,7 @@ fun sema_check_struct_decls(ctx: SemaCtx): i64 {
     ret 0
 }
 fun sema_check_enum_decls(ctx: SemaCtx): i64 {
-    var i = 0
+    let i = 0
     for i < ctx.program.enums.len {
         let en = ctx.program.enums.data[i]
         if sema_find_struct(ctx.program, en.name) >= 0 {
@@ -605,10 +582,10 @@ fun sema_check_enum_decls(ctx: SemaCtx): i64 {
             d.col = en.col
             diag_msg(d, en.end_col, "enum '" + en.name + "' conflicts with struct of the same name")
         }
-        var j = 0
+        let j = 0
         for j < en.variants.len {
             let v = en.variants.data[j]
-            var k = 0
+            let k = 0
             for k < j {
                 if en.variants.data[k].name == v.name {
                     let d = sema_err_at(ctx, "E0202", v.file, v.line)
@@ -640,10 +617,10 @@ fun sema_check_enum_decls(ctx: SemaCtx): i64 {
                     }
                 }
             } else if v.kind == "Struct" {
-                var fi = 0
+                let fi = 0
                 for fi < v.fields.len {
                     let f = v.fields.data[fi]
-                    var fk = 0
+                    let fk = 0
                     for fk < fi {
                         if v.fields.data[fk].name == f.name {
                             let d = sema_err_at(ctx, "E0202", f.file, f.line)
@@ -683,7 +660,7 @@ fun sema_check_enum_decls(ctx: SemaCtx): i64 {
     ret 0
 }
 fun sema_check_contracts(ctx: SemaCtx, fn: AstFunDef): i64 {
-    var i = 0
+    let i = 0
     for i < fn.pre_exprs.len {
         let t = sema_check_expr_expect(ctx, fn.pre_exprs.data[i], "bool")
         if sema_is_err(t) == 0 && t != "bool" {
@@ -693,7 +670,7 @@ fun sema_check_contracts(ctx: SemaCtx, fn: AstFunDef): i64 {
         }
         i = i + 1
     }
-    var added = 0
+    let added = 0
     if fn.post_exprs.len > 0 && fn.type_name != "void" && sema_is_err(fn.type_name) == 0 && sema_type_exists(ctx.program, fn.type_name, 1) == 1 && sema_has_local_in_depth(ctx, "result", 0) == 0 {
         fn.result_binding_id = sema_add_local(ctx, "result", fn.type_name)
         added = 1
@@ -714,7 +691,7 @@ fun sema_check_contracts(ctx: SemaCtx, fn: AstFunDef): i64 {
     ret 0
 }
 fun sema_check_func_decls_and_bodies(ctx: SemaCtx): i64 {
-    var i = 0
+    let i = 0
     for i < ctx.program.funcs.len {
         let fn = ctx.program.funcs.data[i]
         if sema_type_exists(ctx.program, fn.type_name, 1) == 0 {
@@ -761,7 +738,7 @@ fun sema_check_func_decls_and_bodies(ctx: SemaCtx): i64 {
             } else {
                 if sidx >= 0 {
                     let st = ctx.program.structs.data[sidx]
-                    var fi = 0
+                    let fi = 0
                     for fi < st.fields.len {
                         if st.fields.data[fi].name == fn.name {
                             let d = sema_err_at(ctx, "E0201", fn.file, fn.line)
@@ -774,7 +751,7 @@ fun sema_check_func_decls_and_bodies(ctx: SemaCtx): i64 {
                 fn.recv_binding_id = sema_add_local(ctx, fn.recv_name, fn.recv_type)
             }
         }
-        var j = 0
+        let j = 0
         for j < fn.params.len {
             let p = fn.params.data[j]
             if sema_has_local_in_depth(ctx, p.name, 0) == 1 {
@@ -823,10 +800,10 @@ fun sema_check_func_decls_and_bodies(ctx: SemaCtx): i64 {
     ret 0
 }
 fun sema_check_tests(ctx: SemaCtx): i64 {
-    var i = 0
+    let i = 0
     for i < ctx.program.tests.len {
         let t = ctx.program.tests.data[i]
-        var k = 0
+        let k = 0
         for k < i {
             if ctx.program.tests.data[k].name == t.name {
                 let d = sema_err_at(ctx, "E0201", t.file, t.line)
@@ -852,7 +829,7 @@ fun sema_check_tests(ctx: SemaCtx): i64 {
     }
     ret 0
 }
-fun sema_new_context(program: AstProgram, bag: DiagBag, warn_unused_var: i64): SemaCtx {
+fun sema_new_context(program: AstProgram, bag: DiagBag): SemaCtx {
     ret SemaCtx {
         program: program,
         bag: bag,
@@ -869,13 +846,12 @@ fun sema_new_context(program: AstProgram, bag: DiagBag, warn_unused_var: i64): S
         in_test: 0,
         loop_depth: 0,
         cap_frames: [],
-        warn_unused_var: warn_unused_var,
     }
 }
-fun sema_check_program(program: AstProgram, bag: DiagBag, require_main: i64, warn_unused_var: i64): i64 {
+fun sema_check_program(program: AstProgram, bag: DiagBag, require_main: i64): i64 {
     mono_expand_program(program, bag)
     sema_resolve_all_decl_types(program)
-    let ctx = sema_new_context(program, bag, warn_unused_var)
+    let ctx = sema_new_context(program, bag)
     if require_main == 1 && sema_find_func(program, "main") < 0 {
         let d = diag_new("E0204", "", 1, 1)
         diag_msg(d, 1, "program has no 'main' function")

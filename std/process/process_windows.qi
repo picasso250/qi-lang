@@ -8,13 +8,13 @@ extern "kernel32.dll" fun CloseHandle(handle: i64): i64
 extern "kernel32.dll" fun GetLastError(): i64
 
 fun get_u64(buf: list[u8], at: i64): i64 {
-    var value = 0
+    let value = 0
     for i in 0..8 { value = value | (i64(buf[at + i]) << (8 * i)) }
     ret value
 }
 
 fun get_u32(buf: list[u8], at: i64): i64 {
-    var value = 0
+    let value = 0
     for i in 0..4 { value = value | (i64(buf[at + i]) << (8 * i)) }
     ret value
 }
@@ -33,7 +33,7 @@ fun utf16(s: str): !list[u8] {
 # This does not promise arbitrary applications parse the command line identically.
 fun quoted(s: str): str {
     let out: list[u8] = [u8(34)]
-    var slashes = 0
+    let slashes = 0
     for c in bytes(s) {
         if c == u8(92) {
             slashes += 1
@@ -55,7 +55,7 @@ fun quoted(s: str): str {
 }
 
 fun platform_spawn(executable: str, args: list[str]): !i64 {
-    var command = quoted(executable)
+    let command = quoted(executable)
     for arg in args { command += " " + quoted(arg) }
     let app = utf16(executable)?
     let line = utf16(command)?

@@ -7,7 +7,7 @@ fun choose(path: str, first: bool): !i64 {
 }
 
 fun main(): void {
-    var path = "build/m9-2-import.tmp"
+    let path = "build/m9-2-import.tmp"
     if host_os() == "linux" && !filesystem.exists("tests/m9_2/cross_pkg.qi") {
         path = "/m9-2-import.tmp"
     }

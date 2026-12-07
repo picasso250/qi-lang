@@ -197,7 +197,7 @@ test "bool match and block match arms" {
     }
     assert(label == "yes", "bool match")
 
-    var hit = 0
+    let hit = 0
     match Expr.Int(9) {
         Expr.Int(v) => {
             hit = v + 1

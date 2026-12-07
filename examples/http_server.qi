@@ -31,8 +31,8 @@ fun route(request: http.Request): http.Response {
 
 fun main(): void {
     let args = os.args()
-    var port = 8080
-    var count = 0
+    let port = 8080
+    let count = 0
     if args.len >= 2 { port = parse_i64(args[1]) ?? panic("invalid port") }
     if args.len >= 3 { count = parse_i64(args[2]) ?? panic("invalid request count") }
     if count < 0 { panic("negative request count") }

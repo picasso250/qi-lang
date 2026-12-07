@@ -37,10 +37,10 @@ fun zeros(data: view[u8]): bool {
 # Base-256 (GNU binary numeric extension) is deliberately not supported.
 fun number(data: view[u8]): !i64 {
     if (data[0] & 128) != 0 { err Error.Unsupported }
-    var pos = 0
+    let pos = 0
     for pos < data.len && data[pos] == 32 { pos += 1 }
     let start = pos
-    var n = 0
+    let n = 0
     for pos < data.len && data[pos] >= 48 && data[pos] <= 55 {
         n = n * 8 + i64(data[pos]) - 48
         pos += 1
@@ -53,13 +53,13 @@ fun number(data: view[u8]): !i64 {
     ret n
 }
 fun field(data: view[u8]): !str {
-    var n = 0
+    let n = 0
     for n < data.len && data[n] != 0 { n += 1 }
     if !zeros(data[n..]) { err Error.InvalidArchive }
     ret str(data[..n])
 }
 fun checksum(h: view[u8]): i64 {
-    var sum = 0
+    let sum = 0
     for i in 0..512 {
         if i >= 148 && i < 156 { sum += 32 }
         else { sum += i64(h[i]) }
@@ -70,7 +70,7 @@ fun padded(n: i64): i64 {
     ret ((n + 511) / 512) * 512
 }
 fun header_name(h: view[u8], gnu: bool): !str {
-    var name = field(h[..100])?
+    let name = field(h[..100])?
     if !gnu {
         let prefix = field(h[345..500])?
         if prefix != "" {
@@ -86,8 +86,8 @@ pub fun unpack(data: view[u8], max_output: i64, max_entries: i64): !list[Entry] 
     if data.len < 1024 || data.len % 512 != 0 { err Error.InvalidArchive }
     let entries: list[Entry] = []
     let seen: map[str, bool] = {}
-    var pos = 0
-    var total = 0
+    let pos = 0
+    let total = 0
     for data.len - pos >= 512 {
         let h = data[pos..pos + 512]
         if zeros(h) {
@@ -103,7 +103,7 @@ pub fun unpack(data: view[u8], max_output: i64, max_entries: i64): !list[Entry] 
         if kind != 0 && kind != 48 && kind != 53 { err Error.Unsupported }
         if !zeros(h[157..257]) { err Error.Unsupported }
         let n = number(h[124..136])?
-        var name = header_name(h, gnu)?
+        let name = header_name(h, gnu)?
         if name == "" { err Error.InvalidName }
         if kind == 53 {
             if n != 0 { err Error.InvalidArchive }
@@ -131,7 +131,7 @@ type NameParts {
 }
 fun split_name(name: str): !NameParts {
     if name.len <= 100 { ret NameParts { name: name, prefix: "" } }
-    var i = name.len - 2
+    let i = name.len - 2
     for i > 0 {
         if name[i] == 47 && i <= 155 && name.len - i - 1 <= 100 {
             ret NameParts { name: name[i + 1..], prefix: name[..i] }
@@ -145,8 +145,8 @@ fun text(h: list[u8], pos: i64, value: str): void {
 }
 # width includes a trailing NUL. Caller bounds all values.
 fun octal(h: list[u8], pos: i64, width: i64, value: i64): void {
-    var n = value
-    var i = pos + width - 2
+    let n = value
+    let i = pos + width - 2
     for i >= pos {
         h[i] = u8(48 + (n & 7))
         n >>= 3
@@ -158,7 +158,7 @@ fun header(e: Entry, parts: NameParts): list[u8] {
     text(h, 0, parts.name)
     text(h, 345, parts.prefix)
     let dir = e.name.ends_with("/")
-    var mode = 420
+    let mode = 420
     if dir { mode = 493 }
     octal(h, 100, 8, mode)
     octal(h, 108, 8, 0)

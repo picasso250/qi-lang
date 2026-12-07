@@ -255,7 +255,7 @@ class Translate:
         self.take();self.scope.pop();self.indent-=1
     def stmt(self):
         t=self.peek()
-        if t in ("let","var"):
+        if t=="let":
             self.take();name=self.take()
             if self.accept(":"):self.skip_type({"=","\n","}"})
             self.need("=")

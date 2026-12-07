@@ -20,7 +20,7 @@ fun main(): void {
     xs[1] = 77
     assert(v[0] == 99 && sub[0] == 77 && same[0] == 77)
     assert(head[i64](v) == 99)
-    var total = 0
+    let total = 0
     for x in sub { total += x }
     assert(total == 80)
     assert(v.len == 3 && sub.len == 2)
@@ -54,7 +54,7 @@ fun main(): void {
     extend(opt_xs, [none, some(9)])
     assert(opt_xs.len == 2 && (opt_xs[1] ?? 0) == 9)
     let saved = from_temp()
-    var churn = 0
+    let churn = 0
     for i in 0..18000 {
         let junk = list_fill(128, i)
         churn += junk[127]

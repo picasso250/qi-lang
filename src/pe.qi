@@ -57,7 +57,7 @@ fun pe_hex_digit(c: i64): i64 {
     ret 0
 }
 fun pe_append_hex(out: u8[], text: str): i64 {
-    var i = 0
+    let i = 0
     for i < text.len {
         bin_byte(out, (pe_hex_digit(text.data[i]) << 4) | pe_hex_digit(text.data[i + 1]))
         i = i + 2
@@ -65,7 +65,7 @@ fun pe_append_hex(out: u8[], text: str): i64 {
     ret 0
 }
 fun pe_import_find(items: PeImport[], name: str): i64 {
-    var i = 0
+    let i = 0
     for i < items.len {
         if items.data[i].name == name {
             ret i
@@ -84,7 +84,7 @@ fun pe_dll_for(name: str): str {
     ret ""
 }
 fun pe_declared_dll(externs: AstExternDef[], name: str): str {
-    var i = 0
+    let i = 0
     for i < externs.len {
         if externs.data[i].name == name {
             ret externs.data[i].library
@@ -97,7 +97,7 @@ fun pe_collect_imports(image: ExeImage, externs: AstExternDef[]): PeImport[] {
     # Relocation order is deterministic; preserve it instead of normalizing
     # small programs into the same sorted IAT byte pattern.
     let out: list[PeImport] = []
-    var i = 0
+    let i = 0
     for i < image.relocs.len {
         let r = image.relocs.data[i]
         if r.symbol_index < 0 || r.symbol_index >= image.symbols.len {
@@ -105,7 +105,7 @@ fun pe_collect_imports(image: ExeImage, externs: AstExternDef[]): PeImport[] {
         }
         let sym = image.symbols.data[r.symbol_index]
         if sym.external == 1 && pe_import_find(out, sym.name) < 0 {
-            var dll = pe_declared_dll(externs, sym.name)
+            let dll = pe_declared_dll(externs, sym.name)
             if dll.len == 0 {
                 dll = pe_dll_for(sym.name)
             }
@@ -127,10 +127,10 @@ fun pe_collect_imports(image: ExeImage, externs: AstExternDef[]): PeImport[] {
 }
 fun pe_make_dlls(imports: PeImport[]): PeDll[] {
     let dlls: list[PeDll] = []
-    var i = 0
+    let i = 0
     for i < imports.len {
-        var dll_index = 0 - 1
-        var j = 0
+        let dll_index = 0 - 1
+        let j = 0
         for j < dlls.len {
             if dlls.data[j].name == imports.data[i].dll {
                 dll_index = j
@@ -155,7 +155,7 @@ fun pe_make_dlls(imports: PeImport[]): PeDll[] {
 }
 fun pe_add_thunks(image: ExeImage, imports: PeImport[]): i64 {
     pe_pad(image.text, 16, 0xCC)  # INT3 padding before import thunks
-    var i = 0
+    let i = 0
     for i < imports.len {
         imports.data[i].thunk_offset = image.text.len
         bin_byte(image.text, 0xFF)  # jmp qword [rip + disp32]
@@ -169,7 +169,7 @@ fun pe_add_thunks(image: ExeImage, imports: PeImport[]): i64 {
 fun pe_build_idata(dlls: PeDll[], rva: i64): u8[] {
     let out: list[u8] = []
     bin_zero(out, (dlls.len + 1) * 20)
-    var i = 0
+    let i = 0
     for i < dlls.len {
         dlls.data[i].ilt_offset = out.len
         bin_zero(out, (dlls.data[i].items.len + 1) * 8)
@@ -180,7 +180,7 @@ fun pe_build_idata(dlls: PeDll[], rva: i64): u8[] {
     for i < dlls.len {
         let group = dlls.data[i]
         group.iat_offset = out.len
-        var j = 0
+        let j = 0
         for j < group.items.len {
             group.items.data[j].iat_offset = out.len
             bin_u64(out, 0)
@@ -192,7 +192,7 @@ fun pe_build_idata(dlls: PeDll[], rva: i64): u8[] {
     i = 0
     for i < dlls.len {
         let group = dlls.data[i]
-        var j = 0
+        let j = 0
         for j < group.items.len {
             let item = group.items.data[j]
             item.hint_offset = out.len
@@ -215,7 +215,7 @@ fun pe_build_idata(dlls: PeDll[], rva: i64): u8[] {
         bin_patch_u32(out, i * 20, rva + group.ilt_offset)
         bin_patch_u32(out, i * 20 + 12, rva + group.name_offset)
         bin_patch_u32(out, i * 20 + 16, rva + group.iat_offset)
-        var j = 0
+        let j = 0
         for j < group.items.len {
             let hint_rva = rva + group.items.data[j].hint_offset
             bin_patch_u64(out, group.ilt_offset + j * 8, hint_rva)
@@ -228,7 +228,7 @@ fun pe_build_idata(dlls: PeDll[], rva: i64): u8[] {
 }
 
 fun pe_patch_thunks(image: ExeImage, imports: PeImport[], rdata_rva: i64): i64 {
-    var i = 0
+    let i = 0
     for i < imports.len {
         let item = imports.data[i]
         let disp = rdata_rva + item.iat_offset - (0x1000 + item.thunk_offset + 6)
@@ -248,14 +248,14 @@ fun pe_symbol_rva(sym: AsmSymbol, data_rva: i64): i64 {
     ret 0
 }
 fun pe_patch_relocs(image: ExeImage, imports: PeImport[], data_rva: i64): i64 {
-    var i = 0
+    let i = 0
     for i < image.relocs.len {
         let r = image.relocs.data[i]
         if r.symbol_index < 0 || r.symbol_index >= image.symbols.len {
             pe_die("invalid relocation symbol index")
         }
         let sym = image.symbols.data[r.symbol_index]
-        var target = 0
+        let target = 0
         if sym.external == 1 {
             let import_index = pe_import_find(imports, sym.name)
             if import_index < 0 {
@@ -265,8 +265,8 @@ fun pe_patch_relocs(image: ExeImage, imports: PeImport[], data_rva: i64): i64 {
         } else {
             target = pe_symbol_rva(sym, data_rva)
         }
-        var source_rva = 0x1000
-        var out = image.text
+        let source_rva = 0x1000
+        let out = image.text
         if r.section == 2 {
             source_rva = data_rva
             out = image.data
@@ -293,7 +293,7 @@ fun pe_append_dos_stub(out: u8[]): i64 {
     ret 0
 }
 fun pe_append_name8(out: u8[], name: str): i64 {
-    var i = 0
+    let i = 0
     for i < 8 {
         if i < name.len {
             bin_byte(out, name.data[i])
@@ -393,9 +393,9 @@ fun pe_build_headers(image: ExeImage, rdata: u8[], dlls: PeDll[], data_rva: i64)
     bin_u32(out, 16)             # NumberOfRvaAndSizes
 
     # Data directories (16 entries: [1]=Import Table, [12]=IAT)
-    var i = 0
-    var iat_start = 0
-    var iat_end = 0
+    let i = 0
+    let iat_start = 0
+    let iat_end = 0
     if dlls.len > 0 {
         iat_start = dlls.data[0].iat_offset
         let last = dlls.data[dlls.len - 1]

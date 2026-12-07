@@ -130,7 +130,7 @@ def main() -> None:
         ("let a: f64 = f32(3)", "E0304"), ("let a: f32 = f64(3)", "E0304"),
         ("let a = 2.5 + 1", "E0313"), ("let a = 1 < 1.25", "E0313"),
         ("let a = f32(1) != f64(1)", "E0313"), ("let a = 1.0 % 2.0", "E0313"),
-        ("var x = 1.5\nx += 2", "E0304"), ("let x = u8(1.0)", "E0312"),
+        ("let x = 1.5\nx += 2", "E0304"), ("let x = u8(1.0)", "E0312"),
         ("if 1.0 { ret }", "E0301"), ("let a = [1]\nlet b = a[0.5]", "E0310"),
         ("let a: map[f32, i64] = {}", "E0316"), ("let a = {2.5: 0}", "E0316"),
         ("let a = f32_bits(1.0)", "E0312"), ("let a = parse_f32(1)", "E0312"),
@@ -173,7 +173,7 @@ def main() -> None:
             assert trap_out.startswith(b"RUNTIME ERROR: float outside i64 range at "), trap_out
             assert b"probe.qi:1:" in trap_out, trap_out
 
-        probe.write_text('test "float" {\nvar x:f32=-01.2500E-03\n'
+        probe.write_text('test "float" {\nlet x:f32=-01.2500E-03\n'
                          'for i in 0..2 {x+=2.0e+04}\n'
                          'assert(format_f32(x)=="40000.0")\n}\n', encoding="ascii")
         once = run(qi, "fmt", "--stdout", probe)

@@ -17,7 +17,7 @@ type Client {
 }
 
 fun response(status: i64, message: str, body: str): list[u8] {
-    var prefix = "HTTP/1.1 " + itoa(status) + " " + message + "\r\n"
+    let prefix = "HTTP/1.1 " + itoa(status) + " " + message + "\r\n"
     prefix += "Content-Type: text/plain; charset=utf-8\r\n"
     prefix += "Content-Length: " + itoa(body.len) + "\r\n"
     prefix += "Connection: close\r\n\r\n" + body
@@ -109,8 +109,8 @@ fun step_client(client: Client, ready: netpoll.Ready, now: i64): Client {
 
 fun main(): void {
     let args = os.args()
-    var port = 0
-    var expected = 0
+    let port = 0
+    let expected = 0
     if args.len > 1 { port = parse_i64(args[1]) ?? panic("invalid port") }
     if args.len > 2 { expected = parse_i64(args[2]) ?? panic("invalid expected count") }
     if expected < 0 { panic("negative expected count") }
@@ -118,9 +118,9 @@ fun main(): void {
     netpoll.set_nonblocking(listener.fd) ?? panic("listener nonblocking failed")
     let bound = listener.local_port() ?? panic("local_port failed")
     println("QI_COOP_LISTEN " + itoa(bound))
-    var clients: list[Client] = []
-    var served = 0
-    var peak = 0
+    let clients: list[Client] = []
+    let served = 0
+    let peak = 0
     for expected == 0 || served < expected {
         let watches: list[netpoll.Watch] = [
             netpoll.Watch { fd: listener.fd, read: clients.len < 180, write: false }

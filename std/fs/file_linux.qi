@@ -1,7 +1,7 @@
 # Linux x86-64. O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK.
 fun file_open(path: str, mode: Mode, append_mode: bool): !i64 {
     let name = native_path(path)?
-    var flags = 657408
+    let flags = 657408
     if mode != Mode.Read { flags |= 2 }
     if mode == Mode.Create || mode == Mode.CreateNew { flags |= 64 }
     if mode == Mode.CreateNew { flags |= 128 }
@@ -32,7 +32,7 @@ fun file_read(f: File, buf: list[u8]): !i64 {
 
 fun file_write(f: File, data: view[u8]): !i64 {
     let addr = ptr(data.data)
-    var done = 0
+    let done = 0
     for done < data.len {
         let n = syscall(1, f.raw, addr + done, data.len - done)
         if n == -4 { continue }

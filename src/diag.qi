@@ -27,7 +27,7 @@ fun diag_bag(): DiagBag {
     ret DiagBag { items: [], sources: [], error_count: 0 }
 }
 fun diag_register_source(bag: DiagBag, path: str, text: str): i64 {
-    var i = 0
+    let i = 0
     for i < bag.sources.len {
         if bag.sources.data[i].path == path {
             bag.sources.data[i].text = text
@@ -43,8 +43,8 @@ fun diag_get_line(bag: DiagBag, path: str, target_line: i64): str {
     if path.len == 0 || target_line <= 0 {
         ret ""
     }
-    var idx = 0 - 1
-    var i = 0
+    let idx = 0 - 1
+    let i = 0
     for i < bag.sources.len {
         if bag.sources.data[i].path == path {
             idx = i
@@ -55,8 +55,8 @@ fun diag_get_line(bag: DiagBag, path: str, target_line: i64): str {
         ret ""
     }
     let src = bag.sources.data[idx].text
-    var cur_line = 1
-    var pos = 0
+    let cur_line = 1
+    let pos = 0
     for pos < src.len && cur_line < target_line {
         if src.data[pos] == 10 {
             cur_line = cur_line + 1
@@ -70,7 +70,7 @@ fun diag_get_line(bag: DiagBag, path: str, target_line: i64): str {
     for pos < src.len && src.data[pos] != 10 {
         pos = pos + 1
     }
-    var end = pos
+    let end = pos
     if end > start && src.data[end - 1] == 13 {
         end = end - 1
     }
@@ -184,7 +184,7 @@ fun diag_utf8_seq_len(s: str, i: i64): i64 {
 }
 fun diag_json_str(buf: u8[], s: str): i64 {
     push(buf, 34)
-    var i = 0
+    let i = 0
     for i < s.len {
         let c = s.data[i]
         if c == 34 {
@@ -208,7 +208,7 @@ fun diag_json_str(buf: u8[], s: str): i64 {
         } else if c >= 128 {
             let seq = diag_utf8_seq_len(s, i)
             if seq > 0 {
-                var k = 0
+                let k = 0
                 for k < seq {
                     push(buf, s.data[i + k])
                     k = k + 1
@@ -256,7 +256,7 @@ fun diag_format_json(bag: DiagBag): str {
     }
     let buf: list[u8] = []
     extend(buf, "[\n")
-    var i = 0
+    let i = 0
     for i < bag.items.len {
         let d = bag.items.data[i]
         extend(buf, "  {\n")
@@ -282,11 +282,11 @@ fun diag_format_json(bag: DiagBag): str {
     ret str_new(buf.data, buf.len)
 }
 fun diag_trim_ws(s: str): str {
-    var start = 0
+    let start = 0
     for start < s.len && (s.data[start] == 32 || s.data[start] == 9) {
         start = start + 1
     }
-    var end = s.len
+    let end = s.len
     for end > start && (s.data[end - 1] == 32 || s.data[end - 1] == 9) {
         end = end - 1
     }
@@ -297,7 +297,7 @@ fun diag_extract_at(src_line: str, col: i64, end_col: i64): str {
     if start < 0 || start >= src_line.len {
         ret ""
     }
-    var end = end_col
+    let end = end_col
     if end <= start {
         end = start + 1
     }
@@ -306,10 +306,10 @@ fun diag_extract_at(src_line: str, col: i64, end_col: i64): str {
     }
     if end - start > 80 {
         let limit = start + 80
-        var p = start
-        var next_end = start
+        let p = start
+        let next_end = start
         for p < limit {
-            var step = 1
+            let step = 1
             if src_line.data[p] >= 128 {
                 step = diag_utf8_seq_len(src_line, p)
             }
@@ -334,11 +334,11 @@ fun diag_extract_at(src_line: str, col: i64, end_col: i64): str {
 fun diag_format_text(bag: DiagBag): str {
     let buf: list[u8] = []
     let max_show = 15
-    var limit = bag.items.len
+    let limit = bag.items.len
     if limit > max_show {
         limit = max_show
     }
-    var i = 0
+    let i = 0
     for i < limit {
         if i > 0 {
             extend(buf, "\n")

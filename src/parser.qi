@@ -448,7 +448,7 @@ fun expect(p: Parser, kind: str): Token {
     if t.kind == kind {
         ret advance(p)
     }
-    var msg = "expected " + kind + ", got " + t.kind
+    let msg = "expected " + kind + ", got " + t.kind
     if t.text.len > 0 && t.kind != "NEWLINE" {
         msg = msg + " ('" + t.text + "')"
     }
@@ -557,8 +557,8 @@ fun parse_closure(p: Parser): AstExpr {
 # No inference, bounds or extra keywords in tier 2.
 fun parse_generic_args(p: Parser): str {
     expect(p, "LBRACKET")
-    var text = "["
-    var count = 0
+    let text = "["
+    let count = 0
     for peek_kind(p, "RBRACKET") == 0 && peek_kind(p, "EOF") == 0 {
         if count > 0 {
             text = text + ","
@@ -585,7 +585,7 @@ fun parse_type_params(p: Parser): str[] {
         if t.text == "list" || t.text == "map" || t.text == "result" || t.text == "option" || t.text == "view" || t.text == "void" || sema_is_int(t.text) == 1 || t.text == "str" || t.text == "bool" || t.text == "f32" || t.text == "f64" || t.text == "error" {
             parser_err_tok(p, "E0118", t, "reserved type name cannot be a generic parameter")
         }
-        var i = 0
+        let i = 0
         for i < out.len {
             if out.data[i] == t.text {
                 parser_err_tok(p, "E0201", t, "duplicate generic type parameter '" + t.text + "'")
@@ -610,8 +610,8 @@ fun is_generic_expr_suffix(p: Parser): i64 {
     if p.pos + 1 >= p.tokens.len { ret 0 }
     let first = p.tokens.data[p.pos + 1].kind
     if first != "ID" && first != "FUN" && first != "BANG" { ret 0 }
-    var depth = 0
-    var i = p.pos
+    let depth = 0
+    let i = p.pos
     for i < p.tokens.len {
         let k = p.tokens.data[i].kind
         if k == "LBRACKET" { depth = depth + 1 }
@@ -654,7 +654,7 @@ fun parse_type(p: Parser): str {
         ret "<error>"
     }
     advance(p)
-    var typ = t.text
+    let typ = t.text
     if typ == "list" && check(p, "LBRACKET") == 1 {
         let elem = parse_type(p)
         expect(p, "RBRACKET")
@@ -703,7 +703,7 @@ fun parse_params(p: Parser, max_params: i64): AstParam[] {
     if peek_kind(p, "ID") == 0 {
         ret params
     }
-    var done = 0
+    let done = 0
     for done == 0 {
         let pname = expect(p, "ID")
         expect(p, "COLON")
@@ -780,7 +780,7 @@ fun parse_enum_def(p: Parser): AstEnumDef {
     }
     expect(p, "LBRACE")
     skip_newlines(p)
-    var tag_idx = 0
+    let tag_idx = 0
     for peek_kind(p, "RBRACE") == 0 && peek_kind(p, "EOF") == 0 {
         let vname = expect(p, "ID")
         let v = AstEnumVariant {
@@ -801,7 +801,7 @@ fun parse_enum_def(p: Parser): AstEnumDef {
         } else if check(p, "LBRACE") == 1 {
             v.kind = "Struct"
             skip_newlines(p)
-            var done_f = 0
+            let done_f = 0
             for done_f == 0 && peek_kind(p, "RBRACE") == 0 && peek_kind(p, "EOF") == 0 {
                 let fname = expect(p, "ID")
                 expect(p, "COLON")
@@ -836,7 +836,7 @@ fun parse_enum_def(p: Parser): AstEnumDef {
 # The body-closing brace remains the end of the entire function declaration.
 fun parse_contracts(p: Parser, node: AstFunDef): i64 {
     skip_newlines(p)
-    var done = 0
+    let done = 0
     for done == 0 {
         if peek_kind(p, "ID") == 1 {
             let kw = peek(p)
@@ -844,7 +844,7 @@ fun parse_contracts(p: Parser, node: AstFunDef): i64 {
             if label == "pre" || label == "post" || label == "requires" || label == "ensures" {
                 advance(p)
                 if label == "requires" || label == "ensures" {
-                    var replace_with = "pre"
+                    let replace_with = "pre"
                     if label == "ensures" {
                         replace_with = "post"
                     }
@@ -875,8 +875,8 @@ fun parse_contracts(p: Parser, node: AstFunDef): i64 {
 }
 fun parse_fn_def(p: Parser): AstFunDef {
     expect(p, "FUN")
-    var recv_name = ""
-    var recv_type = ""
+    let recv_name = ""
+    let recv_type = ""
     if check(p, "LPAREN") == 1 {
         let rn = expect(p, "ID")
         expect(p, "COLON")
@@ -892,7 +892,7 @@ fun parse_fn_def(p: Parser): AstFunDef {
     expect(p, "RPAREN")
     expect(p, "COLON")
     let ret_type = parse_return_type(p)
-    var sym_name = name.text
+    let sym_name = name.text
     if recv_type.len > 0 {
         sym_name = "$m$" + recv_type + "__" + name.text
     }
@@ -956,14 +956,14 @@ fun parse_extern_def(p: Parser): AstExternDef {
     if ret_type != "i64" && ret_type != "void" {
         parser_err_tok(p, "E0106", keyword, "extern return type must be i64 or void")
     }
-    var i = 0
+    let i = 0
     for i < params.len {
         if params.data[i].type_name != "i64" {
             parser_err_tok(p, "E0107", keyword, "extern parameters must be i64")
         }
         i = i + 1
     }
-    var source = library.text
+    let source = library.text
     if is_asm { source = "asm:" + source }
     ret AstExternDef {
         library: source,
@@ -979,11 +979,11 @@ fun parse_extern_def(p: Parser): AstExternDef {
     }
 }
 fun default_import_alias(path: str): str {
-    var end = path.len
+    let end = path.len
     for end > 0 && (path.data[end - 1] == 47 || path.data[end - 1] == 92) {
         end = end - 1
     }
-    var start = end
+    let start = end
     for start > 0 && path.data[start - 1] != 47 && path.data[start - 1] != 92 {
         start = start - 1
     }
@@ -992,8 +992,8 @@ fun default_import_alias(path: str): str {
 fun parse_import_def(p: Parser): AstImport {
     let kw = expect(p, "IMPORT")
     let path_tok = expect(p, "STRING")
-    var alias = default_import_alias(path_tok.text)
-    var end_col = path_tok.end_col
+    let alias = default_import_alias(path_tok.text)
+    let end_col = path_tok.end_col
     if peek_kind(p, "ID") == 1 && peek(p).text == "as" {
         advance(p)
         let atok = expect(p, "ID")
@@ -1020,10 +1020,10 @@ fun parse_import_def(p: Parser): AstImport {
 fun parse_asm_choices(p: Parser): AstAsmChoice[] {
     expect(p, "ASM")
     let choices: list[AstAsmChoice] = []
-    var path = expect(p, "STRING")
-    var done = false
+    let path = expect(p, "STRING")
+    let done = false
     for !done {
-        var feature = ""
+        let feature = ""
         if peek_kind(p, "ID") == 1 && peek(p).text == "requires" {
             let kw = advance(p)
             expect(p, "LPAREN")
@@ -1105,7 +1105,7 @@ fun parse_program(p: Parser): AstProgram {
         if peek_kind(p, "IMPORT") == 1 {
             push(node.imports, parse_import_def(p))
         } else {
-            var is_pub = 0
+            let is_pub = 0
             let pub_tok = peek(p)
             if check(p, "PUB") == 1 {
                 is_pub = 1
@@ -1208,7 +1208,7 @@ fun parse_block(p: Parser): AstBlock {
 }
 fun skip_lhs_group(p: Parser, i: i64, close: str): i64 {
     let open = p.tokens.data[i].kind
-    var depth = 1
+    let depth = 1
     i = i + 1
     for i < p.tokens.len && depth > 0 {
         let kind = p.tokens.data[i].kind
@@ -1240,7 +1240,7 @@ fun is_assignment(p: Parser): i64 {
     if peek_kind(p, "ID") == 0 {
         ret 0
     }
-    var i = p.pos + 1
+    let i = p.pos + 1
     for i < p.tokens.len {
         let kind = p.tokens.data[i].kind
         if kind == "DOT" {
@@ -1298,10 +1298,9 @@ fun parse_error_stmt(p: Parser): AstStmt {
     ret node
 }
 fun parse_let_stmt(p: Parser): AstStmt {
-    let kw = advance(p)
+    let kw = expect(p, "LET")
     let name = expect(p, "ID")
     let node = ast_stmt("Let")
-    node.op = kw.text
     set_stmt_span(node, p.source_path, name)
     node.name = name.text
     node.type_name = ""
@@ -1530,7 +1529,7 @@ fun parse_stmt(p: Parser): AstStmt {
         expect_stmt_end(p)
         ret node
     }
-    if t.kind == "LET" || t.kind == "VAR_DECL" {
+    if t.kind == "LET" {
         ret parse_let_stmt(p)
     }
     if t.kind == "IF" {
@@ -1544,8 +1543,8 @@ fun parse_stmt(p: Parser): AstStmt {
     }
     if t.kind == "REMOVED_KEYWORD" {
         let msg = "removed keyword '" + t.text + "'"
-        var exp = "ret or for"
-        var hint = "use 'ret' or 'for' instead"
+        let exp = "ret or for"
+        let hint = "use 'ret' or 'for' instead"
         if t.text == "new" {
             exp = "struct literal, '[]', or 'list_fill(n, val)'"
             hint = "use 'Type { ... }', '[]', or 'list_fill(n, val)' instead of 'new'"
@@ -1637,7 +1636,7 @@ fun parse_field_inits(p: Parser): AstFieldInit[] {
     p.allow_struct_lit = 1
     expect(p, "LBRACE")
     skip_newlines(p)
-    var done = 0
+    let done = 0
     for done == 0 && peek_kind(p, "RBRACE") == 0 && peek_kind(p, "EOF") == 0 {
         let fname = expect(p, "ID")
         expect(p, "COLON")
@@ -1692,21 +1691,21 @@ fun ast_arm(p: Parser, t: Token): AstMatchArm {
     }
 }
 fun brace_starts_map(p: Parser): i64 {
-    var i = p.pos + 1
+    let i = p.pos + 1
     for i < p.tokens.len && p.tokens.data[i].kind == "NEWLINE" {
         i = i + 1
     }
     if i < p.tokens.len && p.tokens.data[i].kind == "RBRACE" {
         ret 1
     }
-    var depth = 0
+    let depth = 0
     for i < p.tokens.len {
         let k = p.tokens.data[i].kind
         if depth == 0 {
             if k == "COLON" {
                 ret 1
             }
-            if k == "NEWLINE" || k == "LET" || k == "VAR_DECL" || is_transfer(k) == 1 || k == "WHILE" || k == "FUN" {
+            if k == "NEWLINE" || k == "LET" || is_transfer(k) == 1 || k == "WHILE" || k == "FUN" {
                 ret 0
             }
         }
@@ -1753,7 +1752,7 @@ fun parse_match_arm(p: Parser): AstMatchArm {
             arm.pat_kind = "Enum"
             arm.enum_name = id.text
             expect(p, "DOT")
-            var vtok = expect(p, "ID")
+            let vtok = expect(p, "ID")
             if check(p, "DOT") == 1 {
                 arm.enum_name = id.text + "." + vtok.text
                 vtok = expect(p, "ID")
@@ -1766,10 +1765,10 @@ fun parse_match_arm(p: Parser): AstMatchArm {
                 expect(p, "RPAREN")
             } else if check(p, "LBRACE") == 1 {
                 skip_newlines(p)
-                var done_b = 0
+                let done_b = 0
                 for done_b == 0 && peek_kind(p, "RBRACE") == 0 && peek_kind(p, "EOF") == 0 {
                     let ftok = expect(p, "ID")
-                    var btok = ftok
+                    let btok = ftok
                     if check(p, "COLON") == 1 {
                         btok = expect(p, "ID")
                     }
@@ -1810,8 +1809,8 @@ fun parse_match_arm(p: Parser): AstMatchArm {
 }
 fun sync_arm(p: Parser, start: i64): i64 {
     # A brace in a damaged body still belongs to that arm.
-    var i = start
-    var depth = 0
+    let i = start
+    let depth = 0
     for i < p.tokens.len {
         let k = p.tokens.data[i].kind
         if i >= p.pos && depth == 0 {
@@ -1860,12 +1859,12 @@ fun parse_match_expr(p: Parser): AstExpr {
     ret n
 }
 fun parse_postfix(p: Parser, node: AstExpr): AstExpr {
-    var current = node
-    var done = 0
+    let current = node
+    let done = 0
     for done == 0 {
         if check(p, "DOT") == 1 {
             let field = expect(p, "ID")
-            var field_name = field.text
+            let field_name = field.text
             # Qualified generic applications may be calls or struct literals.
             # A bracket in ordinary indexing remains a subscript.
             if is_generic_expr_suffix(p) == 1 {
@@ -1904,9 +1903,9 @@ fun parse_postfix(p: Parser, node: AstExpr): AstExpr {
             let lbr = advance(p)
             let saved = p.allow_struct_lit
             p.allow_struct_lit = 1
-            var is_slice = 0
-            var start_e = ast_expr_empty()
-            var end_e = ast_expr_empty()
+            let is_slice = 0
+            let start_e = ast_expr_empty()
+            let end_e = ast_expr_empty()
             if check(p, "DOTDOT") == 1 {
                 is_slice = 1
                 if peek_kind(p, "RBRACKET") == 0 {
@@ -2004,7 +2003,7 @@ fun embed_resolve_path(source_path: str, path: str): str {
     if embed_path_is_absolute(path) == 1 || source_path.len == 0 {
         ret path
     }
-    var i = source_path.len
+    let i = source_path.len
     for i > 0 {
         i = i - 1
         if source_path.data[i] == 47 || source_path.data[i] == 92 {
@@ -2096,7 +2095,7 @@ fun closing_token(kind: str): str {
 fun recover_container(p: Parser, start: i64): i64 {
     # Rescan only the damaged literal, including any nested delimiters.
     let ends: list[str] = []
-    var i = start
+    let i = start
     for i < p.tokens.len {
         let k = p.tokens.data[i].kind
         let end = closing_token(k)
@@ -2113,7 +2112,7 @@ fun recover_container(p: Parser, start: i64): i64 {
                 ret 0
             }
         } else if k == "NEWLINE" {
-            var j = i + 1
+            let j = i + 1
             for j < p.tokens.len && p.tokens.data[j].kind == "NEWLINE" {
                 j = j + 1
             }
@@ -2121,7 +2120,7 @@ fun recover_container(p: Parser, start: i64): i64 {
                 break
             }
             let next = p.tokens.data[j].kind
-            if next == "LET" || next == "VAR_DECL" || is_transfer(next) == 1 || next == "WHILE" || is_top_level_start(next) == 1 {
+            if next == "LET" || is_transfer(next) == 1 || next == "WHILE" || is_top_level_start(next) == 1 {
                 break
             }
             if j + 1 < p.tokens.len && next == "ID" && p.tokens.data[i - 1].kind != "COMMA" && p.tokens.data[i - 1].kind != "COLON" {
@@ -2140,7 +2139,7 @@ fun parse_container(p: Parser): AstExpr {
     let start = p.pos
     let lb = advance(p)
     let node = ast_expr("ListLit")
-    var close = "RBRACKET"
+    let close = "RBRACKET"
     if lb.kind == "LBRACE" {
         node.kind = "MapLit"
         close = "RBRACE"
@@ -2190,8 +2189,8 @@ fun parse_fstring(p: Parser): AstExpr {
     let node = ast_expr("FString")
     set_expr_span(node, p.source_path, tok)
     let raw = tok.text
-    var buf: list[u8] = []
-    var i = 0
+    let buf: list[u8] = []
+    let i = 0
     for i < raw.len {
         let c = raw.data[i]
         if c == 92 {
@@ -2200,7 +2199,7 @@ fun parse_fstring(p: Parser): AstExpr {
                 break
             }
             let next = raw.data[i + 1]
-            var decoded = next
+            let decoded = next
             if next == 110 {
                 decoded = 10
             } else if next == 114 {
@@ -2230,9 +2229,9 @@ fun parse_fstring(p: Parser): AstExpr {
             }
             let start = i + 1
             i = start
-            var depth = 1
-            var quote = 0
-            var escaped = 0
+            let depth = 1
+            let quote = 0
+            let escaped = 0
             for i < raw.len && depth > 0 {
                 let ch = raw.data[i]
                 if escaped == 1 {
@@ -2264,7 +2263,7 @@ fun parse_fstring(p: Parser): AstExpr {
             if toks.len == 0 {
                 parser_err_tok(p, "E0101", tok, "empty interpolation expression")
             } else {
-                var ti = 0
+                let ti = 0
                 for ti < toks.len {
                     let t = toks.data[ti]
                     t.line = tok.line
@@ -2314,8 +2313,8 @@ fun parse_primary(p: Parser): AstExpr {
     if peek_kind(p, "REMOVED_KEYWORD") == 1 {
         let kw = advance(p)
         let msg = "removed keyword '" + kw.text + "'"
-        var exp = "valid expression"
-        var hint = "use 'ret' or 'for' instead"
+        let exp = "valid expression"
+        let hint = "use 'ret' or 'for' instead"
         if kw.text == "new" {
             exp = "struct literal, '[]', or 'list_fill(n, val)'"
             hint = "use 'Type { ... }', '[]', or 'list_fill(n, val)' instead of 'new'"
@@ -2380,7 +2379,7 @@ fun parse_primary(p: Parser): AstExpr {
     }
     if peek_kind(p, "ID") == 1 {
         let t = advance(p)
-        var name = t.text
+        let name = t.text
         if is_generic_expr_suffix(p) == 1 {
             name = name + parse_generic_args(p)
         }
@@ -2495,7 +2494,7 @@ fun bin_node(op_tok: Token, left: AstExpr, right: AstExpr): AstExpr {
     ret n
 }
 fun parse_factor(p: Parser): AstExpr {
-    var left = parse_unary(p)
+    let left = parse_unary(p)
     for peek_kind(p, "STAR") == 1 || peek_kind(p, "SLASH") == 1 || peek_kind(p, "PERCENT") == 1 {
         let op = advance(p)
         left = bin_node(op, left, parse_unary(p))
@@ -2503,7 +2502,7 @@ fun parse_factor(p: Parser): AstExpr {
     ret left
 }
 fun parse_term(p: Parser): AstExpr {
-    var left = parse_factor(p)
+    let left = parse_factor(p)
     for peek_kind(p, "PLUS") == 1 || peek_kind(p, "MINUS") == 1 {
         let op = advance(p)
         left = bin_node(op, left, parse_factor(p))
@@ -2511,7 +2510,7 @@ fun parse_term(p: Parser): AstExpr {
     ret left
 }
 fun parse_shift(p: Parser): AstExpr {
-    var left = parse_term(p)
+    let left = parse_term(p)
     for peek_kind(p, "SHL") == 1 || peek_kind(p, "SHR") == 1 {
         let op = advance(p)
         left = bin_node(op, left, parse_term(p))
@@ -2519,7 +2518,7 @@ fun parse_shift(p: Parser): AstExpr {
     ret left
 }
 fun parse_comparison(p: Parser): AstExpr {
-    var left = parse_shift(p)
+    let left = parse_shift(p)
     for peek_kind(p, "LT") == 1 || peek_kind(p, "GT") == 1 || peek_kind(p, "LTE") == 1 || peek_kind(p, "GTE") == 1 {
         let op = advance(p)
         left = bin_node(op, left, parse_shift(p))
@@ -2527,7 +2526,7 @@ fun parse_comparison(p: Parser): AstExpr {
     ret left
 }
 fun parse_equality(p: Parser): AstExpr {
-    var left = parse_comparison(p)
+    let left = parse_comparison(p)
     for peek_kind(p, "EQEQ") == 1 || peek_kind(p, "NEQ") == 1 {
         let op = advance(p)
         left = bin_node(op, left, parse_comparison(p))
@@ -2535,7 +2534,7 @@ fun parse_equality(p: Parser): AstExpr {
     ret left
 }
 fun parse_bit_and(p: Parser): AstExpr {
-    var left = parse_equality(p)
+    let left = parse_equality(p)
     for peek_kind(p, "AMPERSAND") == 1 {
         let op = advance(p)
         left = bin_node(op, left, parse_equality(p))
@@ -2543,7 +2542,7 @@ fun parse_bit_and(p: Parser): AstExpr {
     ret left
 }
 fun parse_bit_xor(p: Parser): AstExpr {
-    var left = parse_bit_and(p)
+    let left = parse_bit_and(p)
     for peek_kind(p, "CARET") == 1 {
         let op = advance(p)
         left = bin_node(op, left, parse_bit_and(p))
@@ -2551,7 +2550,7 @@ fun parse_bit_xor(p: Parser): AstExpr {
     ret left
 }
 fun parse_bit_or(p: Parser): AstExpr {
-    var left = parse_bit_xor(p)
+    let left = parse_bit_xor(p)
     for peek_kind(p, "BIT_OR") == 1 {
         let op = advance(p)
         left = bin_node(op, left, parse_bit_xor(p))
@@ -2559,7 +2558,7 @@ fun parse_bit_or(p: Parser): AstExpr {
     ret left
 }
 fun parse_logic_and(p: Parser): AstExpr {
-    var left = parse_bit_or(p)
+    let left = parse_bit_or(p)
     for peek_kind(p, "AND") == 1 {
         let op = advance(p)
         left = bin_node(op, left, parse_bit_or(p))
@@ -2567,7 +2566,7 @@ fun parse_logic_and(p: Parser): AstExpr {
     ret left
 }
 fun parse_logic_or(p: Parser): AstExpr {
-    var left = parse_logic_and(p)
+    let left = parse_logic_and(p)
     for peek_kind(p, "OR") == 1 {
         let op = advance(p)
         left = bin_node(op, left, parse_logic_and(p))

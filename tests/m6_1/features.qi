@@ -76,7 +76,7 @@ fun first_some(): i64 {
 
 fun until_none(): i64 {
     let xs: list[option[i64]] = [some(1), some(2), none]
-    var s = 0
+    let s = 0
     for i in 0..xs.len {
         let v = xs[i] ?? break
         s = s + v
@@ -121,7 +121,7 @@ fun main(): void {
     let n2: option[i64] = none
     assert((s2 ?? 1 + 2) == 10)
     assert((n2 ?? 1 + 2) == 3)
-    var flag = false
+    let flag = false
     let ob: option[bool] = none
     if ob ?? false {
         flag = true

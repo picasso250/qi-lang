@@ -6,7 +6,7 @@ fun main(): void {
     println(itoa(0 ^ -1))
     println(itoa(-1 ^ -1))
     println(itoa(9223372036854775807 ^ -9223372036854775808))
-    var a = 5
+    let a = 5
     a = a ^ 2
     println(itoa(a))
     # unary complement

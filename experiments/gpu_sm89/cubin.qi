@@ -142,8 +142,8 @@ fun cubin(code: list[u8], vector: bool): list[u8] {
     let sections = [sec([], 0, 0, 0, 0, 0, 0), sec(sh, 3, 0, 1, 0, 0, 0), sec(st, 3, 0, 1, 0, 0, 0), sec(sym, 2, 0, 8, 2, 8, 24), sec(info, 0x70000000, 0, 4, 3, 0, 0), sec(note(2000, desc), 7, 0x2000000, 4, 0, 0, 0), sec(note(1000, cu), 7, 0x1000040, 4, 5, 0, 0), sec(graph, 0x70000001, 0, 4, 3, 0, 8), sec(ki, 0x70000000, 0x40, 4, 3, 10, 0), sec(list_fill(0x160 + param_size, u8(0)), 1, 0x42, 4, 0, 10, 0), sec(code, 1, 6, 128, 3, (regs << 24) | 8, 0)]
     let img = list_fill(64, u8(0))
     let headers: list[u8] = []
-    var start = 0
-    var end = 0
+    let start = 0
+    let end = 0
     for i in 0..sections.len {
         let x = sections[i]
         if x.alignment > 0 { pad(img, x.alignment) }

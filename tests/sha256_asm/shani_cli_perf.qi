@@ -15,7 +15,7 @@ fun main(): void {
     let tick_end = list_fill(1, 0)
     assert(QueryPerformanceFrequency(frequency.data) != 0, "freq")
     assert(QueryPerformanceCounter(tick_start.data) != 0, "t0")
-    var out: list[u8] = []
+    let out: list[u8] = []
     for i in 0..n {
         out = sha256.digest(view(data))
     }

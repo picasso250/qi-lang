@@ -16,7 +16,7 @@ type Client {
 }
 
 fun response(status: i64, message: str, body: str): list[u8] {
-    var prefix = "HTTP/1.1 " + itoa(status) + " " + message + "\r\n"
+    let prefix = "HTTP/1.1 " + itoa(status) + " " + message + "\r\n"
     prefix += "Content-Type: text/plain; charset=utf-8\r\n"
     prefix += "Content-Length: " + itoa(body.len) + "\r\n"
     prefix += "Connection: close\r\n\r\n" + body
@@ -100,9 +100,9 @@ pub type Stats {
 pub fun run(listener: net.TcpListener, expected: i64, route: fun(str): list[u8]): !Stats {
     netpoll.set_nonblocking(listener.fd)?
     if expected < 0 { panic("negative expected count") }
-    var clients: list[Client] = []
-    var served = 0
-    var peak = 0
+    let clients: list[Client] = []
+    let served = 0
+    let peak = 0
     for expected == 0 || served < expected {
         let watches: list[netpoll.Watch] = [
             netpoll.Watch { fd: listener.fd, read: clients.len < 180, write: false }

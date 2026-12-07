@@ -8,8 +8,8 @@ extern "kernel32.dll" fun TerminateProcess(handle: i64, code: i64): i64
 extern "kernel32.dll" fun CloseHandle(handle: i64): i64
 
 fun git_quote_windows(arg: str): str {
-    var result = "\""
-    var slashes = 0
+    let result = "\""
+    let slashes = 0
     for i in 0..arg.len {
         let c = i64(arg.data[i])
         if c == 92 {
@@ -36,12 +36,12 @@ fun git_to_utf16(s: str): list[u8] {
     ret wide
 }
 fun git_handle_value(data: list[u8], offset: i64): i64 {
-    var out = 0
+    let out = 0
     for i in 0..8 { out = out | (i64(data[offset + i]) << (i * 8)) }
     ret out
 }
 fun git_native(arguments: list[str]): i64 {
-    var line = "\"git.exe\""
+    let line = "\"git.exe\""
     for arg in arguments { line = line + " " + git_quote_windows(arg) }
     let cmd = git_to_utf16(line)
     if cmd.len == 0 { ret -1 }

@@ -52,7 +52,7 @@ fun branch(flag: bool, n: i64): i64 {
 }
 
 fun churn(s: str): str {
-    var i = 0
+    let i = 0
     for i < 64 {
         let garbage = list_fill(32768, i)
         i += 1
@@ -65,7 +65,7 @@ fun nested(n: i64): i64 {
 }
 
 fun run_features(): void {
-    var r: result[i64, str] = ok(42)
+    let r: result[i64, str] = ok(42)
     assert(extract(ok(41)) == r)
     r = err("bad")
     assert(extract(err("bad")) == r)
@@ -74,8 +74,8 @@ fun run_features(): void {
     assert(nested_return(true) + nested_return(false) == 30)
     assert(branch(true, 5) == 6 && branch(false, 1) == 8 && branch(false, 0) == 11)
 
-    var i = 0
-    var sum = 0
+    let i = 0
+    let sum = 0
     for true {
         i += 1
         let v = match i < 3 {
@@ -98,7 +98,7 @@ fun run_features(): void {
     xs[next(b)] -= u8(5)
     b.n += xs[0]
     b.n -= 1
-    var s = "a"
+    let s = "a"
     s += "b"
     b.text += s
     assert(xs[0] == 7 && b.n == 7 && b.text == "aab")
@@ -146,7 +146,7 @@ fun run_features(): void {
     let fn = if true { fun(): str { ret "if" } } else { fs[0] }
     let from_map = match fm[1] { some(f) => f, none => { exit(1) } }
     assert(fs[0]() + from_map() + fn() == "listmapif")
-    var iife_ran = 0
+    let iife_ran = 0
     match true {
         true => {
             fun(a: i64): i64 { ret a }(1)

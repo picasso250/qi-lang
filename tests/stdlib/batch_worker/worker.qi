@@ -8,7 +8,7 @@ pub fun serve(action: fun(list[str], str): void): void {
     for true {
         let line: list[u8] = []
         for true {
-            var n = os.read_stdin_into(buf) ?? panic("batch stdin")
+            let n = os.read_stdin_into(buf) ?? panic("batch stdin")
             if n == 0 {
                 assert(line.len == 0)
                 ret

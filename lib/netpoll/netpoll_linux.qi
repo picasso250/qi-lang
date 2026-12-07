@@ -20,7 +20,7 @@ fun platform_wait(watches: list[Watch], timeout_ms: i64): !list[Ready] {
     for i in 0..watches.len {
         let offset = i * 8
         put32(pfds, offset, watches[i].fd)
-        var flags = 0
+        let flags = 0
         if watches[i].read { flags = flags | 1 }  # POLLIN
         if watches[i].write { flags = flags | 4 }  # POLLOUT
         pfds[offset + 4] = u8(flags)

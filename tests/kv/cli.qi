@@ -14,7 +14,7 @@ fun execute(args: list[str]): !void {
         match value {
             some(v) => {
                 println("VALUE")
-                var pos = 0
+                let pos = 0
                 for b in v {
                     if pos > 0 { print(",") }
                     print(itoa(i64(b)))

@@ -127,8 +127,8 @@ pub fun (f: FlagSet) parse(items: view[str]): !void {
         err Error.DuplicateFlag(f.dups[0])
     }
     f.reset()
-    var skip = false
-    var stopped = false
+    let skip = false
+    let stopped = false
     for i in 0..items.len {
         let arg = items[i]
         if skip {
@@ -147,14 +147,14 @@ pub fun (f: FlagSet) parse(items: view[str]): !void {
             push(f.pos, arg)
             continue
         }
-        var start = 1
+        let start = 1
         if arg[1] == '-' {
             start = 2
         }
         let body = str_slice(arg, start, arg.len)
-        var name = body
-        var inline = ""
-        var has_inline = false
+        let name = body
+        let inline = ""
+        let has_inline = false
         match body.find("=") {
             some(at) => {
                 name = str_slice(body, 0, at)
@@ -196,7 +196,7 @@ pub fun (f: FlagSet) parse_or_exit(prog: str, items: view[str]): void {
     match f.parse(items) {
         ok(_) => {}
         err(e) => {
-            var text = e.message()
+            let text = e.message()
             match e.as (Error) {
                 some(x) => text = x.message()
                 none => {}
@@ -242,7 +242,7 @@ pub fun (f: FlagSet) args(): list[str] {
 
 # Deterministic help text in registration order.
 pub fun (f: FlagSet) usage(prog: str): str {
-    var out = "Usage: " + prog + " [options] [args]\n"
+    let out = "Usage: " + prog + " [options] [args]\n"
     if f.order.len == 0 {
         ret out
     }
@@ -256,9 +256,9 @@ pub fun (f: FlagSet) usage(prog: str): str {
             out += " <str>"
         }
         out += "\n"
-        var line = f.help[name] ?? ""
+        let line = f.help[name] ?? ""
         let def = f.defs[name] ?? ""
-        var shown = ""
+        let shown = ""
         if kind == "bool" {
             if def == "true" {
                 shown = "(default true)"

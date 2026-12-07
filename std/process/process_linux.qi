@@ -12,7 +12,7 @@ fun put_u64(buf: list[u8], at: i64, value: i64): void {
 }
 
 fun get_u32(buf: list[u8], at: i64): i64 {
-    var value = 0
+    let value = 0
     for i in 0..4 { value = value | (i64(buf[at + i]) << (i * 8)) }
     ret value
 }

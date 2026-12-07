@@ -1,9 +1,9 @@
 import "std/os"
 fun main(): void {
     let cli_args = os.args()
-    var seen = false
-    var lowest = 0
-    var highest = 0
+    let seen = false
+    let lowest = 0
+    let highest = 0
     for item in cli_args[1].split(",") {
         match parse_i64(item) {
             some(n) => {

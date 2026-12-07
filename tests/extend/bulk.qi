@@ -55,7 +55,7 @@ fun main(): void {
     extend(floats, floats[1..2])
     assert(floats.len == 3 && floats[2] == 2.5)
     let saved = refs()
-    var churn = 0
+    let churn = 0
     for i in 0..18000 {
         let junk = list_fill(128,i)
         churn += junk[127]

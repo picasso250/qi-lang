@@ -96,7 +96,7 @@ pub fun stat(path: str): !Stat {
 }
 
 fun read_uint(buf: list[u8], offset: i64, width: i64): i64 {
-    var n = 0
+    let n = 0
     for i in 0..width { n = n | (i64(buf[offset + i]) << (8 * i)) }
     ret n
 }

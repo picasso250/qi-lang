@@ -306,7 +306,7 @@ test "a byte order mark is rejected" {
 }
 
 test "nesting is capped at 512 levels" {
-    var text = ""
+    let text = ""
     for _ in 0..512 {
         text += "["
     }

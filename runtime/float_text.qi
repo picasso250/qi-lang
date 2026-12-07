@@ -1,7 +1,7 @@
 # Embedded with src/decimal.qi when a text builtin is used.
 fun parse_magnitude(text: str, width: str): option[i64] {
-    var body = text
-    var sign = 0
+    let body = text
+    let sign = 0
     if text.len > 0 && (text[0] == 43 || text[0] == 45) {
         if text[0] == 45 {
             sign = -9223372036854775808
@@ -11,10 +11,10 @@ fun parse_magnitude(text: str, width: str): option[i64] {
         }
         body = text[1..]
     }
-    var bits = 0
+    let bits = 0
     if body == "inf" || body == "nan" {
         bits = 0x7ff0000000000000
-        var quiet = 0x8000000000000
+        let quiet = 0x8000000000000
         if width == "f32" {
             bits = 0x7f800000
             quiet = 0x400000
@@ -40,13 +40,13 @@ fun parse_f64(text: str): option[f64] {
 
 # Expand m*2^e exactly using 2^(-k) = 5^k / 10^k.
 fun format_bits(bits: i64, fraction: i64, bias: i64): str {
-    var sign = ""
+    let sign = ""
     if ((bits >> fraction) & (2 * bias + 2)) != 0 {
         sign = "-"
     }
     let hidden = 1 << fraction
-    var sig = bits & (hidden - 1)
-    var exponent = (bits >> fraction) & (2 * bias + 1)
+    let sig = bits & (hidden - 1)
+    let exponent = (bits >> fraction) & (2 * bias + 1)
     if exponent == 2 * bias + 1 {
         if sig != 0 {
             ret sign + "nan"
@@ -71,7 +71,7 @@ fun format_bits(bits: i64, fraction: i64, bias: i64): str {
         push(limbs, sig % 1000000000)
         sig = sig / 1000000000
     }
-    var places = 0
+    let places = 0
     for exponent < 0 {
         decimal_scale(limbs, 5, 0)
         places += 1
@@ -82,7 +82,7 @@ fun format_bits(bits: i64, fraction: i64, bias: i64): str {
         exponent -= 1
     }
     let digits: list[u8] = []
-    var i = limbs.len
+    let i = limbs.len
     for i > 0 {
         i -= 1
         let chunk = itoa(limbs[i])

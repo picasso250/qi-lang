@@ -20,7 +20,7 @@ def oracle():
     for width in (16,32):
         typ = f"u{width}"
         mask = (1<<width)-1
-        lines += [f"    var x{width}: {typ} = 0"]
+        lines += [f"    let x{width}: {typ} = 0"]
         for _ in range(100):
             a=rng.randrange(mask+1)
             b=rng.randrange(mask+1)
@@ -53,7 +53,7 @@ def main():
             "let x: u16 = 1\n    let y: u8 = x",
             "let x = u16(1.0)",
             "let x = u32(1.0)",
-            "var x: u16 = 1\n    x += 1.0",
+            "let x: u16 = 1\n    x += 1.0",
             "let x: list[u16] = [65536]",
             "let x: list[u32] = [4294967296]",
             "let x: list[u16] = [1]\n    let y: list[u32] = x",
@@ -64,7 +64,7 @@ def main():
             assert p.returncode==1,(source,p.stdout,p.stderr)
         for expression in ("x /= 0","x %= 0","x <<= 64","x >>= -1"):
             for typ in ("u16","u32"):
-                bad.write_text(f"fun main(): void {{\n    var x: {typ} = 1\n    {expression}\n}}\n",encoding="utf8")
+                bad.write_text(f"fun main(): void {{\n    let x: {typ} = 1\n    {expression}\n}}\n",encoding="utf8")
                 exe=tmp/("bad.exe" if HOST=="windows" else "bad")
                 p=run("build","--target",HOST,"-o",exe,bad)
                 assert p.returncode==0,(p.stdout,p.stderr)

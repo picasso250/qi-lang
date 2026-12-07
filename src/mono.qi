@@ -8,7 +8,7 @@ type MonoState {
     instances: i64
 }
 fun mono_bracket(text: str): i64 {
-    var i = 0
+    let i = 0
     for i < text.len {
         if text.data[i] == 91 { ret i }
         i = i + 1
@@ -26,9 +26,9 @@ fun mono_args(text: str): str[] {
     if begin < 0 || text.len < 2 || text.data[text.len - 1] != 93 {
         ret out
     }
-    var start = begin + 1
-    var depth = 0
-    var i = start
+    let start = begin + 1
+    let depth = 0
+    let i = start
     for i < text.len - 1 {
         let c = text.data[i]
         if c == 91 || c == 40 { depth = depth + 1 }
@@ -45,8 +45,8 @@ fun mono_args(text: str): str[] {
     ret out
 }
 fun mono_suffix(args: str[]): str {
-    var text = "["
-    var i = 0
+    let text = "["
+    let i = 0
     for i < args.len {
         if i > 0 { text = text + "," }
         text = text + args.data[i]
@@ -57,7 +57,7 @@ fun mono_suffix(args: str[]): str {
 fun mono_subst(raw: str, params: str[], args: str[]): str {
     if raw.len == 0 || params.len == 0 { ret raw }
     let out: list[u8] = []
-    var i = 0
+    let i = 0
     for i < raw.len {
         let c = raw.data[i]
         let ident = (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c == 95
@@ -70,12 +70,12 @@ fun mono_subst(raw: str, params: str[], args: str[]): str {
                 } else { break }
             }
             let word = str_new(raw.data + start, i - start)
-            var j = 0
+            let j = 0
             for j < params.len {
                 if word == params.data[j] { break }
                 j = j + 1
             }
-            var qualified = 0
+            let qualified = 0
             if start > 0 && (raw.data[start - 1] == 46 || raw.data[start - 1] == 58) {
                 qualified = 1
             }
@@ -105,7 +105,7 @@ fun mono_clone_expr(node: AstExpr, params: str[], args: str[]): AstExpr {
     out.line = node.line
     out.col = node.col
     out.end_col = node.end_col
-    var i = 0
+    let i = 0
     for i < node.kids.len {
         push(out.kids, mono_clone_expr(node.kids.data[i], params, args))
         i = i + 1
@@ -128,7 +128,7 @@ fun mono_clone_expr(node: AstExpr, params: str[], args: str[]): AstExpr {
     for i < node.arms.len {
         let a = node.arms.data[i]
         let binds: list[AstMatchBinding] = []
-        var j = 0
+        let j = 0
         for j < a.bindings.len {
             let b = a.bindings.data[j]
             push(binds, AstMatchBinding {
@@ -177,7 +177,7 @@ fun mono_clone_block(node: AstBlock, params: str[], args: str[]): AstBlock {
     let out = ast_block_empty()
     out.present = node.present
     out.parse_errors = node.parse_errors
-    var i = 0
+    let i = 0
     for i < node.stmts.len {
         push(out.stmts, mono_clone_stmt(node.stmts.data[i], params, args))
         i = i + 1
@@ -191,7 +191,7 @@ fun mono_diagnostic(state: MonoState, file: str, line: i64, col: i64, message: s
     ret 0
 }
 fun mono_find_struct(state: MonoState, full: str): i64 {
-    var i = 0
+    let i = 0
     for i < state.structs.len {
         if state.structs.data[i].name == full { ret i }
         i = i + 1
@@ -199,7 +199,7 @@ fun mono_find_struct(state: MonoState, full: str): i64 {
     ret 0 - 1
 }
 fun mono_find_fn(state: MonoState, full: str): i64 {
-    var i = 0
+    let i = 0
     for i < state.functions.len {
         if state.functions.data[i].name == full { ret i }
         i = i + 1
@@ -209,7 +209,7 @@ fun mono_find_fn(state: MonoState, full: str): i64 {
 fun mono_concrete_args(state: MonoState, file: str, raw: str): str[] {
     let out: list[str] = []
     let parsed = mono_args(raw)
-    var i = 0
+    let i = 0
     for i < parsed.len {
         push(out, sema_resolve_type(state.program, file, parsed.data[i]))
         i = i + 1
@@ -222,7 +222,7 @@ fun mono_concrete_args(state: MonoState, file: str, raw: str): str[] {
 # The :: root marker exists only inside the compiler, never in Qi source.
 fun mono_guard_root_types(program: AstProgram, raw: str): str {
     let out: list[u8] = []
-    var i = 0
+    let i = 0
     for i < raw.len {
         let c = raw.data[i]
         if (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c == 95 {
@@ -236,10 +236,10 @@ fun mono_guard_root_types(program: AstProgram, raw: str): str {
             let word = str_new(raw.data + start, i - start)
             # A root-package generic type argument (RootBox[i64]) needs the
             # same scope protection as an ordinary root-package Record.
-            var candidate = word
+            let candidate = word
             if i < raw.len && raw.data[i] == 91 {
-                var depth = 0
-                var j = i
+                let depth = 0
+                let j = i
                 for j < raw.len {
                     if raw.data[j] == 91 { depth = depth + 1 }
                     if raw.data[j] == 93 {
@@ -252,7 +252,7 @@ fun mono_guard_root_types(program: AstProgram, raw: str): str {
                     j = j + 1
                 }
             }
-            var qualified = 0
+            let qualified = 0
             if start > 0 && (raw.data[start - 1] == 46 || raw.data[start - 1] == 58) { qualified = 1 }
             if qualified == 0 && (sema_find_struct(program, candidate) >= 0 || sema_find_enum(program, candidate) >= 0) {
                 push(out, 58)
@@ -268,7 +268,7 @@ fun mono_guard_root_types(program: AstProgram, raw: str): str {
 }
 fun mono_scoped_args(program: AstProgram, args: str[]): str[] {
     let out: list[str] = []
-    var i = 0
+    let i = 0
     for i < args.len {
         push(out, mono_guard_root_types(program, args.data[i]))
         i = i + 1
@@ -291,7 +291,7 @@ fun mono_instantiate_struct(state: MonoState, full: str, args: str[], file: str,
     state.instances = state.instances + 1
     let scoped_args = mono_scoped_args(state.program, args)
     let fields: list[AstStructField] = []
-    var i = 0
+    let i = 0
     for i < src.fields.len {
         let f = src.fields.data[i]
         push(fields, AstStructField {
@@ -323,7 +323,7 @@ fun mono_instantiate_fn(state: MonoState, full: str, args: str[], file: str, lin
     state.instances = state.instances + 1
     let scoped_args = mono_scoped_args(state.program, args)
     let params: list[AstParam] = []
-    var i = 0
+    let i = 0
     for i < src.params.len {
         let p = src.params.data[i]
         push(params, AstParam {
@@ -362,7 +362,7 @@ fun mono_visit_type(state: MonoState, file: str, raw: str, line: i64, col: i64):
     if raw.len == 0 || sema_is_err(raw) == 1 { ret 0 }
     if sema_is_fn(raw) == 1 {
         let parts = sema_fn_params(raw)
-        var i = 0
+        let i = 0
         for i < parts.len {
             mono_visit_type(state, file, parts.data[i], line, col)
             i = i + 1
@@ -373,7 +373,7 @@ fun mono_visit_type(state: MonoState, file: str, raw: str, line: i64, col: i64):
     if b < 0 { ret 0 }
     let parts = mono_args(raw)
     let head = mono_head(raw)
-    var i = 0
+    let i = 0
     for i < parts.len {
         mono_visit_type(state, file, parts.data[i], line, col)
         i = i + 1
@@ -386,7 +386,7 @@ fun mono_visit_type(state: MonoState, file: str, raw: str, line: i64, col: i64):
     ret mono_instantiate_struct(state, full, args, file, line, col)
 }
 fun mono_valid_type_args(state: MonoState, file: str, args: str[], line: i64, col: i64): i64 {
-    var i = 0
+    let i = 0
     for i < args.len {
         mono_visit_type(state, file, args.data[i], line, col)
         if sema_type_exists(state.program, args.data[i], 0) == 0 {
@@ -430,7 +430,7 @@ fun mono_scan_expr(state: MonoState, expr: AstExpr): i64 {
             }
         }
     }
-    var i = 0
+    let i = 0
     for i < expr.kids.len {
         mono_scan_expr(state, expr.kids.data[i])
         i = i + 1
@@ -470,7 +470,7 @@ fun mono_scan_stmt(state: MonoState, node: AstStmt): i64 {
 }
 fun mono_scan_block(state: MonoState, block: AstBlock): i64 {
     if block.present == 0 { ret 0 }
-    var i = 0
+    let i = 0
     for i < block.stmts.len {
         mono_scan_stmt(state, block.stmts.data[i])
         i = i + 1
@@ -482,7 +482,7 @@ fun mono_expand_program(program: AstProgram, bag: DiagBag): i64 {
         program: program, functions: [], structs: [], bag: bag, instances: 0,
     }
     let concrete: list[AstFunDef] = []
-    var i = 0
+    let i = 0
     for i < program.funcs.len {
         let fn = program.funcs.data[i]
         if fn.type_params.len == 0 {
@@ -509,11 +509,11 @@ fun mono_expand_program(program: AstProgram, bag: DiagBag): i64 {
     i = 0
     for i < program.enums.len {
         let en = program.enums.data[i]
-        var j = 0
+        let j = 0
         for j < en.variants.len {
             let v = en.variants.data[j]
             mono_visit_type(state, en.file, v.payload_type, v.line, v.col)
-            var k = 0
+            let k = 0
             for k < v.fields.len {
                 mono_visit_type(state, en.file, v.fields.data[k].type_name, v.line, v.col)
                 k = k + 1
@@ -529,7 +529,7 @@ fun mono_expand_program(program: AstProgram, bag: DiagBag): i64 {
     i = 0
     for i < program.structs.len {
         let st = program.structs.data[i]
-        var j = 0
+        let j = 0
         for j < st.fields.len {
             mono_visit_type(state, st.file, st.fields.data[j].type_name, st.line, st.col)
             j = j + 1
@@ -541,7 +541,7 @@ fun mono_expand_program(program: AstProgram, bag: DiagBag): i64 {
         let fn = program.funcs.data[i]
         mono_visit_type(state, fn.file, fn.type_name, fn.line, fn.col)
         mono_visit_type(state, fn.file, fn.recv_type, fn.line, fn.col)
-        var j = 0
+        let j = 0
         for j < fn.params.len {
             mono_visit_type(state, fn.file, fn.params.data[j].type_name, fn.line, fn.col)
             j = j + 1
@@ -566,7 +566,7 @@ fun mono_expand_program(program: AstProgram, bag: DiagBag): i64 {
     for i < program.closures.len {
         let cl = program.closures.data[i]
         mono_visit_type(state, cl.file, cl.ret_type, cl.line, cl.col)
-        var j = 0
+        let j = 0
         for j < cl.params.len {
             mono_visit_type(state, cl.file, cl.params.data[j].type_name, cl.line, cl.col)
             j = j + 1

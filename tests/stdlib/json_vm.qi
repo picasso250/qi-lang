@@ -82,7 +82,7 @@ fun main(): void {
     assert(control.message() == "unescaped control character at line 1, column 3", control.message())
 
     # The depth cap is enforced before recursion.
-    var deep = ""
+    let deep = ""
     for _ in 0..513 {
         deep += "["
     }

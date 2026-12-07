@@ -3,7 +3,7 @@
 # Unknown instructions, operands and metadata must fail closed.
 fun asm_tokens(line: str): list[str] {
     let out: list[str] = []
-    var word: list[u8] = []
+    let word: list[u8] = []
     for i in 0..line.len {
         let c = line[i]
         if c == u8(47) && i + 1 < line.len && line[i + 1] == u8(47) { break }
@@ -20,7 +20,7 @@ fun asm_tokens(line: str): list[str] {
 fun asm_number(s: str): i64 {
     if s.starts_with("0x") {
         assert(s.len > 2, "empty hex operand")
-        var n = 0
+        let n = 0
         for i in 2..s.len {
             let c = i64(s[i])
             let v = if c >= 48 && c <= 57 { c - 48 } else if c >= 97 && c <= 102 { c - 87 } else { -1 }
@@ -95,11 +95,11 @@ fun asm_line(b: list[u8], t: list[str]): void {
 }
 fun assemble_sm89(source: str): list[u8] {
     let b: list[u8] = []
-    var target = false
-    var entry = false
-    var regs = false
-    var params = 0
-    var closed = false
+    let target = false
+    let entry = false
+    let regs = false
+    let params = 0
+    let closed = false
     for line in source.split("\n") {
         let t = asm_tokens(line)
         if t.len == 0 { continue }

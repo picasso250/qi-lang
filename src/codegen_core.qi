@@ -85,7 +85,7 @@ fun out_s(e: EmitterState, s: str): i64 {
         extend(e.out_buf, s)
         ret 0
     }
-    var i = 0
+    let i = 0
     for i < s.len {
         if s.data[i] == 10 {
             asm_program_line(e.asm_program, str_new(e.asm_line.data, e.asm_line.len))
@@ -473,7 +473,7 @@ fun type_str_repr(t: TypeInfo): str {
     ret t.name
 }
 fun find_enum_def(e: EmitterState, name: str): i64 {
-    var i = 0
+    let i = 0
     for i < e.enums.len {
         if e.enums.data[i].name == name {
             ret i
@@ -495,7 +495,7 @@ fun needs_structural_eq(e: EmitterState, typ_str: str): i64 {
     if find_enum_def(e, typ_str) >= 0 {
         ret 1
     }
-    var i = 0
+    let i = 0
     for i < e.structs.len {
         if e.structs.data[i].name == typ_str {
             ret 1
@@ -505,7 +505,7 @@ fun needs_structural_eq(e: EmitterState, typ_str: str): i64 {
     ret 0
 }
 fun get_eq_helper_name(e: EmitterState, typ_str: str): str {
-    var i = 0
+    let i = 0
     for i < e.eq_types.len {
         if e.eq_types.data[i] == typ_str {
             ret "_qi_eq_" + itoa(i)
@@ -532,7 +532,7 @@ fun get_hash_fn_name(e: EmitterState, typ_str: str): str {
     if typ_str == "str" {
         ret "_hash_str"
     }
-    var i = 0
+    let i = 0
     for i < e.hash_types.len {
         if e.hash_types.data[i] == typ_str {
             ret "_qi_hash_" + itoa(i)
@@ -563,7 +563,7 @@ fun get_string_id(e: EmitterState, text: str): i64 {
 }
 # Compile-time source locations: no runtime line table.
 fun runtime_error_at(message: str, file: str, line: i64, col: i64): str {
-    var origin = ""
+    let origin = ""
     if file.len > 0 {
         origin = file + ":"
     }
@@ -573,14 +573,14 @@ fun runtime_error_expr(message: str, expr: AstExpr): str {
     ret runtime_error_at(message, expr.file, expr.line, expr.col)
 }
 fun assert_prefix(expr: AstExpr): str {
-    var loc = ""
+    let loc = ""
     if expr.file.len > 0 {
         loc = expr.file + ":"
     }
     ret "ASSERTION FAILED (" + loc + itoa(expr.line) + "): "
 }
 fun panic_prefix(expr: AstExpr): str {
-    var loc = ""
+    let loc = ""
     if expr.file.len > 0 {
         loc = expr.file + ":"
     }
@@ -595,7 +595,7 @@ fun collect_error_type_strings(e: EmitterState, typ: str): i64 {
     let idx = find_enum_def(e, typ)
     if idx >= 0 {
         let en = e.enums.data[idx]
-        var i = 0
+        let i = 0
         for i < en.variants.len {
             get_string_id(e, sema_display_name(typ) + "." + en.variants.data[i].name)
             i = i + 1
@@ -617,7 +617,7 @@ fun collect_expr_strings(e: EmitterState, node: AstExpr): i64 {
         }
     }
     if node.kind == "Try" && node.op == "selective" {
-        var i = 0
+        let i = 0
         for i < node.arms.len {
             let arm = node.arms.data[i]
             get_string_id(e, arm.enum_name)
@@ -640,7 +640,7 @@ fun collect_expr_strings(e: EmitterState, node: AstExpr): i64 {
         get_string_id(e, "")
         get_string_id(e, "true")
         get_string_id(e, "false")
-        var i = 0
+        let i = 0
         for i < node.args.len {
             collect_expr_strings(e, node.args.data[i])
             i = i + 1
@@ -660,21 +660,21 @@ fun collect_expr_strings(e: EmitterState, node: AstExpr): i64 {
         collect_expr_strings(e, expr_left(node))
         collect_expr_strings(e, expr_right(node))
     } else if node.kind == "StructLit" || node.kind == "EnumStructLit" {
-        var i = 0
+        let i = 0
         for i < node.field_inits.len {
             collect_expr_strings(e, node.field_inits.data[i].value)
             i = i + 1
         }
     } else if node.kind == "MethodCall" || node.kind == "MapMethod" || node.kind == "StrMethod" || node.kind == "ErrorMethod" {
         collect_expr_strings(e, expr_object(node))
-        var i = 0
+        let i = 0
         for i < node.args.len {
             collect_expr_strings(e, node.args.data[i])
             i = i + 1
         }
     } else if node.kind == "Match" || node.kind == "IfExpr" {
         collect_expr_strings(e, expr_left(node))
-        var i = 0
+        let i = 0
         for i < node.arms.len {
             let arm = node.arms.data[i]
             if arm.is_block == 1 {
@@ -685,7 +685,7 @@ fun collect_expr_strings(e: EmitterState, node: AstExpr): i64 {
             i = i + 1
         }
     } else if node.kind == "Closure" {
-        var ci = 0
+        let ci = 0
         for ci < e.closures.len {
             if e.closures.data[ci].id == node.binding_id && e.closures.data[ci].mode == "body" {
                 collect_block_strings(e, e.closures.data[ci].body)
@@ -694,7 +694,7 @@ fun collect_expr_strings(e: EmitterState, node: AstExpr): i64 {
         }
     } else if node.kind == "IndirectCall" {
         collect_expr_strings(e, expr_object(node))
-        var i = 0
+        let i = 0
         for i < node.args.len {
             collect_expr_strings(e, node.args.data[i])
             i = i + 1
@@ -718,7 +718,7 @@ fun collect_expr_strings(e: EmitterState, node: AstExpr): i64 {
         if node.name == "println" || node.name == "eprintln" {
             get_string_id(e, "\n")
         }
-        var i = 0
+        let i = 0
         for i < node.args.len {
             collect_expr_strings(e, node.args.data[i])
             i = i + 1
@@ -806,7 +806,7 @@ fun collect_block_strings(e: EmitterState, block: AstBlock): i64 {
     if block.present == 0 {
         ret 0
     }
-    var i = 0
+    let i = 0
     for i < block.stmts.len {
         collect_stmt_strings(e, block.stmts.data[i])
         i = i + 1
@@ -820,20 +820,20 @@ fun contract_fn_label(fn: AstFunDef): str {
     ret sema_display_name(fn.name)
 }
 fun contract_fail_msg(kind: str, expr: AstExpr, fn_name: str): str {
-    var loc = ""
+    let loc = ""
     if expr.file.len > 0 {
         loc = expr.file + ":"
     }
     ret "CONTRACT VIOLATION (" + kind + ") (" + loc + itoa(expr.line) + "): in '" + fn_name + "'\n"
 }
 fun collect_program_strings(e: EmitterState, program: AstProgram): i64 {
-    var i = 0
+    let i = 0
     for i < program.funcs.len {
         if program.funcs.data[i].is_ignored_main == 0 {
             let fn = program.funcs.data[i]
             collect_block_strings(e, fn.body)
             let fn_lbl = contract_fn_label(fn)
-            var j = 0
+            let j = 0
             for j < fn.pre_exprs.len {
                 get_string_id(e, contract_fail_msg("pre", fn.pre_exprs.data[j], fn_lbl))
                 collect_expr_strings(e, fn.pre_exprs.data[j])
@@ -858,7 +858,7 @@ fun collect_program_strings(e: EmitterState, program: AstProgram): i64 {
     ret 0
 }
 fun emit_string_bytes(e: EmitterState, s: str): i64 {
-    var i = 0
+    let i = 0
     for i < s.len {
         if i != 0 {
             out_s(e, ", ")
@@ -873,11 +873,11 @@ fun emit_string_bytes(e: EmitterState, s: str): i64 {
     ret 0
 }
 fun add_func_infos(e: EmitterState, ast: AstProgram): i64 {
-    var i = 0
+    let i = 0
     for i < ast.funcs.len {
         let fn = ast.funcs.data[i]
         if fn.is_ignored_main == 0 {
-            var fn_sym = fn.symbol_name
+            let fn_sym = fn.symbol_name
             if fn_sym.len == 0 {
                 fn_sym = fn.name
             }
@@ -951,7 +951,7 @@ fun add_struct_info(e: EmitterState, name: str, size: i64): StructInfo {
     ret s
 }
 fun find_struct_info(e: EmitterState, name: str): StructInfo {
-    var i = 0
+    let i = 0
     for i < e.structs.len {
         if e.structs.data[i].name == name {
             ret e.structs.data[i]
@@ -963,7 +963,7 @@ fun find_struct_info(e: EmitterState, name: str): StructInfo {
 }
 fun find_field_info(e: EmitterState, struct_name: str, field_name: str): FieldInfo {
     let s = find_struct_info(e, struct_name)
-    var i = 0
+    let i = 0
     for i < s.fields.len {
         if s.fields.data[i].name == field_name {
             ret s.fields.data[i]
@@ -990,10 +990,10 @@ fun array_layout_name(elem: str): str {
 }
 fun compute_struct_layouts(e: EmitterState, ast: AstProgram): i64 {
     e.structs = []
-    var s = add_struct_info(e, "str", 16)
+    let s = add_struct_info(e, "str", 16)
     add_field(s, "data", type_info("ptr", "u8"), 0)
     add_field(s, "len", type_i64(), 8)
-    var a = add_struct_info(e, "_arr_u8", 24)
+    let a = add_struct_info(e, "_arr_u8", 24)
     add_field(a, "data", type_info("ptr", "u8"), 0)
     add_field(a, "len", type_i64(), 8)
     add_field(a, "cap", type_i64(), 16)
@@ -1005,12 +1005,12 @@ fun compute_struct_layouts(e: EmitterState, ast: AstProgram): i64 {
     add_field(a, "data", type_info("ptr", "str"), 0)
     add_field(a, "len", type_i64(), 8)
     add_field(a, "cap", type_i64(), 16)
-    var i = 0
+    let i = 0
     for i < ast.structs.len {
         let node = ast.structs.data[i]
         let layout = natural_struct_layout(node.fields)
         s = add_struct_info(e, node.name, layout.size)
-        var j = 0
+        let j = 0
         for j < node.fields.len {
             add_field(s, node.fields.data[j].name, user_type(node.fields.data[j].type_name), layout.offsets[j])
             j = j + 1
@@ -1024,7 +1024,7 @@ fun compute_struct_layouts(e: EmitterState, ast: AstProgram): i64 {
     ret 0
 }
 fun find_func_ret(e: EmitterState, name: str): TypeInfo {
-    var i = 0
+    let i = 0
     for i < e.funcs.len {
         if e.funcs.data[i].name == name {
             ret e.funcs.data[i].ret_type
@@ -1068,7 +1068,7 @@ fun find_field_on_type(e: EmitterState, obj_type: TypeInfo, field_name: str): Fi
     ret find_field_info(e, field_layout_name(obj_type), field_name)
 }
 fun add_local_bound(e: EmitterState, name: str, typ: TypeInfo, binding_id: i64): i64 {
-    var i = 0
+    let i = 0
     for i < e.locals.len {
         if binding_id > 0 {
             if e.locals.data[i].binding_id == binding_id {
@@ -1093,7 +1093,7 @@ fun add_local(e: EmitterState, name: str, typ: TypeInfo): i64 {
     ret add_local_bound(e, name, typ, 0)
 }
 fun find_local_slot_bound(e: EmitterState, name: str, binding_id: i64): i64 {
-    var i = 0
+    let i = 0
     if binding_id > 0 {
         for i < e.locals.len {
             if e.locals.data[i].binding_id == binding_id {
@@ -1114,7 +1114,7 @@ fun find_local_slot_bound(e: EmitterState, name: str, binding_id: i64): i64 {
     ret 0
 }
 fun find_local_type_bound(e: EmitterState, name: str, binding_id: i64): TypeInfo {
-    var i = 0
+    let i = 0
     if binding_id > 0 {
         for i < e.locals.len {
             if e.locals.data[i].binding_id == binding_id {
@@ -1244,7 +1244,7 @@ fun expr_type(e: EmitterState, expr: AstExpr): TypeInfo {
         }
     }
     if expr.kind == "Try" || expr.kind == "Coalesce" {
-        var op = expr_right(expr)
+        let op = expr_right(expr)
         if expr.kind == "Coalesce" {
             op = expr_left(expr)
         }
@@ -1271,10 +1271,10 @@ fun pre_scan_expr(e: EmitterState, expr: AstExpr): i64 {
     if expr.kind == "Unary" || expr.kind == "OptSome" || expr.kind == "ResOk" || expr.kind == "ResErr" || expr.kind == "EnumTuple" || expr.kind == "Try" {
         pre_scan_expr(e, expr_right(expr))
         if expr.kind == "Try" && expr.op == "selective" {
-            var i = 0
+            let i = 0
             for i < expr.arms.len {
                 let arm = expr.arms.data[i]
-                var bi = 0
+                let bi = 0
                 for bi < arm.bindings.len {
                     let b = arm.bindings.data[bi]
                     if b.binding_id > 0 {
@@ -1302,7 +1302,7 @@ fun pre_scan_expr(e: EmitterState, expr: AstExpr): i64 {
     }
     if expr.kind == "IndirectCall" {
         pre_scan_expr(e, expr_object(expr))
-        var i = 0
+        let i = 0
         for i < expr.args.len {
             pre_scan_expr(e, expr.args.data[i])
             i = i + 1
@@ -1310,7 +1310,7 @@ fun pre_scan_expr(e: EmitterState, expr: AstExpr): i64 {
         ret 0
     }
     if expr.kind == "FString" {
-        var i = 0
+        let i = 0
         for i < expr.args.len {
             pre_scan_expr(e, expr.args.data[i])
             i = i + 1
@@ -1321,7 +1321,7 @@ fun pre_scan_expr(e: EmitterState, expr: AstExpr): i64 {
         if expr.kind == "Call" && expr.name.len == 0 {
             pre_scan_expr(e, expr_object(expr))
         }
-        var i = 0
+        let i = 0
         for i < expr.args.len {
             pre_scan_expr(e, expr.args.data[i])
             i = i + 1
@@ -1330,7 +1330,7 @@ fun pre_scan_expr(e: EmitterState, expr: AstExpr): i64 {
     }
     if expr.kind == "MethodCall" || expr.kind == "MapMethod" || expr.kind == "StrMethod" || expr.kind == "ErrorMethod" {
         pre_scan_expr(e, expr_object(expr))
-        var i = 0
+        let i = 0
         for i < expr.args.len {
             pre_scan_expr(e, expr.args.data[i])
             i = i + 1
@@ -1338,7 +1338,7 @@ fun pre_scan_expr(e: EmitterState, expr: AstExpr): i64 {
         ret 0
     }
     if expr.kind == "StructLit" || expr.kind == "EnumStructLit" {
-        var i = 0
+        let i = 0
         for i < expr.field_inits.len {
             pre_scan_expr(e, expr.field_inits.data[i].value)
             i = i + 1
@@ -1371,10 +1371,10 @@ fun pre_scan_expr(e: EmitterState, expr: AstExpr): i64 {
     }
     if expr.kind == "Match" || expr.kind == "IfExpr" {
         pre_scan_expr(e, expr_left(expr))
-        var i = 0
+        let i = 0
         for i < expr.arms.len {
             let arm = expr.arms.data[i]
-            var j = 0
+            let j = 0
             for j < arm.bindings.len {
                 let b = arm.bindings.data[j]
                 if b.binding_id > 0 {
@@ -1397,11 +1397,11 @@ fun pre_scan_block(e: EmitterState, block: AstBlock): i64 {
     if block.present == 0 {
         ret 0
     }
-    var i = 0
+    let i = 0
     for i < block.stmts.len {
         let stmt = block.stmts.data[i]
         if stmt.kind == "Let" {
-            var lt = infer_let_type(e, stmt.value_expr)
+            let lt = infer_let_type(e, stmt.value_expr)
             if stmt.type_name.len > 0 && stmt.type_name != "<error>" {
                 lt = user_type(stmt.type_name)
             }
@@ -1467,7 +1467,7 @@ fun patch_hex_u32(e: EmitterState, offset: i64, value: i64): i64 {
         e.asm_program.items.data[offset].b.imm = value
         ret 0
     }
-    var i = 7
+    let i = 7
     for i >= 0 {
         let digit = value & 15
         if digit < 10 {
@@ -1503,7 +1503,7 @@ fun spill_receiver_and_args(e: EmitterState, expr: AstExpr): i64[] {
     let slots: list[i64] = []
     emit_expr(e, expr_object(expr))
     push(slots, temp_save_rax(e))
-    var i = 0
+    let i = 0
     for i < expr.args.len {
         emit_expr(e, expr.args.data[i])
         push(slots, temp_save_rax(e))
@@ -1513,7 +1513,7 @@ fun spill_receiver_and_args(e: EmitterState, expr: AstExpr): i64[] {
 }
 fun spill_args(e: EmitterState, args: AstExpr[]): i64[] {
     let slots: list[i64] = []
-    var i = 0
+    let i = 0
     for i < args.len {
         emit_expr(e, args.data[i])
         push(slots, temp_save_rax(e))
@@ -1538,7 +1538,7 @@ fun load_spilled_args(e: EmitterState, slots: i64[]): i64 {
 }
 fun emit_call_with_slots(e: EmitterState, slots: i64[], target: str): i64 {
     load_spilled_args(e, slots)
-    var stack_args = slots.len - 4
+    let stack_args = slots.len - 4
     if stack_args < 0 {
         stack_args = 0
     }
@@ -1546,7 +1546,7 @@ fun emit_call_with_slots(e: EmitterState, slots: i64[], target: str): i64 {
     out_s(e, "    sub rsp, ")
     out_i(e, frame)
     out_nl(e)
-    var i = 4
+    let i = 4
     for i < slots.len {
         emit_stack_load(e, "rax", slots.data[i])
         out_s(e, "    mov [rsp+")
@@ -1562,7 +1562,7 @@ fun emit_call_with_slots(e: EmitterState, slots: i64[], target: str): i64 {
 }
 fun emit_indirect_slots(e: EmitterState, slots: i64[]): i64 {
     load_spilled_args(e, slots)
-    var stack_args = slots.len - 4
+    let stack_args = slots.len - 4
     if stack_args < 0 {
         stack_args = 0
     }
@@ -1570,7 +1570,7 @@ fun emit_indirect_slots(e: EmitterState, slots: i64[]): i64 {
     out_s(e, "    sub rsp, ")
     out_i(e, frame)
     out_nl(e)
-    var i = 4
+    let i = 4
     for i < slots.len {
         emit_stack_load(e, "rax", slots.data[i])
         out_s(e, "    mov [rsp+")
@@ -1586,7 +1586,7 @@ fun emit_indirect_slots(e: EmitterState, slots: i64[]): i64 {
     ret 0
 }
 fun cg_closure_by_id(e: EmitterState, id: i64): AstClosure {
-    var i = 0
+    let i = 0
     for i < e.closures.len {
         if e.closures.data[i].id == id {
             ret e.closures.data[i]
@@ -1621,7 +1621,7 @@ fun emit_closure_value(e: EmitterState, expr: AstExpr): i64 {
     out_line(e, "]")
     emit_stack_load(e, "rcx", obj)
     emit_inst(e, "mov [rcx], rax")
-    var i = 0
+    let i = 0
     for i < cl.captures.len {
         let cap = cl.captures.data[i]
         let slot = find_local_slot_bound(e, cap.name, cap.outer_binding_id)

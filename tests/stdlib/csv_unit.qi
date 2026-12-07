@@ -19,7 +19,7 @@ fun rows_eq(got: list[list[str]], want: list[list[str]]): bool {
 }
 
 fun error_text(e: error): str {
-    var text = e.message()
+    let text = e.message()
     match e.as (csv.Error) {
         some(x) => { text = x.message() }
         none => {}
@@ -45,7 +45,7 @@ fun error_of(text: str): csv.Error {
 }
 
 fun show(rows: list[list[str]]): str {
-    var out = ""
+    let out = ""
     for row in rows {
         out += "["
         for field in row {

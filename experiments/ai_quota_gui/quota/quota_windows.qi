@@ -50,7 +50,7 @@ fun weekly_percent(service: json.Value): i64 {
 
 fun minimum_agy_weekly(service: json.Value): i64 {
     let groups = json_field(service, "groups").as_array() ?? []
-    var lowest = -1
+    let lowest = -1
     for group in groups {
         let windows = json_field(group, "windows").as_array() ?? []
         for w in windows {

@@ -2,7 +2,7 @@ import "std/os"
 fun main(): void {
     let cli_args = os.args()
     let n = parse_i64(cli_args[1]) ?? 0
-    var total = 0
+    let total = 0
     for i in 0..(n + 1) {
         if i % 2 == 0 {
             total += i

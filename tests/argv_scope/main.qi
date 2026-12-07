@@ -18,7 +18,7 @@ fun main(): void {
     assert(argv[0] == "changed")
     assert(number(35) == 42)
 
-    var result = ""
+    let result = ""
     for argv in ["a", "b"] {
         result = result + argv
     }

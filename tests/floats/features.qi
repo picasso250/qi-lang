@@ -67,7 +67,7 @@ fun main(): void {
     let view = xs[0..2]
     assert(view[0] == bias && f32_bits(view[1]) == f32_bits(x))
     let vals: list[f64] = [1.25, 2.75]
-    var total = 0.0
+    let total = 0.0
     for v in vals {
         total += v
     }

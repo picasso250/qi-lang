@@ -25,7 +25,7 @@ fun capture_put_u64(buf: list[u8], offset: i64, value: i64): void {
 }
 
 fun capture_get_u64(buf: list[u8], offset: i64): i64 {
-    var value = 0
+    let value = 0
     for i in 0..8 { value = value | (i64(buf[offset + i]) << (8 * i)) }
     ret value
 }
@@ -81,7 +81,7 @@ pub fun capture_command_line(executable: str, command_line: str, max_bytes: i64,
     let info = list_fill(24, u8(0))
     let spawned = CreateProcessW(app.data, cmd.data, 0, 0, 1, 134217728, 0, 0, startup.data, info.data)
     # Capture the failing API's error BEFORE CloseHandle can overwrite it.
-    var spawn_error = 0
+    let spawn_error = 0
     if spawned == 0 { spawn_error = GetLastError() }
     CloseHandle(write_handle)
     if spawned == 0 {
@@ -95,9 +95,9 @@ pub fun capture_command_line(executable: str, command_line: str, max_bytes: i64,
     let buffer = list_fill(4096, u8(0))
     let count_buf = list_fill(8, u8(0))
     let start = GetTickCount64()
-    var failure = 0
-    var exceeded = false
-    var expired = false
+    let failure = 0
+    let exceeded = false
+    let expired = false
     # Nonblocking *poll* of available bytes, then bounded synchronous ReadFile.
     # This avoids hanging forever on a child that does not write any stdout.
     for true {
@@ -118,7 +118,7 @@ pub fun capture_command_line(executable: str, command_line: str, max_bytes: i64,
             break
         }
         if capture_get_u64(available, 0) > 0 {
-            var wanted = capture_get_u64(available, 0)
+            let wanted = capture_get_u64(available, 0)
             if wanted > 4096 { wanted = 4096 }
             if ReadFile(read_handle, buffer.data, wanted, count_buf.data, 0) == 0 {
                 let errcode = GetLastError()

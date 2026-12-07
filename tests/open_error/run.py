@@ -110,7 +110,7 @@ fun main(): void {
             ('fun main(): void { let m = {1: f()} }', 'E0422'),
             ('fun main(): void { let x = some(f()) }', 'E0422'),
             ('fun use(x: i64): void {}\nfun main(): void { use(f()) }', 'E0422'),
-            ('fun main(): void { var x = 0\n x = f() }', 'E0422'),
+            ('fun main(): void { let x = 0\n x = f() }', 'E0422'),
             ('type Box { x: !i64 }', 'E0122'),
             ('enum Box { X(!i64) }', 'E0122'),
             ('fun take(x: !i64): void {}', 'E0122'),

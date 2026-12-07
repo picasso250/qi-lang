@@ -30,7 +30,7 @@ fun lex_err(bag: DiagBag, code: str, file: str, line: i64): Diagnostic {
 }
 # ── Char predicates ─────────────────────────────────────────────────────
 fun decimal_literal_fits_i64(text: str): i64 {
-    var start = 0
+    let start = 0
     for start + 1 < text.len && text.data[start] == 48 {
         start = start + 1
     }
@@ -42,7 +42,7 @@ fun decimal_literal_fits_i64(text: str): i64 {
         ret 0
     }
     let limit = "9223372036854775807"
-    var i = 0
+    let i = 0
     for i < 19 {
         let value = text.data[start + i]
         let maximum = limit.data[i]
@@ -57,7 +57,7 @@ fun decimal_literal_fits_i64(text: str): i64 {
     ret 1
 }
 fun hex_literal_fits_i64(text: str): i64 {
-    var start = 2
+    let start = 2
     for start + 1 < text.len && text.data[start] == 48 {
         start = start + 1
     }
@@ -81,7 +81,7 @@ fun check_literal_range(text: str, hex: i64): i64 {
 }
 # i64::MIN is one past the positive limit. The lexer keeps the token so `-9223372036854775808` can fold later.
 fun is_i64_min_magnitude(text: str, hex: i64): i64 {
-    var start = 0
+    let start = 0
     if hex == 1 {
         if text.len < 2 {
             ret 0
@@ -106,7 +106,7 @@ fun is_i64_min_magnitude(text: str, hex: i64): i64 {
 # Scan a fractional and/or exponent suffix after the initial digit run.
 # A dot followed by another dot (range) or an identifier (member) stays separate.
 fun decimal_suffix_end(src: str, pos: i64): i64 {
-    var i = pos
+    let i = pos
     if i + 1 < src.len && src.data[i] == 46 && ascii_digit(src.data[i + 1]) == 1 {
         i = i + 1
         for i < src.len && ascii_digit(src.data[i]) == 1 {
@@ -128,13 +128,13 @@ fun decimal_suffix_end(src: str, pos: i64): i64 {
 fun lex_with_diags(src: str, file: str, bag: DiagBag): Token[] {
     let tokens: list[Token] = []
     let n = src.len
-    var pos = 0
-    var line = 1
-    var line_start = 0
+    let pos = 0
+    let line = 1
+    let line_start = 0
     let p = src.data
     for pos < n {
         let ch = p[pos]
-        var consumed = 0
+        let consumed = 0
         # ── whitespace ──
         if ch == 32 || ch == 9 || ch == 13 {
             pos = pos + 1
@@ -165,10 +165,10 @@ fun lex_with_diags(src: str, file: str, bag: DiagBag): Token[] {
             let start_line = line
             pos = pos + 2
             let start = pos
-            var depth = 0
-            var quote = 0
-            var escaped = 0
-            var finished = 0
+            let depth = 0
+            let quote = 0
+            let escaped = 0
+            let finished = 0
             for pos < n && finished == 0 {
                 let c = p[pos]
                 if c == 10 || c == 13 {
@@ -229,13 +229,13 @@ fun lex_with_diags(src: str, file: str, bag: DiagBag): Token[] {
             let start_col = pos - line_start + 1
             pos = pos + 1
             let buf: list[u8] = []
-            var scanning = 1
-            var had_err = 0
+            let scanning = 1
+            let had_err = 0
             for scanning == 1 && pos < n {
                 if p[pos] == 34 {
                     scanning = 0
                 } else {
-                    var c = p[pos]
+                    let c = p[pos]
                     if c == 10 || c == 13 {
                         let d = lex_err(bag, "E0001", file, start_line)
                         d.col = start_col
@@ -300,8 +300,8 @@ fun lex_with_diags(src: str, file: str, bag: DiagBag): Token[] {
             let start_line = line
             let start_col = pos - line_start + 1
             pos = pos + 1
-            var ch_val = 0
-            var bad_char = 0
+            let ch_val = 0
+            let bad_char = 0
             if pos >= n || p[pos] == 10 || p[pos] == 13 || p[pos] == 39 {
                 let d = lex_err(bag, "E0003", file, start_line)
                 d.col = start_col
@@ -364,8 +364,8 @@ fun lex_with_diags(src: str, file: str, bag: DiagBag): Token[] {
             let start_line = line
             let start = pos
             let start_col = pos - line_start + 1
-            var hex = 0
-            var kind = "NUMBER"
+            let hex = 0
+            let kind = "NUMBER"
             if ch == 48 && pos + 1 < n && (p[pos + 1] == 120 || p[pos + 1] == 88) {
                 hex = 1
                 pos = pos + 2
@@ -419,7 +419,7 @@ fun lex_with_diags(src: str, file: str, bag: DiagBag): Token[] {
                 pos = pos + 1
             }
             let text = str_new(p + start, pos - start)
-            var kind = "ID"
+            let kind = "ID"
             if text == "fun"    {
                 kind = "FUN"
             }
@@ -465,7 +465,6 @@ fun lex_with_diags(src: str, file: str, bag: DiagBag): Token[] {
             if text == "new"    {
                 kind = "REMOVED_KEYWORD"
             }
-            if text == "var" { kind = "VAR_DECL" }
             if text == "let"    {
                 kind = "LET"
             }
@@ -603,8 +602,8 @@ fun lex_with_diags(src: str, file: str, bag: DiagBag): Token[] {
         }
         if consumed == 0 && (ch == 43 || ch == 45) {
             let col = pos - line_start + 1
-            var kind = "PLUS"
-            var op = "+"
+            let kind = "PLUS"
+            let op = "+"
             if ch == 45 {
                 kind = "MINUS"
                 op = "-"

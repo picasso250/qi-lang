@@ -23,7 +23,7 @@ fun shift_for(i: i64, width: i64, big: bool): i64 {
 
 fun read_bits(data: view[u8], offset: i64, width: i64, big: bool): !i64 {
     if !fits(data.len, offset, width) { err Error.OutOfBounds }
-    var value = 0
+    let value = 0
     for i in 0..width {
         value |= i64(data[offset + i]) << shift_for(i, width, big)
     }

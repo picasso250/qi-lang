@@ -7,7 +7,7 @@ fun fail(where: str, code: i64): void {
 }
 fun main(): void {
     let cli_args = os.args()
-    var port_arg = ""
+    let port_arg = ""
     if cli_args.len >= 2 {
         port_arg = cli_args[1]
     } else {
@@ -21,7 +21,7 @@ fun main(): void {
     let i = 0
     for i in 0..16 {
         let data = list_fill(4096, u8(0))
-        var j = 0
+        let j = 0
         for j in 0..data.len {
             data[j] = u8((i * 29 + j) % 251)
         }
@@ -33,7 +33,7 @@ fun main(): void {
             err(e) => panic(e.message())
         }
         let echoed = list_fill(4096, u8(0))
-        var received = 0
+        let received = 0
         for received < echoed.len {
             let chunk = list_fill(echoed.len - received, u8(0))
             let n = socket.read(chunk) ?? panic("recv failed")

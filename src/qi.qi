@@ -15,10 +15,10 @@ fun str_contains(hay: str, needle: str): i64 {
     if needle.len > hay.len {
         ret 0
     }
-    var i = 0
+    let i = 0
     for i + needle.len <= hay.len {
-        var j = 0
-        var matched = 1
+        let j = 0
+        let matched = 1
         for j < needle.len && matched == 1 {
             if hay.data[i + j] != needle.data[j] {
                 matched = 0
@@ -37,7 +37,7 @@ fun str_ends_with(s: str, suffix: str): i64 {
         ret 0
     }
     let off = s.len - suffix.len
-    var i = 0
+    let i = 0
     for i < suffix.len {
         if s.data[off + i] != suffix.data[i] {
             ret 0
@@ -47,11 +47,11 @@ fun str_ends_with(s: str, suffix: str): i64 {
     ret 1
 }
 fun str_lt(a: str, b: str): i64 {
-    var n = a.len
+    let n = a.len
     if b.len < n {
         n = b.len
     }
-    var i = 0
+    let i = 0
     for i < n {
         if a.data[i] < b.data[i] {
             ret 1
@@ -67,11 +67,11 @@ fun str_lt(a: str, b: str): i64 {
     ret 0
 }
 fun sort_strs(xs: str[]): i64 {
-    var i = 1
+    let i = 1
     for i < xs.len {
         let key = xs.data[i]
-        var j = i - 1
-        var done = 0
+        let j = i - 1
+        let done = 0
         for j >= 0 && done == 0 {
             if str_lt(key, xs.data[j]) == 1 {
                 xs.data[j + 1] = xs.data[j]
@@ -86,7 +86,7 @@ fun sort_strs(xs: str[]): i64 {
     ret 0
 }
 fun path_dirname(path: str): str {
-    var i = path.len
+    let i = path.len
     for i > 0 {
         i = i - 1
         if path.data[i] == 47 || path.data[i] == 92 {
@@ -99,9 +99,9 @@ fun path_dirname(path: str): str {
     ret "."
 }
 fun path_normalize(raw: str): str {
-    var abs_unix = 0
-    var drive = ""
-    var start = 0
+    let abs_unix = 0
+    let drive = ""
+    let start = 0
     if raw.len >= 2 && raw.data[1] == 58 {
         drive = str_new(raw.data, 2)
         start = 2
@@ -114,7 +114,7 @@ fun path_normalize(raw: str): str {
         start = 1
     }
     let parts: list[str] = []
-    var i = start
+    let i = start
     for i < raw.len {
         for i < raw.len && (raw.data[i] == 47 || raw.data[i] == 92) {
             i = i + 1
@@ -145,7 +145,7 @@ fun path_normalize(raw: str): str {
     if abs_unix == 1 {
         push(buf, 47)
     }
-    var k = 0
+    let k = 0
     for k < parts.len {
         if k > 0 {
             push(buf, 47)
@@ -207,7 +207,7 @@ fun qi_file_for_target(name: str, target: str): i64 {
 fun list_qi_files_in_dir(dir: str, include_tests: i64, target: str): str[] {
     let entries = os_list_dir(dir)
     let out: list[str] = []
-    var i = 0
+    let i = 0
     for i < entries.len {
         let name = entries.data[i]
         if qi_file_for_target(name, target) == 1 {
@@ -228,8 +228,8 @@ fun std_import_path_valid(path: str): i64 {
     if path.len <= 4 {
         ret 0
     }
-    var part_start = 4
-    var i = 4
+    let part_start = 4
+    let i = 4
     for i < path.len {
         let c = i64(path.data[i])
         if c == 47 {
@@ -238,7 +238,7 @@ fun std_import_path_valid(path: str): i64 {
             }
             part_start = i + 1
         } else {
-            var valid = 0
+            let valid = 0
             if (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c == 95 {
                 valid = 1
             } else if c >= 48 && c <= 57 && i > part_start {
@@ -285,7 +285,7 @@ fun path_key_eq(a: str, b: str): i64 {
     if a.len != b.len {
         ret 0
     }
-    var i = 0
+    let i = 0
     for i < a.len {
         if path_ascii_lower(a.data[i]) != path_ascii_lower(b.data[i]) {
             ret 0
@@ -298,8 +298,8 @@ fun sanitize_pkg_id(dir: str, root_dir: str): str {
     let norm = path_normalize(dir)
     let r = path_normalize(root_dir)
     if r != "." && norm.len > r.len + 1 {
-        var matched = 1
-        var i = 0
+        let matched = 1
+        let i = 0
         for i < r.len && matched == 1 {
             if norm.data[i] != r.data[i] {
                 matched = 0
@@ -316,8 +316,8 @@ fun sanitize_pkg_id(dir: str, root_dir: str): str {
 # This is a compiler resource limit, not a new Qi syntax rule.
 fun preflight_tokens(tokens: list[Token], file: str, bag: DiagBag): i64 {
     let openings: list[Token] = []
-    var line_tokens = 0
-    var i = 0
+    let line_tokens = 0
+    let i = 0
     for i < tokens.len {
         let t = tokens.data[i]
         if t.kind == "NEWLINE" {
@@ -355,7 +355,7 @@ fun preflight_tokens(tokens: list[Token], file: str, bag: DiagBag): i64 {
     }
     if openings.len > 0 {
         let top = openings.data[openings.len - 1]
-        var closer = ")"
+        let closer = ")"
         if top.kind == "LBRACK" {
             closer = "]"
         }
@@ -395,7 +395,7 @@ fun check_duplicate_struct(out: AstProgram, s: AstStructDef, bag: DiagBag): i64 
         diag_push(bag, d)
         ret 1
     }
-    var i = 0
+    let i = 0
     for i < out.structs.len {
         if out.structs.data[i].name == s.name {
             let d = diag_new("E0201", s.file, s.line, s.col)
@@ -414,7 +414,7 @@ fun check_duplicate_enum(out: AstProgram, en: AstEnumDef, bag: DiagBag): i64 {
         diag_push(bag, d)
         ret 1
     }
-    var i = 0
+    let i = 0
     for i < out.enums.len {
         if out.enums.data[i].name == en.name {
             let d = diag_new("E0201", en.file, en.line, en.col)
@@ -433,7 +433,7 @@ fun check_duplicate_func(out: AstProgram, f: AstFunDef, bag: DiagBag): i64 {
         diag_push(bag, d)
         ret 1
     }
-    var i = 0
+    let i = 0
     for i < out.funcs.len {
         let existing = out.funcs.data[i]
         if existing.is_ignored_main == 0 && existing.recv_type == f.recv_type && existing.name == f.name {
@@ -480,7 +480,7 @@ fun remap_expr_ids(expr: AstExpr, base: i64): i64 {
         if expr.kind == "Call" && expr.name.len == 0 {
             remap_expr_ids(expr_object(expr), base)
         }
-        var i = 0
+        let i = 0
         for i < expr.args.len {
             remap_expr_ids(expr.args.data[i], base)
             i = i + 1
@@ -489,7 +489,7 @@ fun remap_expr_ids(expr: AstExpr, base: i64): i64 {
     }
     if expr.kind == "MethodCall" || expr.kind == "StrMethod" {
         remap_expr_ids(expr_object(expr), base)
-        var i = 0
+        let i = 0
         for i < expr.args.len {
             remap_expr_ids(expr.args.data[i], base)
             i = i + 1
@@ -497,7 +497,7 @@ fun remap_expr_ids(expr: AstExpr, base: i64): i64 {
         ret 0
     }
     if expr.kind == "StructLit" || expr.kind == "EnumStructLit" {
-        var i = 0
+        let i = 0
         for i < expr.field_inits.len {
             remap_expr_ids(expr.field_inits.data[i].value, base)
             i = i + 1
@@ -521,7 +521,7 @@ fun remap_expr_ids(expr: AstExpr, base: i64): i64 {
     }
     if expr.kind == "Match" || expr.kind == "IfExpr" {
         remap_expr_ids(expr_left(expr), base)
-        var i = 0
+        let i = 0
         for i < expr.arms.len {
             let arm = expr.arms.data[i]
             if arm.is_block == 1 {
@@ -567,7 +567,7 @@ fun remap_block_ids(block: AstBlock, base: i64): i64 {
     if block.present == 0 {
         ret 0
     }
-    var i = 0
+    let i = 0
     for i < block.stmts.len {
         remap_stmt_ids(block.stmts.data[i], base)
         i = i + 1
@@ -576,7 +576,7 @@ fun remap_block_ids(block: AstBlock, base: i64): i64 {
 }
 fun merge_closures(out: AstProgram, ast: AstProgram): i64 {
     let base = out.closures.len
-    var i = 0
+    let i = 0
     for i < ast.closures.len {
         let c = ast.closures.data[i]
         c.id = c.id + base
@@ -587,7 +587,7 @@ fun merge_closures(out: AstProgram, ast: AstProgram): i64 {
     for i < ast.funcs.len {
         let fn = ast.funcs.data[i]
         remap_block_ids(fn.body, base)
-        var j = 0
+        let j = 0
         for j < fn.pre_exprs.len {
             remap_expr_ids(fn.pre_exprs.data[j], base)
             j = j + 1
@@ -634,17 +634,17 @@ fun extern_abi_equal(a: AstExternDef, b: AstExternDef): bool {
 }
 fun merge_one_diags(out: AstProgram, ast: AstProgram, is_main_file: i64, bag: DiagBag): i64 {
     extend(out.globals, ast.globals)
-    var i = 0
+    let i = 0
     for i < ast.externs.len {
         let decl = ast.externs.data[i]
-        var dup = 0
+        let dup = 0
         if is_float_builtin(decl.name) == 1 {
             let d = diag_new("E0201", decl.file, decl.line, decl.col)
             diag_msg(d, decl.end_col, "extern name conflicts with a floating builtin")
             diag_push(bag, d)
             dup = 1
         }
-        var j = 0
+        let j = 0
         for j < out.externs.len {
             let existing = out.externs.data[j]
             if existing.name == decl.name {
@@ -744,7 +744,7 @@ fun parse_driver_options(): DriverOptions {
         lint_exact_only: 0,
         inputs: [],
     }
-    var i = 1
+    let i = 1
     if args.len > 1 {
         let cmd = args.data[1]
         if cmd == "build" || cmd == "check" || cmd == "test" || cmd == "fmt" || cmd == "doc" || cmd == "lint" || cmd == "fetch" {
@@ -866,8 +866,8 @@ fun qi_dep_identifier(name: str): i64 {
 fun qi_dep_repo_valid(repo: str): i64 {
     # The cache path is rooted under ~/.qi/pkg; reject absolute/path traversal.
     if repo.len < 5 || repo.data[0] == 47 { ret 0 }
-    var segment = 0
-    var domain_dot = 0
+    let segment = 0
+    let domain_dot = 0
     for i in 0..repo.len {
         let c = i64(repo.data[i])
         if c == 47 {
@@ -955,7 +955,7 @@ fun qi_read_deps(root_dir: str): QiDep[] {
 }
 fun qi_project_root(source_dir: str): str {
     # With src/main.qi, qi.json belongs at the nearest enclosing project root.
-    var dir = path_normalize(source_dir)
+    let dir = path_normalize(source_dir)
     for attempt in 0..64 {
         if file_exists(path_join(dir, "qi.json")) == 1 { ret dir }
         let parent = path_dirname(dir)
@@ -971,7 +971,7 @@ fun qi_dep_cache_root(root_dir: str): str {
     ret path_join(root_dir, ".qi/pkg")
 }
 fun qi_dep_lookup(deps: QiDep[], owner: str, imp: str): option[QiDep] {
-    var slash = imp.len
+    let slash = imp.len
     for i in 0..imp.len {
         if imp.data[i] == 47 {
             slash = i
@@ -1004,7 +1004,7 @@ type PkgLoader {
 }
 fun make_pkg_loader(bag: DiagBag, root_dir: str, options: DriverOptions): PkgLoader {
     let project_dir = qi_project_root(root_dir)
-    var cache = qi_dep_cache_root(project_dir)
+    let cache = qi_dep_cache_root(project_dir)
     if options.pkg_cache.len > 0 { cache = options.pkg_cache }
     ret PkgLoader {
         out: ast_program(),
@@ -1036,8 +1036,8 @@ fun qi_path_under(file: str, root: str): i64 {
     ret path_key_eq(str_new(path.data, dir.len), dir)
 }
 fun qi_scope_for_file(loader: PkgLoader, file: str): str {
-    var scope = loader.project_dir
-    var best = 0
+    let scope = loader.project_dir
+    let best = 0
     for root in loader.dep_roots {
         if root.len > best && qi_path_under(file, root) == 1 {
             scope = root
@@ -1063,7 +1063,7 @@ fun qi_register_scope(loader: PkgLoader, dir: str): i64 {
     ret 0
 }
 fun pkg_find_dir(loader: PkgLoader, norm_dir: str): i64 {
-    var i = 0
+    let i = 0
     for i < loader.pkg_dirs.len {
         if path_key_eq(loader.pkg_dirs.data[i], norm_dir) == 1 {
             ret i
@@ -1082,7 +1082,7 @@ fun pkg_tag_ast(ast: AstProgram, pkg_id: str, pkg_sym: str): i64 {
         g.pkg = pkg_id
         g.name = sema_qualify_name(pkg_id, g.name)
     }
-    var i = 0
+    let i = 0
     for i < ast.structs.len {
         let s = ast.structs.data[i]
         s.pkg = pkg_id
@@ -1132,8 +1132,8 @@ fun pkg_tag_ast(ast: AstProgram, pkg_id: str, pkg_sym: str): i64 {
 }
 fun pkg_cycle_chain(loader: PkgLoader, target_dir: str): str {
     let buf: list[u8] = []
-    var started = 0
-    var i = 0
+    let started = 0
+    let i = 0
     for i < loader.stack_dirs.len {
         if path_key_eq(loader.stack_dirs.data[i], target_dir) == 1 {
             started = 1
@@ -1142,7 +1142,7 @@ fun pkg_cycle_chain(loader: PkgLoader, target_dir: str): str {
             if buf.len > 0 {
                 extend(buf, " -> ")
             }
-            var lbl = loader.stack_ids.data[i]
+            let lbl = loader.stack_ids.data[i]
             if lbl.len == 0 {
                 lbl = "main"
             }
@@ -1150,7 +1150,7 @@ fun pkg_cycle_chain(loader: PkgLoader, target_dir: str): str {
         }
         i = i + 1
     }
-    var end_lbl = target_dir
+    let end_lbl = target_dir
     let idx = pkg_find_dir(loader, target_dir)
     if idx >= 0 {
         end_lbl = loader.pkg_ids.data[idx]
@@ -1183,7 +1183,7 @@ fun pkg_load_imported_dir(loader: PkgLoader, norm_dir: str, imp: AstImport): str
         ret ""
     }
     let idx = loader.pkg_dirs.len
-    var pkg_id = sanitize_pkg_id(norm_dir, loader.root_dir)
+    let pkg_id = sanitize_pkg_id(norm_dir, loader.root_dir)
     if pkg_id.len == 0 || pkg_id == "." {
         pkg_id = "pkg" + itoa(idx)
     }
@@ -1195,7 +1195,7 @@ fun pkg_load_imported_dir(loader: PkgLoader, norm_dir: str, imp: AstImport): str
     push(loader.stack_dirs, norm_dir)
     push(loader.stack_ids, pkg_id)
     let pending_imports: list[AstImport] = []
-    var i = 0
+    let i = 0
     for i < files.len {
         let fpath = files.data[i]
         pkg_register_file(loader.out, fpath, pkg_id)
@@ -1203,7 +1203,7 @@ fun pkg_load_imported_dir(loader: PkgLoader, norm_dir: str, imp: AstImport): str
         pkg_tag_ast(ast, pkg_id, pkg_sym)
         ast.tests = []
         merge_one_diags(loader.out, ast, 0, loader.bag)
-        var k = 0
+        let k = 0
         for k < ast.imports.len {
             push(pending_imports, ast.imports.data[k])
             k = k + 1
@@ -1217,11 +1217,11 @@ fun pkg_load_imported_dir(loader: PkgLoader, norm_dir: str, imp: AstImport): str
     ret pkg_id
 }
 fun pkg_process_imports(loader: PkgLoader, imps: AstImport[]): i64 {
-    var i = 0
+    let i = 0
     for i < imps.len {
         let imp = imps.data[i]
-        var dup = 0
-        var j = 0
+        let dup = 0
+        let j = 0
         for j < loader.out.imports.len {
             let prev = loader.out.imports.data[j]
             if prev.file == imp.file && prev.alias == imp.alias {
@@ -1234,8 +1234,8 @@ fun pkg_process_imports(loader: PkgLoader, imps: AstImport[]): i64 {
             j = j + 1
         }
         if dup == 0 && imp.path.len > 0 {
-            var cand = ""
-            var invalid_std = 0
+            let cand = ""
+            let invalid_std = 0
             if imp.path.len >= 4 && str_new(imp.path.data, 3) == "std" && (imp.path.data[3] == 47 || imp.path.data[3] == 92) {
                 if std_import_path_valid(imp.path) == 0 {
                     let d = diag_new("E0502", imp.file, imp.line, imp.col)
@@ -1250,7 +1250,7 @@ fun pkg_process_imports(loader: PkgLoader, imps: AstImport[]): i64 {
                 let scope = qi_scope_for_file(loader, imp.file)
                 cand = path_join(path_dirname(imp.file), imp.path)
                 if os_is_dir(cand) == 0 {
-                    var local_root = scope
+                    let local_root = scope
                     if path_key_eq(scope, loader.project_dir) == 1 { local_root = loader.root_dir }
                     cand = path_join(local_root, imp.path)
                 }
@@ -1316,13 +1316,13 @@ fun pkg_process_imports(loader: PkgLoader, imps: AstImport[]): i64 {
     ret 0
 }
 fun load_program_packages(inputs: str[], options: DriverOptions, bag: DiagBag): AstProgram {
-    var root_files: list[str] = []
-    var root_is_dir = 0
-    var root_dir = "."
+    let root_files: list[str] = []
+    let root_is_dir = 0
+    let root_dir = "."
     if inputs.len == 1 && os_is_dir(inputs.data[0]) == 1 {
         root_is_dir = 1
         root_dir = path_normalize(inputs.data[0])
-        var inc_tests = 1
+        let inc_tests = 1
         if options.mode == "build" || options.mode == "doc" {
             inc_tests = 0
         }
@@ -1347,17 +1347,17 @@ fun load_program_packages(inputs: str[], options: DriverOptions, bag: DiagBag): 
     push(loader.stack_dirs, loader.root_dir)
     push(loader.stack_ids, "")
     let root_imports: list[AstImport] = []
-    var i = 0
+    let i = 0
     for i < root_files.len {
         let fpath = root_files.data[i]
         pkg_register_file(loader.out, fpath, "")
         let ast = parse_file_diags(fpath, bag)
-        var is_main = 0
+        let is_main = 0
         if root_is_dir == 1 || i == 0 {
             is_main = 1
         }
         merge_one_diags(loader.out, ast, is_main, bag)
-        var k = 0
+        let k = 0
         for k < ast.imports.len {
             push(root_imports, ast.imports.data[k])
             k = k + 1
@@ -1424,7 +1424,7 @@ fun make_write_status_stmt(status_path: str, token: str): AstStmt {
     ret st
 }
 fun func_name_taken(ast: AstProgram, name: str): i64 {
-    var i = 0
+    let i = 0
     for i < ast.funcs.len {
         if ast.funcs.data[i].name == name {
             ret 1
@@ -1441,8 +1441,8 @@ fun func_name_taken(ast: AstProgram, name: str): i64 {
     ret 0
 }
 fun unique_test_fn_name(out: AstProgram, idx: i64): str {
-    var candidate = "__qi_test_" + itoa(idx)
-    var salt = 0
+    let candidate = "__qi_test_" + itoa(idx)
+    let salt = 0
     for func_name_taken(out, candidate) == 1 {
         salt = salt + 1
         candidate = "__qi_test_" + itoa(idx) + "_" + itoa(salt)
@@ -1460,7 +1460,7 @@ fun build_test_program(ast: AstProgram, filter: str, status_path: str): TestBuil
     out.enums = ast.enums
     out.externs = ast.externs
     out.closures = ast.closures
-    var i = 0
+    let i = 0
     for i < ast.funcs.len {
         let fn = ast.funcs.data[i]
         if (fn.recv_type.len > 0 || fn.name != "main") && fn.is_ignored_main == 0 {
@@ -1469,7 +1469,7 @@ fun build_test_program(ast: AstProgram, filter: str, status_path: str): TestBuil
         i = i + 1
     }
     let main_body = ast_block()
-    var matched_count = 0
+    let matched_count = 0
     i = 0
     for i < ast.tests.len {
         let t = ast.tests.data[i]
@@ -1536,14 +1536,14 @@ fun build_test_program(ast: AstProgram, filter: str, status_path: str): TestBuil
 }
 fun unique_tmp_base(target: str): str {
     let pid = os_pid()
-    var prefix = ".qi_test_"
+    let prefix = ".qi_test_"
     if target == "linux" {
         prefix = "./.qi_test_"
     }
-    var seq = 0
+    let seq = 0
     for seq < 10000 {
         let base = prefix + itoa(pid) + "_" + itoa(seq)
-        var exe_p = base + ".exe"
+        let exe_p = base + ".exe"
         if target == "linux" {
             exe_p = base
         }
@@ -1568,8 +1568,8 @@ fun link_float_text(ast: AstProgram, bag: DiagBag): i64 {
     let rt = parse_program(make_parser_diags(lex_with_diags(text, file, bag), file, bag))
     pkg_tag_ast(rt, "$float", "$float$")
     pkg_register_file(rt, file, "$float")
-    sema_check_program(rt, bag, 0, 0)
-    var i = 0
+    sema_check_program(rt, bag, 0)
+    let i = 0
     for i < rt.funcs.len {
         push(ast.funcs, rt.funcs.data[i])
         i = i + 1
@@ -1594,7 +1594,7 @@ fun asm_check_sources(ast: AstProgram, bag: DiagBag): i64 {
             diag_push(bag, d)
             continue
         }
-        var seen = false
+        let seen = false
         for earlier in checked {
             if path_key_eq(path, earlier) == 1 { seen = true }
         }
@@ -1604,9 +1604,9 @@ fun asm_check_sources(ast: AstProgram, bag: DiagBag): i64 {
         let source = str_new(source_bytes.data, source_bytes.len)
         let image = asm_image_new(source.len)
         image.section = 1
-        var start = 0
+        let start = 0
         for start < source.len {
-            var end = start
+            let end = start
             for end < source.len && source.data[end] != 10 {
                 end = end + 1
             }
@@ -1638,7 +1638,7 @@ fun asm_check_sources(ast: AstProgram, bag: DiagBag): i64 {
         for i in 0..fn.asm_choices.len {
             let choice = fn.asm_choices[i]
             let path = path_join(path_dirname(choice.file), choice.path)
-            var duplicate = false
+            let duplicate = false
             for j in 0..i {
                 let other = fn.asm_choices[j]
                 let earlier = path_join(path_dirname(other.file), other.path)
@@ -1660,9 +1660,9 @@ fun asm_check_sources(ast: AstProgram, bag: DiagBag): i64 {
             let source = str_new(source_bytes.data, source_bytes.len)
             let image = asm_image_new(source.len)
             image.section = 1
-            var start = 0
+            let start = 0
             for start < source.len {
-                var end = start
+                let end = start
                 for end < source.len && source.data[end] != 10 { end = end + 1 }
                 asm_process_line(image, str_new(source.data + start, end - start))
                 start = end + 1
@@ -1679,7 +1679,7 @@ fun asm_check_sources(ast: AstProgram, bag: DiagBag): i64 {
 }
 
 fun compile_ast_to_exe(ast: AstProgram, target: str, asm_path: str, output_path: str, asm_only: i64, legacy_asm: i64): i64 {
-    var structured = 1
+    let structured = 1
     if asm_path.len > 0 || legacy_asm == 1 {
         structured = 0
     }
@@ -1688,7 +1688,7 @@ fun compile_ast_to_exe(ast: AstProgram, target: str, asm_path: str, output_path:
     if asm_only == 1 {
         ret 0
     }
-    var image = asm_program_encode(e.asm_program)
+    let image = asm_program_encode(e.asm_program)
     if structured == 0 {
         image = assemble_text(str_new(e.out_buf.data, e.out_buf.len))
     }
@@ -1704,7 +1704,7 @@ fun compile_ast_to_exe(ast: AstProgram, target: str, asm_path: str, output_path:
 # Keep generic templates intact: sema_check_program monomorphizes and removes them.
 fun doc_type_params(params: str[]): str {
     if params.len == 0 { ret "" }
-    var out = "["
+    let out = "["
     for i in 0..params.len {
         if i > 0 { out = out + ", " }
         out = out + params[i]
@@ -1712,7 +1712,7 @@ fun doc_type_params(params: str[]): str {
     ret out + "]"
 }
 fun doc_params(params: AstParam[]): str {
-    var out = ""
+    let out = ""
     for i in 0..params.len {
         if i > 0 { out = out + ", " }
         let p = params[i]
@@ -1721,7 +1721,7 @@ fun doc_params(params: AstParam[]): str {
     ret out
 }
 fun doc_text(ast: AstProgram): str {
-    var out = ""
+    let out = ""
     # The package loader has already combined all target-selected files.
     # Imported declarations carry another pkg and are never exposed here.
     for i in 0..ast.structs.len {
@@ -1740,7 +1740,7 @@ fun doc_text(ast: AstProgram): str {
         out = out + ("pub enum " + e.name + " {\n")
         for j in 0..e.variants.len {
             let v = e.variants[j]
-            var line = "    " + v.name
+            let line = "    " + v.name
             if v.kind == "Tuple" {
                 line = line + "(" + sema_fmt_type(v.payload_type) + ")"
             } else if v.kind == "Struct" {
@@ -1762,14 +1762,14 @@ fun doc_text(ast: AstProgram): str {
         if f.asm_choices.len > 0 {
             for j in 0..f.asm_choices.len {
                 let ch = f.asm_choices[j]
-                var prefix = "    "
+                let prefix = "    "
                 if j == 0 { prefix = "pub asm " }
-                var req = ""
+                let req = ""
                 if ch.feature.len > 0 { req = " requires(\"" + ch.feature + "\")" }
                 out = out + (prefix + "\"" + ch.path + "\"" + req + "\n")
             }
         }
-        var signature = "pub fun "
+        let signature = "pub fun "
         if f.recv_type.len > 0 {
             signature = signature + "(" + f.recv_name + ": " + sema_fmt_type(f.recv_type) + ") "
         }
@@ -1825,7 +1825,7 @@ fun main(): void {
         if ast.globals.len > 0 {
             mono_expand_program(ast, bag)
             sema_resolve_all_decl_types(ast)
-            let ctx = sema_new_context(ast, bag, 0)
+            let ctx = sema_new_context(ast, bag)
             sema_check_globals(ctx)
             if diag_has_errors(bag) == 1 {
                 print_diags_and_exit(bag, options.error_format)
@@ -1839,13 +1839,11 @@ fun main(): void {
         print(api)
         exit(0)
     }
-    var require_main = 0
+    let require_main = 0
     if options.mode == "build" {
         require_main = 1
     }
-    var warn_unused_var = 0
-    if options.mode == "check" { warn_unused_var = 1 }
-    sema_check_program(ast, bag, require_main, warn_unused_var)
+    sema_check_program(ast, bag, require_main)
     if diag_has_errors(bag) == 0 { asm_check_sources(ast, bag) }
     if diag_has_errors(bag) == 1 {
         print_diags_and_exit(bag, options.error_format)
@@ -1864,9 +1862,7 @@ fun main(): void {
     }
     if options.mode == "check" {
         if options.error_format == "json" {
-            print(diag_format_json(bag))
-        } else if bag.items.len > 0 {
-            print(diag_format_text(bag))
+            print("[]\n")
         } else {
             print("OK\n")
         }
@@ -1883,8 +1879,8 @@ fun main(): void {
             die_driver("cannot execute --target " + options.target + " test binary on " + host_os() + " (pass --emit-only to cross-compile)")
         }
         let tmp_base = unique_tmp_base(options.target)
-        var runner_path = options.output_path
-        var cleanup_runner = 0
+        let runner_path = options.output_path
+        let cleanup_runner = 0
         if runner_path.len == 0 {
             if options.target == "linux" {
                 runner_path = tmp_base
@@ -1893,7 +1889,7 @@ fun main(): void {
             }
             cleanup_runner = 1
         }
-        var status_path = ""
+        let status_path = ""
         if options.emit_only == 0 {
             status_path = tmp_base + ".ok"
         }
@@ -1909,7 +1905,7 @@ fun main(): void {
         }
         let rc = os_run(runner_path)
         let expected_token = f"OK:{built.matched_count}"
-        var completed_ok = 0
+        let completed_ok = 0
         if file_exists(status_path) == 1 {
             let st_bytes = read_file(status_path)
             let st_str = str_new(st_bytes.data, st_bytes.len)
@@ -1995,14 +1991,14 @@ fun qi_fetch_run(options: DriverOptions): void {
     if file_exists(path_join(root, "qi.json")) == 0 {
         die_driver("qi fetch requires qi.json in the project directory")
     }
-    var cache = qi_dep_cache_root(root)
+    let cache = qi_dep_cache_root(root)
     if options.pkg_cache.len > 0 { cache = options.pkg_cache }
     let pending: list[QiDep] = qi_read_deps(root)
     let done: list[QiDep] = []
-    var i = 0
+    let i = 0
     for i < pending.len {
         let dep = pending[i]
-        var duplicate = false
+        let duplicate = false
         for earlier in done {
             if earlier.repo == dep.repo {
                 if earlier.rev != dep.rev {

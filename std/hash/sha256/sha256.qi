@@ -78,14 +78,14 @@ fun digest_pure(input: view[u8]): list[u8] {
             let s1 = rotr32(y, 17) ^ rotr32(y, 19) ^ (y >> 10)
             w[i] = (w[i - 16] + s0 + w[i - 7] + s1) & 4294967295
         }
-        var a = state[0]
-        var b = state[1]
-        var c = state[2]
-        var d = state[3]
-        var e = state[4]
-        var f = state[5]
-        var g = state[6]
-        var h = state[7]
+        let a = state[0]
+        let b = state[1]
+        let c = state[2]
+        let d = state[3]
+        let e = state[4]
+        let f = state[5]
+        let g = state[6]
+        let h = state[7]
         for i in 0..64 {
             let s1 = rotr32(e, 6) ^ rotr32(e, 11) ^ rotr32(e, 25)
             let choice = (e & f) ^ ((~e) & g)

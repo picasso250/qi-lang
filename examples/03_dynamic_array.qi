@@ -13,8 +13,8 @@ fun main(): void {
     print(itoa(xs.data[0]))
     print("\n")
 
-    var total = 0
-    var i = 0
+    let total = 0
+    let i = 0
     for i < xs.len {
         total = total + xs.data[i]
         i = i + 1

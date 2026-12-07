@@ -67,23 +67,23 @@ def main() -> None:
                 result = subprocess.run([str(byte_exe)], cwd=work, capture_output=True, text=True, timeout=10)
                 assert result.returncode == 0 and result.stdout.strip() == 'QI_U8_COMPOUND_OK', (result.returncode, result.stdout, result.stderr)
         for name, body, code, message in (
-            ('bad_value', 'fun main(): void {\n    var a = 1\n    a *= "x"\n}\n',
+            ('bad_value', 'fun main(): void {\n    let a = 1\n    a *= "x"\n}\n',
              'E0304', "type mismatch in assignment to 'a'"),
-            ('bad_shift', 'fun main(): void {\n    var a = 1\n    a <<= "x"\n}\n',
+            ('bad_shift', 'fun main(): void {\n    let a = 1\n    a <<= "x"\n}\n',
              'E0304', "type mismatch in assignment to 'a'"),
-            ('bad_byte_float', 'fun main(): void { var b: u8 = 1\n b += 1.5\n }',
+            ('bad_byte_float', 'fun main(): void { let b: u8 = 1\n b += 1.5\n }',
              'E0304', 'compound assignment to u8 requires integer operand'),
-            ('bad_byte_bool', 'fun main(): void { var b: u8 = 1\n b ^= true\n }',
+            ('bad_byte_bool', 'fun main(): void { let b: u8 = 1\n b ^= true\n }',
              'E0304', 'compound assignment to u8 requires integer operand'),
-            ('bad_byte_narrow', 'fun main(): void { var b: u8 = 1\n let n = 300\n b = n\n }',
+            ('bad_byte_narrow', 'fun main(): void { let b: u8 = 1\n let n = 300\n b = n\n }',
              'E0304', 'type mismatch in assignment'),
-            ('bad_float_bitwise', 'fun main(): void {\n    var f: f64 = 2.0\n    f &= 1.0\n}\n',
+            ('bad_float_bitwise', 'fun main(): void {\n    let f: f64 = 2.0\n    f &= 1.0\n}\n',
              'E0304', "invalid target for '&='"),
         ):
             error_case(work, name, body, code, message)
 
         zero = work / 'zero.qi'
-        zero.write_text('fun main(): void {\n    var b = 7\n    b %= 0\n}\n', encoding='utf8')
+        zero.write_text('fun main(): void {\n    let b = 7\n    b %= 0\n}\n', encoding='utf8')
         zero_exe = work / ('zero' + ('.exe' if HOST == 'windows' else ''))
         qi('build', '-o', zero_exe, zero)
         z = subprocess.run([str(zero_exe)], cwd=work, capture_output=True, text=True, timeout=10)
@@ -91,10 +91,10 @@ def main() -> None:
             z.returncode, z.stdout, z.stderr)
 
         for name, code, message in [
-            ('byte_divzero', 'fun main(): void { var b: u8 = 1\n b /= 0\n }', 'integer division by zero'),
-            ('byte_modzero', 'fun main(): void { var b: u8 = 1\n b %= 0\n }', 'integer division by zero'),
-            ('byte_shift64', 'fun main(): void { var b: u8 = 1\n b <<= 64\n }', ''),
-            ('byte_shift_negative', 'fun main(): void { var b: u8 = 1\n b >>= -1\n }', ''),
+            ('byte_divzero', 'fun main(): void { let b: u8 = 1\n b /= 0\n }', 'integer division by zero'),
+            ('byte_modzero', 'fun main(): void { let b: u8 = 1\n b %= 0\n }', 'integer division by zero'),
+            ('byte_shift64', 'fun main(): void { let b: u8 = 1\n b <<= 64\n }', ''),
+            ('byte_shift_negative', 'fun main(): void { let b: u8 = 1\n b >>= -1\n }', ''),
             ('byte_shrink', 'fun shrink(xs: list[u8]): i64 { xs.len = 0\n ret 1\n }\nfun main(): void { let xs: list[u8] = [1,2]\n xs[1] += shrink(xs)\n }', 'list index out of bounds'),
         ]:
             bad = work / (name + '.qi')
@@ -107,7 +107,7 @@ def main() -> None:
 
         messy = work / 'messy.qi'
         messy.write_text(
-            'fun main():void{\nvar a=6\na*=2\na/=3\na%=2\na&=3\na|=8\na^=1\na<<=2\na>>=1\nprintln(itoa(a))\n}\n',
+            'fun main():void{\nlet a=6\na*=2\na/=3\na%=2\na&=3\na|=8\na^=1\na<<=2\na>>=1\nprintln(itoa(a))\n}\n',
             encoding='utf8')
         normalized = qi('fmt', '--stdout', str(messy)).stdout
         assert '    a *= 2\n    a /= 3\n    a %= 2\n    a &= 3\n    a |= 8\n    a ^= 1\n    a <<= 2\n    a >>= 1\n' in normalized, normalized

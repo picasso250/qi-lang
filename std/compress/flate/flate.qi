@@ -56,7 +56,7 @@ type Tree {
 # rejected except the single one-bit code (and an unused distance tree).
 fun tree(lengths: list[i64], single: bool, empty: bool): !Tree {
     let counts = list_fill(16, 0)
-    var max_len = 0
+    let max_len = 0
     for n in lengths {
         if n < 0 || n > 15 { err Error.InvalidTree }
         if n > 0 {
@@ -64,8 +64,8 @@ fun tree(lengths: list[i64], single: bool, empty: bool): !Tree {
             if n > max_len { max_len = n }
         }
     }
-    var left = 1
-    var total = 0
+    let left = 1
+    let total = 0
     let offsets = list_fill(16, 0)
     for n in 1..16 {
         left = left * 2 - counts[n]
@@ -88,15 +88,15 @@ fun tree(lengths: list[i64], single: bool, empty: bool): !Tree {
     }
     # LSB-first prefix table. Entry packs symbol and bit length; zero
     # means the canonical slow path (long code or invalid prefix).
-    var fast_bits = max_len
+    let fast_bits = max_len
     if fast_bits > 9 { fast_bits = 9 }
     let fast = list_fill(1 << fast_bits, 0)
-    var first = 0
-    var offset = 0
+    let first = 0
+    let offset = 0
     for n in 1..fast_bits + 1 {
         for i in 0..counts[n] {
             let entry = (symbols[offset + i] << 4) | n
-            var slot = reverse_bits(first + i, n)
+            let slot = reverse_bits(first + i, n)
             let step = 1 << n
             for slot < fast.len {
                 fast[slot] = entry
@@ -123,9 +123,9 @@ fun symbol(b: Bits, t: Tree): !i64 {
         b.count -= used
         ret entry >> 4
     }
-    var code = 0
-    var first = 0
-    var offset = 0
+    let code = 0
+    let first = 0
+    let offset = 0
     for n in 1..t.max_len + 1 {
         code = (code << 1) | take(b, 1)?
         let count = t.counts[n]
@@ -162,8 +162,8 @@ fun dynamic_trees(b: Bits): !Trees {
         if s < 16 {
             push(lengths, s)
         } else {
-            var value = 0
-            var repeat = 0
+            let value = 0
+            let repeat = 0
             if s == 16 {
                 if lengths.len == 0 { err Error.InvalidTree }
                 value = lengths[lengths.len - 1]
@@ -211,10 +211,10 @@ fun room(out: list[u8], n: i64, limit: i64): !void {
 # prefix without reading beyond the current logical output.
 fun copy_match(out: list[u8], length: i64, distance: i64): void {
     let start = out.len - distance
-    var remaining = length
-    var available = distance
+    let remaining = length
+    let available = distance
     for remaining > 0 {
-        var n = remaining
+        let n = remaining
         if n > available { n = available }
         extend(out, out[start..start + n])
         remaining -= n
@@ -305,13 +305,13 @@ fun write_bits(w: BitWriter, value: i64, n: i64): void {
     }
 }
 fun reverse_bits(value: i64, n: i64): i64 {
-    var result = 0
+    let result = 0
     for i in 0..n { result = (result << 1) | ((value >> i) & 1) }
     ret result
 }
 fun fixed_symbol(w: BitWriter, s: i64): void {
-    var code = 0
-    var n = 0
+    let code = 0
+    let n = 0
     if s < 144 {
         code = s + 48
         n = 8
@@ -328,11 +328,11 @@ fun fixed_symbol(w: BitWriter, s: i64): void {
     write_bits(w, reverse_bits(code, n), n)
 }
 fun write_match(w: BitWriter, table: Lengths, length: i64, distance: i64): void {
-    var idx = 28
+    let idx = 28
     for idx > 0 && table.base[idx] > length { idx -= 1 }
     fixed_symbol(w, 257 + idx)
     write_bits(w, length - table.base[idx], table.extra[idx])
-    var ds = 29
+    let ds = 29
     for ds > 0 && distance_base(ds) > distance { ds -= 1 }
     write_bits(w, reverse_bits(ds, 5), 5)
     write_bits(w, distance - distance_base(ds), distance_extra(ds))
@@ -345,17 +345,17 @@ fun fixed_compress(data: view[u8]): list[u8] {
     write_bits(w, 3, 3)
     let last = list_fill(65536, -1)
     let table = length_table()
-    var pos = 0
+    let pos = 0
     for pos < data.len {
-        var length = 0
-        var distance = 0
+        let length = 0
+        let distance = 0
         if data.len - pos >= 3 {
             let h = hash3(data, pos)
             let candidate = last[h]
             last[h] = pos
             if candidate >= 0 && pos - candidate <= 32768 {
                 distance = pos - candidate
-                var max_len = data.len - pos
+                let max_len = data.len - pos
                 if max_len > 258 { max_len = 258 }
                 for length < max_len && data[candidate + length] == data[pos + length] {
                     length += 1
@@ -379,9 +379,9 @@ fun fixed_compress(data: view[u8]): list[u8] {
 }
 fun stored_compress(data: view[u8]): list[u8] {
     let out: list[u8] = []
-    var pos = 0
+    let pos = 0
     for true {
-        var n = data.len - pos
+        let n = data.len - pos
         if n > 65535 { n = 65535 }
         let final = n == data.len - pos
         if final { push(out, u8(1)) } else { push(out, u8(0)) }
@@ -396,7 +396,7 @@ fun stored_compress(data: view[u8]): list[u8] {
 # when that would be smaller. Does not emit dynamic Huffman blocks.
 pub fun compress(data: view[u8]): list[u8] {
     let fixed = fixed_compress(data)
-    var blocks = data.len / 65535
+    let blocks = data.len / 65535
     if data.len % 65535 != 0 || blocks == 0 { blocks += 1 }
     if fixed.len <= data.len || fixed.len - data.len <= blocks * 5 { ret fixed }
     ret stored_compress(data)

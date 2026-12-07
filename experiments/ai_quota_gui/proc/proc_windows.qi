@@ -43,7 +43,7 @@ fun put64(data: list[u8], at: i64, n: i64): void {
 }
 
 fun get64(data: list[u8], at: i64): i64 {
-    var out = 0
+    let out = 0
     for i in 0..8 {
         out = out | (i64(data[at + i]) << (8 * i))
     }
@@ -98,8 +98,8 @@ pub fun capture(exe: str, script: str): !str {
     let out: list[u8] = []
     let buffer = list_fill(4096, u8(0))
     let count_cell = list_fill(8, u8(0))
-    var read_error = 0
-    var too_large = false
+    let read_error = 0
+    let too_large = false
     for true {
         let status = ReadFile(read_handle, buffer.data, 4096, count_cell.data, 0)
         if status == 0 {

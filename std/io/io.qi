@@ -41,7 +41,7 @@ pub fun read_into(src: Reader, buf: list[u8]): !i64 {
 
 pub fun write_all(dst: Writer, data: view[u8]): !void {
     let action = dst.write
-    var pos = 0
+    let pos = 0
     for pos < data.len {
         let n = action(data[pos..])?
         if n < 0 || n > data.len - pos { err Error.InvalidCount }
@@ -53,10 +53,10 @@ pub fun write_all(dst: Writer, data: view[u8]): !void {
 
 # Fill exactly, or fail; a failure may leave part of buf changed.
 pub fun read_exact(src: Reader, buf: list[u8]): !void {
-    var pos = 0
+    let pos = 0
     let scratch = list_fill(65536, u8(0))
     for pos < buf.len {
-        var nmax = buf.len - pos
+        let nmax = buf.len - pos
         if nmax > 65536 { nmax = 65536 }
         scratch.len = nmax
         let n = read_into(src, scratch)?
@@ -89,7 +89,7 @@ pub fun read_all(src: Reader, max_bytes: i64): !list[u8] {
 # a partial result. No automatic retries of failed reads/writes.
 pub fun copy(dst: Writer, src: Reader): !i64 {
     let buf = list_fill(65536, u8(0))
-    var total = 0
+    let total = 0
     for true {
         let n = read_into(src, buf)?
         if n == 0 { ret total }
@@ -110,7 +110,7 @@ pub fun memory_reader(data: view[u8]): Reader {
     extend(input, data)
     let cursor = Cursor { pos: 0 }
     ret Reader { read: fun(buf: list[u8]): !i64 {
-        var n = input.len - cursor.pos
+        let n = input.len - cursor.pos
         if n > buf.len { n = buf.len }
         for i in 0..n { buf[i] = input[cursor.pos + i] }
         cursor.pos += n

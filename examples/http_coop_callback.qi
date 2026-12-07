@@ -5,7 +5,7 @@ import "../lib/http"
 import "../lib/coophttp"
 
 fun response(status: i64, message: str, body: str): list[u8] {
-    var prefix = "HTTP/1.1 " + itoa(status) + " " + message + "\r\n"
+    let prefix = "HTTP/1.1 " + itoa(status) + " " + message + "\r\n"
     prefix += "Content-Type: text/plain; charset=utf-8\r\n"
     prefix += "Content-Length: " + itoa(body.len) + "\r\n"
     prefix += "Connection: close\r\n\r\n" + body
@@ -29,8 +29,8 @@ fun response_for(raw: str): list[u8] {
 # One small read step per client per poll cycle; no client can monopolize the loop.
 fun main(): void {
     let args = os.args()
-    var port = 0
-    var expected = 0
+    let port = 0
+    let expected = 0
     if args.len > 1 { port = parse_i64(args[1]) ?? panic("invalid port") }
     if args.len > 2 { expected = parse_i64(args[2]) ?? panic("invalid expected count") }
     if expected < 0 { panic("negative expected count") }

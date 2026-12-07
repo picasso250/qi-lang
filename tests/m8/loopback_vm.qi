@@ -15,7 +15,7 @@ fun close_fd(fd: i64): void {
 
 # TCP is a byte stream: read/write may transfer fewer bytes than requested.
 fun write_all(fd: i64, buf: list[u8]): void {
-    var pos = 0
+    let pos = 0
     for pos < buf.len {
         let n = syscall(1, fd, buf.data + pos, buf.len - pos)
         if n <= 0 { fail("write_all", n) }
@@ -24,7 +24,7 @@ fun write_all(fd: i64, buf: list[u8]): void {
 }
 
 fun read_exact(fd: i64, buf: list[u8]): void {
-    var pos = 0
+    let pos = 0
     for pos < buf.len {
         let n = syscall(0, fd, buf.data + pos, buf.len - pos)
         if n <= 0 { fail("read_exact", n) }

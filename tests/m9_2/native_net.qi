@@ -23,7 +23,7 @@ fun choose(path: str, first: bool): !i64 {
 }
 
 fun main(): void {
-    var path = "build/m9-2-net.tmp"
+    let path = "build/m9-2-net.tmp"
     if host_os() == "linux" && !fs.exists("tests/m9_2/native_net.qi") {
         path = "/m9-2-net.tmp"
     }

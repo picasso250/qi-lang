@@ -2,10 +2,10 @@ import "std/os"
 fun main(): void {
     let cli_args = os.args()
     let text = cli_args[1]
-    var output = ""
-    var i = 0
+    let output = ""
+    let i = 0
     for i < text.len {
-        var j = i + 1
+        let j = i + 1
         for j < text.len && text.data[j] == text.data[i] {
             j += 1
         }

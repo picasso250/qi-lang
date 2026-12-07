@@ -25,7 +25,7 @@ pub type GCM {
 }
 
 fun reverse64(value: i64): i64 {
-    var x = value
+    let x = value
     x = ((x >> 1) & 0x5555555555555555) | ((x & 0x5555555555555555) << 1)
     x = ((x >> 2) & 0x3333333333333333) | ((x & 0x3333333333333333) << 2)
     x = ((x >> 4) & 0x0f0f0f0f0f0f0f0f) | ((x & 0x0f0f0f0f0f0f0f0f) << 4)
@@ -35,7 +35,7 @@ fun reverse64(value: i64): i64 {
     ret x
 }
 fun le64(data: list[u8], offset: i64): i64 {
-    var x = 0
+    let x = 0
     for i in 0..8 { x = x | (i64(data[offset + i]) << (8 * i)) }
     ret x
 }
@@ -47,16 +47,16 @@ fun little128(low: i64, high: i64): list[u8] {
 }
 
 fun gcm_word(data: list[u8], start: i64): i64 {
-    var v = 0
+    let v = 0
     for i in 0..8 { v = (v << 8) | i64(data[start + i]) }
     ret v
 }
 
 fun gf128_mul(x: GF128, h: GF128): GF128 {
-    var zhi = 0
-    var zlo = 0
-    var vhi = h.hi
-    var vlo = h.lo
+    let zhi = 0
+    let zlo = 0
+    let vhi = h.hi
+    let vlo = h.lo
     for i in 0..128 {
         let bit = if i < 64 { (x.hi >> (63 - i)) & 1 } else { (x.lo >> (127 - i)) & 1 }
         let mask = 0 - bit
@@ -86,8 +86,8 @@ fun gcm_masks(): list[u8] {
     ret masks
 }
 fun ghash_part(state: GF128, h: GF128, data: list[u8], start: i64, count: i64): GF128 {
-    var hi = 0
-    var lo = 0
+    let hi = 0
+    let lo = 0
     for j in 0..16 {
         let v = if j < count { i64(data[start + j]) } else { 0 }
         if j < 8 { hi = (hi << 8) | v } else { lo = (lo << 8) | v }
@@ -130,7 +130,7 @@ fun ghash_fast(h: GF128, powers: list[u8], masks: list[u8], aad: list[u8], data:
 
 fun ghash(h: GF128, clmul: bool, powers: list[u8], masks: list[u8], aad: list[u8], data: list[u8]): GF128 {
     if clmul { ret ghash_fast(h, powers, masks, aad, data) }
-    var g = GF128 { hi: 0, lo: 0 }
+    let g = GF128 { hi: 0, lo: 0 }
     for i in 0..(aad.len + 15) / 16 {
         let start = i * 16
         let amount = if aad.len - start < 16 { aad.len - start } else { 16 }
@@ -248,7 +248,7 @@ pub fun open(g: GCM, nonce: list[u8], aad: list[u8], ciphertext_tag: list[u8]): 
     let ciphertext: list[u8] = []
     for i in 0..n { push(ciphertext, ciphertext_tag[i]) }
     let expected = tag(g, nonce, aad, ciphertext)
-    var difference = 0
+    let difference = 0
     for i in 0..16 { difference = difference | (i64(expected[i]) ^ i64(ciphertext_tag[n + i])) }
     if difference != 0 { ret none }
     ret some(crypt_ctr(g, nonce, ciphertext))

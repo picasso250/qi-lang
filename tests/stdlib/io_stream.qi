@@ -82,7 +82,7 @@ fun main(): void {
         ok(_) => panic("stalled")
         err(e) => assert(e.as(io.Error) == some(io.Error.ZeroProgress))
     }
-    var dir = "build"
+    let dir = "build"
     if !fs.is_dir(dir) { dir = "/" }
     let path = dir + "/qi-io-" + itoa(os.pid())
     let data = list_fill(160000, u8(0))

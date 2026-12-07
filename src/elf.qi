@@ -17,7 +17,7 @@ fun elf_symbol_va(sym: AsmSymbol, data_va: i64): i64 {
     ret 0
 }
 fun elf_patch_relocs(image: ExeImage, data_va: i64): i64 {
-    var i = 0
+    let i = 0
     for i < image.relocs.len {
         let r = image.relocs.data[i]
         if r.symbol_index < 0 || r.symbol_index >= image.symbols.len {
@@ -28,8 +28,8 @@ fun elf_patch_relocs(image: ExeImage, data_va: i64): i64 {
             elf_die("extern DLL symbol not supported on linux target: " + sym.name)
         }
         let target = elf_symbol_va(sym, data_va)
-        var source_va = 0x400100
-        var out = image.text
+        let source_va = 0x400100
+        let out = image.text
         if r.section == 2 {
             source_va = data_va
             out = image.data

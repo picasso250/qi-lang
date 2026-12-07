@@ -45,7 +45,7 @@ fun parse_mode(text: str): str {
 
 fun read_rows(text: str): list[list[str]] {
     let rows: list[list[str]] = []
-    var pos = 0
+    let pos = 0
     for pos < text.len {
         let tag = text[pos]
         if tag == 'E' {

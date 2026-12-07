@@ -65,7 +65,7 @@ fun shell_tools(): list[json.Value] {
 }
 
 fun ascii_preview(raw: list[u8]): str {
-    var start = 0
+    let start = 0
     if raw.len > 8192 { start = raw.len - 8192 }
     let result: list[u8] = []
     for i in start..raw.len {
@@ -153,7 +153,7 @@ fun start_shell(id: json.Value, state: State, args: json.Value): http.Response {
     if timeout < 100 || timeout > 60000 { ret tool_failure(id, "timeout_ms must be 100..60000") }
     # Limit lifetime allocations as well as concurrently running children.
     if state.jobs.len >= 32 { ret tool_failure(id, "experimental server job capacity reached") }
-    var live = 0
+    let live = 0
     for job in state.jobs { if !job.finished { live += 1 } }
     if live >= 8 { ret tool_failure(id, "at most 8 concurrent commands") }
     let shell = (args.get("shell") ?? json.Value.String("pwsh")).as_str() ?? ""
@@ -168,7 +168,7 @@ fun start_shell(id: json.Value, state: State, args: json.Value): http.Response {
     let err_path = prefix + "-stderr.txt"
     # Real redirection is handled by a separate PowerShell wrapper so command
     # text never passes through Windows argv quoting.
-    var wrapper_text = "$ErrorActionPreference = 'Continue'\n"
+    let wrapper_text = "$ErrorActionPreference = 'Continue'\n"
     wrapper_text += "$global:LASTEXITCODE = $null\n"
     wrapper_text += "& '" + source + "' 1> '" + out_path + "' 2> '" + err_path + "'\n"
     wrapper_text += "if ($null -ne $global:LASTEXITCODE) { exit $global:LASTEXITCODE }\n"
@@ -218,7 +218,7 @@ fun finish_jobs(state: State): void {
     let deadline = (time.now_ms() ?? 0) + 3000
     for true {
         refresh(state)
-        var pending = 0
+        let pending = 0
         for job in state.jobs { if !job.finished { pending += 1 } }
         if pending == 0 { break }
         if (time.now_ms() ?? 0) > deadline { panic("shutdown children did not exit") }
@@ -314,7 +314,7 @@ fun tools_list(id: json.Value, modern: bool): http.Response {
 
 fun local_host(host: str): bool {
     if host == "localhost" || host == "127.0.0.1" { ret true }
-    var port = ""
+    let port = ""
     if host.starts_with("localhost:") { port = host[10..] }
     if host.starts_with("127.0.0.1:") { port = host[10..] }
     let n = parse_i64(port) ?? -1
