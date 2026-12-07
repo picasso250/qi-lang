@@ -125,6 +125,21 @@ _os_arena_commit_fail:
     pop rbp
     ret
 
+; Discard anonymous physical pages while retaining virtual addresses.
+_os_arena_decommit:
+    mov rdi, rcx
+    mov rsi, rdx
+    mov edx, 4              ; MADV_DONTNEED
+    mov eax, 28             ; sys_madvise
+    syscall
+    test rax, rax
+    jnz _os_arena_decommit_fail
+    mov eax, 1
+    ret
+_os_arena_decommit_fail:
+    xor eax, eax
+    ret
+
 ; ── _rt_exit: terminate process with exit code in rcx ──
 _os_envp:
     mov rax, [_os_envp_ptr]

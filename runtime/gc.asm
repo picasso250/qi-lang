@@ -1,9 +1,10 @@
 ; ── Portable single-threaded conservative non-moving mark-and-sweep GC ──
-; OS layer (windows_os.asm / linux_os.asm) provides 4 raw primitives:
+; OS layer (windows_os.asm / linux_os.asm) provides 5 raw primitives:
 ;   _os_raw_try_alloc(rcx=size) -> rax=zeroed ptr or 0
 ;   _os_raw_free(rcx=ptr)
 ;   _os_arena_reserve(rcx=size) -> rax=base ptr or 0
 ;   _os_arena_commit(rcx=addr, rdx=size) -> rax=addr or 0
+;   _os_arena_decommit(rcx=addr, rdx=size) -> rax=1 on success, 0 on failure
 ; Managed payloads have no headers. Metadata side tables are raw (unscanned).
 ; Small objects (<= 256 bytes) use 8 slab size classes in 64 KiB pages.
 ; Large objects (> 256 bytes) use raw OS alloc + exact-base hash lookup.
@@ -30,6 +31,8 @@ _gc_threshold:
 _gc_auto_enabled:
     dq 1
 _gc_collections:
+    dq 0
+_gc_trim_requested:
     dq 0
 _gc_low_addr:
     dq 0x7fffffffffffffff
@@ -250,6 +253,23 @@ _gc_small_alloc_select:
 _gc_small_alloc_page_ready:
     dec rax
     mov [rbp-16], rax               ; page index
+    mov r8, [_gc_small_page_bumps]
+    cmp qword [r8+rax*8], -1       ; explicitly decommitted empty page
+    jne _gc_small_alloc_committed
+    imul rax, 65536
+    add rax, [_gc_small_arena]
+    mov rcx, rax
+    mov rdx, 65536
+    call _os_arena_commit
+    test rax, rax
+    jnz _gc_small_alloc_recommitted
+    mov ecx, 1
+    call _rt_exit
+_gc_small_alloc_recommitted:
+    mov rax, [rbp-16]
+    mov r8, [_gc_small_page_bumps]
+    mov qword [r8+rax*8], 0
+_gc_small_alloc_committed:
     mov r8, [_gc_small_page_free_heads]
     mov r9, [r8+rax*8]
     test r9, r9
@@ -782,6 +802,11 @@ _gc_sweep_small_page:
     lea r9, [_gc_class_slots]
     mov r10, [r9+rcx*8]
     mov [rbp-56], r10               ; slots per page
+    mov rdx, [rbp-24]
+    mov [rbp-64], rdx              ; live count before this page
+    mov r8, [_gc_small_page_bumps]
+    cmp qword [r8+rax*8], -1
+    je _gc_sweep_small_page_done
     mov qword [rbp-16], 0           ; slot index
 _gc_sweep_small_slot:
     mov rax, [rbp-16]
@@ -823,6 +848,31 @@ _gc_sweep_small_next_slot:
     jmp _gc_sweep_small_slot
 _gc_sweep_small_page_done:
     mov rax, [rbp-8]
+    cmp qword [_gc_trim_requested], 0
+    je _gc_sweep_small_page_link_check
+    mov r8, [_gc_small_page_bumps]
+    cmp qword [r8+rax*8], -1
+    je _gc_sweep_small_page_link_check
+    mov rdx, [rbp-24]
+    cmp rdx, [rbp-64]
+    jne _gc_sweep_small_page_link_check
+    ; All slots are dead. The maps are already clear.
+    ; Keep class and maps, reset intrusive free list and recommit on reuse.
+    imul rax, 65536
+    add rax, [_gc_small_arena]
+    mov rcx, rax
+    mov rdx, 65536
+    call _os_arena_decommit
+    test rax, rax
+    jz _gc_sweep_small_page_link_reload
+    mov rax, [rbp-8]
+    mov r8, [_gc_small_page_bumps]
+    mov qword [r8+rax*8], -1
+    mov r8, [_gc_small_page_free_heads]
+    mov qword [r8+rax*8], 0
+_gc_sweep_small_page_link_reload:
+    mov rax, [rbp-8]
+_gc_sweep_small_page_link_check:
     mov r8, [_gc_small_page_next]
     mov qword [r8+rax*8], 0
     mov r9, [_gc_small_page_free_heads]
@@ -990,7 +1040,9 @@ _rt_gc_collect:
     mov [rbp-8], rbx
     mov [rbp-16], rsi
     mov [rbp-24], rdi
+    mov qword [_gc_trim_requested], 1
     call _gc_collect
+    mov qword [_gc_trim_requested], 0
     mov rbx, [rbp-8]
     mov rsi, [rbp-16]
     mov rdi, [rbp-24]

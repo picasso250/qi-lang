@@ -79,3 +79,35 @@ test "re-enabling auto GC resumes threshold collection" {
     assert(after.collections > before.collections)
     set_auto(prev)
 }
+
+fun small_burst(n: i64): i64 {
+    let words: list[str] = []
+    let total = 0
+    for i in 0..n {
+        let s = "slab-" + itoa(i) + "-abcdefghijklmnop"
+        push(words, s)
+        total += s.len
+    }
+    for i in 0..n {
+        assert(words[i] == "slab-" + itoa(i) + "-abcdefghijklmnop")
+    }
+    ret total
+}
+
+test "explicit collection releases empty slabs and subsequent allocations remain valid" {
+    let kept = ["keep-" + itoa(42), "keep-" + itoa(73)]
+    let prev = set_auto(false)
+    for round in 0..4 {
+        assert(small_burst(20000) > 0)
+        let before = stats()
+        collect()
+        let after = stats()
+        assert(after.collections == before.collections + 1)
+        assert(after.live_bytes < before.live_bytes)
+        assert(kept[0] == "keep-42" && kept[1] == "keep-73")
+    }
+    set_auto(prev)
+    assert(small_burst(20000) > 0)
+    collect()
+    assert(kept[0] == "keep-42" && kept[1] == "keep-73")
+}

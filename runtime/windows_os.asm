@@ -13,6 +13,7 @@ extern CreateFileW
 extern HeapAlloc
 extern HeapFree
 extern VirtualAlloc
+extern VirtualFree
 extern GetProcessHeap
 extern CreateProcessA
 extern WaitForSingleObject
@@ -118,6 +119,17 @@ _os_arena_commit:
     mov r8d, 4096           ; MEM_COMMIT
     mov r9d, 4              ; PAGE_READWRITE
     call VirtualAlloc
+    mov rsp, rbp
+    pop rbp
+    ret
+
+; Return committed empty slab pages to the OS, preserving the reservation.
+_os_arena_decommit:
+    push rbp
+    mov rbp, rsp
+    sub rsp, 32
+    mov r8d, 16384          ; MEM_DECOMMIT
+    call VirtualFree
     mov rsp, rbp
     pop rbp
     ret
