@@ -3,7 +3,7 @@ import "std/fs"
 import "std/encoding/json"
 
 fun load_config(path: str): !json.Value {
-    let data = fs.read(path)?
+    let data = fs.read_all(path)?
     ret json.parse(str_new(data.data, data.len))?
 }
 

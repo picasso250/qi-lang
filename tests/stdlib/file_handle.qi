@@ -16,6 +16,7 @@ fun run(path: str): !void {
     assert((f.write(view("abcdef"))?) == 6)
     assert((f.write(view(""))?) == 0)
     assert((f.size()?) == 6)
+    assert(str(view(fs.read_all(path)?)) == "abcdef")
     assert((f.read(buf)?) == 0)
     gc.collect()
     f.seek(1)?
@@ -79,6 +80,19 @@ fun run(path: str): !void {
         err(e) => assert(e.as (fs.Error) == some(fs.Error.ReadOnly))
     }
     ro.close()?
+    # Across multiple read chunks, including the last partial chunk.
+    let payload = list_fill(131089, u8(0))
+    for i in 0..payload.len { payload[i] = u8(i % 251) }
+    assert((fs.write_all(path, view(payload))?) == payload.len)
+    let all = fs.read_all(path)?
+    assert(all.len == payload.len)
+    for i in 0..all.len { assert(all[i] == payload[i]) }
+    assert((fs.write_all(path, view("z"))?) == 1)
+    assert(str(view(fs.read_all(path)?)) == "z")
+    assert((fs.append(path, view("!"))?) == 1)
+    assert(str(view(fs.read_all(path)?)) == "z!")
+    assert((fs.write_all(path, view(""))?) == 0)
+    assert((fs.read_all(path)?).len == 0)
     fs.remove(path)?
     ret
 }

@@ -137,7 +137,7 @@ fun main(): void {
         eprintln("unknown mode: " + mode)
         exit(2)
     }
-    match fs.read(cli_args[2]) {
+    match fs.read_all(cli_args[2]) {
         ok(data) => {
             let text = str_new(data.data, data.len)
             if mode == "parse" {

@@ -1,10 +1,11 @@
 # Linux x86-64. O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK.
-fun file_open(path: str, mode: Mode): !i64 {
+fun file_open(path: str, mode: Mode, append_mode: bool): !i64 {
     let name = native_path(path)?
     let flags = 657408
     if mode != Mode.Read { flags |= 2 }
     if mode == Mode.Create || mode == Mode.CreateNew { flags |= 64 }
     if mode == Mode.CreateNew { flags |= 128 }
+    if append_mode { flags = 657408 | 1 | 64 | 1024 }
     let fd = syscall(2, name.data, flags, 438)
     if fd < 0 { err from_os_error(fd) }
     let info = list_fill(144, u8(0))

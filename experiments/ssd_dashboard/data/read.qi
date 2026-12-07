@@ -33,8 +33,23 @@ fun text(v: json.Value, k: str): str {
     ret field(v, k).as_str() ?? ""
 }
 fun chunk(path: str, at: i64, n: i64): str {
-    let b = fs.read_at(path, at, n) ?? []
-    ret str_new(b.data, b.len)
+    let f = fs.open(path, fs.Mode.Read) ?? ret ""
+    let b = read_chunk(f, at, n) ?? []
+    f.close() ?? ret ""
+    ret str(view(b))
+}
+
+fun read_chunk(f: fs.File, at: i64, n: i64): !list[u8] {
+    f.seek(at)?
+    let out: list[u8] = []
+    let buf = list_fill(n, u8(0))
+    for out.len < n {
+        buf.len = n - out.len
+        let count = f.read(buf)?
+        if count == 0 { break }
+        extend(out, buf[..count])
+    }
+    ret out
 }
 fun seek_back(path: str, size: i64, marker: str): i64 {
     let end_at = size

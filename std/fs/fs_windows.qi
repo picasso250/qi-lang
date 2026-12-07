@@ -38,78 +38,6 @@ fun platform_stat(path: str): !Stat {
     ret Stat { size: size, modified_ms: ms, is_dir: dir, is_file: !dir && (attributes & 64) == 0 }
 }
 
-fun platform_read_at(path: str, offset: i64, limit: i64): !list[u8] {
-    let name = native_path(path)?
-    let handle = CreateFileW(name.data, 2147483648, 7, 0, 3, 128, 0)
-    if handle == -1 { err from_os_error(-GetLastError()) }
-    if GetFileType(handle) != 1 {
-        CloseHandle(handle)
-        err Error.Io
-    }
-    if SetFilePointerEx(handle, offset, 0, 0) == 0 {
-        let failure = -GetLastError()
-        CloseHandle(handle)
-        err from_os_error(failure)
-    }
-    let out = list_fill(limit, u8(0))
-    let cell = list_fill(4, u8(0))
-    let done = 0
-    let failure = 0
-    for done < limit {
-        if ReadFile(handle, ptr(out.data) + done, limit - done, cell.data, 0) == 0 {
-            failure = -GetLastError()
-            if failure == -38 { failure = 0 }
-            break
-        }
-        let n = read_uint(cell, 0, 4)
-        if n == 0 { break }
-        done += n
-    }
-    let closed = CloseHandle(handle)
-    if failure < 0 { err from_os_error(failure) }
-    if closed == 0 { err from_os_error(-GetLastError()) }
-    out.len = done
-    ret out
-}
-
-fun platform_write(path: str, data: view[u8], mode: i64): !i64 {
-    let addr = ptr(data.data)
-    let name = native_path(path)?
-    # FILE_APPEND_DATA alone ensures append rather than overwriting.
-    let access = 1073741824
-    let creation = 2
-    if mode == 1 {
-        access = 4
-        creation = 4
-    }
-    if mode == 2 { creation = 1 }
-    let handle = CreateFileW(name.data, access, 7, 0, creation, 128, 0)
-    if handle == -1 { err from_os_error(-GetLastError()) }
-    if GetFileType(handle) != 1 {
-        CloseHandle(handle)
-        err Error.Io
-    }
-    let cell = list_fill(4, u8(0))
-    let done = 0
-    let failure = 0
-    for done < data.len {
-        let chunk = data.len - done
-        if chunk > 2147483647 { chunk = 2147483647 }
-        if WriteFile(handle, addr + done, chunk, cell.data, 0) == 0 {
-            failure = -GetLastError()
-            break
-        }
-        let n = read_uint(cell, 0, 4)
-        if n == 0 { break }
-        done += n
-    }
-    let closed = CloseHandle(handle)
-    if failure < 0 { err from_os_error(failure) }
-    if closed == 0 { err from_os_error(-GetLastError()) }
-    if done != data.len { err Error.Io }
-    ret done
-}
-
 fun platform_rename(source: str, destination: str): !void {
     let a = native_path(source)?
     let b = native_path(destination)?
@@ -128,28 +56,4 @@ fun platform_is_dir(path: str): bool {
     let info = list_fill(36, u8(0))
     if GetFileAttributesExW(name.data, 0, info.data) == 0 { ret false }
     ret (read_uint(info, 0, 4) & 16) != 0
-}
-
-fun platform_truncate(path: str, size: i64): !void {
-    let info = platform_stat(path)?
-    if !info.is_file { err Error.InvalidPath }
-    let name = native_path(path)?
-    let handle = CreateFileW(name.data, 1073741824, 7, 0, 3, 128, 0)
-    if handle == -1 { err from_os_error(-GetLastError()) }
-    if GetFileType(handle) != 1 {
-        CloseHandle(handle)
-        err Error.Io
-    }
-    let cell = list_fill(8, u8(0))
-    let failure = 0
-    if GetFileSizeEx(handle, cell.data) == 0 { failure = -GetLastError() }
-    else if size > read_uint(cell, 0, 8) {
-        CloseHandle(handle)
-        err Error.InvalidRange
-    } else if SetFilePointerEx(handle, size, 0, 0) == 0 { failure = -GetLastError() }
-    else if SetEndOfFile(handle) == 0 { failure = -GetLastError() }
-    let closed = CloseHandle(handle)
-    if failure < 0 { err from_os_error(failure) }
-    if closed == 0 { err from_os_error(-GetLastError()) }
-    ret
 }

@@ -487,8 +487,7 @@ fun emit_call_expr(e: EmitterState, expr: AstExpr): i64 {
         emit_inst(e, "add rsp, 32")
         ret 0
     }
-    if name == "read_file" || name == "__fs_read_checked" {
-        if name == "__fs_read_checked" { e.fs_used = 1 }
+    if name == "read_file" {
         if expr.args.len != 1 {
             codegen_error("read_file expects (str)")
         }
@@ -498,11 +497,7 @@ fun emit_call_expr(e: EmitterState, expr: AstExpr): i64 {
         }
         emit_expr(e, expr.args.data[0])
         emit_mov(e, "rcx", "rax")
-        if name == "__fs_read_checked" {
-            emit_call_inst(e, "_fs_read_checked")
-        } else {
-            emit_call_inst(e, "_read_file")
-        }
+        emit_call_inst(e, "_read_file")
         ret 0
     }
     if name == "write_file" {

@@ -3,7 +3,7 @@ import "std/fs"
 pub enum LocalError { Bad }
 
 pub fun save(path: str): !i64 {
-    let n = fs.write(path, view("X"))?
+    let n = fs.write_all(path, view("X"))?
     ret n
 }
 

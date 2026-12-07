@@ -21,15 +21,15 @@ fun main(): void {
         file = "/qi-stdlib-smoke.tmp"
     }
     let data = bytes("Qi standard library prototype!")
-    match fs.write(file, view(data)) {
-        ok(n) => assert(n == data.len, "fs.write length"),
-        err(_) => panic("fs.write failure")
+    match fs.write_all(file, view(data)) {
+        ok(n) => assert(n == data.len, "fs.write_all length"),
+        err(_) => panic("fs.write_all failure")
     }
     assert(fs.exists(file), "fs.exists created")
-    let got = fs.read(file) ?? panic("fs.read failure")
-    assert(got.len == data.len, "fs.read length")
+    let got = fs.read_all(file) ?? panic("fs.read_all failure")
+    assert(got.len == data.len, "fs.read_all length")
     for i in 0..got.len {
-        assert(got[i] == data[i], "fs.read bytes")
+        assert(got[i] == data[i], "fs.read_all bytes")
     }
     match fs.remove(file) {
         ok(_) => {},
@@ -40,12 +40,12 @@ fun main(): void {
         ok(_) => panic("fs.remove missing should fail"),
         err(_) => {}
     }
-    match fs.write("missing-dir-qi-test/file", view(data)) {
-        ok(_) => panic("fs.write invalid directory should fail"),
+    match fs.write_all("missing-dir-qi-test/file", view(data)) {
+        ok(_) => panic("fs.write_all invalid directory should fail"),
         err(_) => {}
     }
-    match fs.read("missing-file-qi-test") {
-        ok(_) => panic("fs.read missing should fail"),
+    match fs.read_all("missing-file-qi-test") {
+        ok(_) => panic("fs.read_all missing should fail"),
         err(_) => {}
     }
     let missing = os.run_unchecked("does-not-exist-qi-test.exe")

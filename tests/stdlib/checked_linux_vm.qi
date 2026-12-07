@@ -1,7 +1,7 @@
 import "std/fs"
 
 fun main(): void {
-    match fs.read("/test") {
+    match fs.read_all("/test") {
         ok(data) => assert(data.len > 1024, "read actual ELF from initramfs")
         err(_) => panic("read /test failed")
     }
@@ -9,7 +9,7 @@ fun main(): void {
         ok(entries) => assert(entries.len >= 3, "list root")
         err(_) => panic("list root failed")
     }
-    match fs.read("/qi-fs-absent") {
+    match fs.read_all("/qi-fs-absent") {
         ok(_) => panic("missing should fail")
         err(e) => {
             match e.as(fs.Error) {
@@ -36,7 +36,7 @@ fun main(): void {
             }
         }
     }
-    match fs.read("/") {
+    match fs.read_all("/") {
         ok(_) => panic("directory became empty file")
         err(e) => {
             match e.as(fs.Error) {
@@ -47,11 +47,11 @@ fun main(): void {
             }
         }
     }
-    match fs.write("/qi-fs-empty", view("")) {
+    match fs.write_all("/qi-fs-empty", view("")) {
         ok(n) => assert(n == 0, "write empty")
         err(_) => panic("create empty failed")
     }
-    match fs.read("/qi-fs-empty") {
+    match fs.read_all("/qi-fs-empty") {
         ok(data) => assert(data.len == 0, "empty is success")
         err(_) => panic("empty reported error")
     }

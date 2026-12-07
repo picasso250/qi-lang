@@ -6,7 +6,7 @@ import "std/hash/sha256"
 fun main(): void {
     let args = os.args()
     if args.len != 3 { panic("usage <filename> <repetitions>") }
-    let data = fs.read(args[1]) ?? panic("read failed")
+    let data = fs.read_all(args[1]) ?? panic("read failed")
     let n = parse_i64(args[2]) ?? panic("count not integer")
     let start = time.now_ms() ?? panic("clock failed")
     let out: list[u8] = []

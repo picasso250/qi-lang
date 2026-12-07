@@ -109,7 +109,7 @@ pub fun snapshot_path(): str {
 }
 
 pub fun read(): Snapshot {
-    match fs.read(snapshot_path()) {
+    match fs.read_all(snapshot_path()) {
         ok(bytes) => {
             let raw = str_new(bytes.data, bytes.len)
             match decode(raw) {
@@ -141,7 +141,7 @@ pub fun refresh(): bool {
                         eprintln("quota.refresh: missing generated_at")
                         ret false
                     }
-                    match fs.write(snapshot_path(), view(raw)) {
+                    match fs.write_all(snapshot_path(), view(raw)) {
                         ok(n) => {
                             if n == raw.len { ret true }
                             eprintln("quota.refresh: partial snapshot write")

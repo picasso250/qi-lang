@@ -8,23 +8,23 @@ fun main(): void {
     let full = root + "/full.bin"
     let missing = root + "/absent.bin"
     let subdir = root + "/empty-dir"
-    match fs.write(empty, view("")) {
+    match fs.write_all(empty, view("")) {
         ok(n) => assert(n == 0, "write empty"),
         err(_) => panic("write empty failed")
     }
-    match fs.read(empty) {
+    match fs.read_all(empty) {
         ok(data) => assert(data.len == 0, "empty file returns success"),
         err(_) => panic("empty file reported error")
     }
-    match fs.write(full, view("Qi FS checked")) {
+    match fs.write_all(full, view("Qi FS checked")) {
         ok(n) => assert(n == 13, "write full length"),
         err(_) => panic("write full failed")
     }
-    match fs.read(full) {
+    match fs.read_all(full) {
         ok(data) => assert(data.len == 13 && data[0] == u8(81) && data[12] == u8(100), "full read correct"),
         err(_) => panic("full read failed")
     }
-    match fs.read(missing) {
+    match fs.read_all(missing) {
         ok(_) => panic("missing file became success"),
         err(e) => {
             assert(e.is(fs.Error), "missing error nominal type")
@@ -51,7 +51,7 @@ fun main(): void {
             }
         }
     }
-    match fs.read(subdir) {
+    match fs.read_all(subdir) {
         ok(_) => panic("directory read should fail"),
         err(e) => assert(e.is(fs.Error), "directory read nominal type")
     }
@@ -59,7 +59,7 @@ fun main(): void {
     push(invalid_bytes, u8(0))
     push(invalid_bytes, u8(120))
     let invalid_path = str_new(invalid_bytes.data, invalid_bytes.len)
-    match fs.read(invalid_path) {
+    match fs.read_all(invalid_path) {
         ok(_) => panic("NUL path became success"),
         err(e) => {
             match e.as (fs.Error) {

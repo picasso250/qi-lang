@@ -138,20 +138,19 @@ pub fun tcp_writer(stream: net.TcpStream): Writer {
     ret Writer { write: fun(data: view[u8]): !i64 { ret stream.write_some(data) } }
 }
 
-# Path-based adapter for ordinary files. Reopens on each read_at; no snapshot,
+# Path-based adapter for ordinary files. Reopens on each read; no snapshot,
 # no retained handle. EOF is terminal for this Reader once observed.
 pub fun file_reader(path: str): Reader {
     let cursor = Cursor { pos: 0 }
     ret Reader { read: fun(buf: list[u8]): !i64 {
         if cursor.pos < 0 || buf.len == 0 { ret 0 }
-        let chunk = fs.read_at(path, cursor.pos, buf.len)?
-        if chunk.len == 0 {
+        let n = read_path_chunk(path, cursor.pos, buf)?
+        if n == 0 {
             cursor.pos = -1
             ret 0
         }
-        for i in 0..chunk.len { buf[i] = chunk[i] }
-        cursor.pos += chunk.len
-        ret chunk.len
+        cursor.pos += n
+        ret n
     } }
 }
 
@@ -170,4 +169,25 @@ pub fun file_handle_reader(file: fs.File): Reader {
 
 pub fun file_handle_writer(file: fs.File): Writer {
     ret Writer { write: fun(data: view[u8]): !i64 { ret file.write(data) } }
+}
+
+fun read_path_chunk(path: str, offset: i64, buf: list[u8]): !i64 {
+    let f = fs.open(path, fs.Mode.Read)?
+    match read_at_handle(f, offset, buf) {
+        ok(n) => {
+            f.close()?
+            ret n
+        }
+        err(e) => {
+            match f.close() { ok(_) => {}
+                err(_) => {}
+            }
+            err e
+        }
+    }
+}
+
+fun read_at_handle(f: fs.File, offset: i64, buf: list[u8]): !i64 {
+    f.seek(offset)?
+    ret f.read(buf)
 }

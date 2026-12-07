@@ -10,7 +10,7 @@ fun main(): void {
     assert(args.len == 4, "usage: profile.exe mode input-file iterations")
     let mode = args[1]
     assert(mode == "ctr" || mode == "ctr8" || mode == "ctr8reg" || mode == "seal8reg" || mode == "seal8" || mode == "auto" || mode == "ghash" || mode == "tag" || mode == "seal" || mode == "alloc" || mode == "copy" || mode == "append", "unknown profile mode")
-    let data = fs.read(args[2]) ?? panic("cannot open input")
+    let data = fs.read_all(args[2]) ?? panic("cannot open input")
     let n = parse_i64(args[3]) ?? panic("invalid iteration count")
     assert(n > 0)
     let key: list[u8] = []

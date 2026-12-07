@@ -6,7 +6,7 @@ fun alloc_cell(n: i64): list[u8] {
     ret d
 }
 fun vector_tests(): void {
-    let src = fs.read("experiments/gpu_sm89/vector_add.sass") ?? panic("missing GPU asm file")
+    let src = fs.read_all("experiments/gpu_sm89/vector_add.sass") ?? panic("missing GPU asm file")
     let code = assemble_sm89(str_new(src.data, src.len))
     let known = vector_kernel()
     assert(code.len == known.len, "assembled code length differs from original")

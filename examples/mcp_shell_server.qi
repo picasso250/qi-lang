@@ -80,8 +80,8 @@ fun ascii_preview(raw: list[u8]): str {
 }
 
 fun snapshot(job: Job): json.Value {
-    let out = fs.read(job.stdout_file) ?? []
-    let stderr = fs.read(job.stderr_file) ?? []
+    let out = fs.read_all(job.stdout_file) ?? []
+    let stderr = fs.read_all(job.stderr_file) ?? []
     let fields: map[str, json.Value] = {}
     fields["job_id"] = json.Value.String(job.id)
     fields["running"] = json.Value.Bool(!job.finished)
@@ -173,10 +173,10 @@ fun start_shell(id: json.Value, state: State, args: json.Value): http.Response {
     wrapper_text += "& '" + source + "' 1> '" + out_path + "' 2> '" + err_path + "'\n"
     wrapper_text += "if ($null -ne $global:LASTEXITCODE) { exit $global:LASTEXITCODE }\n"
     wrapper_text += "if ($?) { exit 0 } else { exit 1 }\n"
-    if (fs.write(source, view(command + "\n")) ?? -1) < 0 { ret tool_failure(id, "cannot write command file") }
-    if (fs.write(wrapper, view(wrapper_text)) ?? -1) < 0 { ret tool_failure(id, "cannot write wrapper file") }
-    if (fs.write(out_path, view("")) ?? -1) < 0 { ret tool_failure(id, "cannot create stdout file") }
-    if (fs.write(err_path, view("")) ?? -1) < 0 { ret tool_failure(id, "cannot create stderr file") }
+    if (fs.write_all(source, view(command + "\n")) ?? -1) < 0 { ret tool_failure(id, "cannot write command file") }
+    if (fs.write_all(wrapper, view(wrapper_text)) ?? -1) < 0 { ret tool_failure(id, "cannot write wrapper file") }
+    if (fs.write_all(out_path, view("")) ?? -1) < 0 { ret tool_failure(id, "cannot create stdout file") }
+    if (fs.write_all(err_path, view("")) ?? -1) < 0 { ret tool_failure(id, "cannot create stderr file") }
 
     let child = match process.spawn(state.shell_exe, ["-NoLogo", "-NoProfile", "-NonInteractive", "-File", wrapper]) {
         ok(value) => value

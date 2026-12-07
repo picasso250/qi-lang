@@ -29,7 +29,7 @@ fun hex_tag(output: list[u8]): str {
 fun main(): void {
     let args = os.args()
     assert(args.len == 3, "usage: exe filename repetitions")
-    let data = fs.read(args[1]) ?? panic("input unreadable")
+    let data = fs.read_all(args[1]) ?? panic("input unreadable")
     let reps = parse_i64(args[2]) ?? panic("invalid repetitions")
     assert(reps > 0 && core.accelerated(), "AES-NI required for hardware benchmark")
     let g = core.new_gcm(key_bytes(), true)

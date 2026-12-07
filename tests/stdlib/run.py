@@ -51,7 +51,7 @@ def main() -> None:
             if target == host:
                 run = subprocess.run([str(binary)], cwd=ROOT, capture_output=True, timeout=30)
                 assert run.returncode == 0 and run.stdout == b'QI_FS_INCREMENTAL_OK\n', (run.returncode, run.stdout, run.stderr)
-        print('PASS fs incremental: stat/append/read_at/rename, UTF-8 path, EOF, errors, replacement')
+        print('PASS fs incremental: stat/append/read_all/rename, UTF-8 path, EOF, errors, replacement')
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as directory:
         for target in ('windows', 'linux'):
             binary = Path(directory) / ('file-handle.exe' if target == 'windows' else 'file-handle')

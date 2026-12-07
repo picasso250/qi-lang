@@ -123,11 +123,11 @@
 fun main(): void {
     let path = "hello.txt"
     let data = bytes("Hello, Qi!")
-    match fs.write(path, view(data)) {
+    match fs.write_all(path, view(data)) {
         ok(n) => println("wrote " + itoa(n) + " bytes")
         err(_) => panic("write failed")
     }
-    match fs.read(path) {
+    match fs.read_all(path) {
         ok(contents) => assert(contents.len == data.len)
         err(e) => panic(e.message())
     }
@@ -136,7 +136,7 @@ fun main(): void {
         err(_) => panic("remove failed")
     }
 }</code></pre></div>
-    <div class="note"><strong>与 M9.2 结合：</strong>在返回 <code>!i64</code> 的函数里，可直接写 <code>let n = fs.write(path, view(data))?</code>；调用方使用 <code>match { ok(v) =&gt; ...; err(e) =&gt; ... }</code> 处理，必要时用 <code>e.as(fs.Error)</code> 取回具体枚举。旧 <code>result[T,E]</code> 仅作迁移兼容。</div>
+    <div class="note"><strong>与 M9.2 结合：</strong>在返回 <code>!i64</code> 的函数里，可直接写 <code>let n = fs.write_all(path, view(data))?</code>；调用方使用 <code>match { ok(v) =&gt; ...; err(e) =&gt; ... }</code> 处理，必要时用 <code>e.as(fs.Error)</code> 取回具体枚举。旧 <code>result[T,E]</code> 仅作迁移兼容。</div>
   </section>
   <section class="doc-section" id="fs-index"><h2>索引</h2><div class="index-label" style="margin-bottom:12px">TYPES</div><div class="index-grid">
     <a class="index-card" href="#fs-error"><strong>Error</strong><span>文件系统错误枚举</span></a>
@@ -144,16 +144,13 @@ fun main(): void {
   </div><div class="index-label" style="margin:22px 0 12px">FUNCTIONS</div><div class="index-grid">
     <a class="index-card" href="#fs-exists"><strong>exists</strong><span>文件或目录是否存在</span></a>
     <a class="index-card" href="#fs-is-dir"><strong>is_dir</strong><span>路径是否指向目录</span></a>
-    <a class="index-card" href="#fs-read"><strong>read</strong><span>完整读取或返回明确错误</span></a>
+    <a class="index-card" href="#fs-read_all"><strong>read_all</strong><span>完整读取或返回明确错误</span></a>
     <a class="index-card" href="#fs-list-names"><strong>list_names</strong><span>获取目录条目名或返回错误</span></a>
-    <a class="index-card" href="#fs-write"><strong>write</strong><span>写入全部字节或返回错误</span></a>
+    <a class="index-card" href="#fs-write_all"><strong>write_all</strong><span>写入全部字节或返回错误</span></a>
     <a class="index-card" href="#fs-remove"><strong>remove</strong><span>删除文件或路径</span></a>
     <a class="index-card" href="#fs-stat-type"><strong>Stat</strong><span>文件大小、UTC 修改时间（毫秒）、是否目录、是否普通文件。最终路径是符号链接（Windows reparse point）时返回错误。</span></a>
     <a class="index-card" href="#fs-stat"><strong>stat</strong><span>获取元数据快照，不读取文件内容</span></a>
-    <a class="index-card" href="#fs-read-at"><strong>read_at</strong><span>按字节偏移读取至多 limit 字节</span></a>
     <a class="index-card" href="#fs-append"><strong>append</strong><span>追加全部字节</span></a>
-    <a class="index-card" href="#fs-create"><strong>create</strong><span>独占创建，不覆盖已有文件</span></a>
-    <a class="index-card" href="#fs-truncate"><strong>truncate</strong><span>只缩短并保留前缀</span></a>
     <a class="index-card" href="#fs-open"><strong>File / open</strong><span>持久文件句柄、读写、定位、刷盘和关闭</span></a>
     <a class="index-card" href="#fs-rename"><strong>rename</strong><span>同一文件系统内移动或替换目标，不进行跨卷复制回退</span></a>
   </div></section>
@@ -166,20 +163,17 @@ fun main(): void {
       <div class="api-description"><p>检查文件是否可读；该历史布尔 API 不返回错误原因。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/fs/fs.qi#L53" target="_blank" rel="noopener">Source · std/fs/fs.qi:53</a></section>
     <section class="api" id="fs-is-dir"><h3><a href="#fs-is-dir">fun is_dir</a></h3><div class="signature">pub fun is_dir(path: str): bool</div>
       <div class="api-description"><p>判断是否为目录；历史布尔 API 不返回错误原因。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/fs/fs.qi#L57" target="_blank" rel="noopener">Source · std/fs/fs.qi:57</a></section>
-    <section class="api" id="fs-read"><h3><a href="#fs-read">fun read</a></h3><div class="signature">pub fun read(path: str): !list[u8]</div>
-      <div class="api-description"><p>读取完整文件并返回 <code>!list[u8]</code>。空文件为成功结果；失败返回有类型的错误，不发生检查后再打开的竞态。主要支持普通、可 seek 的文件；特殊伪文件可能返回系统错误。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/fs/fs.qi#L63" target="_blank" rel="noopener">Source · std/fs/fs.qi:63</a></section>
+    <section class="api" id="fs-read_all"><h3><a href="#fs-read_all">fun read_all</a></h3><div class="signature">pub fun read_all(path: str): !list[u8]</div>
+      <div class="api-description"><p>读取完整文件并返回 <code>!list[u8]</code>。空文件为成功结果；失败返回有类型的错误，不发生检查后再打开的竞态。通过 File 读取至 EOF；最终路径的符号链接被拒绝，不保证并发修改期间的快照。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/fs/fs.qi#L105" target="_blank" rel="noopener">Source · std/fs/fs.qi:105</a></section>
     <section class="api" id="fs-list-names"><h3><a href="#fs-list-names">fun list_names</a></h3><div class="signature">pub fun list_names(dir: str): !list[str]</div>
-      <div class="api-description"><p>列出目录下的条目名称，返回 <code>!list[str]</code>。空目录成功返回空列表。Windows/Linux 的返回顺序未定义。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/fs/fs.qi#L71" target="_blank" rel="noopener">Source · std/fs/fs.qi:71</a></section>
-    <section class="api" id="fs-write"><h3><a href="#fs-write">fun write</a></h3><div class="signature">pub fun write(path: str, data: view[u8]): !i64</div>
-      <div class="api-description"><p>创建或截断普通文件，写入全部字节或返回错误；不保证原子写入。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/fs/fs.qi#L77" target="_blank" rel="noopener">Source · std/fs/fs.qi:77</a></section>
+      <div class="api-description"><p>列出目录下的条目名称，返回 <code>!list[str]</code>。空目录成功返回空列表。Windows/Linux 的返回顺序未定义。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/fs/fs.qi#L63" target="_blank" rel="noopener">Source · std/fs/fs.qi:63</a></section>
+    <section class="api" id="fs-write_all"><h3><a href="#fs-write_all">fun write_all</a></h3><div class="signature">pub fun write_all(path: str, data: view[u8]): !i64</div>
+      <div class="api-description"><p>打开或创建普通文件，截断后写入全部字节并关闭；需要读写权限，不保证原子替换。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/fs/fs.qi#L151" target="_blank" rel="noopener">Source · std/fs/fs.qi:151</a></section>
     <section class="api" id="fs-remove"><h3><a href="#fs-remove">fun remove</a></h3><div class="signature">pub fun remove(path: str): !void</div>
-      <div class="api-description"><p>删除文件；失败返回类型化错误，不删除目录。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/fs/fs.qi#L81" target="_blank" rel="noopener">Source · std/fs/fs.qi:81</a></section>
-    <section class="api" id="fs-stat-type"><h3><a href="#fs-stat-type">Stat</a></h3><div class="signature">pub type Stat</div><div class="api-description"><p>文件大小、UTC 修改时间（毫秒）、是否目录、是否普通文件。最终路径是符号链接（Windows reparse point）时返回错误。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/fs/fs.qi#L86" target="_blank" rel="noopener">Source · std/fs/fs.qi:86</a></section>
-    <section class="api" id="fs-stat"><h3><a href="#fs-stat">stat</a></h3><div class="signature">pub fun stat(path: str): !Stat</div><div class="api-description"><p>获取元数据快照，不读取文件内容；大小与修改时间不能单独证明内容没有变化。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/fs/fs.qi#L111" target="_blank" rel="noopener">Source · std/fs/fs.qi:111</a></section>
-    <section class="api" id="fs-read-at"><h3><a href="#fs-read-at">read_at</a></h3><div class="signature">pub fun read_at(path: str, offset: i64, max_bytes: i64): !list[u8]</div><div class="api-description"><p>按字节偏移读取至多 max_bytes 字节；到达 EOF 返回短列表或空列表。仅普通文件，单次最多 2^31−1 字节。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/fs/fs.qi#L95" target="_blank" rel="noopener">Source · std/fs/fs.qi:95</a></section>
-    <section class="api" id="fs-append"><h3><a href="#fs-append">append</a></h3><div class="signature">pub fun append(path: str, data: view[u8]): !i64</div><div class="api-description"><p>追加全部字节；不存在则创建，不截断。失败前可能已经写入部分字节；并发写入可能交错。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/fs/fs.qi#L101" target="_blank" rel="noopener">Source · std/fs/fs.qi:101</a></section>
-    <section class="api" id="fs-create"><h3><a href="#fs-create">create</a></h3><div class="signature">pub fun create(path: str, data: view[u8]): !i64</div><div class="api-description"><p>独占创建新文件，已存在则返回 AlreadyExists，不覆盖；I/O 失败可能留下部分新文件。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/fs/fs.qi#L123" target="_blank" rel="noopener">Source · std/fs/fs.qi:123</a></section>
-    <section class="api" id="fs-truncate"><h3><a href="#fs-truncate">truncate</a></h3><div class="signature">pub fun truncate(path: str, size: i64): !void</div><div class="api-description"><p>只缩短已有普通文件并保留前缀，禁止扩容和创建；不保证断电持久性。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/fs/fs.qi#L128" target="_blank" rel="noopener">Source · std/fs/fs.qi:128</a></section>
+      <div class="api-description"><p>删除文件；失败返回类型化错误，不删除目录。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/fs/fs.qi#L69" target="_blank" rel="noopener">Source · std/fs/fs.qi:69</a></section>
+    <section class="api" id="fs-stat-type"><h3><a href="#fs-stat-type">Stat</a></h3><div class="signature">pub type Stat</div><div class="api-description"><p>文件大小、UTC 修改时间（毫秒）、是否目录、是否普通文件。最终路径是符号链接（Windows reparse point）时返回错误。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/fs/fs.qi#L74" target="_blank" rel="noopener">Source · std/fs/fs.qi:74</a></section>
+    <section class="api" id="fs-stat"><h3><a href="#fs-stat">stat</a></h3><div class="signature">pub fun stat(path: str): !Stat</div><div class="api-description"><p>获取元数据快照，不读取文件内容；大小与修改时间不能单独证明内容没有变化。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/fs/fs.qi#L94" target="_blank" rel="noopener">Source · std/fs/fs.qi:94</a></section>
+    <section class="api" id="fs-append"><h3><a href="#fs-append">append</a></h3><div class="signature">pub fun append(path: str, data: view[u8]): !i64</div><div class="api-description"><p>追加全部字节；不存在则创建，不截断。失败前可能已经写入部分字节；并发写入可能交错。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/fs/fs.qi#L82" target="_blank" rel="noopener">Source · std/fs/fs.qi:82</a></section>
     <section class="api" id="fs-file-mode"><h3><a href="#fs-file-mode">fs-file-mode</a></h3><div class="signature">pub enum Mode</div><div class="api-description"><p>Read / ReadWrite：已有文件；Create：不存在则创建，保留已有内容；CreateNew：独占创建。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/fs/file.qi#L2" target="_blank" rel="noopener">Source · std/fs/file.qi:2</a></section>
     <section class="api" id="fs-file-type"><h3><a href="#fs-file-type">fs-file-type</a></h3><div class="signature">pub type File</div><div class="api-description"><p>持久句柄，别名共享状态；显式关闭，无 GC finalizer。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/fs/file.qi#L9" target="_blank" rel="noopener">Source · std/fs/file.qi:9</a></section>
     <section class="api" id="fs-open"><h3><a href="#fs-open">fs-open</a></h3><div class="signature">pub fun open(path: str, mode: Mode): !File</div><div class="api-description"><p>打开普通文件，初始位置为 0，不截断。拒绝最终路径的符号链接或 reparse point。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/fs/file.qi#L17" target="_blank" rel="noopener">Source · std/fs/file.qi:17</a></section>
@@ -190,7 +184,7 @@ fun main(): void {
     <section class="api" id="fs-file-truncate"><h3><a href="#fs-file-truncate">fs-file-truncate</a></h3><div class="signature">pub fun (f: File) truncate(size: i64): !void</div><div class="api-description"><p>只缩短文件，位置设为新末尾。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/fs/file.qi#L63" target="_blank" rel="noopener">Source · std/fs/file.qi:63</a></section>
     <section class="api" id="fs-file-sync"><h3><a href="#fs-file-sync">fs-file-sync</a></h3><div class="signature">pub fun (f: File) sync(): !void</div><div class="api-description"><p>fsync / FlushFileBuffers；不刷父目录。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/fs/file.qi#L72" target="_blank" rel="noopener">Source · std/fs/file.qi:72</a></section>
     <section class="api" id="fs-file-close"><h3><a href="#fs-file-close">fs-file-close</a></h3><div class="signature">pub fun (f: File) close(): !void</div><div class="api-description"><p>幂等关闭，所有别名失效；失败也不重试。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/fs/file.qi#L79" target="_blank" rel="noopener">Source · std/fs/file.qi:79</a></section>
-    <section class="api" id="fs-rename"><h3><a href="#fs-rename">rename</a></h3><div class="signature">pub fun rename(source: str, destination: str): !void</div><div class="api-description"><p>同一文件系统内移动或替换目标，不进行跨卷复制回退；不承诺断电持久性。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/fs/fs.qi#L107" target="_blank" rel="noopener">Source · std/fs/fs.qi:107</a></section>
+    <section class="api" id="fs-rename"><h3><a href="#fs-rename">rename</a></h3><div class="signature">pub fun rename(source: str, destination: str): !void</div><div class="api-description"><p>同一文件系统内移动或替换目标，不进行跨卷复制回退；不承诺断电持久性。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/fs/fs.qi#L90" target="_blank" rel="noopener">Source · std/fs/fs.qi:90</a></section>
   </section>
   <p class="footer">Qi · Standard Library / fs　 ·　 源码是最终依据。</p>
 </article>
@@ -213,9 +207,9 @@ fun main(): void {
     <section class="api" id="io-tcp_reader"><h3><a href="#io-tcp_reader">tcp_reader</a></h3><div class="signature">pub fun tcp_reader(stream: net.TcpStream): Reader</div><div class="api-description"><p>借用 TCP 流读取，不拥有连接。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/io/io.qi#L133" target="_blank" rel="noopener">Source · std/io/io.qi:133</a></section>
     <section class="api" id="io-tcp_writer"><h3><a href="#io-tcp_writer">tcp_writer</a></h3><div class="signature">pub fun tcp_writer(stream: net.TcpStream): Writer</div><div class="api-description"><p>借用 TCP 流写入，不拥有连接。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/io/io.qi#L137" target="_blank" rel="noopener">Source · std/io/io.qi:137</a></section>
     <section class="api" id="io-file_reader"><h3><a href="#io-file_reader">file_reader</a></h3><div class="signature">pub fun file_reader(path: str): Reader</div><div class="api-description"><p>基于路径的顺序读取；每次重新打开文件。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/io/io.qi#L143" target="_blank" rel="noopener">Source · std/io/io.qi:143</a></section>
-    <section class="api" id="io-file-handle-reader"><h3><a href="#io-file-handle-reader">io-file-handle-reader</a></h3><div class="signature">pub fun file_handle_reader(file: fs.File): Reader</div><div class="api-description"><p>借用已打开文件，调用方负责关闭。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/io/io.qi#L167" target="_blank" rel="noopener">Source · std/io/io.qi:167</a></section>
-    <section class="api" id="io-file-handle-writer"><h3><a href="#io-file-handle-writer">io-file-handle-writer</a></h3><div class="signature">pub fun file_handle_writer(file: fs.File): Writer</div><div class="api-description"><p>借用已打开文件，从当前位置写入，调用方负责关闭。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/io/io.qi#L171" target="_blank" rel="noopener">Source · std/io/io.qi:171</a></section>
-    <section class="api" id="io-file_appender"><h3><a href="#io-file_appender">file_appender</a></h3><div class="signature">pub fun file_appender(path: str): Writer</div><div class="api-description"><p>基于路径追加；不保证持久性。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/io/io.qi#L160" target="_blank" rel="noopener">Source · std/io/io.qi:160</a></section>
+    <section class="api" id="io-file-handle-reader"><h3><a href="#io-file-handle-reader">io-file-handle-reader</a></h3><div class="signature">pub fun file_handle_reader(file: fs.File): Reader</div><div class="api-description"><p>借用已打开文件，调用方负责关闭。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/io/io.qi#L166" target="_blank" rel="noopener">Source · std/io/io.qi:166</a></section>
+    <section class="api" id="io-file-handle-writer"><h3><a href="#io-file-handle-writer">io-file-handle-writer</a></h3><div class="signature">pub fun file_handle_writer(file: fs.File): Writer</div><div class="api-description"><p>借用已打开文件，从当前位置写入，调用方负责关闭。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/io/io.qi#L170" target="_blank" rel="noopener">Source · std/io/io.qi:170</a></section>
+    <section class="api" id="io-file_appender"><h3><a href="#io-file_appender">file_appender</a></h3><div class="signature">pub fun file_appender(path: str): Writer</div><div class="api-description"><p>基于路径追加；不保证持久性。</p></div><a class="source" href="https://github.com/picasso250/qi-lang/blob/master/std/io/io.qi#L159" target="_blank" rel="noopener">Source · std/io/io.qi:159</a></section>
   </section>
 </article>
 <article class="page" id="os" data-package="os">

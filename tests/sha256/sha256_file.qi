@@ -8,6 +8,6 @@ fun main(): void {
         eprintln("usage: sha256_file <path>")
         ret
     }
-    let data = fs.read(args[1]) ?? panic("cannot read input")
+    let data = fs.read_all(args[1]) ?? panic("cannot read input")
     println(sha256.hex_digest(view(data)))
 }

@@ -1,5 +1,5 @@
-# Checked filesystem APIs for Stage 2. Underlying private intrinsics encode
-# OS failures as negative list lengths; these sentinel lists never escape here.
+# Checked filesystem APIs. Directory listing uses a private intrinsic;
+# its negative-length failure sentinel never escapes here.
 # Legacy raw read_file/os_list_dir builtins remain for frozen Stage 1.
 
 pub enum Error {
@@ -58,24 +58,12 @@ pub fun is_dir(path: str): bool {
     ret platform_is_dir(path)
 }
 
-# Empty regular files are successful empty lists; OS failures are errors.
-# Seekless/zero-stat pseudo-files may return Os(-95) rather than partial data.
-pub fun read(path: str): !list[u8] {
-    let raw = __fs_read_checked(path)
-    if raw.len < 0 { err from_os_error(raw.len) }
-    ret raw
-}
-
 # Return entry names (not joined paths) inside a directory.
 # Empty directories are successful empty lists; OS failures are errors.
 pub fun list_names(dir: str): !list[str] {
     let raw = __fs_list_dir_checked(dir)
     if raw.len < 0 { err from_os_error(raw.len) }
     ret raw
-}
-
-pub fun write(path: str, data: view[u8]): !i64 {
-    ret platform_write(path, data, 0)
 }
 
 pub fun remove(path: str): !void {
@@ -90,16 +78,11 @@ pub type Stat {
     is_file: bool
 }
 
-# Read up to max_bytes bytes at byte offset; EOF returns an empty list.
-# No persistent descriptor, and no promise of a snapshot of a changing file.
-pub fun read_at(path: str, offset: i64, max_bytes: i64): !list[u8] {
-    if offset < 0 || max_bytes < 0 || max_bytes > 2147483647 || offset > 9223372036854775807 - max_bytes { err Error.InvalidRange }
-    ret platform_read_at(path, offset, max_bytes)
-}
-
 # Append all bytes, creating a missing file. Never truncate existing content.
 pub fun append(path: str, data: view[u8]): !i64 {
-    ret platform_write(path, data, 1)
+    let raw = file_open(path, Mode.Create, true)?
+    let f = File { raw: raw, writable: true, scratch: list_fill(144, u8(0)) }
+    ret finish_write(f, data)
 }
 
 # Replace destination on the same filesystem; no copy/delete fallback.
@@ -118,14 +101,61 @@ fun read_uint(buf: list[u8], offset: i64, width: i64): i64 {
     ret n
 }
 
-# Create a new regular file, failing if the path already exists.
-# An I/O failure can leave a partial newly created file.
-pub fun create(path: str, data: view[u8]): !i64 {
-    ret platform_write(path, data, 2)
+# Read to EOF. The entire result lives in memory; not a snapshot.
+pub fun read_all(path: str): !list[u8] {
+    let f = open(path, Mode.Read)?
+    match read_to_end(f) {
+        ok(data) => {
+            f.close()?
+            ret data
+        }
+        err(e) => {
+            ignore_close(f)
+            err e
+        }
+    }
 }
 
-# Shrink an existing regular file, preserving its prefix. Never create or grow.
-pub fun truncate(path: str, size: i64): !void {
-    if size < 0 { err Error.InvalidRange }
-    ret platform_truncate(path, size)
+fun read_to_end(f: File): !list[u8] {
+    let out: list[u8] = []
+    let buf = list_fill(65536, u8(0))
+    for true {
+        let n = f.read(buf)?
+        if n == 0 { ret out }
+        extend(out, buf[..n])
+    }
+    ret out
+}
+
+fun ignore_close(f: File): void {
+    match f.close() {
+        ok(_) => {}
+        err(_) => {}
+    }
+}
+
+fun finish_write(f: File, data: view[u8]): !i64 {
+    match f.write(data) {
+        ok(n) => {
+            f.close()?
+            ret n
+        }
+        err(e) => {
+            ignore_close(f)
+            err e
+        }
+    }
+}
+
+# Create or truncate, write all bytes, then close. Not atomic replacement.
+pub fun write_all(path: str, data: view[u8]): !i64 {
+    let f = open(path, Mode.Create)?
+    match f.truncate(0) {
+        ok(_) => {}
+        err(e) => {
+            ignore_close(f)
+            err e
+        }
+    }
+    ret finish_write(f, data)
 }

@@ -4,7 +4,7 @@
 `import "std/encoding/csv"`, `import "std/encoding/base64"` and
 `import "std/encoding/json"` load ordinary Qi packages from `std/` next to the
 compiler installation root (`build/qi.exe` -> `../std/`).
-These APIs remain experimental. M9.3 introduces checked `fs.read` and
+These APIs remain experimental. M9.3 introduces checked `fs.read_all` and
 `fs.list_names` on both targets without changing frozen Stage 1.
 
 The `std/` namespace is reserved: it never resolves to a project's own
@@ -54,17 +54,16 @@ TCP adapter after closing the underlying stream. No concurrency guarantees.
 | API | Result | Notes |
 | --- | --- | --- |
 | `stat(path)` | `!Stat` | `size`, `modified_ms` (Unix UTC milliseconds), `is_dir`, `is_file`; final symlinks/reparse points rejected |
-| `read_at(path, offset, limit)` | `!list[u8]` | Byte range, at most limit (0..2^31-1); short/empty on EOF; ordinary regular files |
-| `append(path, data)` | `!i64` | Create if absent; append without truncating; failures may leave partial writes |
-| `create(path, data)` | `!i64` | Exclusive new file creation; existing path fails, partial new file possible on I/O error |
-| `truncate(path, size)` | `!void` | Shrink existing regular file only, preserve prefix; no create or growth |
+| `read_all(path)` | `!list[u8]` | Open, read to EOF into memory, close; no snapshot guarantee |
+| `write_all(path, data)` | `!i64` | Open/create with read-write access, truncate, write all, close; not atomic replacement |
+| `append(path, data)` | `!i64` | OS append mode; create if absent, never truncate |
 | `rename(source, destination)` | `!void` | Same-filesystem replacement where supported; no copy fallback or power-loss durability guarantee |
 
-`write` and `remove` also use checked native calls; Windows paths are converted
-from UTF-8 to UTF-16. These are path-based, synchronous operations, not an open
-handle API. Metadata does not guarantee unchanged content. `read_at` opens the
-path anew and provides no snapshot of concurrent changes. Concurrent append
-calls may interleave. `list_names` returns entry names, not full paths.
+All byte I/O shares the File implementation; read_all/write_all/append
+close the handle even on ordinary I/O errors. Primary operation errors
+take precedence over cleanup errors. Windows paths use UTF-16; final
+symlinks/reparse points are rejected. Concurrent append calls can
+interleave across native writes. `list_names` returns entry names.
 
 ### Persistent file handles
 
@@ -90,9 +89,8 @@ the same state. Treat fields as internal.
 
 Explicitly handle/propagate close errors; a cleanup helper can be used
 with `defer`. No automatic close on GC, no locking, no concurrent cursor
-operations. Use trusted paths. Windows old `fs.read(path)` uses read-only
-sharing and can fail while a writable File is open; use that handle or
-`fs.read_at`. `io.file_handle_reader(f)` and `io.file_handle_writer(f)`
+operations. Use trusted paths. `read_all` uses the same sharing policy as
+File, including on Windows. `io.file_handle_reader(f)` and `io.file_handle_writer(f)`
 borrow a File, unlike the older path-based adapters.
 
 ## `std/strings` and `std/time`
@@ -295,7 +293,7 @@ Python's `csv` module, 7 pinned divergences, 120 randomised round trips).
 
 `base64` is RFC 4648 standard Base64 in plain Qi: `encode(view[u8])` returns
 padded text, `decode(str)` returns `!list[u8]`, and `decode_text` returns str without UTF-8 validation. Use `encode(view(s))` for strings. Bytes are the real
-interface, so any value from `fs.read` round-trips, including NUL and bytes that
+interface, so any value from `fs.read_all` round-trips, including NUL and bytes that
 are not valid UTF-8.
 
 ```qi

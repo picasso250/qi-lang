@@ -15,7 +15,7 @@ pub type File {
 # Read/ReadWrite require an existing file. Create preserves existing bytes;
 # CreateNew fails if the path exists. All modes start at byte zero.
 pub fun open(path: str, mode: Mode): !File {
-    let raw = file_open(path, mode)?
+    let raw = file_open(path, mode, false)?
     ret File { raw: raw, writable: mode != Mode.Read, scratch: list_fill(144, u8(0)) }
 }
 

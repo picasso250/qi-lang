@@ -966,7 +966,7 @@
         <div class="error-panel qi">
           <div class="error-panel-head">Qi <span>开放错误 !T · 原样透传</span></div>
           <pre><code>fun load_config(path: str): !json.Value {
-    let data = fs.read(path)?
+    let data = fs.read_all(path)?
     ret json.parse(str_new(data.data, data.len))?
 }</code></pre>
         </div>
@@ -1593,7 +1593,7 @@ const EXAMPLES = {
 <span class="kw">import</span> <span class="st">"std/encoding/json"</span>
 
 <span class="kw">fun</span> <span class="fn">load_config</span>(path: <span class="ty">str</span>): !<span class="ty">json.Value</span> {
-    <span class="kw">let</span> data = <span class="fn">fs.read</span>(path)?
+    <span class="kw">let</span> data = <span class="fn">fs.read_all</span>(path)?
     <span class="kw">ret</span> <span class="fn">json.parse</span>(<span class="fn">str_new</span>(data.data, data.len))?
 }
 
@@ -1612,7 +1612,7 @@ const EXAMPLES = {
 
 1 passed, 0 failed
 <span class="t-dim">exit code: 0</span>`,
-    note: `<strong>看点：</strong> <code>fs.read</code> 和 <code>json.parse</code> 返回不同的具体错误类型，<code>!T</code> 不要求合并错误枚举；每个 <code>?</code> 都可以保留原始错误，调用者再按来源判断。`
+    note: `<strong>看点：</strong> <code>fs.read_all</code> 和 <code>json.parse</code> 返回不同的具体错误类型，<code>!T</code> 不要求合并错误枚举；每个 <code>?</code> 都可以保留原始错误，调用者再按来源判断。`
   },
   pkgmap: {
     cmd: "$ qi test app",

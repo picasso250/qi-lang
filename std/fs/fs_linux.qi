@@ -17,70 +17,6 @@ fun platform_stat(path: str): !Stat {
     ret Stat { size: read_uint(buf, 48, 8), modified_ms: ms, is_dir: kind == 16384, is_file: kind == 32768 }
 }
 
-fun platform_read_at(path: str, offset: i64, limit: i64): !list[u8] {
-    let name = native_path(path)?
-    let fd = syscall(2, name.data, 526336, 0)  # O_CLOEXEC | O_NONBLOCK, read-only
-    if fd < 0 { err from_os_error(fd) }
-    let info = list_fill(144, u8(0))
-    let rc = syscall(5, fd, info.data)
-    let kind = read_uint(info, 24, 4) & 61440
-    if rc < 0 || kind != 32768 {
-        syscall(3, fd)
-        if rc < 0 { err from_os_error(rc) }
-        if kind == 16384 { err Error.IsDirectory }
-        err Error.Io
-    }
-    let out = list_fill(limit, u8(0))
-    let done = 0
-    let failure = 0
-    for done < limit {
-        let n = syscall(17, fd, ptr(out.data) + done, limit - done, offset + done)
-        if n == -4 { continue }
-        if n < 0 { failure = n
-            break
-        }
-        if n == 0 { break }
-        done += n
-    }
-    let closed = syscall(3, fd)
-    if failure < 0 { err from_os_error(failure) }
-    if closed < 0 { err from_os_error(closed) }
-    out.len = done
-    ret out
-}
-
-fun platform_write(path: str, data: view[u8], mode: i64): !i64 {
-    let addr = ptr(data.data)
-    let name = native_path(path)?
-    let flags = 526913  # O_WRONLY | O_CREAT | O_TRUNC | O_NONBLOCK | O_CLOEXEC
-    if mode == 1 { flags = 527425 }
-    if mode == 2 { flags = 526529 }  # O_EXCL instead of O_TRUNC
-    let fd = syscall(2, name.data, flags, 438)
-    if fd < 0 { err from_os_error(fd) }
-    let info = list_fill(144, u8(0))
-    let rc = syscall(5, fd, info.data)
-    if rc < 0 || (read_uint(info, 24, 4) & 61440) != 32768 {
-        syscall(3, fd)
-        if rc < 0 { err from_os_error(rc) }
-        err Error.Io
-    }
-    let done = 0
-    let failure = 0
-    for done < data.len {
-        let n = syscall(1, fd, addr + done, data.len - done)
-        if n == -4 { continue }
-        if n <= 0 { failure = n
-            break
-        }
-        done += n
-    }
-    let closed = syscall(3, fd)
-    if failure < 0 { err from_os_error(failure) }
-    if closed < 0 { err from_os_error(closed) }
-    if done != data.len { err Error.Io }
-    ret done
-}
-
 fun platform_rename(source: str, destination: str): !void {
     let a = native_path(source)?
     let b = native_path(destination)?
@@ -98,26 +34,4 @@ fun platform_remove(path: str): !void {
 
 fun platform_is_dir(path: str): bool {
     ret os_is_dir(path) == 1
-}
-
-fun platform_truncate(path: str, size: i64): !void {
-    let name = native_path(path)?
-    # O_WRONLY | O_CLOEXEC | O_NONBLOCK | O_NOFOLLOW, no O_CREAT.
-    let fd = syscall(2, name.data, 657409, 0)
-    if fd < 0 { err from_os_error(fd) }
-    let info = list_fill(144, u8(0))
-    let rc = syscall(5, fd, info.data)
-    let failure = 0
-    if rc < 0 { failure = rc }
-    else if (read_uint(info, 24, 4) & 61440) != 32768 { failure = -22 }
-    else if size > read_uint(info, 48, 8) {
-        syscall(3, fd)
-        err Error.InvalidRange
-    } else {
-        failure = syscall(77, fd, size)
-    }
-    let closed = syscall(3, fd)
-    if failure < 0 { err from_os_error(failure) }
-    if closed < 0 { err from_os_error(closed) }
-    ret
 }

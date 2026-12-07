@@ -100,7 +100,7 @@ fun main(): void {
         ok(_) => panic("zip")
         err(e) => assert(e.message() == "invalid ZIP structure")
     }
-    match fs.read("nonexistent-qi-core-closure-fixture.txt") {
+    match fs.read_all("nonexistent-qi-core-closure-fixture.txt") {
         ok(_) => panic("fs")
         err(e) => assert(e.message() == "file or directory not found")
     }

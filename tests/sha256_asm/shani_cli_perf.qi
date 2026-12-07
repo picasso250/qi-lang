@@ -8,7 +8,7 @@ extern "kernel32.dll" fun QueryPerformanceFrequency(ptr: i64): i64
 fun main(): void {
     let args = os.args()
     if args.len != 3 { panic("usage <filename> <repetitions>") }
-    let data = fs.read(args[1]) ?? panic("read failed")
+    let data = fs.read_all(args[1]) ?? panic("read failed")
     let n = parse_i64(args[2]) ?? panic("count not integer")
     let frequency = list_fill(1, 0)
     let tick_start = list_fill(1, 0)

@@ -423,7 +423,7 @@ fun sema_check_builtin_call(ctx: SemaCtx, expr: AstExpr, expected: str): str {
         }
         ret "str"
     }
-    if name == "read_file" || name == "__fs_read_checked" {
+    if name == "read_file" {
         if argc != 1 {
             let d = sema_err_expr(ctx, "E0312", expr, "read_file expects (str)")
             diag_detail(d, "(str)", itoa(argc) + " args", "")

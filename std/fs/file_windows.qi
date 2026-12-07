@@ -1,13 +1,16 @@
 extern "kernel32.dll" fun GetFileInformationByHandle(handle: i64, info: i64): i64
 extern "kernel32.dll" fun FlushFileBuffers(handle: i64): i64
 
-fun file_open(path: str, mode: Mode): !i64 {
+fun file_open(path: str, mode: Mode, append_mode: bool): !i64 {
     let name = native_path(path)?
     let access = 2147483648
     if mode != Mode.Read { access |= 1073741824 }
     let creation = 3
     if mode == Mode.Create { creation = 4 }
     if mode == Mode.CreateNew { creation = 1 }
+    if append_mode { access = 4
+        creation = 4
+    }
     # FILE_FLAG_OPEN_REPARSE_POINT | FILE_ATTRIBUTE_NORMAL.
     let raw = CreateFileW(name.data, access, 7, 0, creation, 2097280, 0)
     if raw == -1 { err from_os_error(-GetLastError()) }

@@ -33,12 +33,14 @@ fun run(file: str): !void {
     expected(db2, "中文", some("second"))?
     let before = fs.stat(file)?
     let side = file + ".qi-kv-compact"
-    fs.create(side, view("do not overwrite"))?
+    let side_file = fs.open(side, fs.Mode.CreateNew)?
+    side_file.write(view("do not overwrite"))?
+    side_file.close()?
     match kv.compact(db2) {
         ok(_) => panic("overwrote existing sidecar")
         err(e) => assert(e.as (fs.Error) == some(fs.Error.AlreadyExists))
     }
-    assert(str(view(fs.read(side)?)) == "do not overwrite")
+    assert(str(view(fs.read_all(side)?)) == "do not overwrite")
     fs.remove(side)?
     kv.compact(db2)?
     let after = fs.stat(file)?
@@ -70,23 +72,23 @@ fun run(file: str): !void {
     # Exercise native create/truncate and every crash cut of a complete record.
     let prefix = kv.open(file)?
     kv.put(prefix, "stable", view("before"))?
-    let baseline = fs.read_at(file, 0, (fs.stat(file)?).size)?
+    let baseline = fs.read_all(file)?
     kv.put(prefix, "stable", view("after"))?
-    let whole = fs.read_at(file, 0, (fs.stat(file)?).size)?
+    let whole = fs.read_all(file)?
     kv.close(prefix)?
     for cut in baseline.len..whole.len {
-        fs.write(file, whole[..cut])?
+        fs.write_all(file, whole[..cut])?
         let reopened = kv.open(file)?
         expected(reopened, "stable", some("before"))?
         assert((fs.stat(file)?).size == baseline.len)
         kv.close(reopened)?
     }
-    fs.write(file, view(whole))?
+    fs.write_all(file, view(whole))?
     let complete = kv.open(file)?
     expected(complete, "stable", some("after"))?
-    let corrupt = fs.read_at(file, 0, (fs.stat(file)?).size)?
+    let corrupt = fs.read_all(file)?
     corrupt[corrupt.len - 1] ^= 1
-    fs.write(file, view(corrupt))?
+    fs.write_all(file, view(corrupt))?
     match kv.get(complete, "stable") {
         ok(_) => panic("CRC damaged read accepted")
         err(e) => assert(e.as (kv.Error) == some(kv.Error.Corrupt(baseline.len)))
@@ -97,19 +99,7 @@ fun run(file: str): !void {
         err(e) => assert(e.as (kv.Error) == some(kv.Error.Corrupt(baseline.len)))
     }
     assert((fs.stat(file)?).size == whole.len)
-    match fs.truncate(file, whole.len + 1) {
-        ok(_) => panic("truncate grew file")
-        err(e) => assert(e.as (fs.Error) == some(fs.Error.InvalidRange))
-    }
-    match fs.truncate(file, -1) {
-        ok(_) => panic("negative length")
-        err(e) => assert(e.as (fs.Error) == some(fs.Error.InvalidRange))
-    }
     fs.remove(file)?
-    match fs.truncate(file, 0) {
-        ok(_) => panic("truncate created file")
-        err(e) => assert(e.as (fs.Error) == some(fs.Error.NotFound))
-    }
     ret
 }
 fun main(): void {
