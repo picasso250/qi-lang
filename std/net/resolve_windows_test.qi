@@ -8,4 +8,14 @@ test "Winsock localhost and repeat cleanup" {
         }
         assert(found)
     }
+    # Regression: the root Qi listen/connect names must never capture WinSock imports.
+    let listener = listen("127.0.0.1", 0) ?? panic("listen")
+    let ips = resolve_ipv4("localhost") ?? panic("resolve with listener")
+    assert(ips.len > 0)
+    let port = listener.local_port() ?? panic("port")
+    let client = connect("127.0.0.1", port) ?? panic("connect")
+    let peer = listener.accept() ?? panic("accept")
+    client.close() ?? panic("close client")
+    peer.close() ?? panic("close peer")
+    listener.close() ?? panic("close listener")
 }

@@ -904,9 +904,12 @@ fun parse_fn_def(p: Parser): AstFunDef {
     expect(p, "RPAREN")
     expect(p, "COLON")
     let ret_type = parse_return_type(p)
-    let sym_name = name.text
+    # Root functions must not alias runtime labels, DLL exports or ASM entries.
+    # main is an internal entry marker; the emitted label is _start.
+    let sym_name = "$qi$" + name.text
+    if name.text == "main" { sym_name = "main" }
     if recv_type.len > 0 {
-        sym_name = "$m$" + recv_type + "__" + name.text
+        sym_name = "$m$" + recv_type + "$" + name.text
     }
     let node = AstFunDef {
         contract_spans: [],

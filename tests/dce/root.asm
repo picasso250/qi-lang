@@ -1,6 +1,6 @@
 asm_root:
     sub rsp, 40
-    call asm_only_target
+    call $qi$asm_only_target
     add rsp, 40
     ret
 asm_data_root:
@@ -11,5 +11,5 @@ asm_data_root:
     ret
 section .data
 root_table:
-    dq data_only_target
+    dq $qi$data_only_target
 section .text

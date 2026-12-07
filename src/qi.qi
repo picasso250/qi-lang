@@ -1161,7 +1161,7 @@ fun pkg_tag_ast(ast: AstProgram, pkg_id: str, pkg_sym: str): i64 {
         f.pkg = pkg_id
         if pkg_id.len > 0 {
             if f.recv_type.len > 0 {
-                f.symbol_name = "$m$" + pkg_sym + f.recv_type + "__" + f.name
+                f.symbol_name = "$m$" + pkg_sym + f.recv_type + "$" + f.name
                 f.recv_type = pkg_id + "::" + f.recv_type
             } else {
                 f.symbol_name = pkg_sym + f.name
@@ -1552,7 +1552,7 @@ fun build_test_program(ast: AstProgram, filter: str, status_path: str): TestBuil
                 recv_name: "",
                 recv_type: "",
                 recv_binding_id: 0,
-                symbol_name: fn_name,
+                symbol_name: "$qi$" + fn_name,
                 params: [],
                 body: t.body,
                 pre_exprs: [],
@@ -1566,7 +1566,7 @@ fun build_test_program(ast: AstProgram, filter: str, status_path: str): TestBuil
             }
             push(out.funcs, tf)
             push(main_body.stmts, make_print_stmt(f"  RUN   {t.name}\n"))
-            push(main_body.stmts, make_void_call_stmt(fn_name))
+            push(main_body.stmts, make_void_call_stmt("$qi$" + fn_name))
             push(main_body.stmts, make_print_stmt(f"  PASS  {t.name}\n"))
             matched_count = matched_count + 1
         }

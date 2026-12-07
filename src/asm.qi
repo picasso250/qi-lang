@@ -416,7 +416,8 @@ fun asm_define(image: ExeImage, raw_name: str): i64 {
     let name = asm_qualify(image, raw_name)
     let symbol_index = asm_symbol_intern(image, name)
     let sym = image.symbols.data[symbol_index]
-    if sym.defined == 1 && sym.external == 0 {
+    if sym.defined == 1 {
+        if sym.external == 1 { asm_die("symbol is both external and defined: " + name) }
         asm_die("duplicate symbol: " + name)
     }
     sym.section = image.section
@@ -435,6 +436,7 @@ fun asm_extern(image: ExeImage, name: str): i64 {
     let symbol_index = asm_symbol_intern(image, name)
     let sym = image.symbols.data[symbol_index]
     if sym.defined == 1 {
+        if sym.external == 0 { asm_die("symbol is both external and defined: " + name) }
         ret 0
     }
     sym.external = 1
