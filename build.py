@@ -44,23 +44,12 @@ def sha256_file(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def seed_key() -> str:
-    # Conservative full source closure; any change forces a fresh Python seed.
-    digest = hashlib.sha256()
-    for group in ("bootstrap", "src", "runtime", "std", "lib"):
-        for path in sorted((ROOT / group).rglob("*")):
-            if path.is_file() and path.suffix in (".py", ".qi", ".asm"):
-                digest.update(path.relative_to(ROOT).as_posix().encode("utf8") + b"\0")
-                digest.update(hashlib.sha256(path.read_bytes()).digest())
-    digest.update(Path(__file__).read_bytes())
-    digest.update((sys.platform + sys.version + str(ROOT)).encode("utf8"))
-    return digest.hexdigest()
-
-
-def cached_seed(seed: Path, key: str) -> bool:
+def reusable_native(path: Path) -> bool:
+    # Source changes are expected: check the last local build, not
+    # its equivalence to the current sources. This is not cold verification.
     try:
-        meta = json.loads((BUILD / "cache" / "live-seed.json").read_text("utf8"))
-        return meta == {"key": key, "sha256": sha256_file(seed)}
+        meta = json.loads((BUILD / "cache" / "native.json").read_text("utf8"))
+        return meta == {"target": HOST_TARGET, "sha256": sha256_file(path)}
     except (OSError, ValueError):
         return False
 
@@ -77,7 +66,7 @@ def compile_self(compiler: Path, output: Path, sources: tuple[str, ...]) -> floa
     output.unlink(missing_ok=True)
     start = time.perf_counter()
     subprocess.run([str(compiler), "--std-root", "std", "-o", str(output), *sources],
-                   cwd=ROOT, check=True)
+                   cwd=ROOT, check=True, timeout=120)
     if not output.is_file():
         raise RuntimeError(f"missing output: {output}")
     return time.perf_counter() - start
@@ -93,43 +82,56 @@ def bootstrap(clean: bool = False, cold: bool = False) -> Path:
     gen2 = BUILD / "gen2" / ("qi" + EXE_EXT)
     gen3 = BUILD / "gen3" / ("qi" + EXE_EXT)
     final = BUILD / ("qi" + EXE_EXT)
-    key = seed_key()
-    cached = not (cold or clean) and cached_seed(gen1, key)
-    t1 = None
-    if not cached:
+    gen3.unlink(missing_ok=True)
+    mode = "cold"
+    native_seconds = 0.0
+    if not (cold or clean) and reusable_native(final):
+        before = time.perf_counter()
+        try:
+            print("=== Previous native Qi -> live Gen 1 ===", flush=True)
+            t1 = compile_self(final, gen1, STAGE2_SOURCES)
+            print("=== Live Gen 1 -> native Gen 2 ===", flush=True)
+            t2 = compile_self(gen1, gen2, STAGE2_SOURCES)
+            if gen1.read_bytes() != gen2.read_bytes():
+                raise RuntimeError("native generations differ")
+            mode = "native"
+        except (OSError, RuntimeError, subprocess.SubprocessError) as exc:
+            native_seconds = time.perf_counter() - before
+            print(f"Native bootstrap failed ({exc}); retrying with Python.", flush=True)
+    if mode == "cold":
         gen1.parent.mkdir(parents=True, exist_ok=True)
         gen1.unlink(missing_ok=True)
         before = time.perf_counter()
         print("=== Python -> live Qi Gen 1 ===", flush=True)
         subprocess.run([sys.executable, str(ROOT / "bootstrap/seed.py"),
                         "--target", HOST_TARGET, "--std-root", "std",
-                        "-o", str(gen1), *STAGE2_SOURCES], cwd=ROOT, check=True)
+                        "-o", str(gen1), *STAGE2_SOURCES], cwd=ROOT, check=True, timeout=300)
         t1 = time.perf_counter() - before
-    else:
-        print("=== Reuse hash-checked live Gen 1 ===", flush=True)
-    gen3.unlink(missing_ok=True)
-    print("=== Live Gen 1 -> native Gen 2 ===", flush=True)
-    t2 = compile_self(gen1, gen2, STAGE2_SOURCES)
-    if gen1.read_bytes() != gen2.read_bytes():
-        raise RuntimeError("Python seed differs from native fixed-point generation")
-    shutil.copy2(gen2, final)
-    atomic_json(BUILD / "cache" / "live-seed.json", {"key": key, "sha256": sha256_file(gen1)})
+        print("=== Live Gen 1 -> native Gen 2 ===", flush=True)
+        t2 = compile_self(gen1, gen2, STAGE2_SOURCES)
+        if gen1.read_bytes() != gen2.read_bytes():
+            raise RuntimeError("Python seed differs from native fixed-point generation")
+    # Never overwrite the last usable compiler until both generations agree.
+    pending = final.with_name(final.name + ".tmp")
+    shutil.copy2(gen2, pending)
+    pending.replace(final)
+    atomic_json(BUILD / "cache" / "native.json", {"target": HOST_TARGET, "sha256": sha256_file(final)})
     stages = {}
     for name, path, seconds in (("stage2_gen1", gen1, t1),
                                  ("stage2_gen2", gen2, t2),
                                  ("stage2_final", final, 0.0)):
         stages[name] = {"binary": path.relative_to(ROOT).as_posix(),
-                        "seconds": round(seconds, 6) if seconds is not None else None,
-                        "cached": name == "stage2_gen1" and cached,
+                        "seconds": round(seconds, 6),
+                        "cached": False,
                         "bytes": path.stat().st_size, "sha256": sha256_file(path)}
     report = {"schema": 4, "measured_at_utc": datetime.now(timezone.utc).isoformat(),
               "platform": sys.platform, "unit_time": "seconds_wall", "unit_size": "bytes",
               "fixed_point": None, "phase_count": 2,
-              "mode": "reused_live_seed" if cached else "cold",
+              "mode": mode, "failed_native_seconds": round(native_seconds, 6),
               "frozen_stages": [], "bridge_commits": [], "reused_stage1": False,
               "total_seconds": round(time.perf_counter() - start, 6), "stages": stages}
     atomic_json(report_path, report)
-    print(f"OK: {final.relative_to(ROOT)}; Python and native outputs identical; {report['total_seconds']:.3f}s", flush=True)
+    print(f"OK: {final.relative_to(ROOT)}; {mode} bootstrap, generations identical; {report['total_seconds']:.3f}s", flush=True)
     return final
 
 

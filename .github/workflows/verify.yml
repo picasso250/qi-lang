@@ -14,7 +14,9 @@ jobs:
         with:
           python-version: '3.12'
       - name: Verify compiler self-hosting fixed point
-        run: python verify.py
+        run: python verify.py --cold
+      - name: Verify bootstrap metrics and fallback policy
+        run: python tests/metrics/test_bootstrap.py
       - name: Verify isolated source-only bootstrap
         run: python tests/metrics/test_source_bootstrap.py
       - name: Run language regression tests
@@ -41,7 +43,9 @@ jobs:
         with:
           python-version: '3.12'
       - name: Verify native Linux ELF self-hosting fixed point
-        run: python verify.py
+        run: python verify.py --cold
+      - name: Verify bootstrap metrics and fallback policy
+        run: python tests/metrics/test_bootstrap.py
       - name: Verify isolated source-only bootstrap
         run: python tests/metrics/test_source_bootstrap.py
       - name: Run native Linux language regression tests

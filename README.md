@@ -103,7 +103,7 @@ Non-`std` packages in `lib/` (experimental or tool-adjacent): `lib/http`, `lib/n
 
 ## Architecture & Repository Layout
 
-Experimental bootstrap: **Python live-source translator (`bootstrap/seed.py`) → native Qi Gen 1 → native Qi Gen 2**. No frozen source copies, prebuilt Qi or external compiler. The seed runs the live Qi compiler code in Python; the released compiler is byte-identical to the old bootstrap output. `verify.py` checks Gen 2 == Gen 3.
+Experimental bootstrap: **Python live-source translator (`bootstrap/seed.py`) → native Qi Gen 1 → native Qi Gen 2**. No frozen source copies, prebuilt Qi or external compiler. The seed runs the live Qi compiler code in Python; the released compiler is byte-identical to the old bootstrap output. Daily builds reuse the last hash-checked native Qi, even after source edits; failed warm builds retry Python. `verify.py --cold` and releases require a source-only bootstrap. `verify.py` checks Gen 2 == Gen 3.
 
 | Directory | Contents |
 | --- | --- |

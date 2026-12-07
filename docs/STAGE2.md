@@ -12,8 +12,9 @@ new syntax. The live compiler's language surface is unchanged.
 - Cold: Python translates and runs current compiler -> Gen 1 native.
 - Gen 1 compiles current sources -> Gen 2, must equal Gen 1 byte for byte.
 - Verify: Gen 2 compiles current sources -> Gen 3, must equal Gen 2.
-- Warm: reuse only a hash-checked Gen 1 with the exact current source
-  fingerprint, Python version, platform and repository root.
+- Warm: reuse the last locally built, hash-checked native compiler even
+  after source edits. Compile Gen 1 and Gen 2; require byte equality. On
+  failure or mismatch, retry cold. Never publish a mismatched generation.
 
 ```
 python build.py
@@ -30,11 +31,12 @@ Python seed. No downloaded binaries, compiler or Python packages are needed
 for bootstrap. Git history retains the original source snapshots.
 
 Cold Python execution is slower than the original native bridge (roughly
-37 seconds in the initial Windows experiment). An unchanged-source warm
-build uses the verified live seed and one native compilation. The native
+37 seconds in the initial Windows experiment). A warm build uses the last local compiler and two native compilations,
+even after editing source. Cold verification and releases bypass it. The native
 binary produced in the first experiment was identical to the old chain for
 Windows and for the Linux cross-target. Cold native Linux CI is still needed.
 
 Build metrics retain the stage2_gen1/gen2/gen3 labels for tooling. No
 frozen stages exist in the new path. The report distinguishes a cold seed
-from an exact-fingerprint reused live seed.
+from a native bootstrap. A warm fixed point is not independent source-only
+verification; use --cold for that proof.

@@ -14,7 +14,7 @@ subtle platform/overflow differences.
 Run from the repository root:
 
 ```
-python verify.py                     # cached bridge + byte-identical fixed-point proof
+python verify.py                     # native warm build + byte-identical fixed-point proof
 python test.py                       # default Qi language regressions; no metric suite
 python test.py --stress              # full seeded Base64/JSON stress cases
 python test.py --linux-vm            # language regressions plus actual Linux QEMU
@@ -34,7 +34,7 @@ explicit `--write-baseline` run that successfully verifies all 45 executions.
 The optional Qi metrics runner requires only the stdlib and the built Qi executable,
 and should normally follow `python verify.py` because it checks the bootstrap
 report. It includes backend byte-parity tests, but is not a default CI gate.
-Windows and Linux GitHub Actions both run `python verify.py` and
+Windows and Linux GitHub Actions both run `python verify.py --cold` and
 `python test.py` as separate steps on pushes and pull requests, without
 requiring Go/Rust/QEMU or a tokenization dependency. Run `python tests/metrics/measure.py` separately for
 cross-language comparisons.
