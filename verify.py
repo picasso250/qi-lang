@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Verify Qi self-hosting: build Gen 2 and prove Gen 2 == Gen 3.
 
-Run test.py separately for behavioral tests. --cold rebuilds the entire frozen compiler chain.
+Run test.py separately for behavioral tests. --cold rebuilds the live Python seed.
 """
 from __future__ import annotations
 import argparse
@@ -16,7 +16,7 @@ from build import BUILD, ROOT, STAGE2_SOURCES, EXE_EXT, compile_self, sha256_fil
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--cold', action='store_true', help='rebuild the frozen compiler chain before verifying')
+    parser.add_argument('--cold', action='store_true', help='rebuild the live Python seed before verifying')
     args = parser.parse_args()
     start = time.perf_counter()
     command = [sys.executable, str(ROOT / 'build.py')]

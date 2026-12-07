@@ -38,7 +38,7 @@ def git(*args: str) -> bytes:
 
 
 def classify(path: str) -> str | None:
-    if path.startswith('stage0/') and path.endswith('.py'):
+    if path.startswith(('stage0/', 'bootstrap/')) and path.endswith('.py'):
         return 'stage0_python'
     if path.startswith('src/') and path.endswith('.qi'):
         return 'stage2_qi'
@@ -166,7 +166,7 @@ def snapshot(commit: str, encoder, subject: str, date: str) -> dict:
 
 def working(encoder) -> dict:
     files: dict[str, bytes] = {}
-    for group in ('stage0', 'src', 'runtime', 'docs', 'stage1'):
+    for group in ('stage0', 'bootstrap', 'src', 'runtime', 'docs', 'stage1'):
         folder = ROOT / group
         if not folder.is_dir():
             continue
@@ -208,7 +208,7 @@ def main() -> int:
     if args.working_tree:
         points.append(working(encoder))
     report = {'schema': 1, 'tokenizer': ENCODING, 'tiktoken_version': tiktoken.__version__,
-              'scope': 'stage0/*.py, stage2 src/*.qi and runtime/*, docs/AI_SPEC.md; frozen stage1/ separately',
+              'scope': 'stage0 or bootstrap Python, stage2 src/*.qi and runtime/*, docs/AI_SPEC.md; frozen stage1/ separately',
               'commits': points}
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
     OUTPUT.write_text(json.dumps(report, indent=2, ensure_ascii=False) + '\n', 'utf8')
@@ -224,7 +224,7 @@ def main() -> int:
         label = point['sha'][:8]
         print(f'{label:<9} {qi:>9} {dq if dq is not None else "—":>6} {loc:>9} {dloc if dloc is not None else "—":>5} {totals["stage2_runtime"]:>15} {spec:>15} {point["lines"]["ai_spec"]["physical"]:>11}  {point["subject"][:50]}')
         previous = point
-    print("Stage0 Python: {} tokens; {} code LOC".format(points[-1]["tokens"]["stage0_python"], points[-1]["lines"]["stage0_python"]["code"]))
+    print("Bootstrap Python: {} tokens; {} code LOC".format(points[-1]["tokens"]["stage0_python"], points[-1]["lines"]["stage0_python"]["code"]))
     print("Frozen Stage1 (excluded): {} tokens; {} code LOC".format(points[-1]["tokens"]["frozen_stage1"], points[-1]["lines"]["frozen_stage1"]["code"]))
     print('LOC convention: physical lines; code excludes blank and whole-line comments.')
     compiled = ROOT / 'build' / 'metrics' / 'bootstrap.json'
