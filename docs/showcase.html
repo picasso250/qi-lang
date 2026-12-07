@@ -882,7 +882,7 @@
     </div>
     <div class="metric">
       <div class="metric-val">20 <span class="unit">关键字</span></div>
-      <div class="metric-label">全仓彻底移除 <code>new</code> / <code>return</code> / <code>while</code>，连冷启动 <code>stage0</code> 也 100% 无 <code>null</code></div>
+      <div class="metric-label">全仓彻底移除 <code>new</code> / <code>return</code> / <code>while</code>，连 390 行冷启动种子也 100% 无 <code>null</code></div>
     </div>
     <div class="metric">
       <div class="metric-val">7 <span class="unit">CLI</span></div>
@@ -1090,7 +1090,7 @@
           </div>
         </div>
         <p class="kw-foot">
-          <strong>为什么强调前导关键字（朱红标注）？</strong> 读到句首第 1 个 token 就 100% 确定语法分支，零回溯、O(N) 线性解析；出错时跳过到下一个前导词即可精准恢复（不吞后续函数）；同时天然顺应 LLM 从左到右的自回归决策流。<code>return</code>、<code>while</code> 与旧版 <code>new</code> 均已彻底移除（<code>E0114</code>），连 <code>stage0</code> 冷启动也不留任何空壳 <code>null</code> 后门；<code>as</code> / <code>in</code> / <code>pre</code> / <code>post</code> 均为上下文词而非全局关键字。
+          <strong>为什么强调前导关键字（朱红标注）？</strong> 读到句首第 1 个 token 就 100% 确定语法分支，零回溯、O(N) 线性解析；出错时跳过到下一个前导词即可精准恢复（不吞后续函数）；同时天然顺应 LLM 从左到右的自回归决策流。<code>return</code>、<code>while</code> 与旧版 <code>new</code> 均已彻底移除（<code>E0114</code>），整套自举链仅靠 390 行 <code>bootstrap/seed.py</code> 单事实源冷启动；<code>as</code> / <code>in</code> / <code>pre</code> / <code>post</code> / <code>requires</code> 均为上下文词而非全局关键字。
         </p>
       </div>
 

@@ -6,6 +6,8 @@ An AI-first, explicit, zero-dependency, self-hosting native x86-64 programming l
 
 No GCC, no LLVM, no NASM, no MSVC, no libc.
 
+**Website & Docs:** [qi-lang.pages.dev](https://qi-lang.pages.dev/) · [Standard Library Reference](https://qi-lang.pages.dev/stdlib.html) · [AI Quick Spec (53 lines)](https://qi-lang.pages.dev/AI_SPEC.md)
+
 ---
 
 ## Quick Start
