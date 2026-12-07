@@ -71,6 +71,10 @@ def main() -> None:
                                 cwd=ROOT, capture_output=True, text=True, timeout=240)
     assert gzip_suite.returncode == 0, (gzip_suite.stdout, gzip_suite.stderr)
     print(gzip_suite.stdout.strip())
+    zip_suite = subprocess.run([sys.executable, str(SRC.with_name('zip_run.py'))],
+                               cwd=ROOT, capture_output=True, text=True, timeout=240)
+    assert zip_suite.returncode == 0, (zip_suite.stdout, zip_suite.stderr)
+    print(zip_suite.stdout.strip())
     checked = subprocess.run([sys.executable, str(Path(__file__).with_name('checked_run.py'))],
                              cwd=ROOT, capture_output=True, text=True, timeout=90)
     assert checked.returncode == 0, (checked.stdout, checked.stderr)

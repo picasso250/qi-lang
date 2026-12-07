@@ -436,3 +436,46 @@ accidental corruption, not malicious modification. CRC32 exposes
 `update(crc, data: view[u8])` and `checksum(data: view[u8])`.
 CRC32 uses a 256-entry lookup table (pure Qi, no CPU features required).
 Read-only binary inputs use views; use `view(list)`, `view(str)` or a subrange.
+
+
+## `std/archive/zip`
+
+Classic single-disk ZIP, in memory. Two operations, no filesystem side effects:
+
+```qi
+import "std/archive/zip"
+
+fun main(): void {
+    let entries = [
+        zip.Entry { name: "hello.txt", data: bytes("hello") },
+        zip.Entry { name: "docs/", data: [] },
+        zip.Entry { name: "docs/readme.txt", data: bytes("Qi") }
+    ]
+    let archive = zip.pack(view(entries)) ?? panic("pack")
+    let decoded = zip.unpack(view(archive), 1024, 3) ?? panic("unpack")
+    assert(decoded[0].name == "hello.txt")
+}
+```
+
+- `pack(entries: view[Entry]): !list[u8]` emits deterministic UTF-8 names,
+  stored or DEFLATE per entry (whichever is smaller), DOS date 1980-01-01,
+  no extra fields/comments, local headers followed by the central directory.
+- `unpack(data: view[u8], max_output: i64, max_entries: i64): !list[Entry]`
+  returns entries in central-directory order with independent byte lists.
+  Checks cumulative declared output and entry limits before inflation, exact
+  local/central metadata consistency, nonoverlapping contiguous local regions,
+  compressed stream consumption, uncompressed size, and IEEE CRC32.
+  Supports stored/DEFLATE, classic data descriptors with or without signature,
+  well-formed extra fields and entry/archive comments.
+- Names must be valid UTF-8 (or ASCII if UTF-8 flag is absent), relative,
+  slash-separated, without empty interior segments, dot/dot-dot segments,
+  backslashes, colon, NUL or ASCII controls. Duplicate names are rejected.
+  A trailing slash marks an empty directory. Unix special files are rejected.
+- Deliberately unsupported: ZIP64, split/multi-disk archives, encryption,
+  other compression methods, CP437/legacy non-ASCII names, self-extracting
+  prefixes, gaps between local records, central-directory signatures,
+  streaming and metadata preservation. Limits count decoded bytes/entries,
+  not all intermediate memory allocations.
+- No extract-to-disk API: callers must separately handle filesystem-specific
+  path rules, case/normalization collisions, reserved names, symlinks and
+  directory containment. Valid ZIP names are not safe filesystem capabilities.

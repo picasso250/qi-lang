@@ -183,7 +183,15 @@ def standard_sources(work: Path) -> list[tuple[str, Path, bytes]]:
     crc_spec.loader.exec_module(crc_module)
     crc_oracle = work / "crc_oracle.qi"
     crc_oracle.write_text(crc_module.oracle_program(), encoding="ascii")
+    zip_spec = importlib.util.spec_from_file_location("qi_zip_vectors", ROOT / "tests/stdlib/zip_run.py")
+    if zip_spec is None or zip_spec.loader is None:
+        raise VMError("Could not import ZIP test generator")
+    zip_module = importlib.util.module_from_spec(zip_spec)
+    zip_spec.loader.exec_module(zip_module)
+    zip_oracle = work / "zip_oracle.qi"
+    zip_oracle.write_text(zip_module.guest_program(), encoding="utf8")
     return [
+        ("zip_oracle", zip_oracle, b"QI_ZIP_VM_OK"),
         ("bulk_extend", ROOT / "tests/extend/bulk.qi", b"QI_EXTEND_OK"),
         ("crc_oracle", crc_oracle, b"QI_CRC32_ORACLE_OK"),
         ("owner_view", ROOT / "tests/view/owner.qi", b"QI_OWNER_VIEW_OK"),

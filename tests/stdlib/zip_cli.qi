@@ -1,0 +1,43 @@
+import "std/archive/zip"
+import "std/encoding/base64"
+import "std/os"
+
+fun error_text(e: error): str {
+    match e.as (zip.Error) {
+        some(kind) => ret kind.message()
+        none => ret e.message()
+    }
+}
+fun main(): void {
+    let args = os.args()
+    let input = os.read_stdin_all() ?? panic("stdin")
+    let text = str_new(input.data, input.len)
+    if args[1] == "pack" {
+        let lines = text.split("\n")
+        let count = parse_i64(lines[0]) ?? panic("count")
+        let entries: list[zip.Entry] = []
+        for i in 0..count {
+            let name = base64.decode_text(lines[2 * i + 1]) ?? panic("name")
+            let data = base64.decode(lines[2 * i + 2]) ?? panic("data")
+            push(entries, zip.Entry { name: name, data: data })
+        }
+        match zip.pack(view(entries)) {
+            ok(out) => println("OK:" + base64.encode(view(out)))
+            err(e) => println("ERR:" + error_text(e))
+        }
+        ret
+    }
+    let data = base64.decode(text) ?? panic("archive")
+    let limit = parse_i64(args[2]) ?? panic("limit")
+    let count = parse_i64(args[3]) ?? panic("entries")
+    match zip.unpack(view(data), limit, count) {
+        ok(entries) => {
+            println("OK:" + itoa(entries.len))
+            for e in entries {
+                println(base64.encode(view(e.name)))
+                println(base64.encode(view(e.data)))
+            }
+        }
+        err(e) => println("ERR:" + error_text(e))
+    }
+}

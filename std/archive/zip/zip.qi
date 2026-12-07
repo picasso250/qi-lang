@@ -1,0 +1,326 @@
+# Classic single-disk ZIP, in memory. Stored and raw DEFLATE.
+import "std/compress/flate"
+import "std/encoding/binary"
+import "std/hash/crc32"
+import "std/sort"
+
+pub type Entry {
+    name: str
+    data: list[u8]
+}
+pub enum Error {
+    InvalidLimit
+    LimitExceeded
+    InvalidArchive
+    Unsupported
+    InvalidName
+    DuplicateName
+    DataChecksum
+    SizeMismatch
+}
+pub fun (e: Error) message(): str {
+    ret match e {
+        Error.InvalidLimit => "negative ZIP limit"
+        Error.LimitExceeded => "ZIP entry or output limit exceeded"
+        Error.InvalidArchive => "invalid ZIP structure"
+        Error.Unsupported => "unsupported ZIP feature"
+        Error.InvalidName => "invalid ZIP entry name"
+        Error.DuplicateName => "duplicate ZIP entry name"
+        Error.DataChecksum => "ZIP entry CRC mismatch"
+        Error.SizeMismatch => "ZIP entry size mismatch"
+    }
+}
+fun u16(data: view[u8], pos: i64): !i64 {
+    ret binary.read_u16_le(data, pos)
+}
+fun u32(data: view[u8], pos: i64): !i64 {
+    ret binary.read_u32_le(data, pos)
+}
+fun a16(out: list[u8], value: i64): void {
+    binary.append_u16_le(out, value) ?? panic("internal ZIP u16")
+}
+fun a32(out: list[u8], value: i64): void {
+    binary.append_u32_le(out, value) ?? panic("internal ZIP u32")
+}
+# Strict UTF-8: reject overlong encodings, surrogates and > U+10FFFF.
+fun valid_utf8(s: str): bool {
+    let i = 0
+    for i < s.len {
+        let a = i64(s[i])
+        if a < 128 { i += 1
+            continue }
+        let n = 0
+        let lo = 128
+        let hi = 191
+        if a >= 194 && a <= 223 { n = 2 }
+        else if a >= 224 && a <= 239 {
+            n = 3
+            if a == 224 { lo = 160 }
+            if a == 237 { hi = 159 }
+        } else if a >= 240 && a <= 244 {
+            n = 4
+            if a == 240 { lo = 144 }
+            if a == 244 { hi = 143 }
+        } else { ret false }
+        if n > s.len - i { ret false }
+        let b = i64(s[i + 1])
+        if b < lo || b > hi { ret false }
+        for j in 2..n {
+            let c = i64(s[i + j])
+            if c < 128 || c > 191 { ret false }
+        }
+        i += n
+    }
+    ret true
+}
+fun check_name(name: str, flags: i64): !void {
+    if name.len == 0 || name.len > 65535 || !valid_utf8(name) { err Error.InvalidName }
+    for b in name {
+        if b < 32 || b == 127 || b == 92 || b == 58 { err Error.InvalidName }
+        if b >= 128 && (flags & 2048) == 0 { err Error.Unsupported }
+    }
+    let start = 0
+    for i in 0..name.len {
+        if name[i] == 47 {
+            let part = name[start..i]
+            if part == "" || part == "." || part == ".." { err Error.InvalidName }
+            start = i + 1
+        }
+    }
+    if start < name.len {
+        let part = name[start..]
+        if part == "." || part == ".." { err Error.InvalidName }
+    }
+    ret
+}
+fun extra(data: view[u8]): !void {
+    let p = 0
+    for p < data.len {
+        if data.len - p < 4 { err Error.InvalidArchive }
+        let kind = u16(data, p)?
+        let n = u16(data, p + 2)?
+        p += 4
+        if n > data.len - p { err Error.InvalidArchive }
+        if kind == 1 { err Error.Unsupported }
+        p += n
+    }
+    ret
+}
+type Record {
+    name: str
+    flags: i64
+    method: i64
+    crc: i64
+    packed: i64
+    size: i64
+    offset: i64
+    start: i64
+    end: i64
+}
+fun check_flags(flags: i64, method: i64): !void {
+    if method != 0 && method != 8 { err Error.Unsupported }
+    let allowed = 2056
+    if method == 8 { allowed |= 6 }
+    if (flags & ~allowed) != 0 { err Error.Unsupported }
+    ret
+}
+fun end_record(data: view[u8]): !i64 {
+    if data.len < 22 { err Error.InvalidArchive }
+    let p = data.len - 22
+    let lo = p - 65535
+    if lo < 0 { lo = 0 }
+    for p >= lo {
+        if data[p] == 80 && data[p + 1] == 75 && data[p + 2] == 5 && data[p + 3] == 6 {
+            if u16(data, p + 20)? == data.len - p - 22 { ret p }
+        }
+        p -= 1
+    }
+    err Error.InvalidArchive
+}
+fun read_name(data: view[u8], pos: i64, n: i64): str {
+    let raw = data[pos..pos + n]
+    ret str_new(raw.data, n)
+}
+fun descriptor(data: view[u8], p: i64, end: i64, r: Record): !i64 {
+    if end - p >= 16 {
+        if u32(data, p)? == 0x08074b50 && u32(data, p + 4)? == r.crc && u32(data, p + 8)? == r.packed && u32(data, p + 12)? == r.size {
+            ret p + 16
+        }
+    }
+    if end - p >= 12 {
+        if u32(data, p)? == r.crc && u32(data, p + 4)? == r.packed && u32(data, p + 8)? == r.size { ret p + 12 }
+    }
+    err Error.InvalidArchive
+}
+fun local_record(data: view[u8], r: Record, end: i64): !void {
+    let p = r.offset
+    if p > end || end - p < 30 { err Error.InvalidArchive }
+    if u32(data, p)? != 0x04034b50 { err Error.InvalidArchive }
+    if u16(data, p + 6)? != r.flags || u16(data, p + 8)? != r.method { err Error.InvalidArchive }
+    let crc = u32(data, p + 14)?
+    let packed = u32(data, p + 18)?
+    let size = u32(data, p + 22)?
+    if (r.flags & 8) == 0 {
+        if crc != r.crc || packed != r.packed || size != r.size { err Error.InvalidArchive }
+    } else {
+        if (crc != 0 && crc != r.crc) || (packed != 0 && packed != r.packed) || (size != 0 && size != r.size) { err Error.InvalidArchive }
+    }
+    let n = u16(data, p + 26)?
+    let x = u16(data, p + 28)?
+    if n + x > end - p - 30 { err Error.InvalidArchive }
+    if read_name(data, p + 30, n) != r.name { err Error.InvalidArchive }
+    extra(data[p + 30 + n..p + 30 + n + x])?
+    r.start = p + 30 + n + x
+    if r.packed > end - r.start { err Error.InvalidArchive }
+    r.end = r.start + r.packed
+    if (r.flags & 8) != 0 { r.end = descriptor(data, r.end, end, r)? }
+    ret
+}
+# Decode only in memory. Names are not permission to write to a filesystem.
+# Limits apply to the entire archive, before any member is inflated.
+pub fun unpack(data: view[u8], max_output: i64, max_entries: i64): !list[Entry] {
+    if max_output < 0 || max_entries < 0 { err Error.InvalidLimit }
+    let end = end_record(data)?
+    let count = u16(data, end + 10)?
+    let cd_size = u32(data, end + 12)?
+    let cd = u32(data, end + 16)?
+    if u16(data, end + 4)? != 0 || u16(data, end + 6)? != 0 || u16(data, end + 8)? != count { err Error.Unsupported }
+    if count == 65535 || cd_size == 4294967295 || cd == 4294967295 { err Error.Unsupported }
+    if count > max_entries { err Error.LimitExceeded }
+    if cd > end || cd_size != end - cd || count > cd_size / 46 { err Error.InvalidArchive }
+    let p = cd
+    let total = 0
+    let names: map[str, bool] = {}
+    let records: list[Record] = []
+    for i in 0..count {
+        if end - p < 46 || u32(data, p)? != 0x02014b50 { err Error.InvalidArchive }
+        let flags = u16(data, p + 8)?
+        let method = u16(data, p + 10)?
+        check_flags(flags, method)?
+        let crc = u32(data, p + 16)?
+        let packed = u32(data, p + 20)?
+        let size = u32(data, p + 24)?
+        let n = u16(data, p + 28)?
+        let x = u16(data, p + 30)?
+        let comment = u16(data, p + 32)?
+        let offset = u32(data, p + 42)?
+        if u16(data, p + 34)? != 0 || packed == 4294967295 || size == 4294967295 || offset == 4294967295 { err Error.Unsupported }
+        if n + x + comment > end - p - 46 { err Error.InvalidArchive }
+        let name = read_name(data, p + 46, n)
+        check_name(name, flags)?
+        if names.has(name) { err Error.DuplicateName }
+        names[name] = true
+        # Reject Unix special files (including symlinks), not just traversal.
+        let made = u16(data, p + 4)? >> 8
+        if made == 3 || made == 19 {
+            let kind = (u32(data, p + 38)? >> 28) & 15
+            if kind != 0 && kind != 8 && kind != 4 { err Error.Unsupported }
+            if kind == 4 && !name.ends_with("/") { err Error.InvalidName }
+            if kind == 8 && name.ends_with("/") { err Error.InvalidName }
+        }
+        extra(data[p + 46 + n..p + 46 + n + x])?
+        if name.ends_with("/") && size != 0 { err Error.InvalidArchive }
+        if method == 0 && packed != size { err Error.SizeMismatch }
+        if size > max_output - total { err Error.LimitExceeded }
+        total += size
+        let r = Record { name: name, flags: flags, method: method, crc: crc, packed: packed, size: size, offset: offset, start: 0, end: 0 }
+        local_record(data, r, cd)?
+        push(records, r)
+        p += 46 + n + x + comment
+    }
+    if p != end { err Error.InvalidArchive }
+    # Verify that every local region is disjoint and exactly covers the
+    # local-data area. Central-directory order need not be physical order.
+    let physical: list[Record] = []
+    extend(physical, records)
+    sort.by[Record](physical, fun(a: Record, b: Record): bool { ret a.offset < b.offset })
+    let next = 0
+    for r in physical {
+        if r.offset != next { err Error.InvalidArchive }
+        next = r.end
+    }
+    if next != cd { err Error.InvalidArchive }
+    let entries: list[Entry] = []
+    for r in records {
+        let payload = data[r.start..r.start + r.packed]
+        let decoded: list[u8] = []
+        if r.method == 0 { extend(decoded, payload) }
+        else { decoded = flate.decompress(payload, r.size)? }
+        if decoded.len != r.size { err Error.SizeMismatch }
+        if crc32.checksum(view(decoded)) != r.crc { err Error.DataChecksum }
+        push(entries, Entry { name: r.name, data: decoded })
+    }
+    ret entries
+}
+# Deterministic archive, input order, UTF-8 names, no timestamps from the OS.
+# Deflate only if smaller than stored. Directory entries are empty names ending /.
+pub fun pack(entries: view[Entry]): !list[u8] {
+    if entries.len >= 65535 { err Error.Unsupported }
+    let out: list[u8] = []
+    let central: list[u8] = []
+    let names: map[str, bool] = {}
+    for e in entries {
+        check_name(e.name, 2048)?
+        if names.has(e.name) { err Error.DuplicateName }
+        names[e.name] = true
+        if e.name.ends_with("/") && e.data.len != 0 { err Error.InvalidName }
+        if e.data.len >= 4294967295 || out.len >= 4294967295 { err Error.Unsupported }
+        let method = 0
+        let payload = e.data
+        if e.data.len > 0 {
+            let compressed = flate.compress(view(e.data))
+            if compressed.len < e.data.len {
+                method = 8
+                payload = compressed
+            }
+        }
+        let crc = crc32.checksum(view(e.data))
+        let offset = out.len
+        a32(out, 0x04034b50)
+        a16(out, 20)
+        a16(out, 2048)
+        a16(out, method)
+        a16(out, 0)
+        a16(out, 33)
+        a32(out, crc)
+        a32(out, payload.len)
+        a32(out, e.data.len)
+        a16(out, e.name.len)
+        a16(out, 0)
+        extend(out, view(e.name))
+        extend(out, view(payload))
+
+        a32(central, 0x02014b50)
+        a16(central, 20)
+        a16(central, 20)
+        a16(central, 2048)
+        a16(central, method)
+        a16(central, 0)
+        a16(central, 33)
+        a32(central, crc)
+        a32(central, payload.len)
+        a32(central, e.data.len)
+        a16(central, e.name.len)
+        a16(central, 0)
+        a16(central, 0)
+        a16(central, 0)
+        a16(central, 0)
+        let attr = 0
+        if e.name.ends_with("/") { attr = 16 }
+        a32(central, attr)
+        a32(central, offset)
+        extend(central, view(e.name))
+    }
+    let cd = out.len
+    if cd >= 4294967295 || central.len >= 4294967295 || cd + central.len + 22 >= 4294967295 { err Error.Unsupported }
+    extend(out, view(central))
+    a32(out, 0x06054b50)
+    a16(out, 0)
+    a16(out, 0)
+    a16(out, entries.len)
+    a16(out, entries.len)
+    a32(out, central.len)
+    a32(out, cd)
+    a16(out, 0)
+    ret out
+}
