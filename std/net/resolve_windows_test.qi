@@ -1,0 +1,11 @@
+test "Winsock localhost and repeat cleanup" {
+    for i in 0..12 {
+        let ips = resolve_ipv4("localhost") ?? panic("localhost")
+        let found = false
+        for ip in ips {
+            parse_ipv4(ip) ?? panic("invalid returned IPv4")
+            if ip == "127.0.0.1" { found = true }
+        }
+        assert(found)
+    }
+}

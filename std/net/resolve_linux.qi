@@ -1,0 +1,256 @@
+# Zero libc resolver: /etc/hosts then IPv4 nameservers in resolv.conf.
+# No NSS plugins, search suffixes, mDNS, caching, DNSSEC, or TCP fallback.
+import "std/ffi"
+import "std/strings"
+
+fun dns_words(line: str): list[str] {
+    let out: list[str] = []
+    let start = 0
+    let i = 0
+    for i < line.len {
+        let c = line[i]
+        if c == '#' || c == ';' { break }
+        if c == ' ' || c == 9 || c == 13 {
+            if i > start { push(out, line[start..i]) }
+            start = i + 1
+        }
+        i += 1
+    }
+    if i > start { push(out, line[start..i]) }
+    ret out
+}
+
+# These fixed system configuration paths may be symlinks (systemd-resolved).
+# Follow symlinks intentionally, but only read regular files, with a size cap.
+fun dns_config(path: str): !str {
+    let name = ffi.cstr(path)?
+    let fd = syscall(2, name.data, 526336, 0) # O_CLOEXEC | O_NONBLOCK
+    if fd < 0 { err ResolveError.Os(fd) }
+    defer { syscall(3, fd) }
+    let info = list_fill(144, u8(0))
+    let rc = syscall(5, fd, info.data)
+    if rc < 0 { err ResolveError.Os(rc) }
+    let mode = i64(info[24]) | (i64(info[25]) << 8)
+    if (mode & 61440) != 32768 { err ResolveError.NoResolver }
+    let buf = list_fill(4096, u8(0))
+    let out: list[u8] = []
+    for true {
+        let n = syscall(0, fd, buf.data, buf.len)
+        if n == -4 { continue }
+        if n < 0 { err ResolveError.Os(n) }
+        if n == 0 { ret str(view(out)) }
+        if out.len + n > 1048576 { err ResolveError.NoResolver }
+        extend(out, buf[..n])
+    }
+    err ResolveError.NoResolver
+}
+
+fun dns_hosts(text: str, host: str): list[str] {
+    let out: list[str] = []
+    for line in text.split("\n") {
+        let fields = dns_words(line)
+        if fields.len < 2 { continue }
+        let a = match parse_ipv4(fields[0]) {
+            ok(v) => v
+            err(_) => -1
+        }
+        if a < 0 { continue }
+        for i in 1..fields.len {
+            if strings.lower_ascii(fields[i]) == host { append_ip(out, ipv4_text(a)) }
+        }
+    }
+    ret out
+}
+
+fun dns_servers(text: str): list[str] {
+    let out: list[str] = []
+    for line in text.split("\n") {
+        let fields = dns_words(line)
+        if fields.len != 2 || fields[0] != "nameserver" { continue }
+        match parse_ipv4(fields[1]) {
+            ok(a) => append_ip(out, ipv4_text(a))
+            err(_) => {}
+        }
+        if out.len >= 3 { break }
+    }
+    ret out
+}
+
+fun dns_u16(b: view[u8], at: i64): i64 {
+    ret i64(b[at]) * 256 + i64(b[at + 1])
+}
+fun dns_push16(b: list[u8], n: i64): void {
+    push(b, u8(n >> 8))
+    push(b, u8(n))
+}
+fun dns_query(host: str, id: i64): list[u8] {
+    let out: list[u8] = []
+    dns_push16(out, id)
+    dns_push16(out, 256) # RD
+    dns_push16(out, 1)
+    for i in 0..3 { dns_push16(out, 0) }
+    for label in host.split(".") {
+        push(out, u8(label.len))
+        extend(out, view(label))
+    }
+    push(out, u8(0))
+    dns_push16(out, 1) # A
+    dns_push16(out, 1) # IN
+    ret out
+}
+
+type DnsName {
+    name: str
+    next: i64
+}
+# Compression pointers must point backward. Bounds, expansion size and
+# pointer traversal are checked before every read, including hostile packets.
+fun dns_name(b: view[u8], start: i64): !DnsName {
+    let p = start
+    let next = -1
+    let hops = 0
+    let out: list[u8] = []
+    for true {
+        if p < 0 || p >= b.len || hops >= 256 { err ResolveError.BadResponse }
+        hops += 1
+        let n = i64(b[p])
+        if n == 0 {
+            if next < 0 { next = p + 1 }
+            ret DnsName { name: strings.lower_ascii(str(view(out))), next: next }
+        }
+        if (n & 192) == 192 {
+            if p + 1 >= b.len { err ResolveError.BadResponse }
+            let target = (n & 63) * 256 + i64(b[p + 1])
+            if target < 12 || target >= p { err ResolveError.BadResponse }
+            if next < 0 { next = p + 2 }
+            p = target
+            continue
+        }
+        if n > 63 || p + 1 + n > b.len { err ResolveError.BadResponse }
+        if out.len > 0 { push(out, u8('.')) }
+        if out.len + n > 253 { err ResolveError.BadResponse }
+        for i in p + 1..p + 1 + n {
+            if b[i] == '.' || b[i] == u8(0) { err ResolveError.BadResponse }
+            push(out, b[i])
+        }
+        p += n + 1
+    }
+    err ResolveError.BadResponse
+}
+
+type DnsRecord {
+    owner: str
+    kind: i64
+    address: str
+    target: str
+}
+fun dns_response(b: view[u8], id: i64, host: str): !list[str] {
+    if b.len < 12 || dns_u16(b, 0) != id { err ResolveError.BadResponse }
+    let flags = dns_u16(b, 2)
+    if (flags & 32768) == 0 || (flags & 30720) != 0 || dns_u16(b, 4) != 1 { err ResolveError.BadResponse }
+    let q = dns_name(b, 12)?
+    if q.name != host || q.next + 4 > b.len { err ResolveError.BadResponse }
+    if dns_u16(b, q.next) != 1 || dns_u16(b, q.next + 2) != 1 { err ResolveError.BadResponse }
+    if (flags & 512) != 0 { err ResolveError.Truncated }
+    let rcode = flags & 15
+    if rcode == 3 { err ResolveError.NotFound }
+    if rcode != 0 { err ResolveError.Server(rcode) }
+    let count = dns_u16(b, 6)
+    if count > 128 { err ResolveError.BadResponse }
+    let p = q.next + 4
+    let records: list[DnsRecord] = []
+    for i in 0..count {
+        let owner = dns_name(b, p)?
+        p = owner.next
+        if p + 10 > b.len { err ResolveError.BadResponse }
+        let kind = dns_u16(b, p)
+        let class = dns_u16(b, p + 2)
+        let size = dns_u16(b, p + 8)
+        p += 10
+        if p + size > b.len { err ResolveError.BadResponse }
+        if class == 1 && kind == 1 {
+            if size != 4 { err ResolveError.BadResponse }
+            let a = 0
+            for j in 0..4 { a = a * 256 + i64(b[p+j]) }
+            push(records, DnsRecord { owner: owner.name, kind: kind, address: ipv4_text(a), target: "" })
+        } else if class == 1 && kind == 5 {
+            let target = dns_name(b, p)?
+            if target.next != p + size { err ResolveError.BadResponse }
+            push(records, DnsRecord { owner: owner.name, kind: kind, address: "", target: target.name })
+        }
+        p += size
+    }
+    let current = host
+    let seen: list[str] = []
+    for step in 0..16 {
+        for prior in seen { if prior == current { err ResolveError.BadResponse } }
+        push(seen, current)
+        let out: list[str] = []
+        let alias = ""
+        for rr in records {
+            if rr.owner != current { continue }
+            if rr.kind == 1 { append_ip(out, rr.address) }
+            if rr.kind == 5 {
+                if alias != "" && alias != rr.target { err ResolveError.BadResponse }
+                alias = rr.target
+            }
+        }
+        if out.len > 0 {
+            if alias != "" { err ResolveError.BadResponse }
+            ret out
+        }
+        if alias == "" { err ResolveError.NotFound }
+        current = alias
+    }
+    err ResolveError.BadResponse
+}
+
+fun dns_exchange(server: str, port: i64, host: str, timeout_ms: i64): !list[str] {
+    let a = parse_ipv4(server)?
+    let random = list_fill(2, u8(0))
+    let n = syscall(318, random.data, 2, 1)
+    if n != 2 { err ResolveError.Os(n) }
+    let id = dns_u16(view(random), 0)
+    let query = dns_query(host, id)
+    let fd = syscall(41, 2, 526338, 0) # SOCK_DGRAM | CLOEXEC | NONBLOCK
+    if fd < 0 { err ResolveError.Os(fd) }
+    defer { syscall(3, fd) }
+    let addr = list_fill(16, u8(0))
+    addr[0] = u8(2)
+    addr[2] = u8(port >> 8)
+    addr[3] = u8(port)
+    for i in 0..4 { addr[4+i] = u8(a >> ((3-i)*8)) }
+    let connected = syscall(42, fd, addr.data, 16)
+    if connected < 0 { err ResolveError.Os(connected) }
+    let sent = syscall(44, fd, query.data, query.len, 0, 0, 0)
+    if sent != query.len { err ResolveError.Os(sent) }
+    let pollfd = list_fill(8, u8(0))
+    for i in 0..4 { pollfd[i] = u8(fd >> (i*8)) }
+    pollfd[4] = u8(1) # POLLIN
+    let ready = syscall(7, pollfd.data, 1, timeout_ms)
+    if ready == 0 { err ResolveError.Timeout }
+    if ready < 0 { err ResolveError.Os(ready) }
+    let buf = list_fill(4096, u8(0))
+    let got = syscall(45, fd, buf.data, buf.len, 32, 0, 0) # MSG_TRUNC
+    if got < 0 { err ResolveError.Os(got) }
+    if got > buf.len { err ResolveError.Truncated }
+    ret dns_response(buf[..got], id, host)
+}
+
+fun platform_resolve_ipv4(host: str, absolute: bool): !list[str] {
+    let hosts = dns_config("/etc/hosts") ?? ""
+    let local = dns_hosts(hosts, host)
+    if local.len > 0 { ret local }
+    let config = dns_config("/etc/resolv.conf") ?? err ResolveError.NoResolver
+    let servers = dns_servers(config)
+    if servers.len == 0 { err ResolveError.NoResolver }
+    for i in 0..servers.len {
+        match dns_exchange(servers[i], 53, host, 1500) {
+            ok(addresses) => ret addresses
+            err(e) => {
+                if e.as(ResolveError) == some(ResolveError.NotFound) || i == servers.len - 1 { err e }
+            }
+        }
+    }
+    err ResolveError.NoResolver
+}

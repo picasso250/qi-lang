@@ -1,0 +1,68 @@
+# Explicit IPv4 name resolution, separate from numeric TCP connect.
+import "std/strings"
+
+pub enum ResolveError {
+    InvalidName
+    NotFound
+    NoResolver
+    Timeout
+    BadResponse
+    Truncated
+    Server(i64)
+    Os(i64)
+}
+
+pub fun (e: ResolveError) message(): str {
+    ret match e {
+        ResolveError.InvalidName => "invalid ASCII host name"
+        ResolveError.NotFound => "no IPv4 address found"
+        ResolveError.NoResolver => "no usable IPv4 DNS resolver"
+        ResolveError.Timeout => "DNS query timed out"
+        ResolveError.BadResponse => "invalid DNS response"
+        ResolveError.Truncated => "truncated DNS response"
+        ResolveError.Server(code) => "DNS resolver error " + itoa(code)
+        ResolveError.Os(code) => "name resolution OS error " + itoa(code)
+    }
+}
+
+fun dns_normalize(name: str): !str {
+    if name.len == 0 || name.len > 254 { err ResolveError.InvalidName }
+    let host = strings.lower_ascii(name)
+    if host[host.len - 1] == '.' { host = host[..host.len - 1] }
+    if host.len == 0 || host.len > 253 { err ResolveError.InvalidName }
+    for label in host.split(".") {
+        if label.len == 0 || label.len > 63 { err ResolveError.InvalidName }
+        if label[0] == '-' || label[label.len - 1] == '-' { err ResolveError.InvalidName }
+        for c in bytes(label) {
+            if !((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-') { err ResolveError.InvalidName }
+        }
+    }
+    ret host
+}
+
+fun ipv4_text(a: i64): str {
+    ret itoa((a >> 24) & 255) + "." + itoa((a >> 16) & 255) + "." + itoa((a >> 8) & 255) + "." + itoa(a & 255)
+}
+
+fun append_ip(out: list[str], ip: str): void {
+    for prior in out { if prior == ip { ret } }
+    push(out, ip)
+}
+
+# Return unique dotted-decimal addresses. No implicit connection, caching
+# or application-level address selection. IDNs must be supplied as A-labels.
+pub fun resolve_ipv4(name: str): !list[str] {
+    match parse_ipv4(name) {
+        ok(a) => ret [ipv4_text(a)]
+        err(_) => {}
+    }
+    let host = dns_normalize(name)?
+    # Reject ambiguous all-decimal noncanonical IPv4 spellings rather than
+    # allowing an OS resolver to reinterpret them as octal/short addresses.
+    let numeric = true
+    for c in bytes(host) {
+        if (c < '0' || c > '9') && c != '.' { numeric = false }
+    }
+    if numeric { err ResolveError.InvalidName }
+    ret platform_resolve_ipv4(host, name[name.len - 1] == '.')
+}

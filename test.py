@@ -24,7 +24,7 @@ CORE_SUITES = (
 )
 STD_AND_TOOL_SUITES = (
     "stdlib", "bytes", "sha256", "sha256_asm", "process", "os_capture",
-    "deps", "file_modules", "run_cli", "docs", "doc_cli", "lint",
+    "deps", "file_modules", "run_cli", "dns", "docs", "doc_cli", "lint",
 )
 EXPERIMENTAL_SUITES = (
     "kv", "http", "netpoll", "coophttp", "http_coop", "mcp_probe", "mcp_shell",
@@ -249,6 +249,13 @@ def main() -> int:
                 print(output.rstrip(), flush=True)
 
     if args.linux_vm:
+        ok, dt = run_step_streaming(
+            "Linux VM DNS (QEMU)",
+            [sys.executable, str(ROOT / "tests/dns/run.py"), "--linux-vm"], env=env,
+        )
+        timings.append(("dns/linux_vm", dt, ok))
+        if not ok:
+            failed.append("dns/linux_vm")
         ok, dt = run_step_streaming(
             "Linux VM qi run (QEMU)",
             [sys.executable, str(ROOT / "tests/run_cli/vm.py")], env=env,

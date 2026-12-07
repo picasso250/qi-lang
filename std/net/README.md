@@ -1,4 +1,4 @@
-# Qi std/net: synchronous IPv4 TCP
+# Qi std/net: synchronous IPv4 TCP and explicit IPv4 resolution
 
 `std/net` is shipped with Qi. Import it by its standard-library path.
 A user program can import it using a relative package path. For example, from
@@ -65,7 +65,7 @@ a native Linux QEMU test, including checks from inside the executed child.
 There is no automatic WSACleanup; handles are explicitly closed and the
 system unloads Winsock on process exit.
 
-Non-goals: DNS, TLS, IPv6, UDP, async IO, timeouts, socket ownership tracking,
+TCP non-goals: TLS, IPv6, public UDP sockets, async IO, timeouts, socket ownership tracking,
 thread-safety, and HTTP in the TCP layer (the separate pure-Qi `lib/http`
 package now implements a small HTTP/1.1 GET/HEAD close-after-response server). Network operations block until the OS completes or
 errors. Multi-process tests are externally bounded by a host-side timeout.
@@ -84,3 +84,38 @@ suite, including SIGPIPE/MSG_NOSIGNAL and error-negative tests:
 ```shell
 python test.py --linux-vm
 ```
+
+## Explicit IPv4 name resolution
+
+```qi
+let addresses = net.resolve_ipv4("example.com")?
+let stream = net.connect(addresses[0], 80)?
+```
+
+`resolve_ipv4(name: str): !list[str]` returns a nonempty list of unique
+dotted-decimal IPv4 addresses on success. Numeric IPv4 input bypasses DNS.
+Accepts ASCII host names (IDNs must already be encoded as A-labels).
+`connect` remains numeric-only; the caller chooses an address and handles
+connection retries. Resolution has its own nominal `ResolveError` type.
+
+- Windows uses Winsock GetAddrInfoW with AF_INET/TCP hints, preserving
+  system resolver policy (including the hosts file). Its timing is
+  determined by Windows.
+- Linux uses zero-libc syscalls: reads /etc/hosts first, then up to three
+  distinct IPv4 nameservers from /etc/resolv.conf (including a symlinked
+  config). One UDP A/IN query per server, with a 1.5-second poll timeout
+  per attempt, random transaction ID from getrandom, OS-selected source
+  port and connected peer. The response must match the question and
+  transaction ID. Compression, answer bounds and CNAME links within
+  the answer are checked; unrelated records are not returned.
+  NXDOMAIN or no matching A result stops lookup.
+- The initial Linux implementation is not a full NSS resolver. It does
+  not implement search domains, mDNS, IPv6 nameservers, TCP fallback,
+  separate CNAME follow-up queries, DNSSEC validation or caching.
+  Truncated replies return an error. No public DNS service is hard-coded.
+  An uninitialized kernel RNG returns an OS error instead of using a
+  predictable transaction ID.
+
+Regression: `python tests/dns/run.py` (add `--linux-vm` for real UDP
+queries in a loopback-only QEMU guest, including timeout and symlinked
+resolv.conf). No live Internet lookup is required by the suite.

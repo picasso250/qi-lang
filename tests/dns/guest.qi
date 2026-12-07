@@ -1,0 +1,62 @@
+# Runs only in isolated QEMU Linux: controlled DNS server at loopback:53.
+import "std/net"
+import "std/os"
+
+fun enable_loopback(): void {
+    let fd = syscall(41, 2, 2, 0)
+    assert(fd >= 0)
+    let ifr = list_fill(40, u8(0))
+    ifr[0] = 'l'
+    ifr[1] = 'o'
+    assert(syscall(16, fd, 0x8913, ifr.data) == 0)
+    ifr[16] = u8(i64(ifr[16]) | 1)
+    assert(syscall(16, fd, 0x8914, ifr.data) == 0)
+    syscall(3, fd)
+}
+fun main(): void {
+    let local = net.resolve_ipv4("LOCAL.TEST") ?? panic("hosts")
+    assert(local.len == 2 && local[0] == "192.0.2.10" && local[1] == "192.0.2.11")
+    enable_loopback()
+    let server = syscall(41, 2, 524290, 0)
+    assert(server >= 0)
+    let addr = list_fill(16, u8(0))
+    addr[0] = 2
+    addr[3] = 53
+    addr[4] = 127
+    addr[7] = 1
+    assert(syscall(49, server, addr.data, 16) == 0)
+    let pid = syscall(57)
+    assert(pid >= 0)
+    if pid == 0 {
+        let q = list_fill(512, u8(0))
+        let source = list_fill(16, u8(0))
+        let length = list_fill(4, u8(0))
+        length[0] = 16
+        let n = syscall(45, server, q.data, q.len, 0, source.data, length.data)
+        let expected: list[u8] = [1,0,0,1,0,0,0,0,0,0,1,97,4,116,101,115,116,0,0,1,0,1]
+        assert(n == expected.len + 2, "query length")
+        for i in 0..expected.len { assert(q[i+2] == expected[i], "query byte") }
+        let response: list[u8] = [q[0],q[1],129,128,0,1,0,1,0,0,0,0,1,97,4,116,101,115,116,0,0,1,0,1,192,12,0,1,0,1,0,0,0,60,0,4,192,0,2,42]
+        assert(syscall(44, server, response.data, response.len, 0, source.data, 16) == response.len)
+        # Hold socket open and discard a second query to exercise timeout.
+        let second = syscall(45, server, q.data, q.len, 0, source.data, length.data)
+        assert(second > 12)
+        os.sleep_ms(2100) ?? panic("sleep")
+        syscall(3, server)
+        exit(0)
+    }
+    syscall(3, server)
+    let result = match net.resolve_ipv4("A.TEST.") {
+        ok(v) => v
+        err(e) => panic(e.message())
+    }
+    assert(result.len == 1 && result[0] == "192.0.2.42")
+    match net.resolve_ipv4("timeout.test") {
+        ok(_) => panic("unexpected timeout success")
+        err(e) => assert(e.as(net.ResolveError) == some(net.ResolveError.Timeout))
+    }
+    let status = list_fill(4, u8(0))
+    assert(syscall(61, pid, status.data, 0, 0) == pid)
+    assert(status[0] == 0 && status[1] == 0)
+    println("QI_DNS_GUEST_OK")
+}

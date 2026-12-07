@@ -1,0 +1,43 @@
+# Winsock system resolver: AF_INET, SOCK_STREAM, IPPROTO_TCP.
+import "std/ffi"
+
+extern "ws2_32.dll" fun WSAStartup(version: i64, data: i64): i64
+extern "ws2_32.dll" fun WSACleanup(): i64
+extern "ws2_32.dll" fun GetAddrInfoW(name: i64, service: i64, hints: i64, result: i64): i64
+extern "ws2_32.dll" fun FreeAddrInfoW(info: i64): void
+
+fun platform_resolve_ipv4(name: str, absolute: bool): !list[str] {
+    let wsa = list_fill(512, u8(0))
+    let started = WSAStartup(514, wsa.data) & 4294967295
+    if started != 0 { err ResolveError.Os(-started) }
+    defer { WSACleanup() }
+    let qualified = name
+    if absolute { qualified += "." }
+    let text = ffi.wstr(qualified)?
+    let hints = list_fill(48, u8(0))
+    hints[4] = u8(2)
+    hints[8] = u8(1)
+    hints[12] = u8(6)
+    let result = list_fill(8, u8(0))
+    let code = GetAddrInfoW(text.data, 0, hints.data, result.data) & 4294967295
+    if code == 11001 || code == 11004 { err ResolveError.NotFound }
+    if code != 0 { err ResolveError.Os(-code) }
+    let head = ffi.load_i64(ptr(result.data))
+    if head == 0 { err ResolveError.NotFound }
+    defer { FreeAddrInfoW(head) }
+    let p = head
+    let out: list[str] = []
+    for p != 0 {
+        let family = ffi.load_u32(p + 4)
+        let length = ffi.load_i64(p + 16)
+        let addr = ffi.load_i64(p + 32)
+        if family == 2 && length >= 16 && addr != 0 {
+            let a = 0
+            for i in 0..4 { a = a * 256 + ffi.load_u8(addr + 4 + i) }
+            append_ip(out, ipv4_text(a))
+        }
+        p = ffi.load_i64(p + 40)
+    }
+    if out.len == 0 { err ResolveError.NotFound }
+    ret out
+}

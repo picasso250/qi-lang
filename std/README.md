@@ -120,12 +120,14 @@ process handle, **not** asynchronous stdout capture, a job scheduler, or a
 process-tree manager. Windows and QEMU Linux native tests are available;
 see [`process/README.md`](process/README.md).
 
-## `std/net`: synchronous IPv4 TCP
+## `std/net`: synchronous IPv4 TCP and name resolution
 
 `import "std/net"` provides `listen`, `connect`, `TcpListener.accept`, and
 `TcpStream.read` / `write_some` / `write_all` / `close` on Windows and Linux.
-It remains intentionally restricted to blocking, numeric IPv4 TCP: no DNS,
-TLS, UDP, IPv6, async I/O or automatic socket ownership management.
+TCP remains blocking and numeric IPv4. `resolve_ipv4(name): !list[str]`
+provides separate explicit name resolution (Windows system resolver, Linux
+hosts + bounded UDP DNS). No TLS, public UDP, IPv6, async I/O or automatic
+socket ownership management.
 See [`net/README.md`](net/README.md) for precise byte-stream and error semantics.
 
 ## M9.1.1: platform-specific test files

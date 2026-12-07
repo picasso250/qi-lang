@@ -1,5 +1,5 @@
 # M8 synchronous blocking IPv4 TCP. Ordinary Qi package; internal platform
-# primitives are not part of the public API. No DNS, TLS, async, UDP or IPv6.
+# primitives are not part of the public API. DNS lives in resolve.qi; no TLS, async, public UDP or IPv6.
 
 pub enum Error {
     InvalidAddr

@@ -90,7 +90,7 @@ Shipped under `std/` (resolved automatically next to `qi.exe`; override with `--
 | `std/bytes` | Growable pure-Qi `Buffer` (`append`, `append_byte`, `to_text`, `snapshot`) |
 | `std/strings` | Bytewise `compare`, `lower_ascii`, `upper_ascii` |
 | `std/time` | UTC wall-clock `now_ms`, bounded RFC 3339 `parse_rfc3339` / `format_rfc3339` |
-| `std/net` | Blocking IPv4 TCP (`listen`, `connect`, `accept`, `read`, `write_some`, `write_all`, `close`) |
+| `std/net` | Blocking IPv4 TCP (`listen`, `connect`, `accept`, `read`, `write_some`, `write_all`, `close`), explicit `resolve_ipv4` |
 | `std/process` | Synchronous `run` and pollable child processes (`spawn`, `try_wait`, `kill`, `close`) |
 | `std/flag` | Typed CLI flag parser (`.bool`, `.i64`, `.str`, `.parse`, `.parse_or_exit`) |
 | `std/sort` | In-place heapsort `by[T](xs, less)` (`bool` comparator), `i64s`, `strs` |

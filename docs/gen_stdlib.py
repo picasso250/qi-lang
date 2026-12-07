@@ -32,7 +32,7 @@ GROUPS = [
         ("std/flag", "flag", "无全局状态命令行参数解析", "先注册 .bool / .i64 / .str，再 .parse(os.args()[1..]) 或 .parse_or_exit，无反射与隐藏全局状态。"),
     ]),
     ("网络", [
-        ("std/net", "net", "同步阻塞 IPv4 TCP", "Windows 直连 ws2_32.dll，Linux 走零 libc 原生 syscall；写接口统一接收 view[u8]。"),
+        ("std/net", "net", "同步 IPv4 TCP 与显式域名解析", "connect 仍仅接受数字 IPv4；resolve_ipv4 返回去重地址列表。Windows 使用系统解析器，Linux 使用 hosts 和有界 UDP DNS。"),
     ]),
     ("编码与哈希", [
         ("std/encoding/json", "json", "RFC 8259 JSON 解析与生成", "严格 UTF-8、无尾随内容、深度限制、保留原始数字文本，带精确行/列/偏移错误定位。"),
