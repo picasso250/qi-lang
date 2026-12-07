@@ -1747,12 +1747,15 @@ fun sema_check_expr_expect_inner(ctx: SemaCtx, expr: AstExpr, expected: str): st
                 call.line = part.line
                 call.col = part.col
                 call.end_col = part.end_col
+                # The interpolation operand is already typechecked. Do not
+                # bind it again after its source name became a machine symbol.
                 call.name = "itoa"
                 if is_float_type(typ) == 1 {
-                    call.name = "format_" + typ
+                    call.name = "$float$format_" + typ
+                    ctx.program.uses_float_text = 1
                 }
                 push(call.args, part)
-                sema_check_expr(ctx, call)
+                sema_set_type(call, "str")
                 expr.args.data[i] = call
             } else if sema_is_err(typ) == 0 {
                 let d = sema_err_expr(ctx, "E0304", part, "unsupported interpolation value type")

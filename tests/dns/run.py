@@ -28,7 +28,7 @@ def vm_test(work, units, guest):
     init_src = work / "init.qi"
     # Execute the parser/config unit tests before the integration test.
     src = (ROOT / "tests/linux_vm/init.qi").read_text(encoding="utf8")
-    launch = "__os_run" if '__os_run("/test")' in src else "os_run"
+    launch = "os.run_unchecked"
     old = f'let status = {launch}("/test")'
     assert old in src
     src = src.replace(old, f'let status = {launch}("/units")\n    if status == 0 {{ status = {launch}("/test") }}')

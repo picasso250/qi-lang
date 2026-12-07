@@ -45,9 +45,11 @@ fun main(): void {
     let f = rax
     assert(f() == 5 && ptr(rax) != 0)
     assert(identity[i64](same()) == 7)
+    assert(f"{same()}:{other.same()}:{native.same()}:{identity[i64](rax())}" == "7:9:42:5")
     let a = A__B { n: 10 }
     let b = A { n: 20 }
     assert(a.C() == 10 && b.B__C() == 21)
+    assert(f"{a.C()}:{b.B__C()}" == "10:21")
     println("SYMBOLS_OK")
 }
 ''')
