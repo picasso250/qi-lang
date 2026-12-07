@@ -1,4 +1,4 @@
-; rcx=dst list, rdx=src descriptor, r8=element size (1 or 8),
+; rcx=dst list, rdx=src descriptor, r8=element size (1, 2, 4 or 8),
 ; r9=1 for view, 0 for list/str. The compiler validates view extent.
 ; Snapshot length and offset; keep the exact owner descriptor rooted across
 ; reserve. Reload its data pointer after reserve (also safe when owner=dst).

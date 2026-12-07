@@ -20,15 +20,15 @@ fun sema_check_builtin_call(ctx: SemaCtx, expr: AstExpr, expected: str): str {
                     sema_err_expr(ctx, "E0312", expr, "ptr cannot take main or a method")
                     ret "<error>"
                 }
-                if fn.type_name != "i64" && fn.type_name != "u8" && fn.type_name != "void" {
-                    sema_err_expr(ctx, "E0312", expr, "ptr callback return must be i64, u8 or void (Win64 integer ABI)")
+                if sema_is_int(fn.type_name) == 0 && fn.type_name != "void" {
+                    sema_err_expr(ctx, "E0312", expr, "ptr callback return must be an integer or void (Win64 integer ABI)")
                     ret "<error>"
                 }
                 let i = 0
                 for i < fn.params.len {
                     let typ = fn.params.data[i].type_name
-                    if typ != "i64" && typ != "u8" {
-                        sema_err_expr(ctx, "E0312", expr, "ptr callback parameters must be i64 or u8 (Win64 integer ABI)")
+                    if sema_is_int(typ) == 0 {
+                        sema_err_expr(ctx, "E0312", expr, "ptr callback parameters must be integers (Win64 integer ABI)")
                         ret "<error>"
                     }
                     i = i + 1
@@ -123,7 +123,7 @@ fun sema_check_builtin_call(ctx: SemaCtx, expr: AstExpr, expected: str): str {
         }
         ret dst
     }
-    if name == "u8" || name == "i64" || is_float_type(name) == 1 {
+    if sema_is_int(name) == 1 || is_float_type(name) == 1 {
         if argc != 1 {
             let d = sema_err_expr(ctx, "E0312", expr, "numeric conversion expects one argument")
             diag_detail(d, "one numeric argument", itoa(argc) + " args", "")
@@ -137,12 +137,12 @@ fun sema_check_builtin_call(ctx: SemaCtx, expr: AstExpr, expected: str): str {
         if sema_is_err(t) == 1 {
             ret "<error>"
         }
-        if is_float_type(t) == 1 && name != "u8" {
+        if is_float_type(t) == 1 && unsigned_width(name) == 0 {
             ret name
         }
         if sema_is_int(t) == 0 {
             let d = sema_err_expr(ctx, "E0312", expr.args.data[0], "integer conversion requires an integer")
-            diag_detail(d, "i64 | u8", sema_fmt_type(t), "")
+            diag_detail(d, "i64 | u8 | u16 | u32", sema_fmt_type(t), "")
             ret "<error>"
         }
         ret name
@@ -284,8 +284,8 @@ fun sema_check_builtin_call(ctx: SemaCtx, expr: AstExpr, expected: str): str {
             diag_detail(d, sema_fmt_type(elem_exp), sema_fmt_type(vt), "")
             ret sema_list_type(elem_exp)
         }
-        if elem_exp == "i64" && vt == "u8" {
-            ret sema_list_type("i64")
+        if elem_exp.len > 0 && sema_types_compat(elem_exp, vt) == 1 {
+            ret sema_list_type(elem_exp)
         }
         ret sema_list_type(vt)
     }

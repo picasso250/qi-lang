@@ -572,7 +572,7 @@ fun parse_type_params(p: Parser): str[] {
     }
     for peek_kind(p, "RBRACKET") == 0 && peek_kind(p, "EOF") == 0 {
         let t = expect(p, "ID")
-        if t.text == "list" || t.text == "map" || t.text == "result" || t.text == "option" || t.text == "view" || t.text == "void" || t.text == "i64" || t.text == "u8" || t.text == "str" || t.text == "bool" || t.text == "f32" || t.text == "f64" || t.text == "error" {
+        if t.text == "list" || t.text == "map" || t.text == "result" || t.text == "option" || t.text == "view" || t.text == "void" || sema_is_int(t.text) == 1 || t.text == "str" || t.text == "bool" || t.text == "f32" || t.text == "f64" || t.text == "error" {
             parser_err_tok(p, "E0118", t, "reserved type name cannot be a generic parameter")
         }
         let i = 0

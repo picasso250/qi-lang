@@ -1,5 +1,5 @@
 ; ── _arr_reserve: ensure dynamic array { data, len, cap } has cap >= needed ──
-; rcx = &arr, rdx = needed, r8 = elem_size (1 or 8)
+; rcx = &arr, rdx = needed, r8 = elem_size (1, 2, 4 or 8)
 _arr_reserve:
     cmp [rcx+16], rdx
     jge _arr_reserve_ret
@@ -49,7 +49,7 @@ _arr_reserve_ret:
     ret
 
 ; ── _arr_push: append one element to dynamic array { data, len, cap } ──
-; rcx = &arr, rdx = value, r8 = elem_size (1 or 8)
+; rcx = &arr, rdx = value, r8 = elem_size (1, 2, 4 or 8)
 ; returns: rax = 0
 _arr_push:
     push rbp
@@ -73,7 +73,17 @@ _arr_push_store:
     mov r10, [rbp-24]       ; elem_size
     cmp r10, 1
     je _arr_push_u8
+    cmp r10, 2
+    je _arr_push_u16
+    cmp r10, 4
+    je _arr_push_u32
     mov [r8+r9*8], rdx
+    jmp _arr_push_done
+_arr_push_u16:
+    mov word [r8+r9*2], dx
+    jmp _arr_push_done
+_arr_push_u32:
+    mov dword [r8+r9*4], edx
     jmp _arr_push_done
 _arr_push_u8:
     mov [r8+r9], dl
@@ -85,7 +95,7 @@ _arr_push_done:
     ret
 
 ; ── _arr_fill: allocate dynamic array { data, len, cap } filled with count copies of value ──
-; rcx = count, rdx = value, r8 = elem_size (1 or 8)
+; rcx = count, rdx = value, r8 = elem_size (1, 2, 4 or 8)
 ; returns: rax = &arr
 _arr_fill:
     push rbp
@@ -125,11 +135,27 @@ _arr_fill_cap_ok:
     mov r10, [rbp-24]       ; elem_size
     cmp r10, 1
     je _arr_fill_u8
+    cmp r10, 2
+    je _arr_fill_u16
+    cmp r10, 4
+    je _arr_fill_u32
 _arr_fill_qword:
     mov [r8], rdx
     add r8, 8
     dec r9
     jnz _arr_fill_qword
+    jmp _arr_fill_done
+_arr_fill_u16:
+    mov word [r8], dx
+    add r8, 2
+    dec r9
+    jnz _arr_fill_u16
+    jmp _arr_fill_done
+_arr_fill_u32:
+    mov dword [r8], edx
+    add r8, 4
+    dec r9
+    jnz _arr_fill_u32
     jmp _arr_fill_done
 _arr_fill_u8:
     mov [r8], dl
@@ -161,8 +187,20 @@ _arr_pop:
     mov r8, [rcx]
     cmp qword [rbp-16], 1
     je _arr_pop_byte
+    cmp qword [rbp-16], 2
+    je _arr_pop_word
+    cmp qword [rbp-16], 4
+    je _arr_pop_dword
     mov r9, [r8+rdx*8]
     mov qword [r8+rdx*8], 0
+    jmp _arr_pop_some
+_arr_pop_word:
+    movzx r9d, word [r8+rdx*2]
+    mov word [r8+rdx*2], 0
+    jmp _arr_pop_some
+_arr_pop_dword:
+    mov r9d, dword [r8+rdx*4]
+    mov dword [r8+rdx*4], 0
     jmp _arr_pop_some
 _arr_pop_byte:
     movzx r9, byte [r8+rdx]

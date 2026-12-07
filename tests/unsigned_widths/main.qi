@@ -1,0 +1,134 @@
+import "std/ffi"
+import "std/gc"
+
+asm "./dirty_call.asm" fun dirty_call(address: i64): i64
+
+type Packet {
+    tag: u8
+    word: u16
+    wide: u32
+    count: i64
+}
+type Box[T] { v: T }
+enum Value {
+    W(u16)
+    D { a: u32, b: u16 }
+}
+fun pass(a: u16, b: u32, c: u16, d: u32, e: u16, f: u32): u32 {
+    assert(a == 65535 && b == 4294967295 && c == 50000 && d == 3000000000 && e == 60000 && f == 4000000000)
+    ret f
+}
+fun ident[T](v: T): T { ret v }
+fun narrow_return(): !u16 { ret 65535 }
+fun main(): void {
+    assert(sizeof(u16) == 2 && alignof(u16) == 2)
+    assert(sizeof(u32) == 4 && alignof(u32) == 4)
+    assert(sizeof(Packet) == 16 && alignof(Packet) == 8)
+    assert(offsetof(Packet, word) == 2 && offsetof(Packet, wide) == 4 && offsetof(Packet, count) == 8)
+    let a: u16 = 65535
+    let b: u32 = 4294967295
+    assert(a == 65535 && b == 4294967295)
+    assert(a + 1 == 65536 && b + 1 == 4294967296)
+    assert(a - 65536 == -1 && b >> 31 == 1)
+    assert(u16(-1) == 65535 && u32(-1) == 4294967295)
+    assert(u16(65536) == 0 && u32(4294967296) == 0)
+    assert(u8(b) == 255 && u16(b) == 65535)
+    let x: u16 = u8(255)
+    let y: u32 = x
+    let z: i64 = b
+    assert(x == 255 && y == 255 && z == 4294967295)
+    let fa = f64(b)
+    assert(fa == 4294967295.0)
+    assert(f"{a}/{b}" == "65535/4294967295")
+    a += 1
+    b += 1
+    assert(a == 0 && b == 0)
+    a -= 1
+    b -= 1
+    assert(a == 65535 && b == 4294967295)
+    a *= 2
+    b *= 2
+    assert(a == 65534 && b == 4294967294)
+    a /= 2
+    b /= 2
+    assert(a == 32767 && b == 2147483647)
+    a |= 32768
+    b |= 2147483648
+    a &= 65534
+    b ^= 1
+    assert(a == 65534 && b == 4294967294)
+    a >>= 1
+    b <<= 1
+    b %= 100
+    assert(a == 32767 && b == 92)
+    let p = Packet { tag: 1, word: 65535, wide: 4294967295, count: 123 }
+    let addr = ptr(p)
+    assert(ffi.load_u16(addr + 2) == 65535 && ffi.load_u32(addr + 4) == 4294967295)
+    p.word += 2
+    p.wide -= 1
+    assert(p.word == 1 && p.wide == 4294967294 && p.tag == 1 && p.count == 123)
+    ffi.store_u16(addr + 2, 0xabcd)
+    ffi.store_u32(addr + 4, 0xfedcba98)
+    assert(p.word == 0xabcd && p.wide == 0xfedcba98)
+    assert(p == Packet { tag: 1, word: 0xabcd, wide: 0xfedcba98, count: 123 })
+    let words: list[u16] = [0, 65535, 0xabcd]
+    let wide: list[u32] = list_fill(3, u32(0xfedcba98))
+    assert(ffi.load_u16(ptr(words.data) + 2) == 65535)
+    assert(ffi.load_u32(ptr(wide.data) + 4) == 0xfedcba98)
+    words[1] += 2
+    wide[1] = 4294967295
+    wide.data[1] += 2
+    words.data[0] = 0x1234
+    assert(words[0] == 0x1234 && words[1] == 1 && words[2] == 0xabcd)
+    assert(wide[0] == 0xfedcba98 && wide[1] == 1 && wide[2] == 0xfedcba98)
+    let wv = words[1..3]
+    let dv = wide[1..3]
+    for i in 0..80 {
+        push(words, u16(i + 60000))
+        push(wide, u32(i + 3000000000))
+    }
+    assert(wv[0] == 1 && wv[1] == 0xabcd && dv[0] == 1 && dv[1] == 0xfedcba98)
+    assert(ptr(wv.data) == ptr(words.data) + 2 && ptr(dv.data) == ptr(wide.data) + 4)
+    extend(words, wv)
+    extend(wide, dv)
+    assert((pop(words) ?? 0) == 0xabcd && (pop(wide) ?? 0) == 0xfedcba98)
+    assert((pop(words) ?? 0) == 1 && (pop(wide) ?? 0) == 1)
+    truncate(words, 3)
+    truncate(wide, 3)
+    let sum = 0
+    for n in words { sum += n }
+    assert(sum == 0x1234 + 1 + 0xabcd)
+    sum = 0
+    for n in dv { sum += n }
+    assert(sum == 1 + 0xfedcba98)
+    let filled: list[u16] = list_fill(6, u8(255))
+    assert(filled[5] == 255)
+    let m: map[u16,u32] = {65535: 4294967295}
+    m[32768] = 3000000000
+    assert((m[65535] ?? 0) == 4294967295 && m.has(32768))
+    let keys = m.keys()
+    assert(keys.len == 2)
+    assert(ffi.load_u16(ptr(keys.data)) == keys[0])
+    for k,v in m {
+        assert((m[k] ?? 0) == v)
+    }
+    let opt: option[u32] = some(b)
+    assert((opt ?? 0) == 92)
+    let val = Value.D { a: 4294967295, b: 65535 }
+    assert(val == Value.D { a: 4294967295, b: 65535 })
+    let enum_map: map[Value,i64] = {Value.W(65535): 5, val: 7}
+    assert((enum_map[Value.W(65535)] ?? 0) == 5 && (enum_map[val] ?? 0) == 7)
+    assert(ident[u16](65535) == 65535 && ident[u32](4294967295) == 4294967295)
+    let box = Box[u32] { v: 4294967295 }
+    assert(box.v == 4294967295)
+    let c = u16(65535)
+    let f = fun(v: u32): u32 { ret u32(v + c) }
+    assert(f(4294967295) == 65534)
+    assert(dirty_call(ptr(pass)) == 4000000000)
+    let fn = pass
+    assert(fn(65535,4294967295,50000,3000000000,60000,4000000000) == 4000000000)
+    assert((narrow_return() ?? 0) == 65535)
+    gc.collect()
+    assert(words[2] == 0xabcd && wide[2] == 0xfedcba98 && box.v == 4294967295)
+    println("QI_UNSIGNED_OK")
+}

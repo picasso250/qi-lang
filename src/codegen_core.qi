@@ -415,9 +415,7 @@ fun user_type(name: str): TypeInfo {
     if name == "i64" {
         ret type_i64()
     }
-    if name == "u8" {
-        ret type_u8()
-    }
+    if unsigned_width(name) > 0 { ret type_info(name, "") }
     if name == "bool" {
         ret type_bool()
     }
@@ -454,7 +452,7 @@ fun user_type(name: str): TypeInfo {
     ret type_struct(name)
 }
 fun type_str_repr(t: TypeInfo): str {
-    if t.kind == "i64" || t.kind == "u8" || t.kind == "bool" || t.kind == "str" || t.kind == "void" || is_float_type(t.kind) == 1 {
+    if sema_is_int(t.kind) == 1 || t.kind == "bool" || t.kind == "str" || t.kind == "void" || is_float_type(t.kind) == 1 {
         ret t.kind
     }
     if t.kind == "option" || t.kind == "result" || t.kind == "map" || t.kind == "struct" {
@@ -485,7 +483,7 @@ fun find_enum_def(e: EmitterState, name: str): i64 {
     ret 0 - 1
 }
 fun needs_structural_eq(e: EmitterState, typ_str: str): i64 {
-    if typ_str == "i64" || typ_str == "u8" || typ_str == "bool" || typ_str == "str" || typ_str == "void" || typ_str == "" {
+    if sema_is_int(typ_str) == 1 || typ_str == "bool" || typ_str == "str" || typ_str == "void" || typ_str == "" {
         ret 0
     }
     if sema_is_fn(typ_str) == 1 || sema_is_ptr(typ_str) == 1 || sema_is_array(typ_str) == 1 || sema_is_slice(typ_str) == 1 {
@@ -519,7 +517,7 @@ fun get_eq_helper_name(e: EmitterState, typ_str: str): str {
     ret "_qi_eq_" + itoa(id)
 }
 fun get_map_eq_fn_name(e: EmitterState, typ_str: str): str {
-    if typ_str == "i64" || typ_str == "u8" || typ_str == "bool" {
+    if sema_is_int(typ_str) == 1 || typ_str == "bool" {
         ret "_eq_i64"
     }
     if typ_str == "str" {
@@ -528,7 +526,7 @@ fun get_map_eq_fn_name(e: EmitterState, typ_str: str): str {
     ret get_eq_helper_name(e, typ_str)
 }
 fun get_hash_fn_name(e: EmitterState, typ_str: str): str {
-    if typ_str == "i64" || typ_str == "u8" || typ_str == "bool" {
+    if sema_is_int(typ_str) == 1 || typ_str == "bool" {
         ret "_hash_i64"
     }
     if typ_str == "str" {
@@ -896,10 +894,37 @@ fun add_func_infos(e: EmitterState, ast: AstProgram): i64 {
     }
     ret 0
 }
+fun list_element_width(name: str): i64 {
+    let width = unsigned_width(name)
+    if width > 0 { ret width }
+    ret 8
+}
+fun emit_narrow_rax(e: EmitterState, typ: str): i64 {
+    if typ == "u8" { ret emit_inst(e, "movzx eax, al") }
+    if typ == "u16" { ret emit_inst(e, "movzx eax, ax") }
+    if typ == "u32" { ret emit_inst(e, "mov eax, eax") }
+    ret 0
+}
+fun emit_element_load(e: EmitterState, typ: str, base: str, index: str): i64 {
+    let size = list_element_width(typ)
+    let addr = "[" + base + "+" + index + "*" + itoa(size) + "]"
+    if size == 1 { ret emit_inst(e, "movzx rax, byte " + addr) }
+    if size == 2 { ret emit_inst(e, "movzx eax, word " + addr) }
+    if size == 4 { ret emit_mov(e, "eax", addr) }
+    ret emit_mov(e, "rax", addr)
+}
+fun emit_element_store(e: EmitterState, typ: str, addr: str): i64 {
+    let size = list_element_width(typ)
+    if size == 1 { ret emit_mov(e, addr, "al") }
+    if size == 2 { ret emit_mov(e, addr, "ax") }
+    if size == 4 { ret emit_mov(e, addr, "eax") }
+    ret emit_mov(e, addr, "rax")
+}
 fun emit_field_load(e: EmitterState, field: FieldInfo, dst: str, dst32: str, base: str): i64 {
     let width = struct_field_width(type_str_repr(field.typ))
     let addr = "[" + base + "+" + itoa(field.offset) + "]"
     if width == 1 { ret emit_inst(e, "movzx " + dst + ", byte " + addr) }
+    if width == 2 { ret emit_inst(e, "movzx " + dst32 + ", word " + addr) }
     if width == 4 { ret emit_mov(e, dst32, addr) }
     ret emit_mov(e, dst, addr)
 }
@@ -907,6 +932,11 @@ fun emit_field_store(e: EmitterState, field: FieldInfo, base: str, src: str, src
     let width = struct_field_width(type_str_repr(field.typ))
     let addr = "[" + base + "+" + itoa(field.offset) + "]"
     if width == 1 { ret emit_mov(e, addr, src8) }
+    if width == 2 {
+        if src == "rax" { ret emit_mov(e, addr, "ax") }
+        if src == "rcx" { ret emit_mov(e, addr, "cx") }
+        codegen_error("unsupported word field store register")
+    }
     if width == 4 { ret emit_mov(e, addr, src32) }
     ret emit_mov(e, addr, src)
 }

@@ -17,12 +17,13 @@ def run(*args):
 
 def oracle():
     rng = random.Random(818)
-    types = {"u8": ctypes.c_uint8, "bool": ctypes.c_bool,
+    types = {"u8": ctypes.c_uint8, "u16": ctypes.c_uint16, "u32": ctypes.c_uint32, "bool": ctypes.c_bool,
              "f32": ctypes.c_float, "f64": ctypes.c_double, "i64": ctypes.c_int64}
     rows = []
     checks = []
     samples = [[t] for t in types]
     samples += [[rng.choice(list(types)) for _ in range(rng.randint(2, 20))] for _ in range(80)]
+    samples += [["u16", "u8", "u8", "u8", "u8", "u16", "i64"]]
     for i, ts in enumerate(samples):
         name = f"Layout{i}"
         fields = [(f"f{j}", types[t]) for j,t in enumerate(ts)]
@@ -53,7 +54,7 @@ def main():
             bad.write_text("type S { a: u8 }\nfun main(): void { let x = "+query+" }\n",encoding="utf8")
             p = run("check",bad)
             assert p.returncode == 1, (query,p.stdout,p.stderr)
-    print("PASS natural struct layout: 85 ctypes ABI shapes, size/align/offset, raw memory, aliases, equality, GC, generics, diagnostics; PE/ELF")
+    print("PASS natural struct layout: 88 ctypes ABI shapes, size/align/offset, raw memory, aliases, equality, GC, generics, diagnostics; PE/ELF")
 
 if __name__ == "__main__":
     main()

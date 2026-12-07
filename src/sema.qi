@@ -1,16 +1,16 @@
 # Statement, declaration, contract and top-level semantic analysis.
 fun sema_report_bad_map_key(d: Diagnostic, bad_key: str): Diagnostic {
-    diag_detail(d, "immutable hashable key", sema_fmt_type(bad_key), "map keys must be i64, u8, bool, str, or immutable enum/option/result (not mutable struct/list/map)")
+    diag_detail(d, "immutable hashable key", sema_fmt_type(bad_key), "map keys must be i64, u8, u16, u32, bool, str, or immutable enum/option/result (not mutable struct/list/map)")
     ret d
 }
 fun sema_assign_rhs(ctx: SemaCtx, stmt: AstStmt, typ: str): str {
     if stmt.op != "=" {
-        if typ == "u8" {
+        if unsigned_width(typ) > 0 {
             let rhs = sema_check_expr_expect(ctx, stmt.value_expr, "i64")
-            if sema_is_int(rhs) == 1 { ret "u8" }
+            if sema_is_int(rhs) == 1 { ret typ }
             if rhs == "<never>" || sema_is_err(rhs) == 1 { ret rhs }
-            let d = sema_err_stmt(ctx, "E0304", stmt, "compound assignment to u8 requires integer operand")
-            diag_detail(d, "i64 | u8", sema_fmt_type(rhs), "")
+            let d = sema_err_stmt(ctx, "E0304", stmt, "compound assignment to " + typ + " requires integer operand")
+            diag_detail(d, "i64 | u8 | u16 | u32", sema_fmt_type(rhs), "")
             ret "<error>"
         }
         let allowed = 0
@@ -28,12 +28,12 @@ fun sema_assign_rhs(ctx: SemaCtx, stmt: AstStmt, typ: str): str {
             let hint = ""
             # The expected list must name what THIS operator accepts; a single
             # hard-coded sentence told 'f64 &= 1.0' that f64 was expected.
-            let expected = "i64, u8"
+            let expected = "i64, u8, u16, u32"
             if stmt.op == "+=" || stmt.op == "-=" || stmt.op == "*=" || stmt.op == "/=" {
-                expected = "i64, u8, f32, f64"
+                expected = "i64, u8, u16, u32, f32, f64"
             }
             if stmt.op == "+=" {
-                expected = "i64, u8, f32, f64, str"
+                expected = "i64, u8, u16, u32, f32, f64, str"
             }
             diag_detail(d, expected, sema_fmt_type(typ), hint)
             sema_check_expr(ctx, stmt.value_expr)
@@ -358,12 +358,12 @@ fun sema_check_stmt(ctx: SemaCtx, stmt: AstStmt): i64 {
         let st = sema_check_expr_expect(ctx, stmt.expr, "i64")
         if sema_is_err(st) == 0 && sema_is_int(st) == 0 {
             let d = sema_err_expr(ctx, "E0310", stmt.expr, "for range start must be an integer")
-            diag_detail(d, "i64 | u8", sema_fmt_type(st), "write the bound as an integer expression")
+            diag_detail(d, "i64 | u8 | u16 | u32", sema_fmt_type(st), "write the bound as an integer expression")
         }
         let et = sema_check_expr_expect(ctx, stmt.value_expr, "i64")
         if sema_is_err(et) == 0 && sema_is_int(et) == 0 {
             let d = sema_err_expr(ctx, "E0304", stmt.value_expr, "for range end must be an integer")
-            diag_detail(d, "i64 | u8", sema_fmt_type(et), "write the bound as an integer expression")
+            diag_detail(d, "i64 | u8 | u16 | u32", sema_fmt_type(et), "write the bound as an integer expression")
         }
         let mark = ctx.locals.len
         ctx.depth = ctx.depth + 1

@@ -409,7 +409,7 @@ _map_del_done:
     ret
 
 ; ── _map_keys: collect all live keys into a new list[K] ──
-; rcx = &map, rdx = key elem_size (1 for u8, 8 otherwise)
+; rcx = &map, rdx = key elem_size (1, 2 or 4 for narrow unsigned, 8 otherwise)
 _map_keys:
     push rbp
     mov rbp, rsp

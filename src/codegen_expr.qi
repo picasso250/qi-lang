@@ -43,7 +43,7 @@ fun emit_closure_fn(e: EmitterState, cl: AstClosure): i64 {
     for i < cl.params.len {
         let p = cl.params.data[i]
         let pslot = find_local_slot_bound(e, p.name, p.binding_id)
-        let p_u8 = type_is_u8(find_local_type_bound(e, p.name, p.binding_id))
+        let p_u8 = unsigned_width(p.type_name)
         emit_store_param(e, i + 1, pslot, p_u8)
         i = i + 1
     }
@@ -116,9 +116,7 @@ fun emit_float_result(e: EmitterState, typ: str): i64 {
     ret emit_inst(e, "movq rax, xmm0")
 }
 fun emit_numeric_cast(e: EmitterState, src: str, dst: str, at: AstExpr): i64 {
-    if dst == "u8" {
-        ret emit_inst(e, "movzx eax, al")
-    }
+    if unsigned_width(dst) > 0 { ret emit_narrow_rax(e, dst) }
     if src == dst {
         ret 0
     }
@@ -161,7 +159,7 @@ fun emit_call_expr(e: EmitterState, expr: AstExpr): i64 {
         }
         ret 0
     }
-    if name == "u8" || name == "i64" || is_float_type(name) == 1 {
+    if sema_is_int(name) == 1 || is_float_type(name) == 1 {
         emit_expr(e, expr.args.data[0])
         ret emit_numeric_cast(e, expr.args.data[0].resolved_type, name, expr)
     }
@@ -523,7 +521,6 @@ fun emit_call_expr(e: EmitterState, expr: AstExpr): i64 {
         ret 0
     }
     if name == "list_fill" {
-        let el_size = 8
         let elem_name = ""
         if expr.resolved_type.len > 0 && is_array_type_name(expr.resolved_type) == 1 {
             elem_name = array_elem_name(expr.resolved_type)
@@ -531,9 +528,7 @@ fun emit_call_expr(e: EmitterState, expr: AstExpr): i64 {
             let vt = expr_type(e, expr.args.data[1])
             elem_name = type_str_repr(vt)
         }
-        if elem_name == "u8" {
-            el_size = 1
-        }
+        let el_size = list_element_width(elem_name)
         let slots = spill_args(e, expr.args)
         emit_stack_load(e, "rcx", slots.data[0])
         emit_stack_load(e, "rdx", slots.data[1])
@@ -543,10 +538,7 @@ fun emit_call_expr(e: EmitterState, expr: AstExpr): i64 {
     }
     if name == "push" {
         let arr_type = expr_type(e, expr.args.data[0])
-        let el_size = 8
-        if arr_type.name == "u8" {
-            el_size = 1
-        }
+        let el_size = list_element_width(arr_type.name)
         let slots = spill_args(e, expr.args)
         emit_stack_load(e, "rcx", slots.data[0])
         emit_stack_load(e, "rdx", slots.data[1])
@@ -556,8 +548,7 @@ fun emit_call_expr(e: EmitterState, expr: AstExpr): i64 {
     }
     if name == "pop" || name == "truncate" {
         let arr = expr_type(e, expr.args.data[0])
-        let size = 8
-        if arr.name == "u8" { size = 1 }
+        let size = list_element_width(arr.name)
         let slots = spill_args(e, expr.args)
         emit_stack_load(e, "rcx", slots.data[0])
         if name == "pop" {
@@ -582,8 +573,7 @@ fun emit_call_expr(e: EmitterState, expr: AstExpr): i64 {
     if name == "extend" {
         let dst_type = expr_type(e, expr.args.data[0])
         let src_type = expr_type(e, expr.args.data[1])
-        let el_size = 8
-        if dst_type.name == "u8" { el_size = 1 }
+        let el_size = list_element_width(dst_type.name)
         let slots = spill_args(e, expr.args)
         let is_view = 0
         if src_type.kind == "slice" {
@@ -992,11 +982,7 @@ fun emit_view_data(e: EmitterState, at: AstExpr, elem: str): i64 {
     emit_fail_at(e, "RUNTIME ERROR: view range out of bounds", at)
     emit_label_id(e, "L", ok)
     emit_inst(e, "mov rcx, [rcx]")
-    if elem == "u8" {
-        emit_inst(e, "lea rax, [rcx+rdx]")
-    } else {
-        emit_inst(e, "lea rax, [rcx+rdx*8]")
-    }
+    emit_inst(e, "lea rax, [rcx+rdx*" + itoa(list_element_width(elem)) + "]")
     ret 0
 }
 fun emit_field_access(e: EmitterState, expr: AstExpr): i64 {
@@ -1091,11 +1077,7 @@ fun emit_subscript(e: EmitterState, expr: AstExpr): i64 {
     } else if base_type.kind == "array" {
         emit_list_bounds_and_data(e, expr)
     }
-    if type_is_u8(elem_type) == 1 {
-        emit_inst(e, "movzx rax, byte [rcx+rax]")
-    } else {
-        emit_inst(e, "mov rax, [rcx+rax*8]")
-    }
+    emit_element_load(e, type_str_repr(elem_type), "rcx", "rax")
     ret 0
 }
 fun emit_slice(e: EmitterState, expr: AstExpr): i64 {
@@ -1198,10 +1180,7 @@ fun emit_struct_lit(e: EmitterState, expr: AstExpr): i64 {
 }
 fun emit_list_literal(e: EmitterState, expr: AstExpr): i64 {
     let elem = expr.type_name
-    let el_size = 8
-    if elem == "u8" {
-        el_size = 1
-    }
+    let el_size = list_element_width(elem)
     emit_mov(e, "rcx", "24")
     emit_call_inst(e, "_rt_alloc")
     let header_slot = temp_save_rax(e)
@@ -1222,11 +1201,7 @@ fun emit_list_literal(e: EmitterState, expr: AstExpr): i64 {
         emit_expr(e, expr.args.data[i])
         emit_stack_load(e, "rcx", header_slot)
         emit_mov(e, "rcx", "[rcx]")
-        let reg = "rax"
-        if el_size == 1 {
-            reg = "al"
-        }
-        emit_mov(e, "[rcx+" + itoa(i * el_size) + "]", reg)
+        emit_element_store(e, elem, "[rcx+" + itoa(i * el_size) + "]")
         e.temp_count = mark
         i = i + 1
     }
@@ -1295,10 +1270,7 @@ fun emit_map_method(e: EmitterState, expr: AstExpr): i64 {
     }
     if expr.name == "keys" {
         let kt = sema_map_key(expr.type_name)
-        let el_size = 8
-        if kt == "u8" {
-            el_size = 1
-        }
+        let el_size = list_element_width(kt)
         emit_mov_i(e, "rdx", el_size)
         emit_call_inst(e, "_map_keys")
         ret 0

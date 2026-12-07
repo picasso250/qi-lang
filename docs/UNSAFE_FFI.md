@@ -44,7 +44,7 @@ fun compress(state: i64, data: i64, count: i64): void {
 
 - **`std/ffi`**: `let buf = ffi.cstr(s)?` (or `?? panic(...)`) returns a fresh NUL-terminated `list[u8]` (rejecting embedded NUL). Pass `buf.data` to synchronous C/Win32 calls and keep `buf` live until the call returns (GC-managed, not pinned for async retention).
 - **Raw addresses (`ptr`)**:
-  - `ptr(top_level_fun): i64` returns the raw native code entry of a top-level function (no closures, methods, `main`, floats, or aggregates; `i64`/`u8` params and `i64`/`u8`/`void` return only).
+  - `ptr(top_level_fun): i64` returns the raw native code entry of a top-level function (no closures, methods, `main`, floats, or aggregates; integer params and integer/void return only).
   - `ptr(value.data): i64` converts a live raw data pointer to `i64` for native struct fields.
   - `ptr(obj): i64` exposes the payload base of an ordinary managed struct; keep the object alive and do not let foreign code retain it beyond the valid lifetime.
   - Owner-thread invocation, ABI matching, and GC safety are the caller's responsibility.
@@ -79,7 +79,7 @@ synchronous FFI buffer, not a pin or ownership transfer.
 
 ### Ordinary struct payload layout
 
-Fields are in declaration order with natural alignment, u8/bool 1, f32 4,
+Fields are in declaration order with natural alignment, u8/bool 1, u16 2, u32/f32 4,
 i64/f64 and managed references 8. Tail padding rounds up to the largest
 alignment. sizeof(T), alignof(T), offsetof(T, field) are compile-time i64
 queries; sizeof(struct) measures the payload, not a reference or a GC

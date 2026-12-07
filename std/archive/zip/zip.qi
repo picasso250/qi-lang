@@ -31,10 +31,10 @@ pub fun (e: Error) message(): str {
         Error.SizeMismatch => "ZIP entry size mismatch"
     }
 }
-fun u16(data: view[u8], pos: i64): !i64 {
+fun read_u16(data: view[u8], pos: i64): !i64 {
     ret binary.read_u16_le(data, pos)
 }
-fun u32(data: view[u8], pos: i64): !i64 {
+fun read_u32(data: view[u8], pos: i64): !i64 {
     ret binary.read_u32_le(data, pos)
 }
 fun a16(out: list[u8], value: i64): void {
@@ -56,8 +56,8 @@ fun extra(data: view[u8]): !void {
     let p = 0
     for p < data.len {
         if data.len - p < 4 { err Error.InvalidArchive }
-        let kind = u16(data, p)?
-        let n = u16(data, p + 2)?
+        let kind = read_u16(data, p)?
+        let n = read_u16(data, p + 2)?
         p += 4
         if n > data.len - p { err Error.InvalidArchive }
         if kind == 1 { err Error.Unsupported }
@@ -90,7 +90,7 @@ fun end_record(data: view[u8]): !i64 {
     if lo < 0 { lo = 0 }
     for p >= lo {
         if data[p] == 80 && data[p + 1] == 75 && data[p + 2] == 5 && data[p + 3] == 6 {
-            if u16(data, p + 20)? == data.len - p - 22 { ret p }
+            if read_u16(data, p + 20)? == data.len - p - 22 { ret p }
         }
         p -= 1
     }
@@ -101,30 +101,30 @@ fun read_name(data: view[u8], pos: i64, n: i64): str {
 }
 fun descriptor(data: view[u8], p: i64, end: i64, r: Record): !i64 {
     if end - p >= 16 {
-        if u32(data, p)? == 0x08074b50 && u32(data, p + 4)? == r.crc && u32(data, p + 8)? == r.packed && u32(data, p + 12)? == r.size {
+        if read_u32(data, p)? == 0x08074b50 && read_u32(data, p + 4)? == r.crc && read_u32(data, p + 8)? == r.packed && read_u32(data, p + 12)? == r.size {
             ret p + 16
         }
     }
     if end - p >= 12 {
-        if u32(data, p)? == r.crc && u32(data, p + 4)? == r.packed && u32(data, p + 8)? == r.size { ret p + 12 }
+        if read_u32(data, p)? == r.crc && read_u32(data, p + 4)? == r.packed && read_u32(data, p + 8)? == r.size { ret p + 12 }
     }
     err Error.InvalidArchive
 }
 fun local_record(data: view[u8], r: Record, end: i64): !void {
     let p = r.offset
     if p > end || end - p < 30 { err Error.InvalidArchive }
-    if u32(data, p)? != 0x04034b50 { err Error.InvalidArchive }
-    if u16(data, p + 6)? != r.flags || u16(data, p + 8)? != r.method { err Error.InvalidArchive }
-    let crc = u32(data, p + 14)?
-    let packed = u32(data, p + 18)?
-    let size = u32(data, p + 22)?
+    if read_u32(data, p)? != 0x04034b50 { err Error.InvalidArchive }
+    if read_u16(data, p + 6)? != r.flags || read_u16(data, p + 8)? != r.method { err Error.InvalidArchive }
+    let crc = read_u32(data, p + 14)?
+    let packed = read_u32(data, p + 18)?
+    let size = read_u32(data, p + 22)?
     if (r.flags & 8) == 0 {
         if crc != r.crc || packed != r.packed || size != r.size { err Error.InvalidArchive }
     } else {
         if (crc != 0 && crc != r.crc) || (packed != 0 && packed != r.packed) || (size != 0 && size != r.size) { err Error.InvalidArchive }
     }
-    let n = u16(data, p + 26)?
-    let x = u16(data, p + 28)?
+    let n = read_u16(data, p + 26)?
+    let x = read_u16(data, p + 28)?
     if n + x > end - p - 30 { err Error.InvalidArchive }
     if read_name(data, p + 30, n) != r.name { err Error.InvalidArchive }
     extra(data[p + 30 + n..p + 30 + n + x])?
@@ -139,10 +139,10 @@ fun local_record(data: view[u8], r: Record, end: i64): !void {
 pub fun unpack(data: view[u8], max_output: i64, max_entries: i64): !list[Entry] {
     if max_output < 0 || max_entries < 0 { err Error.InvalidLimit }
     let end = end_record(data)?
-    let count = u16(data, end + 10)?
-    let cd_size = u32(data, end + 12)?
-    let cd = u32(data, end + 16)?
-    if u16(data, end + 4)? != 0 || u16(data, end + 6)? != 0 || u16(data, end + 8)? != count { err Error.Unsupported }
+    let count = read_u16(data, end + 10)?
+    let cd_size = read_u32(data, end + 12)?
+    let cd = read_u32(data, end + 16)?
+    if read_u16(data, end + 4)? != 0 || read_u16(data, end + 6)? != 0 || read_u16(data, end + 8)? != count { err Error.Unsupported }
     if count == 65535 || cd_size == 4294967295 || cd == 4294967295 { err Error.Unsupported }
     if count > max_entries { err Error.LimitExceeded }
     if cd > end || cd_size != end - cd || count > cd_size / 46 { err Error.InvalidArchive }
@@ -151,27 +151,27 @@ pub fun unpack(data: view[u8], max_output: i64, max_entries: i64): !list[Entry] 
     let names: map[str, bool] = {}
     let records: list[Record] = []
     for i in 0..count {
-        if end - p < 46 || u32(data, p)? != 0x02014b50 { err Error.InvalidArchive }
-        let flags = u16(data, p + 8)?
-        let method = u16(data, p + 10)?
+        if end - p < 46 || read_u32(data, p)? != 0x02014b50 { err Error.InvalidArchive }
+        let flags = read_u16(data, p + 8)?
+        let method = read_u16(data, p + 10)?
         check_flags(flags, method)?
-        let crc = u32(data, p + 16)?
-        let packed = u32(data, p + 20)?
-        let size = u32(data, p + 24)?
-        let n = u16(data, p + 28)?
-        let x = u16(data, p + 30)?
-        let comment = u16(data, p + 32)?
-        let offset = u32(data, p + 42)?
-        if u16(data, p + 34)? != 0 || packed == 4294967295 || size == 4294967295 || offset == 4294967295 { err Error.Unsupported }
+        let crc = read_u32(data, p + 16)?
+        let packed = read_u32(data, p + 20)?
+        let size = read_u32(data, p + 24)?
+        let n = read_u16(data, p + 28)?
+        let x = read_u16(data, p + 30)?
+        let comment = read_u16(data, p + 32)?
+        let offset = read_u32(data, p + 42)?
+        if read_u16(data, p + 34)? != 0 || packed == 4294967295 || size == 4294967295 || offset == 4294967295 { err Error.Unsupported }
         if n + x + comment > end - p - 46 { err Error.InvalidArchive }
         let name = read_name(data, p + 46, n)
         check_name(name, flags)?
         if names.has(name) { err Error.DuplicateName }
         names[name] = true
         # Reject Unix special files (including symlinks), not just traversal.
-        let made = u16(data, p + 4)? >> 8
+        let made = read_u16(data, p + 4)? >> 8
         if made == 3 || made == 19 {
-            let kind = (u32(data, p + 38)? >> 28) & 15
+            let kind = (read_u32(data, p + 38)? >> 28) & 15
             if kind != 0 && kind != 8 && kind != 4 { err Error.Unsupported }
             if kind == 4 && !name.ends_with("/") { err Error.InvalidName }
             if kind == 8 && name.ends_with("/") { err Error.InvalidName }

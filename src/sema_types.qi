@@ -61,8 +61,19 @@ fun is_float_builtin(name: str): i64 {
     }
     ret 0
 }
+fun unsigned_width(t: str): i64 {
+    if t == "u8" { ret 1 }
+    if t == "u16" { ret 2 }
+    if t == "u32" { ret 4 }
+    ret 0
+}
+fun unsigned_max(t: str): i64 {
+    let width = unsigned_width(t)
+    if width == 0 { ret 0 }
+    ret (1 << (width * 8)) - 1
+}
 fun sema_is_int(t: str): i64 {
-    if t == "i64" || t == "u8" {
+    if t == "i64" || unsigned_width(t) > 0 {
         ret 1
     }
     ret 0
@@ -423,7 +434,7 @@ fun sema_resolve_type(program: AstProgram, file: str, raw: str): str {
         let inner = sema_resolve_type(program, file, str_new(raw.data + 1, raw.len - 1))
         ret "result[" + inner + ",error]"
     }
-    if raw == "i64" || raw == "u8" || raw == "bool" || raw == "str" || raw == "error" || raw == "void" || is_float_type(raw) == 1 {
+    if sema_is_int(raw) == 1 || raw == "bool" || raw == "str" || raw == "error" || raw == "void" || is_float_type(raw) == 1 {
         ret raw
     }
     if sema_is_fn(raw) == 1 {
@@ -729,7 +740,7 @@ fun sema_type_exists(program: AstProgram, typ: str, allow_void: i64): i64 {
     if sema_is_err(typ) == 1 {
         ret 1
     }
-    if typ == "i64" || typ == "u8" || typ == "bool" || typ == "str" || typ == "error" || is_float_type(typ) == 1 {
+    if sema_is_int(typ) == 1 || typ == "bool" || typ == "str" || typ == "error" || is_float_type(typ) == 1 {
         ret 1
     }
     if typ == "void" {
@@ -799,7 +810,7 @@ fun sema_is_hashable_rec(program: AstProgram, typ: str, visited: str[]): i64 {
     if sema_is_fn(typ) == 1 {
         ret 0
     }
-    if typ == "i64" || typ == "u8" || typ == "bool" || typ == "str" {
+    if sema_is_int(typ) == 1 || typ == "bool" || typ == "str" {
         ret 1
     }
     if sema_is_slice(typ) == 1 || sema_is_array(typ) == 1 || sema_is_map(typ) == 1 {
@@ -896,8 +907,8 @@ fun sema_types_compat(expected: str, found: str): i64 {
     if expected == found || found == "<never>" {
         ret 1
     }
-    # Widening u8 to i64 is lossless; narrowing requires an explicit cast.
-    if expected == "i64" && found == "u8" {
+    # Lossless integer widening only; narrowing requires an explicit cast.
+    if unsigned_width(found) > 0 && (expected == "i64" || unsigned_width(expected) > unsigned_width(found)) {
         ret 1
     }
     ret 0
@@ -1228,7 +1239,8 @@ type NaturalLayout {
     offsets: list[i64]
 }
 fun struct_field_width(name: str): i64 {
-    if name == "u8" || name == "bool" { ret 1 }
+    if unsigned_width(name) > 0 { ret unsigned_width(name) }
+    if name == "bool" { ret 1 }
     if name == "f32" { ret 4 }
     ret 8
 }
@@ -1278,7 +1290,7 @@ fun sema_layout_query(ctx: SemaCtx, expr: AstExpr): str {
             }
             value = layout.offsets[i]
         }
-    } else if expr.name != "offsetof" && (typ == "u8" || typ == "bool" || typ == "f32" || typ == "f64" || typ == "i64") {
+    } else if expr.name != "offsetof" && (sema_is_int(typ) == 1 || typ == "bool" || is_float_type(typ) == 1) {
         value = struct_field_width(typ)
     } else {
         sema_err_expr(ctx, "E0312", expr, "layout query requires an ordinary struct type or scalar (offsetof requires a struct)")

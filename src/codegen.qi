@@ -219,6 +219,7 @@ fun emit_compound_assign(e: EmitterState, stmt: AstStmt): i64 {
             emit_stack_load(e, "rax", slot)
         }
         emit_compound_value(e, stmt, typ)
+        emit_narrow_rax(e, typ.kind)
         if type_is_u8(typ) == 1 {
             emit_stack_store(e, slot, "al")
         } else {
@@ -247,11 +248,7 @@ fun emit_compound_assign(e: EmitterState, stmt: AstStmt): i64 {
         if bt.kind == "array" {
             emit_list_bounds_and_data(e, stmt.index)
         }
-        if type_is_u8(typ) == 1 {
-            emit_inst(e, "movzx rax, byte [rcx+rax]")
-        } else {
-            emit_mov(e, "rax", "[rcx+rax*8]")
-        }
+        emit_element_load(e, type_str_repr(typ), "rcx", "rax")
         emit_compound_value(e, stmt, typ)
         emit_stack_load(e, "rcx", base)
         emit_stack_load(e, "rdx", index)
@@ -265,11 +262,7 @@ fun emit_compound_assign(e: EmitterState, stmt: AstStmt): i64 {
             emit_label_id(e, "L", ok_id)
             emit_mov(e, "rcx", "[rcx]")
         }
-        if type_is_u8(typ) == 1 {
-            emit_mov(e, "[rcx+rdx]", "al")
-        } else {
-            emit_mov(e, "[rcx+rdx*8]", "rax")
-        }
+        emit_element_store(e, type_str_repr(typ), "[rcx+rdx*" + itoa(list_element_width(type_str_repr(typ))) + "]")
     }
     ret 0
 }
@@ -307,17 +300,9 @@ fun emit_subscript_assign(e: EmitterState, stmt: AstStmt): i64 {
     if base_type.kind == "array" {
         emit_list_bounds_and_data(e, stmt.index)
     }
-    if type_is_u8(elem_type) == 1 {
-        emit_inst(e, "lea rcx, [rcx+rax]")
-    } else {
-        emit_inst(e, "lea rcx, [rcx+rax*8]")
-    }
+    emit_inst(e, "lea rcx, [rcx+rax*" + itoa(list_element_width(type_str_repr(elem_type))) + "]")
     emit_stack_load(e, "rax", val_slot)
-    if type_is_u8(elem_type) == 1 {
-        emit_inst(e, "mov [rcx], al")
-    } else {
-        emit_inst(e, "mov [rcx], rax")
-    }
+    emit_element_store(e, type_str_repr(elem_type), "[rcx]")
     ret 0
 }
 fun emit_field_set(e: EmitterState, stmt: AstStmt): i64 {
@@ -426,11 +411,10 @@ fun emit_for_in(e: EmitterState, stmt: AstStmt): i64 {
         emit_inst(e, "mov rcx, [rcx]")
         emit_stack_load(e, "rax", idx_slot)
     }
+    emit_element_load(e, stmt.type_name, "rcx", "rax")
     if stmt.type_name == "u8" {
-        emit_inst(e, "movzx rax, byte [rcx+rax]")
         emit_stack_store(e, var_slot, "al")
     } else {
-        emit_inst(e, "mov rax, [rcx+rax*8]")
         emit_stack_store(e, var_slot, "rax")
     }
     push(e.loop_starts, step_id)
@@ -631,7 +615,21 @@ fun emit_store_reg_param(e: EmitterState, reg_idx: i64, slot: i64, is_u8: i64): 
     }
     ret 0
 }
-fun emit_store_param(e: EmitterState, reg_i: i64, slot: i64, is_u8: i64): i64 {
+fun emit_store_param(e: EmitterState, reg_i: i64, slot: i64, width: i64): i64 {
+    if width == 2 || width == 4 {
+        if reg_i < 4 {
+            let words = ["cx", "dx", "r8w", "r9w"]
+            let dwords = ["ecx", "edx", "r8d", "r9d"]
+            if width == 2 { emit_inst(e, "movzx eax, " + words[reg_i]) }
+            else { emit_mov(e, "eax", dwords[reg_i]) }
+        } else {
+            let addr = "[rbp+" + itoa(48 + (reg_i - 4) * 8) + "]"
+            if width == 2 { emit_inst(e, "movzx eax, word " + addr) }
+            else { emit_mov(e, "eax", addr) }
+        }
+        ret emit_stack_store(e, slot, "rax")
+    }
+    let is_u8 = width
     if reg_i < 4 {
         ret emit_store_reg_param(e, reg_i, slot, is_u8)
     }
@@ -740,7 +738,7 @@ fun emit_fn_def(e: EmitterState, fn: AstFunDef): i64 {
     let reg_i = 0
     if fn.recv_type.len > 0 {
         let rslot = find_local_slot_bound(e, fn.recv_name, fn.recv_binding_id)
-        let r_u8 = type_is_u8(find_local_type_bound(e, fn.recv_name, fn.recv_binding_id))
+        let r_u8 = unsigned_width(type_str_repr(find_local_type_bound(e, fn.recv_name, fn.recv_binding_id)))
         emit_store_param(e, reg_i, rslot, r_u8)
         reg_i = reg_i + 1
     }
@@ -748,7 +746,7 @@ fun emit_fn_def(e: EmitterState, fn: AstFunDef): i64 {
     for i < fn.params.len {
         let p = fn.params.data[i]
         let pslot = find_local_slot_bound(e, p.name, p.binding_id)
-        let p_u8 = type_is_u8(find_local_type_bound(e, p.name, p.binding_id))
+        let p_u8 = unsigned_width(p.type_name)
         emit_store_param(e, reg_i, pslot, p_u8)
         reg_i = reg_i + 1
         i = i + 1
