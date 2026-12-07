@@ -136,7 +136,12 @@ type AstAsmChoice {
     file: str
     line: i64
 }
+type AstContractSpan {
+    first: Token
+    last: Token
+}
 type AstFunDef {
+    contract_spans: AstContractSpan[]
     asm_choices: AstAsmChoice[]
     name: str
     type_params: str[]
@@ -855,6 +860,13 @@ fun parse_contracts(p: Parser, node: AstFunDef): i64 {
                 p.allow_struct_lit = 0
                 let expr = parse_expr(p)
                 p.allow_struct_lit = saved
+                let last = p.pos - 1
+                for last >= 0 && p.tokens[last].kind == "NEWLINE" {
+                    last -= 1
+                }
+                if last >= 0 {
+                    push(node.contract_spans, AstContractSpan { first: kw, last: p.tokens[last] })
+                }
                 if label == "pre" || label == "requires" {
                     push(node.pre_exprs, expr)
                 } else {
@@ -897,6 +909,7 @@ fun parse_fn_def(p: Parser): AstFunDef {
         sym_name = "$m$" + recv_type + "__" + name.text
     }
     let node = AstFunDef {
+        contract_spans: [],
         name: name.text,
         asm_choices: [],
         type_params: type_params,

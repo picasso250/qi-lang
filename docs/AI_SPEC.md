@@ -1,6 +1,6 @@
 # Qi · Agent Quick Reference
 
-Run `qi check` early and follow its typed diagnostics. Inspect exact library signatures with `qi doc std/<pkg>`.
+Run `qi check` early and follow its typed diagnostics. Inspect exact library signatures and declared pre/post contracts with `qi doc std/<pkg>`.
 
 ## CLI
 

@@ -13,7 +13,7 @@ QI = ROOT / 'build' / ('qi.exe' if sys.platform.startswith('win') else 'qi')
 
 
 def cmd(*args: str, cwd: Path = ROOT) -> subprocess.CompletedProcess[str]:
-    return subprocess.run([str(QI), *args], cwd=cwd, text=True,
+    return subprocess.run([str(QI), *args], cwd=cwd, text=True, encoding="utf8",
                           capture_output=True, timeout=30)
 
 
@@ -75,6 +75,51 @@ def main() -> None:
         assert 'linux_only' in doc_linux and 'win_only' not in doc_linux
         assert cmd('doc', str(pkg / 'bad_test.qi')).returncode != 0
         print('PASS qi doc: multi-file directory merge, target filtering, excludes tests and private declarations')
+
+        contracts = other / 'contracts.qi'
+        contracts.write_text("""pub fun bounded(n: i64): i64
+    pre n >= 0
+    pre n < 100
+    post result == n + 1
+{
+    ret n + 1
+}
+pub fun inline(n: i64): i64 pre n >= 0
+    post result >= n { ret n }
+pub fun identity[T](x: T): T
+    post true
+{
+    ret x
+}
+pub fun quoted(s: str): bool
+    pre s != "a#b"
+    post result == (s == "你好")
+{
+    ret s == "你好"
+}
+pub fun multiline(n: i64): i64
+    pre match true {
+        true => n >= 0
+        false => false
+    }
+    post result == n
+{
+    ret n
+}
+fun private(n: i64): i64
+    pre n == 666
+{ ret n }
+""", encoding='utf8', newline='\r\n')
+        for target in ('windows', 'linux'):
+            txt = must_ok('doc', str(contracts), '--target', target)
+            assert 'pub fun bounded(n: i64): i64\n    pre n >= 0\n    pre n < 100\n    post result == n + 1\n' in txt, txt
+            assert 'pub fun inline(n: i64): i64\n    pre n >= 0\n    post result >= n\n' in txt, txt
+            assert 'pub fun identity[T](x: T): T\n    post true\n' in txt, txt
+            assert '    pre s != "a#b"\n    post result == (s == "你好")\n' in txt, txt
+            assert '    pre match true {\n        true => n >= 0\n        false => false\n    }\n    post result == n\n' in txt, txt
+            assert '666' not in txt and 'private(' not in txt and '{ ret n }' not in txt, txt
+            assert txt == must_ok('doc', str(contracts), '--target', target)
+        print('PASS qi doc: source-exact pre/post, inline and multiline clauses, CRLF, generic templates, private exclusion')
 
         bad = other / 'invalid.qi'
         bad.write_text('pub fun broken(: void {}\n', encoding='utf8', newline='\n')

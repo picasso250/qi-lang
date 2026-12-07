@@ -1527,6 +1527,7 @@ fun build_test_program(ast: AstProgram, filter: str, status_path: str): TestBuil
         if str_contains(t.name, filter) == 1 {
             let fn_name = unique_test_fn_name(out, matched_count)
             let tf = AstFunDef {
+                contract_spans: [],
                 name: fn_name,
                 asm_choices: [],
                 type_params: [],
@@ -1561,6 +1562,7 @@ fun build_test_program(ast: AstProgram, filter: str, status_path: str): TestBuil
         push(main_body.stmts, make_write_status_stmt(status_path, f"OK:{matched_count}"))
     }
     let main_fn = AstFunDef {
+        contract_spans: [],
         name: "main",
         asm_choices: [],
         type_params: [],
@@ -1771,7 +1773,22 @@ fun doc_params(params: AstParam[]): str {
     }
     ret out
 }
-fun doc_text(ast: AstProgram): str {
+# Reuse lexer byte spans rather than reprinting an expression AST or guessing
+# at parentheses, literal escaping, generic types, and multi-line clauses.
+fun doc_contract_text(bag: DiagBag, file: str, span: AstContractSpan): str {
+    let out = "    "
+    for n in span.first.line..span.last.line + 1 {
+        let line = diag_get_line(bag, file, n)
+        let start = 0
+        let end = line.len
+        if n == span.first.line { start = span.first.col - 1 }
+        if n == span.last.line { end = span.last.end_col }
+        if start < 0 || end < start || end > line.len { ret "" }
+        out = out + line[start..end] + "\n"
+    }
+    ret out
+}
+fun doc_text(ast: AstProgram, bag: DiagBag): str {
     let out = ""
     # The package loader has already combined all target-selected files.
     # Imported declarations carry another pkg and are never exposed here.
@@ -1827,6 +1844,9 @@ fun doc_text(ast: AstProgram): str {
         signature = signature + f.name + doc_type_params(f.type_params)
         signature = signature + "(" + doc_params(f.params) + "): " + sema_fmt_type(f.type_name)
         out = out + (signature + "\n")
+        for span in f.contract_spans {
+            out = out + doc_contract_text(bag, f.file, span)
+        }
     }
     for i in 0..ast.externs.len {
         let e = ast.externs[i]
@@ -1883,7 +1903,7 @@ fun main(): void {
         if diag_has_errors(bag) == 1 {
             print_diags_and_exit(bag, options.error_format)
         }
-        let api = doc_text(ast)
+        let api = doc_text(ast, bag)
         if ast.globals.len > 0 {
             mono_expand_program(ast, bag)
             sema_resolve_all_decl_types(ast)

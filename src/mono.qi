@@ -346,6 +346,7 @@ fun mono_instantiate_fn(state: MonoState, full: str, args: str[], file: str, lin
         i = i + 1
     }
     push(state.program.funcs, AstFunDef {
+        contract_spans: src.contract_spans,
         asm_choices: [],
         name: name, type_params: [], pkg: src.pkg, is_pub: src.is_pub,
         type_name: mono_subst(src.type_name, src.type_params, scoped_args),
