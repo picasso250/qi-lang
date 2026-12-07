@@ -141,3 +141,56 @@ _arr_fill_done:
     mov rsp, rbp
     pop rbp
     ret
+
+; rcx=list, rdx=element width. Allocate the option before removing
+; the element so the source still roots the payload across allocation.
+_arr_pop:
+    push rbp
+    mov rbp, rsp
+    sub rsp, 64
+    mov [rbp-8], rcx
+    mov [rbp-16], rdx
+    mov rcx, 16
+    call _rt_alloc
+    mov rcx, [rbp-8]
+    mov rdx, [rcx+8]
+    test rdx, rdx
+    jz _arr_pop_done
+    dec rdx
+    mov [rcx+8], rdx
+    mov r8, [rcx]
+    cmp qword [rbp-16], 1
+    je _arr_pop_byte
+    mov r9, [r8+rdx*8]
+    mov qword [r8+rdx*8], 0
+    jmp _arr_pop_some
+_arr_pop_byte:
+    movzx r9, byte [r8+rdx]
+    mov byte [r8+rdx], 0
+_arr_pop_some:
+    mov qword [rax], 1
+    mov [rax+8], r9
+_arr_pop_done:
+    mov rsp, rbp
+    pop rbp
+    ret
+
+; rcx=list, rdx=new len, r8=element width; caller checked 0 <= n <= old len.
+; Clear the discarded slots to release GC references, keep capacity.
+_arr_truncate:
+    mov r9, [rcx+8]
+    sub r9, rdx
+    mov [rcx+8], rdx
+    imul r9, r8
+    test r9, r9
+    jz _arr_truncate_done
+    imul rdx, r8
+    add rdx, [rcx]
+_arr_truncate_clear:
+    mov byte [rdx], 0
+    inc rdx
+    dec r9
+    jnz _arr_truncate_clear
+_arr_truncate_done:
+    xor eax, eax
+    ret

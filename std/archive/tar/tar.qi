@@ -56,7 +56,7 @@ fun field(data: view[u8]): !str {
     let n = 0
     for n < data.len && data[n] != 0 { n += 1 }
     if !zeros(data[n..]) { err Error.InvalidArchive }
-    ret str_new(data.data, n)
+    ret str(data[..n])
 }
 fun checksum(h: view[u8]): i64 {
     let sum = 0

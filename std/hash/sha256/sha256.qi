@@ -156,5 +156,5 @@ pub fun hex_digest(input: view[u8]): str {
         push(out, symbols[i64(b) >> 4])
         push(out, symbols[i64(b) & 15])
     }
-    ret str_new(out.data, out.len)
+    ret str(view(out))
 }

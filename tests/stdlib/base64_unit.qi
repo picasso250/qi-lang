@@ -200,11 +200,11 @@ test "encode output always re-decodes to the same bytes" {
     }
 }
 
-test "open error message names the type, payload message is readable" {
+test "open error message invokes the payload formatter" {
     match base64.decode("Zg!=") {
         ok(_) => panic("accepted an invalid character")
         err(e) => {
-            assert(e.message().ends_with("Error.InvalidCharacter"), e.message())
+            assert(e.message() == "invalid base64 character (byte 33) at offset 2", e.message())
             match e.as (base64.Error) {
                 some(x) => assert(x.message() == "invalid base64 character (byte 33) at offset 2", x.message())
                 none => panic("base64.Error was erased")

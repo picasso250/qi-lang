@@ -97,8 +97,7 @@ fun end_record(data: view[u8]): !i64 {
     err Error.InvalidArchive
 }
 fun read_name(data: view[u8], pos: i64, n: i64): str {
-    let raw = data[pos..pos + n]
-    ret str_new(raw.data, n)
+    ret str(data[pos..pos + n])
 }
 fun descriptor(data: view[u8], p: i64, end: i64, r: Record): !i64 {
     if end - p >= 16 {

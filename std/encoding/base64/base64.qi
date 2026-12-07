@@ -113,7 +113,7 @@ pub fun encode(data: view[u8]): str {
     if out.len == 0 {
         ret ""
     }
-    ret str_new(out.data, out.len)
+    ret str(view(out))
 }
 
 # Decodes padded standard Base64 into bytes. Strict: see the file header for
@@ -197,5 +197,5 @@ pub fun decode_text(text: str): !str {
     if data.len == 0 {
         ret ""
     }
-    ret str_new(data.data, data.len)
+    ret str(view(data))
 }

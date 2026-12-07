@@ -205,6 +205,7 @@ def standard_sources(work: Path) -> list[tuple[str, Path, bytes]]:
     path_oracle = work / "path_oracle.qi"
     path_oracle.write_text(path_module.guest_program(), encoding="utf8")
     return [
+        ("core_closure", ROOT / "tests/core_closure/features.qi", b"QI_CORE_CLOSURE_OK"),
         ("path_oracle", path_oracle, b"QI_PATH_OK"),
         ("tar_oracle", tar_oracle, b"QI_TAR_VM_OK"),
         ("zip_oracle", zip_oracle, b"QI_ZIP_VM_OK"),

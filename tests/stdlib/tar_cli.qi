@@ -3,12 +3,6 @@ import "std/compress/gzip"
 import "std/encoding/base64"
 import "std/os"
 
-fun error_text(e: error): str {
-    match e.as (tar.Error) {
-        some(kind) => ret kind.message()
-        none => ret e.message()
-    }
-}
 fun main(): void {
     let args = os.args()
     let input = os.read_stdin_all() ?? panic("stdin")
@@ -27,7 +21,7 @@ fun main(): void {
                 if args[1] == "pack-gzip" { out = gzip.compress(view(out)) }
                 println("OK:" + base64.encode(view(out)))
             }
-            err(e) => println("ERR:" + error_text(e))
+            err(e) => println("ERR:" + e.message())
         }
         ret
     }
@@ -42,6 +36,6 @@ fun main(): void {
                 println(base64.encode(view(e.data)))
             }
         }
-        err(e) => println("ERR:" + error_text(e))
+        err(e) => println("ERR:" + e.message())
     }
 }

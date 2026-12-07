@@ -56,3 +56,5 @@ applies the element offset. Like `str.data`, this is an unsafe FFI escape
 hatch, not a checked indexed view. Keep the view/owner alive and do not
 resize or replace its buffer while using the pointer. Do not retain it
 across calls, mutate through it, or use it asynchronously.
+
+For safe byte-to-string copying, use `str(view(buf))` or `str(buf[a..b])`; reserve `str_new(ptr, len)` for raw memory. Direct list length assignment is a low-level capacity-bounded operation that does not initialize/clear slots. Prefer `pop` and `truncate` for deletion.

@@ -3,14 +3,6 @@ import "std/compress/flate"
 import "std/encoding/base64"
 import "std/os"
 
-fun error_text(e: error): str {
-    match e.as (gzip.Error) {
-        some(kind) => ret kind.message()
-        none => {}
-    }
-    let kind = e.as (flate.Error) ?? panic("unexpected error type")
-    ret kind.message()
-}
 fun main(): void {
     let args = os.args()
     let input = os.read_stdin_all() ?? panic("stdin")
@@ -22,6 +14,6 @@ fun main(): void {
     let limit = parse_i64(args[2]) ?? panic("limit")
     match gzip.decompress(data[..], limit) {
         ok(out) => println("OK:" + base64.encode(view(out)))
-        err(e) => println("ERR:" + error_text(e))
+        err(e) => println("ERR:" + e.message())
     }
 }

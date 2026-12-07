@@ -20,7 +20,7 @@ pub fun (b: Buffer) append(chunk: view[u8]): void {
 }
 
 pub fun (b: Buffer) clear(): void {
-    b.data.len = 0
+    truncate(b.data, 0)
 }
 
 # Byte-oriented suffix check; binary data need not be valid UTF-8.
@@ -34,7 +34,7 @@ pub fun (b: Buffer) ends_with(suffix: str): bool {
 
 # Copies bytes into str; callers must validate UTF-8 when appropriate.
 pub fun (b: Buffer) to_text(): str {
-    ret str_new(b.data.data, b.data.len)
+    ret str(view(b.data))
 }
 
 # Return independent bytes so callers can mutate without changing b.

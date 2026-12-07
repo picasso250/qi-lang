@@ -165,7 +165,7 @@ fun (c: Cursor) quoted(): !str {
     if buf.len == 0 {
         ret ""
     }
-    ret str_new(buf.data, buf.len)
+    ret str(view(buf))
 }
 
 fun (c: Cursor) record(): !list[str] {
@@ -282,5 +282,5 @@ pub fun stringify(rows: list[list[str]]): str {
     if buf.len == 0 {
         ret ""
     }
-    ret str_new(buf.data, buf.len)
+    ret str(view(buf))
 }

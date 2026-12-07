@@ -1,0 +1,108 @@
+import "std/archive/zip"
+import "std/fs"
+
+type Item { name: str }
+enum Issue {
+    Detail(Item)
+    Empty
+}
+fun (e: Issue) message(): str {
+    ret match e {
+        Issue.Detail(x) => "detail: " + x.name
+        Issue.Empty => "empty"
+    }
+}
+enum Default { Plain }
+enum Wrong { Plain }
+fun (e: Wrong) message(n: i64): str { ret itoa(n) }
+fun fail(item: Item): !void { err Issue.Detail(item) }
+fun pass(item: Item): !void { ret fail(item) }
+fun saved_error(item: Item): error {
+    match pass(item) {
+        ok(_) => panic("expected error")
+        err(e) => ret e
+    }
+}
+fun default_error(): !void { err Default.Plain }
+fun wrong_error(): !void { err Wrong.Plain }
+fun string_error(): !void { err "raw message" }
+fun make_bytes(): view[u8] {
+    let b = bytes("prefix中文suffix")
+    ret b[6..12]
+}
+fun drop_last[T](xs: list[T]): option[T] { ret pop(xs) }
+fun receiver(xs: list[i64], counts: list[i64]): list[i64] {
+    counts[0] += 1
+    ret xs
+}
+fun new_len(xs: list[i64], counts: list[i64]): i64 {
+    counts[1] += 1
+    push(xs, 4)
+    ret 1
+}
+fun main(): void {
+    let b = bytes("abcdef")
+    let v = b[1..4]
+    let text = str(v)
+    b[1] = u8(90)
+    assert(text == "bcd")
+    assert(str(view([])) == "")
+    assert(str(view([65, 66])) == "AB")
+    assert(str(make_bytes()) == "中文")
+    let arbitrary = str(view([0, 255, 128]))
+    assert(arbitrary.len == 3 && arbitrary[0] == 0 && arbitrary[1] == 255 && arbitrary[2] == 128)
+    let xs = [1, 2, 3]
+    let old = view(xs)
+    let counts = [0, 0]
+    receiver(xs, counts).len -= new_len(xs, counts)
+    assert(xs.len == 2 && counts[0] == 1 && counts[1] == 1)
+    xs.len += 1
+    assert(xs.len == 3 && xs[2] == 3)
+    assert(drop_last[i64](xs) == some(3))
+    assert(old[1] == 2)
+    truncate(xs, 1)
+    truncate(xs, 1)
+    assert(xs.len == 1 && pop(xs) == some(1) && pop(xs) == none)
+    push(xs, 7)
+    assert(xs[0] == 7)
+    let flags = [true, false]
+    assert(pop(flags) == some(false))
+    truncate(flags, 0)
+    assert(pop(flags) == none)
+    let floats = [1.25, 2.5]
+    assert((pop(floats) ?? panic("float")) == 2.5)
+    let items = [Item { name: "saved" + itoa(7) }, Item { name: "last" }]
+    let item = pop(items) ?? panic("pop")
+    let err = saved_error(item)
+    truncate(items, 0)
+    for i in 0..18000 {
+        let junk = list_fill(128, i)
+        assert(junk[127] == i)
+    }
+    assert(item.name == "last")
+    assert(err.is(Issue))
+    assert(err.message() == "detail: last")
+    item.name = "updated"
+    assert(err.message() == "detail: updated")
+    match default_error() {
+        ok(_) => panic("default")
+        err(e) => assert(e.message() == "Default.Plain")
+    }
+    match wrong_error() {
+        ok(_) => panic("wrong")
+        err(e) => assert(e.message() == "Wrong.Plain")
+    }
+    match string_error() {
+        ok(_) => panic("string")
+        err(e) => assert(e.message() == "raw message")
+    }
+    match zip.unpack(view([]), 0, 0) {
+        ok(_) => panic("zip")
+        err(e) => assert(e.message() == "invalid ZIP structure")
+    }
+    match fs.read("nonexistent-qi-core-closure-fixture.txt") {
+        ok(_) => panic("fs")
+        err(e) => assert(e.message() == "file or directory not found")
+    }
+    println("QI_CORE_CLOSURE_OK")
+}

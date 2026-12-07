@@ -247,10 +247,6 @@ fun sema_check_stmt(ctx: SemaCtx, stmt: AstStmt): i64 {
     }
     if stmt.kind == "FieldSet" {
         let ot = sema_check_expr(ctx, stmt.object)
-        if stmt.op != "=" && sema_is_array(ot) == 1 && stmt.name == "len" {
-            let d = sema_err_stmt(ctx, "E0317", stmt, "cannot compound-assign list length")
-            diag_detail(d, "read-only list length", stmt.op, "use push to grow the list")
-        }
         if sema_is_err(ot) == 0 && sema_is_map(ot) == 1 && stmt.name == "len" {
             let d = sema_err_stmt(ctx, "E0317", stmt, "cannot assign to 'len' of " + sema_fmt_type(ot))
             diag_detail(d, "read-only map length", "assignment", "map.len changes only through set and del")

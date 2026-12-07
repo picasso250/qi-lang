@@ -394,7 +394,7 @@ M4.2.1 / M4.3（已完成）：禁止隐式有损 `i64 -> u8` 窄化并新增显
 
 - **公开契约稳定**：`!T` 表示可能成功产出 `T`、也可能携带失败。2026-12-06 修订：`!T` 仅用于函数（含闭包、方法及函数类型）的返回契约，不是一等数据类型；禁止局部、参数、字段、容器元素及嵌套 `!!T`。内部仍降低为 `result[T,error]`，不允许源码用此别名绕过限制。调用产生的结果必须在当前位置用 `?`、`??`、`match` 或同契约 `ret` 消费；禁止暂存、传参、裸调用和静默丢弃。函数内部调用新增错误来源，不再改写外部签名；删除全程序 `effects.qi` 不动点推断及闭合集合穷尽要求。
 - **唯一推荐路径**：`ret value`（成功），`err error_value`（失败，仅为 `!T` 函数的控制流语句，允许在 `??`、`match` 分支里提前退出），`?`（传播），`match { ok(v) => ...; err(e) => ... }`（边界处理）；`!void` 用裸 `ret` 成功。`?` 从旧 `result[T,E]` 到开放 `!T` 的转换只装箱一次；开放 `error` 在后续 `?` 中原样传递。`option[T]` 只表示值缺席，不自动把 `none` 变成错误。
-- **可追溯错误**：`error` 本身是一等类型，可以保存于变量、结构字段和容器、传参、返回或通过 `err e` 原样传播。`error` 描述符包含名义类型字符串、原始值与消息，目标机上当前使用 24 字节堆对象；外层带成功/失败标记的值仍是 16 字节。`e.is(Type)` 判断类型，`e.as(Type)` 返回 `option[Type]` 并原样恢复负载，`e.message()` 返回默认 `Type.Variant`、或 `str` 错误的原文字。需要自定义详细格式时，取回枚举并调用库内 `Error.message()`；暂不包含隐式 cause chain 或完整动态接口。类型身份当前依赖全程序内规范类型名比对，**不保证分离编译 ABI**。
+- **可追溯错误**：`error` 本身是一等类型，可以保存于变量、结构字段和容器、传参、返回或通过 `err e` 原样传播。`error` 描述符包含名义类型字符串、原始值与消息，另存可选的格式化方法入口，目标机上当前使用 32 字节堆对象；外层带成功/失败标记的值仍是 16 字节。`e.is(Type)` 判断类型，`e.as(Type)` 返回 `option[Type]` 并原样恢复负载，`e.message()` 在调用时执行枚举定义的无参 `message(): str`（若存在），否则返回默认 `Type.Variant`、或 `str` 错误的原文字。装箱与传播不执行格式化；方法入口由编译器解析并保留；暂不包含隐式 cause chain 或完整动态接口。类型身份当前依赖全程序内规范类型名比对，**不保证分离编译 ABI**。
 - **精确性与兼容**：保留枚举自己的穷尽 `match`，但不再强制跨模块枚举所有错误来源。旧 `result[T,E]` **暂时仍能解析和编译**，仅作已有程序的迁移入口（仍可存储具体类型的旧结果，但禁止裸表达式丢弃），暂不一次性删除以免破坏已覆盖的功能测试；新库的主要返回接口迁往 `!T`，不是同时鼓励两种新写法。
 - **验证**：`tests/open_error/` 覆盖非法嵌套 `!T`、未消费调用、一等 `error`、动态错误投影、保留带负载原始枚举、字符串错误、跨层传播、旧结果向新错误提升；`tests/m9_2/` 验证底层函数实现变更不会破坏调用者、私有错误不会泄露公开类型、跨包标准库与 TCP。`python test.py --linux-vm` 验证 Python 冷启动、gen1/gen2 字节不动点、所有历史测试及 QEMU Linux 客体。
 
@@ -407,3 +407,21 @@ M4.2.1 / M4.3（已完成）：禁止隐式有损 `i64 -> u8` 窄化并新增显
 ### Bulk list extension
 
 `extend(dst, src)` appends a shallow snapshot of a same-element-type list or view; byte lists also accept str. Both arguments are evaluated once in order, then the source range is checked. The implementation reserves once, keeps the source owner rooted, reloads its data after reserve, copies words and a byte tail, then publishes the new length. Self-extension and owner-following subranges are valid; no implicit element casts. An invalidated view traps before any append. Raw pointer mutation remains unsafe.
+
+
+### Safe byte conversion and list removal
+
+`str(v: view[u8]): str` validates the complete live view range and copies its
+bytes into an independent immutable string. Like existing byte slices, the
+result preserves arbitrary bytes, including NUL; it is not UTF-8 validation.
+The original unsafe `str_new(ptr, len)` remains for native interop and the
+frozen compiler's dependencies.
+
+`pop(xs: list[T]): option[T]` removes the last element, returns none on an
+empty list, and clears the removed slot. `truncate(xs: list[T], n: i64): void`
+only shrinks, traps unless 0 <= n <= xs.len, and clears discarded slots.
+Both preserve capacity and owner-following views check the live length.
+Legacy direct list length assignments (including compound assignments)
+check 0 <= new length <= capacity, but retain backing contents for scratch
+buffer reuse; direct growth may expose stale or uninitialized slots and is
+not a safe substitute for push/extend. Use pop/truncate for ordinary removal.

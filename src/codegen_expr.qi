@@ -436,6 +436,18 @@ fun emit_call_expr(e: EmitterState, expr: AstExpr): i64 {
         emit_call_inst(e, "_itoa")
         ret 0
     }
+    if name == "str" {
+        let mark = e.temp_count
+        emit_expr(e, expr.args.data[0])
+        let slot = temp_save_rax(e)
+        emit_view_data(e, expr, "u8")
+        emit_mov(e, "rcx", "rax")
+        emit_stack_load(e, "rax", slot)
+        emit_mov(e, "rdx", "[rax+8]")
+        emit_call_inst(e, "_str_alloc")
+        e.temp_count = mark
+        ret 0
+    }
     if name == "str_new" {
         let slots = spill_args(e, expr.args)
         emit_stack_load(e, "rcx", slots.data[0])
@@ -529,6 +541,31 @@ fun emit_call_expr(e: EmitterState, expr: AstExpr): i64 {
         emit_stack_load(e, "rdx", slots.data[1])
         emit_mov_i(e, "r8", el_size)
         emit_call_inst(e, "_arr_push")
+        ret 0
+    }
+    if name == "pop" || name == "truncate" {
+        let arr = expr_type(e, expr.args.data[0])
+        let size = 8
+        if arr.name == "u8" { size = 1 }
+        let slots = spill_args(e, expr.args)
+        emit_stack_load(e, "rcx", slots.data[0])
+        if name == "pop" {
+            emit_mov_i(e, "rdx", size)
+            emit_call_inst(e, "_arr_pop")
+        } else {
+            emit_stack_load(e, "rdx", slots.data[1])
+            let bad = fresh_label(e)
+            let ok = fresh_label(e)
+            emit_inst(e, "cmp rdx, 0")
+            emit_jmp_id(e, "jl", "L", bad)
+            emit_inst(e, "cmp rdx, [rcx+8]")
+            emit_jmp_id(e, "jle", "L", ok)
+            emit_label_id(e, "L", bad)
+            emit_fail_at(e, "RUNTIME ERROR: invalid list truncation", expr)
+            emit_label_id(e, "L", ok)
+            emit_mov_i(e, "r8", size)
+            emit_call_inst(e, "_arr_truncate")
+        }
         ret 0
     }
     if name == "extend" {
@@ -1396,7 +1433,17 @@ fun emit_enum_struct_lit(e: EmitterState, expr: AstExpr): i64 {
     emit_stack_load(e, "rax", obj_slot)
     ret 0
 }
-# Open error carrier: [type_name: &str, raw_payload: i64].
+# Open error carrier: [type_name, raw_payload, fallback_message, formatter].
+# The formatter is a raw receiver-only method address, or zero.
+fun error_formatter(e: EmitterState, typ: str): str {
+    if find_enum_def(e, typ) < 0 { ret "" }
+    for f in e.funcs {
+        if f.recv_type == typ && f.method_name == "message" && f.params.len == 0 && f.ret_type.kind == "str" {
+            ret f.name
+        }
+    }
+    ret ""
+}
 # An already-open error is passed through; no rebox per '?' hop.
 # The enclosing !T result remains the ordinary [tag, payload] pair.
 fun emit_effect_box(e: EmitterState, source_err: str, target_err: str, from_result: i64): i64 {
@@ -1434,7 +1481,8 @@ fun emit_effect_box(e: EmitterState, source_err: str, target_err: str, from_resu
             }
         }
         let message_slot = temp_save_rax(e)
-        emit_mov(e, "rcx", "24")
+        let formatter = error_formatter(e, source_err)
+        emit_mov(e, "rcx", "32")
         emit_call_inst(e, "_rt_alloc")
         emit_lea_ref_id(e, "rdx", "_str_obj_", typename_id)
         emit_mov(e, "[rax]", "rdx")
@@ -1442,6 +1490,10 @@ fun emit_effect_box(e: EmitterState, source_err: str, target_err: str, from_resu
         emit_mov(e, "[rax+8]", "rdx")
         emit_stack_load(e, "rdx", message_slot)
         emit_mov(e, "[rax+16]", "rdx")
+        if formatter != "" {
+            out_line(e, "    lea rdx, [" + formatter + "]")
+            emit_mov(e, "[rax+24]", "rdx")
+        }
     }
     let error_slot = temp_save_rax(e)
     emit_mov(e, "rcx", "16")
@@ -1613,7 +1665,19 @@ fun emit_error_method(e: EmitterState, expr: AstExpr): i64 {
     let old_temps = e.temp_count
     let error_slot = temp_save_rax(e)
     if expr.name == "message" {
+        let fallback = fresh_label(e)
+        let done = fresh_label(e)
+        emit_inst(e, "mov r10, [rax+24]")
+        emit_inst(e, "test r10, r10")
+        emit_jmp_id(e, "jz", "L", fallback)
+        emit_inst(e, "mov rcx, [rax+8]")
+        emit_inst(e, "sub rsp, 32")
+        emit_inst(e, "call r10")
+        emit_inst(e, "add rsp, 32")
+        emit_jmp_id(e, "jmp", "L", done)
+        emit_label_id(e, "L", fallback)
         emit_mov(e, "rax", "[rax+16]")
+        emit_label_id(e, "L", done)
         e.temp_count = old_temps
         ret 0
     }
