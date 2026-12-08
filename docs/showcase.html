@@ -1191,10 +1191,13 @@
         </div>
 
         <div class="insight-card">
-          <div class="insight-kicker">Locality · File &amp; Folder Modules</div>
-          <h3><code>import</code> / <code>pub</code>：让 AI 不用把全仓库塞进上下文</h3>
+          <div class="insight-kicker">High Locality · Minimum Necessary Context</div>
+          <h3>高局部性：最小化理解、修改与推理代码所需的上下文</h3>
           <p>
-            单文件与目录统一作模块：无扩展名的 <code>import "path/name"</code> 自动解析 <code>path/name.qi</code> 或目录 <code>path/name/</code>（同在必报 <code>E0505</code>）；外部只能看见显式标了 <code>pub</code> 的类型、枚举、函数、常量与方法。
+            高局部性不等于高模块化。文件大小和抽象层数不是目标；关键在于局部代码与显式契约能否充分说明行为、必要依赖能否准确追踪、修改是否波及无关代码。
+          </p>
+          <p>
+            包组织与显式 <code>import</code> / <code>pub</code> 是需要接受高局部性检验的机制，而非原则本身。当前实现中，单文件与目录统一作模块：无扩展名的 <code>import "path/name"</code> 自动解析 <code>path/name.qi</code> 或目录 <code>path/name/</code>（同在必报 <code>E0505</code>）；外部只能看见显式标了 <code>pub</code> 的类型、枚举、函数、常量与方法。
           </p>
           <div class="pkg-tree">app/
 ├─ main.qi       <span class="cm"># import "geom"（默认直接用目录名；仅重名冲突时用 as 消歧）</span>

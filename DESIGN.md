@@ -16,8 +16,9 @@
    无隐式有损整数转换、无继承链、无宏/元编程、无隐式全局可变状态、无异常机制。**影响行为的一切，要么源码可见，要么可查且答案唯一，要么登记在案。三者之外，即为缺陷。**
 2. **编译期即裁判（Verifier-First）**
    彻底移除 `null`，用带负载的 `enum`（Tagged Union）+ 穷尽 `match` 在编译期堵死空指针与漏判错误。
-3. **高局部性（Locality）**
-   单文件或目录均可作为包，显式 `import` 与 `pub` 可见性，避免 AI 为改一个文件不得不把全仓库塞进上下文。
+3. **高局部性（High Locality）**
+   **最小化正确理解、修改和推理任意一段代码所需的上下文（Minimum Necessary Context）。** 局部行为应尽可能由局部代码及显式契约决定；必要的外部依赖应可追踪且答案唯一，局部修改不应要求同步修改无关代码。高局部性不等于高模块化，也不以文件长度、函数长度或抽象层数衡量。包组织、显式 `import` 与 `pub` 等机制均须接受这一原则的检验，而不是这一原则的定义。
+   *Minimize the context required to correctly understand, modify, and reason about any piece of code.*
 4. **毫秒级自包含反馈闭环（Fast & Self-Contained Feedback）**
    单文件原生编译器，内置汇编器与 PE/ELF 输出，默认 `qi check` 通过即输出极简 `OK`（退出码 `0`），报错即以**高密度自包含文本**一次性输出全部独立错误（原样源码行 + `at:` 精确出错片段 + 关联类型/函数/枚举 `def:` 声明 + `hint`，摒弃对 BPE 分词器不友好的二维空格 `^^^` 对齐），让 AI 无需额外 `read_file`/`rg` 即可一轮修净；同时保留 `--error-format=json` 供外部脚本/工具按需接入。
 5. **低语料税 + 自回归友好（Minimal Orthogonal Core & Progressive Commitment）**
