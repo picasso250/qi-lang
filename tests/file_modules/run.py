@@ -60,6 +60,14 @@ def main():
         run("doc",app/"math",code="E0505",contains="ambiguous module")
         (app/"math").rmdir()
         print("PASS file/dir interchange, same API, Windows/ELF builds, empty-dir ambiguity")
+        # Exercise normalization through the public loader, not private path helpers.
+        (app / "hop").mkdir()
+        paths = ["./hop/../math", "./hop//.././math", (app/"math").as_posix()]
+        if HOST == "windows":
+            paths.append(json.dumps(str(app/"math"))[1:-1])
+        for path in paths:
+            put(entry, f'import "{path}" as m\nfun main(): void {{ println(itoa(m.answer())) }}\n')
+            build_native(entry, r, "42")
         # Import privacy and normalized identity, relative vs absolute aliases.
         put(entry, 'import "math" as m\nimport "./math" as n\nimport "'+(app/"math").as_posix()+'" as p\nfun main(): void { assert(m.answer() == n.answer() && n.answer() == p.answer()) }\n')
         run("check","main.qi",cwd=app)
@@ -98,6 +106,31 @@ def main():
         put(app/"testable.qi",'fun internal(): i64 { ret 42 }\ntest "internal" { assert(internal() == 42) }\n')
         run("test",app/"testable.qi",contains="1 passed")
         print("PASS target filtering, test exclusions, inline private test")
+        # Both platform test suffix orders are discoverable, but never production sources.
+        pkg = r / "platform_tests"
+        put(pkg/"main.qi", 'fun main(): void { println(itoa(platform())) }\n')
+        put(pkg/"testing.qi", 'fun common(): i64 { ret 1 }\n')
+        put(pkg/"README.md", 'not Qi\n')
+        put(pkg/"platform_windows.qi", 'fun platform(): i64 { ret 42 }\n')
+        put(pkg/"platform_linux.qi", 'fun platform(): i64 { ret 42 }\n')
+        put(pkg/"common_test.qi", 'test "common" { assert(common() == 1) }\n')
+        test_files = []
+        for target in ("windows", "linux"):
+            for suffix in (f"{target}_test", f"test_{target}"):
+                name = f"case_{suffix}"
+                test_files.append(put(pkg/(name+".qi"), f'test "{name}" {{ assert(platform() == 42) }}\n'))
+        result = run("test", pkg, contains="3 passed, 0 failed")
+        for target in ("windows", "linux"):
+            for suffix in (f"{target}_test", f"test_{target}"):
+                assert (f"case_{suffix}" in result) == (target == HOST), result
+            exe = r / ("test-"+target+(".exe" if target == "windows" else ""))
+            run("test", "--target", target, "--emit-only", "-o", exe, pkg)
+            assert exe.read_bytes().startswith(b"MZ" if target == "windows" else b"\x7fELF")
+        # Invalid test source must not enter a production build, for either suffix.
+        for path in test_files + [pkg/"common_test.qi"]:
+            put(path, "not valid Qi\n")
+        build_native(pkg, r, "42")
+        print("PASS platform test suffixes and production exclusion")
         # std path and std doc use same resolver.
         std = r/"std"
         stdmod=put(std/"encoding"/"sample.qi",body)
@@ -111,6 +144,12 @@ def main():
         stdmod.unlink()
         run("check","--std-root",std,entry,code="E0502")
         print("PASS std module and doc shared selection, no fallback")
+        for invalid in ("std/", "std//fs", "std/fs/", "std/../fs", "std/1bad", "std/foo.qi"):
+            put(entry, f'import "{invalid}" as bad\nfun main(): void {{}}\n')
+            run("check", entry, code="E0502", contains="invalid std import path")
+        for valid in ("std/fs", "std/encoding/utf16", "std/hash/sha256"):
+            put(entry, f'import "{valid}" as good\nfun main(): void {{}}\n')
+            run("check", entry)
         # GitHub manifests resolve cached repositories (no fetch).
         rev="1"*40
         repo="github.com/example/repo"

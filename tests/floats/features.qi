@@ -13,6 +13,9 @@ fun main(): void {
     let x: f32 = 0.1
     assert(f32_bits(x) == 0x3dcccccd)
     assert(f64_bits(0.1) == 0x3fb999999999999a)
+    assert(f64_bits(0.0) == 0 && f64_bits(1.0) == 0x3ff0000000000000)
+    assert(f64_bits(0.5) == 0x3fe0000000000000 && f32_bits(f32(1.5)) == 0x3fc00000)
+    assert(parse_f64("") == none && parse_f64("abc") == none && parse_f64("1e400") == none)
     let smallest = f64_from_bits(1)
     assert(f64_bits(smallest + smallest) == 2)
     assert(f32_bits(f32_from_bits(1) / f32(2)) == 0)

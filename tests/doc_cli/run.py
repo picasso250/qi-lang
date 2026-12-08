@@ -2,6 +2,7 @@
 """Native qi doc regression: real parsed pub API, cross-target, multi-file and no edits."""
 from __future__ import annotations
 
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -41,11 +42,11 @@ def main() -> None:
         sort = must_ok('doc', 'std/sort', cwd=other)
         assert 'pub fun by[T](xs: list[T], less: fun(T, T): bool): void' in sort, sort
         assert 'pub fun i64s(xs: list[i64]): void' in sort and 'pub fun strs(xs: list[str]): void' in sort
-        json = must_ok('doc', 'std/encoding/json', cwd=other)
-        assert '    Array(list[Value])' in json and '    Object(map[str, Value])' in json
-        assert 'pub fun parse(text: str): !Value' in json
-        assert 'pub fun (v: Value) as_array(): option[list[Value]]' in json
-        assert 'fun at(' not in json and 'fun parse_value(' not in json
+        json_doc = must_ok('doc', 'std/encoding/json', cwd=other)
+        assert '    Array(list[Value])' in json_doc and '    Object(map[str, Value])' in json_doc
+        assert 'pub fun parse(text: str): !Value' in json_doc
+        assert 'pub fun (v: Value) as_array(): option[list[Value]]' in json_doc
+        assert 'fun at(' not in json_doc and 'fun parse_value(' not in json_doc
         print('PASS qi doc: generic declarations, canonical !T/list/function types, enum payloads')
 
         win = must_ok('doc', 'std/os', '--target', 'windows', cwd=other)
@@ -75,6 +76,16 @@ def main() -> None:
         assert 'linux_only' in doc_linux and 'win_only' not in doc_linux
         assert cmd('doc', str(pkg / 'bad_test.qi')).returncode != 0
         print('PASS qi doc: multi-file directory merge, target filtering, excludes tests and private declarations')
+
+        # User-visible type spelling, independent of the compiler's internal representation.
+        mismatch = other / "type_mismatch.qi"
+        for typ in ("list[i64]", "list[u8]", "list[str]", "i64", "u16", "u32"):
+            mismatch.write_text(f"fun main(): void {{ let x: {typ} = true }}\n", encoding="utf8")
+            result = cmd("check", "--error-format=json", str(mismatch))
+            assert result.returncode != 0, result
+            errors = json.loads(result.stdout)
+            assert any(d["code"] == "E0304" and d.get("expected") == typ for d in errors), errors
+        print("PASS canonical type names in structured diagnostics")
 
         contracts = other / 'contracts.qi'
         contracts.write_text("""pub fun bounded(n: i64): i64
