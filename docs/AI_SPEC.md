@@ -15,7 +15,7 @@ qi doc [--target windows|linux] std/<package>
 qi fetch [--pkg-cache PATH]
 ```
 
-- `qi build` and `qi run` require `fun main()` (or explicit `fun main(): void`); run compiles a temporary native executable, inherits stdio/cwd/env, forwards arguments after `--` and returns its exit status; `qi test` runs `test "name" { ... }` (including `*_test.qi`).
+- `qi build` and `qi run` require `fun main()` (or explicit `fun main(): void`); run compiles a temporary native executable, inherits stdio/cwd/env, forwards arguments after `--` and returns its exit status; `qi test` runs `test "name" { ... }` (including `*_test.qi`). Prefer real cross-module integration and E2E workflows; test blocks are not limited to unit tests.
 - Optional root `qi.json`: `{"deps":{"pkg":{"repo":"...","rev":"<40-hex>"}}}` (`qi fetch` downloads offline cache `<root>/.qi/pkg/`; `import "./pkg"` disambiguates a local dir).
 
 ## Syntax & Types

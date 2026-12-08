@@ -68,7 +68,7 @@ Unmatched error variants propagate automatically; wildcards are disallowed so un
   - `qi run main.qi -- args...` (compile, execute, return child exit status, remove temporary executable)
   - `qi check` (self-contained typed diagnostics + JSON mode)
   - `qi lint` (advisory exact/near function-clone detector `W1001`/`W1002`; `--exact-only`, JSON mode)
-  - `qi test` (native test runner that detects early `exit(0)` false-greens)
+  - `qi test` (native test runner for integration and E2E workflows as well as focused tests; detects early `exit(0)` false-greens)
   - `qi fmt` (lossless canonical formatter; hoists append-only late imports)
   - `qi doc` (public API extractor from target-filtered package sources)
   - `qi fetch` (offline-by-default pinned Git dependency fetcher via `qi.json`)
