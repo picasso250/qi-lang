@@ -1,4 +1,6 @@
 import "std/os"
+import "std/process"
+import "portable"
 
 fun expect_capture(exe: str, args: list[str], expected: str): void {
     # Linux cli_args is an array. The OS API does not insert cli_args[0].
@@ -41,5 +43,8 @@ fun main(): void {
         ok(_) => panic("empty full cli_args accepted")
         err(e) => assert(e.is(os.Error), "wrong argument validation error")
     }
+    portable.check(child)
+    let exact = process.capture(child, ["say\"yes", "trail\\", "x\\\\\"z"], 50000, 10000) ?? panic("portable exact argv")
+    assert(str(view(exact.stdout)) == "ARG1=say\"yes\nARG2=trail\\\nARG3=x\\\\\"z\n")
     println("OS_CAPTURE_LINUX_OK")
 }

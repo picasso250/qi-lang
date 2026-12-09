@@ -1,9 +1,13 @@
-# Minimal nonblocking child-process observation, one owner per Child.
-# No shell, PATH lookup, pipes, process group, asynchronous callbacks, or threads.
+# Direct process execution, bounded capture, and nonblocking child observation.
+# No shell, PATH lookup, public pipes, process groups, callbacks, or threads.
+import "std/os"
+
 pub enum Error {
     InvalidArgument
     Closed
     Running
+    OutputTooLarge
+    ProcessTimeout
     Os(i64)
 }
 
@@ -12,6 +16,8 @@ pub fun (e: Error) str(): str {
         Error.InvalidArgument => "invalid process argument"
         Error.Closed => "process handle already closed"
         Error.Running => "process still running: wait or kill then reap before close"
+        Error.OutputTooLarge => "subprocess stdout exceeds max_bytes"
+        Error.ProcessTimeout => "subprocess exceeded timeout_ms"
         Error.Os(code) => "process OS error " + str(code)
     }
 }
@@ -56,6 +62,33 @@ pub fun run(executable: str, args: list[str]): !i64 {
     }
     platform_close(raw)?
     ret code
+}
+
+# Captured stdout bytes and child exit status. Nonzero status is a value.
+pub type Captured {
+    stdout: list[u8]
+    exit_code: i64
+}
+
+# Portable synchronous stdout capture. args excludes argv[0], just like run/spawn.
+# Windows uses the ordinary CRT argument convention; no shell or PATH lookup.
+# stdin and stderr are inherited. Both limits must be positive.
+pub fun capture(executable: str, args: list[str], max_bytes: i64, timeout_ms: i64): !Captured {
+    validate_arguments(executable, args)?
+    if max_bytes <= 0 || timeout_ms <= 0 { err Error.InvalidArgument }
+    match platform_capture(executable, args, max_bytes, timeout_ms) {
+        ok(c) => ret Captured { stdout: c.stdout, exit_code: c.exit_code }
+        err(e: os.Error) => match e {
+            os.Error.InvalidArgument => err Error.InvalidArgument
+            os.Error.OutputTooLarge => err Error.OutputTooLarge
+            os.Error.ProcessTimeout => err Error.ProcessTimeout
+            os.Error.Os(code) => {
+                if code > 0 { err Error.Os(-code) }
+                err Error.Os(code)
+            }
+        }
+        err(e) => err e
+    }
 }
 
 # None = still running. Some(status) = finished (also cached on subsequent calls).

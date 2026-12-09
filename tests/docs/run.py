@@ -97,7 +97,10 @@ def main() -> None:
     assert 'pub type Captured {' in os_common and 'stdout: list[u8]' in os_common and 'exit_code: i64' in os_common
     for code, name in ((os_linux, 'capture_argv'), (os_windows, 'capture_command_line')):
         assert 'pub fun ' + name + '(' in code and 'os.' + name + '(' in ai_spec, name
-    print('PASS AI_SPEC std/os: explicit args, platform capture APIs and Captured fields')
+    process = (ROOT / 'std/process/process.qi').read_text(encoding='utf8')
+    assert 'pub fun capture(executable: str, args: list[str], max_bytes: i64, timeout_ms: i64): !Captured' in process
+    assert 'process.capture(exe, args, max_bytes, timeout_ms)' in ai_spec
+    print('PASS AI_SPEC: explicit args, portable capture and raw platform escape hatches')
     print('PASS Qi standard library HTML documentation')
 
 

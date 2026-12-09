@@ -111,10 +111,11 @@ fractions beyond three digits are truncated. `format_rfc3339(ms)` emits
 named time zones, DST, or locale-dependent formats. `-00:00` is interpreted as
 zero offset for instant conversion; no original offset metadata is retained.
 
-## `std/process`: synchronous execution and nonblocking child lifetime
+## `std/process`: execution, capture and child lifetime
 
 `import "std/process"` provides synchronous `run(executable, args): !i64` and nonblocking `spawn(executable, args)`,
 `Child.try_wait(): !option[i64]`, `Child.kill()` and `Child.close()`.
+For bounded synchronous stdout capture, use `process.capture(executable, args, max_bytes, timeout_ms): !process.Captured`. All three operations accept an explicit executable path and arguments excluding argv[0]. Capture returns stdout bytes and exit status; stdin and stderr are inherited. Windows uses ordinary CRT quoting; Linux uses an argv array. Both limits must be positive. See the package README for errors and raw escape hatches.
 A child must be reaped before it can be closed. This is a minimal pollable
 process handle, **not** asynchronous stdout capture, a job scheduler, or a
 process-tree manager. Windows and QEMU Linux native tests are available;
@@ -183,8 +184,7 @@ The Windows stdin reader maps broken pipe to EOF. `getenv` handles a missing
 name separately from an existing empty value, but has no environment mutation
 API. The package does **not** normalize Linux/Windows error-code values.
 
-**Native subprocess capture:** platform APIs are intentionally distinct instead
-of pretending that Windows has a kernel-level argv. Both are synchronous and
+**Native subprocess capture:** prefer `process.capture` for ordinary argument lists. The raw platform APIs remain distinct for applications needing custom argv[0] or Windows command-line parsing. Both are synchronous and
 capture stdout only; stderr/stdin are inherited. The result is
 `Captured { stdout: list[u8], exit_code: i64 }`; a nonzero exit code is a
 normal result, while launch failure, timeout and excessive output are errors.

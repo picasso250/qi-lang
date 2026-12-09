@@ -1,3 +1,5 @@
+import "std/os"
+
 # Windows x64: CreateProcessW + WaitForSingleObject(0).
 extern "kernel32.dll" fun CreateProcessW(app: i64, cmd: i64, pa: i64, ta: i64, inherit: i64, flags: i64, env: i64, cwd: i64, startup: i64, info: i64): i64
 extern "kernel32.dll" fun MultiByteToWideChar(code_page: i64, flags: i64, source: i64, source_length: i64, output: i64, output_capacity: i64): i64
@@ -55,9 +57,18 @@ fun quoted(s: str): str {
     ret str(view(out))
 }
 
-fun platform_spawn(executable: str, args: list[str], inherit_stdio: bool): !i64 {
+fun command_line(executable: str, args: list[str]): str {
     let command = quoted(executable)
     for arg in args { command += " " + quoted(arg) }
+    ret command
+}
+
+fun platform_capture(executable: str, args: list[str], max_bytes: i64, timeout_ms: i64): !os.Captured {
+    ret os.capture_command_line(executable, command_line(executable, args), max_bytes, timeout_ms)
+}
+
+fun platform_spawn(executable: str, args: list[str], inherit_stdio: bool): !i64 {
+    let command = command_line(executable, args)
     let app = utf16(executable)?
     let line = utf16(command)?
     let startup = list_fill(104, u8(0))

@@ -1,3 +1,5 @@
+import "std/os"
+
 # Linux x86-64: fork/execve and wait4(WNOHANG); no libc.
 # Failed execve exits 127; this initial minimal API does NOT distinguish
 # it from an application that itself exits with status 127.
@@ -64,3 +66,9 @@ fun platform_kill(pid: i64): !void {
 
 # wait4 already reaped the child. No OS handle remains.
 fun platform_close(pid: i64): !void { ret }
+
+fun platform_capture(executable: str, args: list[str], max_bytes: i64, timeout_ms: i64): !os.Captured {
+    let argv: list[str] = [executable]
+    extend(argv, view(args))
+    ret os.capture_argv(executable, argv, max_bytes, timeout_ms)
+}

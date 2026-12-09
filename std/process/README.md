@@ -1,4 +1,4 @@
-# std/process — nonblocking child observation (experimental)
+# std/process — execution, bounded capture and child observation
 
 Qi's first minimal child-process lifetime API, without compiler or Runtime changes:
 
@@ -15,7 +15,7 @@ Windows x64 uses CreateProcessW, WaitForSingleObject(0), GetExitCodeProcess, Ter
 
 Linux x86-64 uses fork/execve, wait4(WNOHANG), and kill(SIGKILL). Inherited environment, current directory and stdio. Qi TCP sockets are now created and accepted with close-on-exec, so they are **not** inherited by the executed child program (other unrelated file descriptors may still be inherited). **Failed execve exits 127**, which currently cannot be distinguished from a program that returns 127 itself.
 
-Neither target captures stdout/stderr, exposes pipes, supports cwd/env overrides, automatically kills descendants, or sets timeouts. `std/os` blocking capture remains available separately. Windows native tested; Linux tested natively in a QEMU virtual machine with the real Linux kernel.
+The spawn/run APIs do not capture stdout/stderr or set timeouts. Neither target exposes public pipes, supports cwd/env overrides or automatically kills descendants. Prefer `process.capture` for bounded synchronous stdout capture. Windows native tested; Linux tested natively in a QEMU virtual machine with the real Linux kernel.
 
 ### Experiments
 
@@ -50,3 +50,19 @@ CreateProcessW with inheritable handles; Linux uses execve and blocking
 wait4 with EINTR retry. Linux execve failure produces status 127, as with
 spawn. Windows programs with a nonstandard command-line parser may interpret
 arguments differently.
+
+## Portable stdout capture
+
+```qi
+import "std/process"
+
+fun run(exe: str): !void {
+    let result = process.capture(exe, ["--version"], 65536, 5000)?
+    println(str(view(result.stdout)))
+    println(str(result.exit_code))
+}
+```
+
+`capture(executable, args, max_bytes, timeout_ms): !Captured` uses the same explicit executable path and args convention as `run` and `spawn`: args excludes argv[0]. It captures stdout only, inherits stdin/stderr, cwd and environment, and never invokes a shell or searches PATH. Both limits must be positive. A nonzero child exit status is a normal result; invalid arguments, launch failures, excess output and timeout return `process.Error` (`InvalidArgument`, `Os(code)`, `OutputTooLarge`, `ProcessTimeout`). OS codes retain the package's negative-code convention. Capture distinguishes Linux execve failure from a child returning 127. Windows uses the same ordinary CRT quoting as spawn/run; custom parsers may differ. For raw command-line or custom argv[0] use `os.capture_command_line` or `os.capture_argv`. Timeout/cap handling is inherited from std/os; no process-tree termination guarantee.
+
+Regression: `python tests/os_capture/run.py` (Windows/Linux builds and native host test; `--linux-vm` for native Linux under QEMU).
