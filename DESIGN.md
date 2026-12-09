@@ -210,7 +210,7 @@ fun describe(e: Expr): str {
 - **一等测试块**：`test` / `qi test` 是通用原生测试机制，不是专门的单元测试框架。测试可跨文件、跨包调用真实模块、执行完整工作流并检查最终结果；测试范围由用例决定，不由语法决定。测试块可直接写在源码或 `*_test.qi` 中，常规 `qi build` 自动剥离。下面是跨模块集成示例：
   ```qi
   import "std/encoding/base64"
-  import "std/hash/sha256"
+  import "std/crypto/sha256"
 
   test "decode then hash" {
       let payload = base64.decode("YWJj") ?? panic("decode failed")

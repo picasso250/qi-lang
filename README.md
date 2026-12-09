@@ -27,7 +27,7 @@ python test.py                                            # run language, compil
 python test.py --linux-vm                                 # optional: also execute Linux ELF binaries in QEMU
 
 .\build\qi.exe check --error-format=json examples\00_hello_world.qi
-.\build\qi.exe test std\hash\sha256
+.\build\qi.exe test std\crypto\sha256
 .\build\qi.exe fmt --check src\fmt.qi
 .\build\qi.exe doc std\net
 .\build\qi.exe run examples\00_hello_world.qi
@@ -102,7 +102,8 @@ Shipped under `std/` (resolved automatically next to `qi.exe`; override with `--
 | `std/compress/gzip` | RFC 1952 gzip members with CRC32/ISIZE checks and bounded decoding |
 | `std/archive/zip` | Classic in-memory ZIP, stored/DEFLATE entries, checked headers and bounded unpacking |
 | `std/archive/tar` | In-memory POSIX ustar files/directories, bounded unpacking, composable with gzip |
-| `std/hash/{sha256,crc32}` | FIPS 180-4 SHA-256 (native SHA-NI dispatch + pure-Qi fallback) and table-accelerated CRC-32/ISO-HDLC |
+| `std/crypto/sha256` | FIPS 180-4 SHA-256 (native SHA-NI dispatch + pure-Qi fallback) |
+| `std/hash/crc32` | Table-accelerated CRC-32/ISO-HDLC |
 | `std/ffi` | Explicit `cstr(str)` NUL-terminated buffer boundary for synchronous C/Win32 calls |
 
 Non-`std` packages in `lib/` (experimental or tool-adjacent): `lib/http`, `lib/netpoll`, `lib/coophttp`, `lib/kv`, `lib/gui`, `lib/qi_fetch` (see [`lib/README.md`](lib/README.md)).

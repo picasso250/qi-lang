@@ -147,7 +147,7 @@ def main():
         for invalid in ("std/", "std//fs", "std/fs/", "std/../fs", "std/1bad", "std/foo.qi"):
             put(entry, f'import "{invalid}" as bad\nfun main(): void {{}}\n')
             run("check", entry, code="E0502", contains="invalid std import path")
-        for valid in ("std/fs", "std/encoding/utf16", "std/hash/sha256"):
+        for valid in ("std/fs", "std/encoding/utf16", "std/crypto/sha256"):
             put(entry, f'import "{valid}" as good\nfun main(): void {{}}\n')
             run("check", entry)
         # GitHub manifests resolve cached repositories (no fetch).

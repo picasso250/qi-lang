@@ -40,7 +40,7 @@ GROUPS = [
         ("std/encoding/base64", "base64", "RFC 4648 严格标准 Base64", "拒绝非规范尾位，encode 统一接收 view[u8]，提供 decode 与 decode_text。"),
         ("std/encoding/utf16", "utf16", "严格 UTF-8 与 UTF-16 字节转换", "显式 LE/BE，验证代理对与 Unicode 标量，不隐式处理 BOM 或 NUL。"),
         ("std/encoding/binary", "binary", "显式大小端定长整数编解码", "显式 _le / _be 读写 u16 / u32 / i64，所有读取接收 view[u8] 并做边界检查。"),
-        ("std/hash/sha256", "sha256", "FIPS 180-4 SHA-256（含 SHA-NI）", "启动期 CPUID 自动分发原生 SHA-NI 汇编与纯 Qi 回退，输入统一为 view[u8]。"),
+        ("std/crypto/sha256", "sha256", "FIPS 180-4 SHA-256（含 SHA-NI）", "启动期 CPUID 自动分发原生 SHA-NI 汇编与纯 Qi 回退，输入统一为 view[u8]。"),
         ("std/hash/crc32", "crc32", "IEEE CRC-32 / ISO-HDLC", "纯 Qi 256 项查表实现，支持流式 update(crc, view[u8]) 与单次 checksum(view[u8])。"),
     ]),
     ("压缩与归档", [

@@ -1,4 +1,4 @@
-import "std/hash/sha256"
+import "std/crypto/sha256"
 
 fun main(): void {
     let actual = sha256.hex_digest(view("abc"))

@@ -29,12 +29,12 @@ def check_result(exe: Path, file: Path) -> str:
     return dict(line.split("=", 1) for line in cp.stdout.splitlines())["sha256"]
 
 def main() -> None:
-    core = ROOT / "std/hash/sha256/sha256_shani.asm"
+    core = ROOT / "std/crypto/sha256/sha256_shani.asm"
     source = core.read_text(encoding="utf-8")
     assert "sha256rnds2 " in source and "sha256msg1 " in source
     assert "sha256msg2 " in source and "pshufd " in source
     assert all(not line.lstrip().startswith("db ") for line in source.splitlines()), "No opaque opcode bytes"
-    command("check", ROOT / "std/hash/sha256")
+    command("check", ROOT / "std/crypto/sha256")
     with tempfile.TemporaryDirectory(prefix="qi-shani-native-test-") as td:
         d = Path(td)
         testexe = d / ("encoding" + (".exe" if os.name == "nt" else ""))

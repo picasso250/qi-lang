@@ -15,7 +15,7 @@ SRC = pathlib.Path(__file__).with_name("sha256_file.qi")
 def main():
     if not QI.exists():
         raise SystemExit(f"Build Qi first: missing {QI}")
-    subprocess.run([str(QI), "test", str(ROOT / "std" / "hash" / "sha256")],
+    subprocess.run([str(QI), "test", str(ROOT / "std" / "crypto" / "sha256")],
                    cwd=ROOT, check=True)
     rnd = random.Random(20261205)
     sizes = [0, 1, 3, 55, 56, 57, 63, 64, 65, 119, 120, 127, 128, 255,

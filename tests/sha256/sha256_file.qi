@@ -1,6 +1,6 @@
 import "std/fs"
 import "std/os"
-import "std/hash/sha256"
+import "std/crypto/sha256"
 
 fun main(): void {
     let args = os.args()

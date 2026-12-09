@@ -1,6 +1,6 @@
 import "std/fs"
 import "std/os"
-import "std/hash/sha256"
+import "std/crypto/sha256"
 
 extern "kernel32.dll" fun QueryPerformanceCounter(ptr: i64): i64
 extern "kernel32.dll" fun QueryPerformanceFrequency(ptr: i64): i64
