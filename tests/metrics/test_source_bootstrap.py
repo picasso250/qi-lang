@@ -26,6 +26,29 @@ def main():
         report = run("verify.py","--cold")
         assert report["fixed_point"] and report["mode"] == "cold"
         assert len({s["sha256"] for s in report["stages"].values()}) == 1
+        # Exercise the seed's diagnostic paths, not just successful compilation.
+        compiler = dest / "build" / ("qi.exe" if os.name == "nt" else "qi")
+        fixture = dest / "diagnostic.qi"
+        duplicate = chr(10).join((
+            "fun a(x: i64): i64 { let y = x * 2", " ret y + x }",
+            "fun b(x: i64): i64 { let y = x * 2", " ret y + x }",
+        ))
+        cases = (
+            ("check", "fun main() { println(missing) }", 1, "error"),
+            ("lint", duplicate, 0, "warning"),
+        )
+        for command, source_text, expected_exit, severity in cases:
+            fixture.write_text(source_text + chr(10), encoding="utf8")
+            args = [command, "--error-format=json", str(fixture)]
+            native = subprocess.run([str(compiler), *args], cwd=dest, env=env, capture_output=True, timeout=60)
+            seed = subprocess.run([sys.executable, "bootstrap/seed.py", *args], cwd=dest, env=env, capture_output=True, timeout=60)
+            banner, _, payload = seed.stdout.partition(bytes([10]))
+            assert banner.startswith(b"translated "), seed.stdout
+            assert native.returncode == seed.returncode == expected_exit, (native, seed)
+            diagnostics = json.loads(native.stdout)
+            assert diagnostics and all(d["severity"] == severity for d in diagnostics), diagnostics
+            assert diagnostics == json.loads(payload), (native.stdout, seed.stdout)
+        print("PASS native and seed diagnostic parity: errors and advisory warnings")
         original = report["stages"]["stage2_final"]["sha256"]
         # Edit a string that is embedded in the native executable.
         source = dest/"src/qi.qi"

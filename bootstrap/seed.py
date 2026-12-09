@@ -4,6 +4,7 @@ Not a general Qi implementation. Native compiler codegen/assembler/linker run
 unchanged in Python; all compiler dependencies are compiled by that code.
 """
 import ast
+from enum import Enum
 import keyword
 import os
 from pathlib import Path
@@ -308,6 +309,9 @@ class Translate:
                 else:
                     condition=f"{tmp}.tag == {pat!r}";payload=f"{tmp}.value"
             elif pat=="none":condition=f"{tmp} is None"
+            elif self.accept("."):
+                variant=self.take()
+                condition=f"{tmp} == {self.resolve(pat)}.{qname(variant)}"
             else:self.fail("unsupported match pattern")
             self.need("=>")
             self.emit(("if " if first else "elif ")+condition+":");first=False
@@ -337,6 +341,14 @@ class Translate:
                     fields.append(qname(self.take()));self.need(":")
                     self.skip_type({"\n","}"});self.nl()
                 self.need("}");self.emit(f"{name} = qclass({name!r},{fields!r})")
+            elif t=="enum":
+                name=self.take();self.need("{");self.nl();variants=[]
+                while self.peek()!="}":
+                    if self.t[self.p][2]!="id":self.fail("expected unit enum variant")
+                    variants.append(qname(self.take()))
+                    if self.peek() not in ("\n","}"):self.fail("bootstrap supports unit enum variants only")
+                    self.nl()
+                self.need("}");self.emit(f"{name} = Enum({name!r},{variants!r})")
             elif t=="fun":
                 name=self.take();self.need("(");self.scope=[{}];params=[]
                 while self.peek()!=")":
