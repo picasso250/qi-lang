@@ -20,34 +20,25 @@
 #   * Fields are never trimmed and never interpreted; surrounding spaces are
 #     data.
 
-pub enum Error {
-    BareQuote { line: i64, column: i64 }
-    ExtraneousQuote { line: i64, column: i64 }
-    UnterminatedQuote { line: i64, column: i64 }
+pub enum ErrorKind {
+    BareQuote
+    ExtraneousQuote
+    UnterminatedQuote
+}
+
+pub type Error {
+    kind: ErrorKind
+    line: i64
+    column: i64
 }
 
 pub fun (e: Error) message(): str {
-    ret match e {
-        Error.BareQuote { line, column } => f"bare quote in unquoted field at line {line}, column {column}"
-        Error.ExtraneousQuote { line, column } => f"extraneous quote after quoted field at line {line}, column {column}"
-        Error.UnterminatedQuote { line, column } => f"unterminated quoted field at line {line}, column {column}"
+    let reason = match e.kind {
+        ErrorKind.BareQuote => "bare quote in unquoted field"
+        ErrorKind.ExtraneousQuote => "extraneous quote after quoted field"
+        ErrorKind.UnterminatedQuote => "unterminated quoted field"
     }
-}
-
-pub fun (e: Error) line(): i64 {
-    ret match e {
-        Error.BareQuote { line } => line
-        Error.ExtraneousQuote { line } => line
-        Error.UnterminatedQuote { line } => line
-    }
-}
-
-pub fun (e: Error) column(): i64 {
-    ret match e {
-        Error.BareQuote { column } => column
-        Error.ExtraneousQuote { column } => column
-        Error.UnterminatedQuote { column } => column
-    }
+    ret f"{reason} at line {e.line}, column {e.column}"
 }
 
 type Cursor {
@@ -114,7 +105,7 @@ fun (c: Cursor) field(): !str {
             break
         }
         if is_quote(c.text[c.pos]) {
-            err Error.BareQuote { line: c.line, column: c.column_at(c.pos) }
+            err Error { kind: ErrorKind.BareQuote, line: c.line, column: c.column_at(c.pos) }
         }
         c.pos += 1
     }
@@ -128,7 +119,7 @@ fun (c: Cursor) quoted(): !str {
     let buf: list[u8] = []
     for true {
         if c.pos >= c.text.len {
-            err Error.UnterminatedQuote { line: open_line, column: open_column }
+            err Error { kind: ErrorKind.UnterminatedQuote, line: open_line, column: open_column }
         }
         let b = c.text[c.pos]
         if is_quote(b) {
@@ -160,7 +151,7 @@ fun (c: Cursor) quoted(): !str {
     }
     # Only a delimiter, a terminator or EOF may follow the closing quote.
     if !c.ends_field() {
-        err Error.ExtraneousQuote { line: c.line, column: c.column_at(c.pos) }
+        err Error { kind: ErrorKind.ExtraneousQuote, line: c.line, column: c.column_at(c.pos) }
     }
     if buf.len == 0 {
         ret ""

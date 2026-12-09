@@ -26,10 +26,10 @@ fun emit(rows: list[list[str]]): str {
 }
 
 fun kind_name(e: csv.Error): str {
-    ret match e {
-        csv.Error.BareQuote { line, column } => "BareQuote"
-        csv.Error.ExtraneousQuote { line, column } => "ExtraneousQuote"
-        csv.Error.UnterminatedQuote { line, column } => "UnterminatedQuote"
+    ret match e.kind {
+        csv.ErrorKind.BareQuote => "BareQuote"
+        csv.ErrorKind.ExtraneousQuote => "ExtraneousQuote"
+        csv.ErrorKind.UnterminatedQuote => "UnterminatedQuote"
     }
 }
 
@@ -37,7 +37,7 @@ fun parse_mode(text: str): str {
     match csv.parse(text) {
         ok(rows) => ret emit(rows)
         err(e) => match e.as (csv.Error) {
-            some(x) => ret "ERR " + kind_name(x) + " " + itoa(x.line()) + " " + itoa(x.column()) + " " + x.message() + "\n"
+            some(x) => ret "ERR " + kind_name(x) + " " + itoa(x.line) + " " + itoa(x.column) + " " + x.message() + "\n"
             none => ret "ERR Other 0 0 " + e.message() + "\n"
         }
     }

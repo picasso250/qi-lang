@@ -1397,7 +1397,6 @@ fun emit_enum_struct_lit(e: EmitterState, expr: AstExpr): i64 {
 # Open error carrier: [type_name, raw_payload, fallback_message, formatter].
 # The formatter is a raw receiver-only method address, or zero.
 fun error_formatter(e: EmitterState, typ: str): str {
-    if find_enum_def(e, typ) < 0 { ret "" }
     for f in e.funcs {
         if f.recv_type == typ && f.method_name == "message" && f.params.len == 0 && f.ret_type.kind == TypeKind.Str {
             ret f.name

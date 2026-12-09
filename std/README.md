@@ -280,10 +280,11 @@ Rules worth remembering:
   A trailing delimiter does add an empty field.
 - Field bytes are preserved: no trimming, no newline rewriting, no Unicode
   normalization. A CRLF inside a quoted field survives the round trip.
-- `csv.Error` has three variants (`BareQuote`, `ExtraneousQuote`,
-  `UnterminatedQuote`) carrying 1-based `line()` / `column()`, where the column
-  counts UTF-8 characters. `e.message()` is the readable text; the open error's
-  own `message()` is only `Type.Variant`.
+- `csv.Error` is a struct with `kind: ErrorKind` (`BareQuote`, `ExtraneousQuote`,
+  `UnterminatedQuote`) and 1-based `line` / `column` fields, where the column
+  counts UTF-8 characters. The open error retains the struct via
+  `e.as(csv.Error)`, and `e.message()` formats it lazily.
+  To recover a particular kind, inspect `kind` after extracting the struct.
 - A record with zero fields has no CSV spelling, so `stringify` panics with the
   row index instead of emitting something ambiguous.
 

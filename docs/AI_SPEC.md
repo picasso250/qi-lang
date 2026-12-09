@@ -42,7 +42,7 @@ qi fetch [--pkg-cache PATH]
 - Prefer open `!T`: `fun load(p: str): !str` succeeds with `ret val` (bare `ret` for `!void`) and fails with `err MyErr.Bad(p)`.
 - **`!T` is a return contract only** (including `fun(): !T`). Every fallible call must be consumed immediately via `?`, `? { ... }`, `??`, `match call() { ok(v) => ... err(e) => ... }`, or direct `ret call()` with the same contract. No bare calls, `let x = call()`, `!T` fields/params/containers, or `!!T`.
 - **Selective recovery**: `read(p)? { FileErr.NotFound(_) => "{}" }` handles named enum variants only (no wildcard); unmatched errors propagate unchanged.
-- `error` is a first-class value (store, pass, re-raise via `err e`) with `.is(MyErr)`, `.as(MyErr): option[MyErr]`, `.message()` (calls an enum's zero-argument `message(): str` method lazily if defined).
+- `error` is a first-class value (store, pass, re-raise via `err e`) with `.is(MyErr)`, `.as(MyErr): option[MyErr]`, `.message()` (calls a struct or enum's zero-argument `message(): str` method lazily if defined).
 - `??` is lazy fallback on `option` or `!T`/`result` (`call() ?? default` or `?? ret ...` / `?? panic(...)`). Legacy `result[T, E]` still compiles for old code (never discard in statements; `result[T, error]` is internal).
 
 ## Packages, `std/` & Builtins

@@ -32,8 +32,10 @@ fun main(): void {
         ok(_) => panic("unterminated field accepted"),
         err(e) => match e.as (csv.Error) {
             some(x) => {
-                assert(x.line() == 2, "error line is the opening quote line: " + itoa(x.line()))
-                assert(x.column() == 3, "error column: " + itoa(x.column()))
+                assert(e.message() == x.message())
+                assert(x.kind == csv.ErrorKind.UnterminatedQuote)
+                assert(x.line == 2, "error line is the opening quote line: " + itoa(x.line))
+                assert(x.column == 3, "error column: " + itoa(x.column))
                 assert(x.message() == "unterminated quoted field at line 2, column 3", x.message())
             }
             none => panic("csv.Error was erased")
