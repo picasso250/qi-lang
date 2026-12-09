@@ -10,12 +10,12 @@ fun amount(n: i64): str {
     if n < 0 { ret "—" }
     if n >= 1073741824 {
         let k = (n * 100 + 536870912) / 1073741824
-        let d = itoa(k % 100)
+        let d = str(k % 100)
         if d.len == 1 { d = "0" + d }
-        ret itoa(k / 100) + "." + d + " GiB"
+        ret str(k / 100) + "." + d + " GiB"
     }
     let k = (n * 10 + 524288) / 1048576
-    ret itoa(k / 10) + "." + itoa(k % 10) + " MiB"
+    ret str(k / 10) + "." + str(k % 10) + " MiB"
 }
 fun dashboard(ui: gui.UI, rows: list[data.Window]): void {
     let t = ui.theme
@@ -26,7 +26,7 @@ fun dashboard(ui: gui.UI, rows: list[data.Window]): void {
         ret
     }
     let w = rows[0]
-    let status = "最新窗口 " + clock(w.started) + " — " + clock(w.ended) + "   ·   " + itoa(w.seconds / 60) + " 分钟   ·   飞书状态文件 " + amount(w.bridge)
+    let status = "最新窗口 " + clock(w.started) + " — " + clock(w.ended) + "   ·   " + str(w.seconds / 60) + " 分钟   ·   飞书状态文件 " + amount(w.bridge)
     ui.text(22, 80, status, 15, 400, t.muted)
     let cards = gui.rect(22, 111, 916, 94)
     ui.metric(cards.row(0, 4, 12), "实际写入", amount(w.total), "最新完整窗口")
@@ -59,6 +59,6 @@ fun main(): void {
     }
     match gui.run("磁盘观察站 · Qi GUI 库", 960, 720, 20000, gui.dark(), frame) {
         ok(_) => {}
-        err(e) => panic(e.message())
+        err(e) => panic(str(e))
     }
 }

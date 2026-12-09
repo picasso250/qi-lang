@@ -444,17 +444,17 @@ fun emit_call_expr(e: EmitterState, expr: AstExpr): i64 {
         emit_label_id(e, "L", pass_id)
         ret 0
     }
-    if name == "itoa" {
-        emit_expr(e, expr.args.data[0])
-        emit_mov(e, "rcx", "rax")
-        emit_call_inst(e, "_itoa")
-        ret 0
-    }
     if name == "str" {
         let typ = expr.args.data[0].resolved_type
         let mark = e.temp_count
         emit_expr(e, expr.args.data[0])
         if typ == "str" { ret 0 }
+        if sema_is_int(typ) == 1 {
+            emit_mov(e, "rcx", "rax")
+            emit_call_inst(e, "_itoa")
+            e.temp_count = mark
+            ret 0
+        }
         if typ == "bool" {
             let false_id = fresh_label(e)
             let done_id = fresh_label(e)
@@ -987,7 +987,7 @@ fun emit_view_data(e: EmitterState, at: AstExpr, elem: str): i64 {
     emit_fail_at(e, "RUNTIME ERROR: view range out of bounds", at)
     emit_label_id(e, "L", ok)
     emit_inst(e, "mov rcx, [rcx]")
-    emit_inst(e, "lea rax, [rcx+rdx*" + itoa(list_element_width(elem)) + "]")
+    emit_inst(e, "lea rax, [rcx+rdx*" + str(list_element_width(elem)) + "]")
     ret 0
 }
 fun emit_field_access(e: EmitterState, expr: AstExpr): i64 {
@@ -1195,7 +1195,7 @@ fun emit_list_literal(e: EmitterState, expr: AstExpr): i64 {
         emit_expr(e, expr.args.data[i])
         emit_stack_load(e, "rcx", header_slot)
         emit_mov(e, "rcx", "[rcx]")
-        emit_element_store(e, elem, "[rcx+" + itoa(i * el_size) + "]")
+        emit_element_store(e, elem, "[rcx+" + str(i * el_size) + "]")
         e.temp_count = mark
         i = i + 1
     }
@@ -1401,14 +1401,12 @@ fun emit_enum_struct_lit(e: EmitterState, expr: AstExpr): i64 {
 # Open error carrier: [type_name, raw_payload, fallback_message, formatter].
 # The formatter is a raw receiver-only method address, or zero.
 fun error_formatter(e: EmitterState, typ: str): str {
-    let legacy = ""
     for f in e.funcs {
-        if f.recv_type == typ && f.params.len == 0 && f.ret_type.kind == TypeKind.Str {
-            if f.method_name == "str" { ret f.name }
-            if f.method_name == "message" { legacy = f.name }
+        if f.recv_type == typ && f.method_name == "str" && f.params.len == 0 && f.ret_type.kind == TypeKind.Str {
+            ret f.name
         }
     }
-    ret legacy
+    ret ""
 }
 # An already-open error is passed through; no rebox per '?' hop.
 # The enclosing !T result remains the ordinary [tag, payload] pair.
@@ -1636,7 +1634,7 @@ fun emit_error_method(e: EmitterState, expr: AstExpr): i64 {
     emit_expr(e, expr_object(expr))
     let old_temps = e.temp_count
     let error_slot = temp_save_rax(e)
-    if expr.name == "message" {
+    if expr.name == "str" {
         let fallback = fresh_label(e)
         let done = fresh_label(e)
         emit_inst(e, "mov r10, [rax+24]")

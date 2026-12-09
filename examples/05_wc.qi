@@ -47,5 +47,5 @@ fun main(): void {
     let path = cli_args.data[1]
     let data = fs.read_all(path) ?? panic("cannot read file: " + path)
     let c = wc_count(data)
-    print(itoa(c.lines) + " " + itoa(c.words) + " " + itoa(c.bytes) + " " + path + "\n")
+    print(str(c.lines) + " " + str(c.words) + " " + str(c.bytes) + " " + path + "\n")
 }

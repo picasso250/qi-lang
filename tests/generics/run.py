@@ -28,10 +28,10 @@ PROGRAMS = (
 )
 NEGATIVE = (
     ('type_arity', 'type Box[T] { value: T }\nfun main(): void { let x: Box[i64,str] = Box[i64,str] {value: 3} }\n', 'E0203'),
-    ('function_arity', 'fun id[T](x:T):T { ret x }\nfun main(): void { println(itoa(id[i64,str](3))) }\n', 'E0203'),
-    ('wrong_type', 'fun id[T](x:T):T { ret x }\nfun main(): void { println(itoa(id[i64]("x"))) }\n', 'E0311'),
+    ('function_arity', 'fun id[T](x:T):T { ret x }\nfun main(): void { println(str(id[i64,str](3))) }\n', 'E0203'),
+    ('wrong_type', 'fun id[T](x:T):T { ret x }\nfun main(): void { println(str(id[i64]("x"))) }\n', 'E0311'),
     ('wrong_field', 'type Box[T] { value: T }\nfun main(): void { let b = Box[i64] {value: "x"} }\n', 'E0304'),
-    ('missing_instantiation', 'fun id[T](x:T):T { ret x }\nfun main(): void { println(itoa(id(3))) }\n', 'E0311'),
+    ('missing_instantiation', 'fun id[T](x:T):T { ret x }\nfun main(): void { println(str(id(3))) }\n', 'E0311'),
     ('duplicate_type_param', 'type Box[T,T] { value: T }\nfun main(): void {}\n', 'E0201'),
     ('reserved_type_param', 'fun id[i64](x:i64):i64 { ret x }\nfun main(): void {}\n', 'E0118'),
 )

@@ -5,9 +5,9 @@ import "../lib/http"
 import "../lib/coophttp"
 
 fun response(status: i64, message: str, body: str): list[u8] {
-    let prefix = "HTTP/1.1 " + itoa(status) + " " + message + "\r\n"
+    let prefix = "HTTP/1.1 " + str(status) + " " + message + "\r\n"
     prefix += "Content-Type: text/plain; charset=utf-8\r\n"
-    prefix += "Content-Length: " + itoa(body.len) + "\r\n"
+    prefix += "Content-Length: " + str(body.len) + "\r\n"
     prefix += "Connection: close\r\n\r\n" + body
     ret bytes(prefix)
 }
@@ -36,8 +36,8 @@ fun main(): void {
     if expected < 0 { panic("negative expected count") }
     let listener = net.listen("127.0.0.1", port) ?? panic("listen failed")
     let bound = listener.local_port() ?? panic("local_port failed")
-    println("QI_COOP_LISTEN " + itoa(bound))
+    println("QI_COOP_LISTEN " + str(bound))
     let stats = coophttp.run(listener, expected, response_for) ?? panic("serve failed")
     listener.close() ?? panic("listener close failed")
-    println("QI_COOP_DONE served=" + itoa(stats.served) + " peak=" + itoa(stats.peak))
+    println("QI_COOP_DONE served=" + str(stats.served) + " peak=" + str(stats.peak))
 }

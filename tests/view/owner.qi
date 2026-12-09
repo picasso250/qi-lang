@@ -1,5 +1,5 @@
 fun from_temp(): view[u8] {
-    let s = "prefix" + itoa(12345) + "suffix"
+    let s = "prefix" + str(12345) + "suffix"
     ret view(s)[6..11]
 }
 fun first(xs: list[i64], calls: list[i64]): list[i64] {

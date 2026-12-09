@@ -490,7 +490,7 @@ fun merge_closures(out: AstProgram, ast: AstProgram): i64 {
     for i < ast.closures.len {
         let c = ast.closures.data[i]
         c.id = c.id + base
-        c.symbol = "$cl$" + itoa(c.id)
+        c.symbol = "$cl$" + str(c.id)
         i = i + 1
     }
     i = 0
@@ -835,7 +835,7 @@ fun qi_read_deps(root_dir: str): QiDep[] {
     let parsed = match json.parse(__str_new(raw.data, raw.len)) {
         ok(v) => v
         err(e) => {
-            die_driver("invalid " + path + ": " + e.message())
+            die_driver("invalid " + path + ": " + str(e))
             ret deps
         }
     }
@@ -1055,7 +1055,7 @@ fun pkg_tag_ast(ast: AstProgram, pkg_id: str, pkg_sym: str): i64 {
             }
         }
         for j in 0..f.asm_choices.len {
-            f.asm_choices[j].symbol = f.symbol_name + "$asm" + itoa(j)
+            f.asm_choices[j].symbol = f.symbol_name + "$asm" + str(j)
         }
         i = i + 1
     }
@@ -1134,9 +1134,9 @@ fun pkg_load_imported_module(loader: PkgLoader, path: str, kind: i64, imp: AstIm
     let idx = loader.pkg_paths.len
     let pkg_id = sanitize_pkg_id(path_join(loader.cwd, path), path_join(loader.cwd, loader.root_dir))
     if pkg_id.len == 0 || pkg_id == "." {
-        pkg_id = "pkg" + itoa(idx)
+        pkg_id = "pkg" + str(idx)
     }
-    let pkg_sym = "$p" + itoa(idx) + "$"
+    let pkg_sym = "$p" + str(idx) + "$"
     push(loader.pkg_paths, key)
     push(loader.pkg_ids, pkg_id)
     push(loader.pkg_syms, pkg_sym)
@@ -1393,11 +1393,11 @@ fun func_name_taken(ast: AstProgram, name: str): i64 {
     ret 0
 }
 fun unique_test_fn_name(out: AstProgram, idx: i64): str {
-    let candidate = "__qi_test_" + itoa(idx)
+    let candidate = "__qi_test_" + str(idx)
     let salt = 0
     for func_name_taken(out, candidate) == 1 {
         salt = salt + 1
-        candidate = "__qi_test_" + itoa(idx) + "_" + itoa(salt)
+        candidate = "__qi_test_" + str(idx) + "_" + str(salt)
     }
     ret candidate
 }
@@ -1496,7 +1496,7 @@ fun unique_tmp_base(target: str, purpose: str): str {
     }
     let seq = 0
     for seq < 10000 {
-        let base = prefix + itoa(pid) + "_" + itoa(seq)
+        let base = prefix + str(pid) + "_" + str(seq)
         let exe_p = base + ".exe"
         if target == "linux" {
             exe_p = base
@@ -1939,7 +1939,7 @@ fun qi_fetch_git(args: str[], what: str): i64 {
 }
 fun qi_fetch_git_ok(args: str[], what: str): void {
     let code = qi_fetch_git(args, what)
-    if code != 0 { die_driver("Git failed during " + what + " (exit " + itoa(code) + ")") }
+    if code != 0 { die_driver("Git failed during " + what + " (exit " + str(code) + ")") }
 }
 fun qi_fetch_verify_head(directory: str, rev: str): void {
     qi_fetch_git_ok(["-C", directory, "merge-base", "--is-ancestor", rev, "HEAD"], "revision verification")
@@ -2008,5 +2008,5 @@ fun qi_fetch_run(options: DriverOptions): void {
         }
         i = i + 1
     }
-    print("qi fetch: OK (" + itoa(done.len) + " repositories)\n")
+    print("qi fetch: OK (" + str(done.len) + " repositories)\n")
 }

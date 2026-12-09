@@ -27,7 +27,7 @@ import "std/os"
 fun main(): void {
     let a = os.args()
     for i in 1..a.len {
-        print(itoa(a[i].len) + ":")
+        print(str(a[i].len) + ":")
         println(a[i])
     }
     let input = os.read_stdin_all() ?? panic("stdin")
@@ -62,14 +62,14 @@ fun main(): void {
 
         # A directory package still shares private definitions and excludes tests.
         src.unlink()
-        put(work/"main.qi","fun main(): void { println(itoa(answer())) }\n")
+        put(work/"main.qi","fun main(): void { println(str(answer())) }\n")
         put(work/"helper.qi","fun answer(): i64 { ret 42 }\n")
         put(work/"bad_test.qi","not valid Qi\n")
         for inputs in [(".",),("main.qi","helper.qi")]:
             p=call(work,"run",*inputs)
             assert (p.returncode,p.stdout,p.stderr)==(0,b"42\n",b""),p
         # A single entry file can import a sibling file module.
-        put(work/"main.qi",'import "helper"\nfun main(): void { println(itoa(helper.answer())) }\n')
+        put(work/"main.qi",'import "helper"\nfun main(): void { println(str(helper.answer())) }\n')
         put(work/"helper.qi","pub fun answer(): i64 { ret 42 }\n")
         p=call(work,"run","main.qi")
         assert (p.returncode,p.stdout,p.stderr)==(0,b"42\n",b""),p

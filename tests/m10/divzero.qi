@@ -1,5 +1,5 @@
 fun main(): void {
     let numerator = 8
     let divisor = 0
-    println(itoa(numerator / divisor))
+    println(str(numerator / divisor))
 }

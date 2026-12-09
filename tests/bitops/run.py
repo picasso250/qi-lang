@@ -75,7 +75,7 @@ def main() -> None:
             error_case(work, name, body, message)
 
         messy = work / 'messy.qi'
-        messy.write_text('fun main():void{\nlet a=1^2\nlet b=~ a\nlet c=a^ ~b\nprintln(itoa(c))\n}\n',
+        messy.write_text('fun main():void{\nlet a=1^2\nlet b=~ a\nlet c=a^ ~b\nprintln(str(c))\n}\n',
                          encoding='utf8')
         normalized = qi('fmt', '--stdout', str(messy)).stdout
         assert '    let a = 1 ^ 2\n    let b = ~a\n    let c = a ^ ~b\n' in normalized, normalized

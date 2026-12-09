@@ -19,8 +19,8 @@ fun fail_with(mode: i64): !i64 {
 fun forward(mode: i64): !i64 { ret fail_with(mode)? }
 fun choose(mode: i64): str {
     ret match forward(mode) {
-        err(e: LocalError) => itoa(e.code)
-        ok(v) => itoa(v)
+        err(e: LocalError) => str(e.code)
+        ok(v) => str(v)
         err(e: Marker) => match e {
             Marker.Bad => "bad"
             Marker.Worse => "worse"
@@ -31,8 +31,8 @@ fun choose(mode: i64): str {
             lib.FetchError.Missing(path) => path
             lib.FetchError.Forbidden => "forbidden"
         }
-        err(e: u8) => itoa(i64(e))
-        err(e) => e.message()
+        err(e: u8) => str(i64(e))
+        err(e) => str(e)
     }
 }
 fun unknown(): !i64 { err true }

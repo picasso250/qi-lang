@@ -508,7 +508,7 @@ fun lex_with_diags(src: str, file: str, bag: DiagBag): Token[] {
                     pos = pos + 1
                 }
             }
-            let tok = push_token_span(tokens, TokenKind.CHAR, itoa(ch_val), start_line)
+            let tok = push_token_span(tokens, TokenKind.CHAR, str(ch_val), start_line)
             emit_tok(tokens, tok, start_col, pos - line_start)
             consumed = 1
         }

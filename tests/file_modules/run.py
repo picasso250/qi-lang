@@ -39,7 +39,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="qi-file-modules-",ignore_cleanup_errors=True) as td:
         r = Path(td)
         app = r / "app"
-        entry = put(app / "main.qi", 'import "./math"\nfun main(): void { println(itoa(math.answer())) }\n')
+        entry = put(app / "main.qi", 'import "./math"\nfun main(): void { println(str(math.answer())) }\n')
         body = 'pub let base = 40\nfun private(): i64 { ret 2 }\npub fun answer(): i64 { ret base + private() }\n'
         source = put(app / "math.qi", body)
         run("check", entry)
@@ -66,14 +66,14 @@ def main():
         if HOST == "windows":
             paths.append(json.dumps(str(app/"math"))[1:-1])
         for path in paths:
-            put(entry, f'import "{path}" as m\nfun main(): void {{ println(itoa(m.answer())) }}\n')
+            put(entry, f'import "{path}" as m\nfun main(): void {{ println(str(m.answer())) }}\n')
             build_native(entry, r, "42")
         # Import privacy and normalized identity, relative vs absolute aliases.
         put(entry, 'import "math" as m\nimport "./math" as n\nimport "'+(app/"math").as_posix()+'" as p\nfun main(): void { assert(m.answer() == n.answer() && n.answer() == p.answer()) }\n')
         run("check","main.qi",cwd=app)
-        put(entry,'import "math"\nfun main(): void { println(itoa(math.private())) }\n')
+        put(entry,'import "math"\nfun main(): void { println(str(math.private())) }\n')
         run("check",entry,code="E0504")
-        put(entry,'import "math"\nfun main(): void { println(itoa(math.answer())) }\n')
+        put(entry,'import "math"\nfun main(): void { println(str(math.answer())) }\n')
         run("check",app,code="E0505",contains="source file belongs to more than one module")
         # A file cannot import itself, nor a directory containing itself.
         put(source,'import "./math"\npub fun answer(): i64 { ret 1 }\n')
@@ -85,17 +85,17 @@ def main():
         put(source,body)
         # A directory can import another file module; no overlapping sources.
         put(app/"outer"/"main.qi",'import "../math"\npub fun answer(): i64 { ret math.answer() }\n')
-        put(entry,'import "outer"\nfun main(): void { println(itoa(outer.answer())) }\n')
+        put(entry,'import "outer"\nfun main(): void { println(str(outer.answer())) }\n')
         build_native(entry,r,"42")
         # A real .qi filename is used for asm relative resolution.
         put(app/"native.qi",'pub asm "./answer.asm" fun answer(): i64\n')
         put(app/"answer.asm",'answer:\n    mov eax, 42\n    ret\n')
-        put(entry,'import "native"\nfun main(): void { println(itoa(native.answer())) }\n')
+        put(entry,'import "native"\nfun main(): void { println(str(native.answer())) }\n')
         build_native(entry,r,"42")
         print("PASS private exports, normalized aliases, overlap, cycles, nested/ASM imports")
         # File names still obey target and test exclusions.
         put(app/"only_windows.qi",'pub fun answer(): i64 { ret 42 }\n')
-        put(entry,'import "only_windows"\nfun main(): void { println(itoa(only_windows.answer())) }\n')
+        put(entry,'import "only_windows"\nfun main(): void { println(str(only_windows.answer())) }\n')
         run("check","--target","windows",entry)
         run("check","--target","linux",entry,code="E0502",contains="target linux")
         run("doc","--target","linux",app/"only_windows",code="doc:",contains="target linux")
@@ -108,7 +108,7 @@ def main():
         print("PASS target filtering, test exclusions, inline private test")
         # Both platform test suffix orders are discoverable, but never production sources.
         pkg = r / "platform_tests"
-        put(pkg/"main.qi", 'fun main(): void { println(itoa(platform())) }\n')
+        put(pkg/"main.qi", 'fun main(): void { println(str(platform())) }\n')
         put(pkg/"testing.qi", 'fun common(): i64 { ret 1 }\n')
         put(pkg/"README.md", 'not Qi\n')
         put(pkg/"platform_windows.qi", 'fun platform(): i64 { ret 42 }\n')
@@ -134,7 +134,7 @@ def main():
         # std path and std doc use same resolver.
         std = r/"std"
         stdmod=put(std/"encoding"/"sample.qi",body)
-        put(entry,'import "std/encoding/sample"\nfun main(): void { println(itoa(sample.answer())) }\n')
+        put(entry,'import "std/encoding/sample"\nfun main(): void { println(str(sample.answer())) }\n')
         run("check","--std-root",std,entry)
         assert run("doc","--std-root",std,"std/encoding/sample") == doc
         (std/"encoding"/"sample").mkdir()
@@ -157,16 +157,16 @@ def main():
         cache=app/".qi"/"pkg"/(repo+"@"+rev)
         put(cache/"root.qi",'pub fun answer(): i64 { ret 42 }\n')
         put(cache/"sub.qi",body)
-        put(entry,'import "remote/sub"\nfun main(): void { println(itoa(sub.answer())) }\n')
+        put(entry,'import "remote/sub"\nfun main(): void { println(str(sub.answer())) }\n')
         build_native(entry,r,"42")
         (cache/"sub").mkdir()
         run("check",entry,code="E0505",contains="ambiguous module")
         (cache/"sub").rmdir()
         put(app/"remote"/"sub.qi",body)
         run("check",entry,code="E0505",contains="local module")
-        put(entry,'import "./remote/sub"\nfun main(): void { println(itoa(sub.answer())) }\n')
+        put(entry,'import "./remote/sub"\nfun main(): void { println(str(sub.answer())) }\n')
         build_native(entry,r,"42")
-        put(entry,'import "remote"\nfun main(): void { println(itoa(remote.answer())) }\n')
+        put(entry,'import "remote"\nfun main(): void { println(str(remote.answer())) }\n')
         # A bare dependency root is a directory containing every immediate .qi.
         (cache/"sub.qi").unlink()
         (app/"remote"/"sub.qi").unlink()

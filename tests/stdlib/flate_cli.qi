@@ -5,7 +5,7 @@ import "std/os"
 
 fun error_text(e: error): str {
     let kind = e.as (flate.Error) ?? panic("unexpected error type")
-    ret kind.message()
+    ret str(kind)
 }
 
 fun run_case(args: list[str], text: str): void {
@@ -18,7 +18,7 @@ fun run_case(args: list[str], text: str): void {
     if args[1] == "decode" {
         match flate.decompress(data[..], limit) {
             ok(out) => {
-                println(itoa(data.len))
+                println(str(data.len))
                 println(base64.encode(view(out)))
             }
             err(e) => println("ERR:" + error_text(e))
@@ -27,7 +27,7 @@ fun run_case(args: list[str], text: str): void {
     }
     match flate.decompress_prefix(data[..], limit) {
         ok(result) => {
-            println(itoa(result.consumed))
+            println(str(result.consumed))
             println(base64.encode(view(result.data)))
         }
         err(e) => println("ERR:" + error_text(e))

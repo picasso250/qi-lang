@@ -9,12 +9,12 @@ pub enum Error {
     Os(i64)
 }
 
-pub fun (e: Error) message(): str {
+pub fun (e: Error) str(): str {
     ret match e {
         Error.InvalidFd => "invalid socket"
         Error.InvalidTimeout => "timeout must be 0..60000 milliseconds"
         Error.TooManyWatches => "at most 256 watched sockets"
-        Error.Os(code) => "socket readiness OS error " + itoa(code)
+        Error.Os(code) => "socket readiness OS error " + str(code)
     }
 }
 

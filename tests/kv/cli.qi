@@ -17,7 +17,7 @@ fun execute(args: list[str]): !void {
                 let pos = 0
                 for b in v {
                     if pos > 0 { print(",") }
-                    print(itoa(i64(b)))
+                    print(str(i64(b)))
                     pos += 1
                 }
                 println("")
@@ -38,7 +38,7 @@ fun main(): void {
     match execute(os.args()) {
         ok(_) => {}
         err(e) => {
-            println("ERROR: " + e.message())
+            println("ERROR: " + str(e))
             exit(2)
         }
     }

@@ -4,13 +4,13 @@ import "std/os"
 import "std/time"
 
 fun bench(): !void {
-    let file = "build/kv-benchmark-" + itoa(os.pid())
+    let file = "build/kv-benchmark-" + str(os.pid())
     let db = kv.open(file)?
     let payload = list_fill(1024, u8(65))
     let start = time.now_ms()?
     for i in 0..10000 {
         payload[0] = u8(i)
-        kv.put(db, itoa(i % 1000), view(payload))?
+        kv.put(db, str(i % 1000), view(payload))?
     }
     let wrote = time.now_ms()?
     let before = fs.stat(file)?
@@ -18,19 +18,19 @@ fun bench(): !void {
     let db2 = kv.open(file)?
     let reopened = time.now_ms()?
     for i in 0..1000 {
-        let got = kv.get(db2, itoa(i))? ?? panic("missing key")
+        let got = kv.get(db2, str(i))? ?? panic("missing key")
         assert(got.len == 1024 && got[0] == u8(9000 + i))
     }
     let read = time.now_ms()?
     kv.compact(db2)?
     let compacted = time.now_ms()?
     let after = fs.stat(file)?
-    println("put_10000_ms=" + itoa(wrote - start))
-    println("open_10000_ms=" + itoa(reopened - wrote))
-    println("get_1000_ms=" + itoa(read - reopened))
-    println("compact_1000_ms=" + itoa(compacted - read))
-    println("before=" + itoa(before.size))
-    println("after=" + itoa(after.size))
+    println("put_10000_ms=" + str(wrote - start))
+    println("open_10000_ms=" + str(reopened - wrote))
+    println("get_1000_ms=" + str(read - reopened))
+    println("compact_1000_ms=" + str(compacted - read))
+    println("before=" + str(before.size))
+    println("after=" + str(after.size))
     kv.close(db2)?
     fs.remove(file)?
     ret

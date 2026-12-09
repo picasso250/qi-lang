@@ -56,12 +56,12 @@ fun main(): void {
     store_u64(wc, 48, 6)  # COLOR_WINDOW + 1
     store_u64(wc, 64, ptr(class_name.data))
     if RegisterClassA(wc.data) == 0 {
-        eprintln("RegisterClassA failed: " + itoa(GetLastError()))
+        eprintln("RegisterClassA failed: " + str(GetLastError()))
         exit(1)
     }
     let hwnd = CreateWindowExA(0, class_name.data, title.data, 0x00CF0000, 360, 200, 630, 390, 0, 0, instance, 0)
     if hwnd == 0 {
-        eprintln("CreateWindowExA failed: " + itoa(GetLastError()))
+        eprintln("CreateWindowExA failed: " + str(GetLastError()))
         exit(2)
     }
     ShowWindow(hwnd, 5)

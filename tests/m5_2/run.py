@@ -20,13 +20,13 @@ FEATURES = Path(__file__).with_name("features.qi")
 
 STR_OOB = """fun main(): void {
     let s = "abc"
-    print(itoa(s[3]))
+    print(str(s[3]))
 }
 """
 
 STR_OOB_NEG = """fun main(): void {
     let s = "abc"
-    print(itoa(s[0 - 1]))
+    print(str(s[0 - 1]))
 }
 """
 
@@ -36,7 +36,7 @@ PANIC_IF = """fun pick(ok_flag: bool): i64 {
 }
 
 fun main(): void {
-    print(itoa(pick(false)))
+    print(str(pick(false)))
 }
 """
 
@@ -48,7 +48,7 @@ PANIC_MATCH = """fun unwrap(r: option[i64]): i64 {
 }
 
 fun main(): void {
-    print(itoa(unwrap(none)))
+    print(str(unwrap(none)))
 }
 """
 
@@ -60,7 +60,7 @@ PANIC_RETURN = """fun require_value(ok_flag: bool): i64 {
 }
 
 fun main(): void {
-    print(itoa(require_value(false)))
+    print(str(require_value(false)))
 }
 """
 
@@ -70,7 +70,7 @@ PANIC_DIVERGING = """fun never(): i64 {
 
 fun main(): void {
     let junk = list_fill(64, 1)
-    print(itoa(never() + junk.len))
+    print(str(never() + junk.len))
 }
 """
 
@@ -144,7 +144,7 @@ fun in_named(): i64 {
 }
 
 fun main(): void {
-    print(itoa(in_word_cond() + in_named()))
+    print(str(in_word_cond() + in_named()))
     print("\\n")
 }
 """

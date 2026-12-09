@@ -12,7 +12,7 @@ pub enum ResolveError {
     Os(i64)
 }
 
-pub fun (e: ResolveError) message(): str {
+pub fun (e: ResolveError) str(): str {
     ret match e {
         ResolveError.InvalidName => "invalid ASCII host name"
         ResolveError.NotFound => "no IPv4 address found"
@@ -20,8 +20,8 @@ pub fun (e: ResolveError) message(): str {
         ResolveError.Timeout => "DNS query timed out"
         ResolveError.BadResponse => "invalid DNS response"
         ResolveError.Truncated => "truncated DNS response"
-        ResolveError.Server(code) => "DNS resolver error " + itoa(code)
-        ResolveError.Os(code) => "name resolution OS error " + itoa(code)
+        ResolveError.Server(code) => "DNS resolver error " + str(code)
+        ResolveError.Os(code) => "name resolution OS error " + str(code)
     }
 }
 
@@ -41,7 +41,7 @@ fun dns_normalize(name: str): !str {
 }
 
 fun ipv4_text(a: i64): str {
-    ret itoa((a >> 24) & 255) + "." + itoa((a >> 16) & 255) + "." + itoa((a >> 8) & 255) + "." + itoa(a & 255)
+    ret str((a >> 24) & 255) + "." + str((a >> 16) & 255) + "." + str((a >> 8) & 255) + "." + str(a & 255)
 }
 
 fun append_ip(out: list[str], ip: str): void {

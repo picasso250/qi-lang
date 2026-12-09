@@ -19,7 +19,7 @@ pub enum Error {
     DataChecksum
     SizeMismatch
 }
-pub fun (e: Error) message(): str {
+pub fun (e: Error) str(): str {
     ret match e {
         Error.InvalidLimit => "negative ZIP limit"
         Error.LimitExceeded => "ZIP entry or output limit exceeded"

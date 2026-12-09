@@ -26,7 +26,7 @@ fun main(): void {
     # Separate function with only one possible error type.
     match app.save(path) {
         ok(n) => assert(n == 1)
-        err(e) => panic("unexpected fs error: " + e.message())
+        err(e) => panic("unexpected fs error: " + str(e))
     }
     filesystem.remove(path) ?? panic("remove failed")
     println("QI_M9_2_CROSS_OK")

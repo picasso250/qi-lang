@@ -7,6 +7,6 @@ type Point {
 
 fun main(): void {
     let point = Point { x: 40, y: 2 }
-    print(itoa(point.x + point.y))
+    print(str(point.x + point.y))
     print("\n")
 }

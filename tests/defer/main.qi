@@ -14,7 +14,7 @@ fun scoped(): !i64 {
     ret fail()?
 }
 fun float_cleanup(): f64 {
-    defer { itoa(42) }
+    defer { str(42) }
     ret 1.25
 }
 fun main(): void {

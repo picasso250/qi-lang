@@ -79,7 +79,7 @@ fun service(): !i64 { err Original.A }
 fun main(): void {
     match service() {
         ok(_) => panic("unexpected success")
-        err(e) => println(e.message())
+        err(e) => println(str(e))
     }
 }
 '''
@@ -100,7 +100,7 @@ pub fun sample(): !i64 { err Secret.Hidden(42) }
 fun main(): void {
     match lib.sample() {
         ok(_) => panic("bad")
-        err(e) => assert(e.message() == "lib.Secret.Hidden")
+        err(e) => assert(str(e) == "lib.Secret.Hidden")
     }
     println("PRIVATE_OK")
 }
@@ -123,12 +123,12 @@ fun main(): void {
         negative(work, '''enum MyError { Oops }
 fun f(): !i64 { err MyError.Oops }
 fun main(): void {
-    match f() { ok(n) => println(itoa(n)) }
+    match f() { ok(n) => println(str(n)) }
 }
 ''', 'E0401')
         negative(work, '''fun main(): void {
     let a: !i64 = 0
-    match a { ok(v) => println(itoa(v)), err(_) => {} }
+    match a { ok(v) => println(str(v)), err(_) => {} }
 }
 ''', 'E0122')
         negative(work, '''enum E { A }

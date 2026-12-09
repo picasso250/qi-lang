@@ -14,9 +14,9 @@ import "std/fs"
 fun emit(rows: list[list[str]]): str {
     let buf: list[u8] = []
     for row in rows {
-        extend(buf, "R" + itoa(row.len) + "\n")
+        extend(buf, "R" + str(row.len) + "\n")
         for field in row {
-            extend(buf, "L" + itoa(field.len) + "\n")
+            extend(buf, "L" + str(field.len) + "\n")
             extend(buf, field)
             push(buf, u8(10))
         }
@@ -37,8 +37,8 @@ fun parse_mode(text: str): str {
     match csv.parse(text) {
         ok(rows) => ret emit(rows)
         err(e) => match e.as (csv.Error) {
-            some(x) => ret "ERR " + kind_name(x) + " " + itoa(x.line) + " " + itoa(x.column) + " " + x.message() + "\n"
-            none => ret "ERR Other 0 0 " + e.message() + "\n"
+            some(x) => ret "ERR " + kind_name(x) + " " + str(x.line) + " " + str(x.column) + " " + str(x) + "\n"
+            none => ret "ERR Other 0 0 " + str(e) + "\n"
         }
     }
 }
@@ -55,7 +55,7 @@ fun read_rows(text: str): list[list[str]] {
         let header = text[pos..pos + header_len]
         pos = pos + header_len + 1
         if tag != 'R' {
-            panic("bad machine format tag: " + itoa(i64(tag)))
+            panic("bad machine format tag: " + str(i64(tag)))
         }
         let count = parse_i64(header[1..]) ?? panic("bad row count: " + header)
         let row: list[str] = []
@@ -79,8 +79,8 @@ fun rt_mode(text: str): str {
     let rows = read_rows(text)
     let encoded = csv.stringify(rows)
     match csv.parse(encoded) {
-        ok(back) => ret "T" + itoa(encoded.len) + "\n" + encoded + "\n" + emit(back)
-        err(e) => ret "ERR 0 0 " + e.message() + "\n"
+        ok(back) => ret "T" + str(encoded.len) + "\n" + encoded + "\n" + emit(back)
+        err(e) => ret "ERR 0 0 " + str(e) + "\n"
     }
 }
 
@@ -120,7 +120,7 @@ fun main(): void {
             print(run_case(cli_args, str(view(data))))
         }
         err(e) => {
-            eprintln(e.message())
+            eprintln(str(e))
             exit(1)
         }
     }

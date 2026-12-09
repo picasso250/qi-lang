@@ -87,7 +87,7 @@ fun main(): void {
             assert (p.returncode,p.stdout)==(0,b"DLL_OK\n"),p
         # An unsafe assembly label that collides with an external must fail,
         # regardless of which directive the assembler encounters first.
-        bad=put(root/"bad.qi",'asm "./bad.asm" fun probe(): i64\nfun main(): void { println(itoa(probe())) }\n')
+        bad=put(root/"bad.qi",'asm "./bad.asm" fun probe(): i64\nfun main(): void { println(str(probe())) }\n')
         for asm in ("extern clash\nclash:\n    ret\n", "clash:\n    ret\nextern clash\n"):
             put(root/"bad.asm",asm+"probe:\n    ret\n")
             run("check",bad,error="symbol is both external and defined: clash")

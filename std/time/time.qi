@@ -8,11 +8,11 @@ pub enum Error {
     Os(i64)
 }
 
-pub fun (e: Error) message(): str {
+pub fun (e: Error) str(): str {
     ret match e {
         Error.InvalidTimestamp => "invalid RFC3339 timestamp"
         Error.OutOfRange => "timestamp outside supported Gregorian years 0001..9999"
-        Error.Os(code) => "OS clock error " + itoa(code)
+        Error.Os(code) => "OS clock error " + str(code)
     }
 }
 
@@ -100,7 +100,7 @@ pub fun parse_rfc3339(text: str): !i64 {
 }
 
 fun padded(value: i64, width: i64): str {
-    let out = itoa(value)
+    let out = str(value)
     for out.len < width { out = "0" + out }
     ret out
 }

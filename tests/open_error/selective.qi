@@ -80,7 +80,7 @@ fun main(): void {
         ok(_) => panic("denied should propagate")
         err(e) => match e.as(ReadError) {
             some(raw) => match raw {
-                ReadError.PermissionDenied => assert(e.message() == "ReadError.PermissionDenied")
+                ReadError.PermissionDenied => assert(str(e) == "ReadError.PermissionDenied")
                 ReadError.NotFound(_) => panic("wrong")
                 ReadError.CorruptData => panic("wrong")
             }

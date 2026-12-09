@@ -139,7 +139,7 @@ test "filter target alpha" {
 
 fun main(): void {
     let xs = make_nums()
-    print(itoa(sum_nums(xs)) + "\\n")
+    print(str(sum_nums(xs)) + "\\n")
 }
 """
 
@@ -147,7 +147,7 @@ OOB_SRC = """fun main(): void {
     let xs: list[i64] = []
     push(xs, 10)
     let bad = xs[1]
-    print(itoa(bad) + "\\n")
+    print(str(bad) + "\\n")
 }
 """
 

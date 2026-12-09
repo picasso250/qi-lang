@@ -92,11 +92,11 @@ def main() -> None:
 
         error_case(compiler, work, 'pairs-on-list.qi', '''fun f(): void {
     let xs = [1, 2, 3]
-    for k, v in xs { print(itoa(k)) }
+    for k, v in xs { print(str(k)) }
 }
 ''', 'E0310', 'requires map[K, V]')
         error_case(compiler, work, 'pairs-on-int.qi', '''fun f(): void {
-    for k, v in 3 { print(itoa(k)) }
+    for k, v in 3 { print(str(k)) }
 }
 ''', 'E0310', 'requires map[K, V]')
         error_case(compiler, work, 'duplicate-pairs.qi', '''fun f(): void {
@@ -115,7 +115,7 @@ def main() -> None:
         ugly.write_text('''fun f():void {
 let m:map[str,i64]={"one":1}
 for  k,v  in m {
-println(k+itoa(v))
+println(k+str(v))
 }
 }
 ''', encoding='utf8')

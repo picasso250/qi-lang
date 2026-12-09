@@ -123,7 +123,7 @@ fun diag_detail(d: Diagnostic, expected: str, found: str, hint: str): Diagnostic
         }
     } else if unsigned_width(expected) > 0 && sema_is_int(found) == 1 && sema_types_compat(expected, found) == 0 {
         if hint.len > 0 { d.hint = hint + "; " }
-        d.hint = d.hint + "check 0.." + itoa(unsigned_max(expected)) + " if needed; use " + expected + "(x) for explicit truncation"
+        d.hint = d.hint + "check 0.." + str(unsigned_max(expected)) + " if needed; use " + expected + "(x) for explicit truncation"
     }
     ret d
 }
@@ -253,7 +253,7 @@ fun diag_json_field_int(buf: u8[], key: str, val: i64, comma: i64): i64 {
     extend(buf, "    ")
     diag_json_str(buf, key)
     extend(buf, ": ")
-    extend(buf, itoa(val))
+    extend(buf, str(val))
     if comma == 1 {
         extend(buf, ",\n")
     } else {
@@ -363,16 +363,16 @@ fun diag_format_text(bag: DiagBag): str {
             extend(buf, d.file)
             extend(buf, ":")
         }
-        extend(buf, itoa(d.line))
+        extend(buf, str(d.line))
         extend(buf, ":")
-        extend(buf, itoa(d.col))
+        extend(buf, str(d.col))
         extend(buf, ": ")
         extend(buf, d.message)
         extend(buf, "\n")
         let src_line = diag_get_line(bag, d.file, d.line)
         if src_line.len > 0 {
             extend(buf, "  ")
-            extend(buf, itoa(d.line))
+            extend(buf, str(d.line))
             extend(buf, " | ")
             extend(buf, src_line)
             extend(buf, "\n")
@@ -404,7 +404,7 @@ fun diag_format_text(bag: DiagBag): str {
     }
     if bag.items.len > max_show {
         extend(buf, "... and ")
-        extend(buf, itoa(bag.items.len - max_show))
+        extend(buf, str(bag.items.len - max_show))
         extend(buf, " more error(s)\n")
     }
     ret __str_new(buf.data, buf.len)

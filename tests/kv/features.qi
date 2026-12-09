@@ -105,9 +105,9 @@ fun run(file: str): !void {
 fun main(): void {
     let dir = "build"
     if !fs.is_dir(dir) { dir = "/" }
-    match run(dir + "/qi-kv-测试-" + itoa(os.pid())) {
+    match run(dir + "/qi-kv-测试-" + str(os.pid())) {
         ok(_) => {}
-        err(e) => panic(e.message())
+        err(e) => panic(str(e))
     }
     println("QI_KV_OK")
 }

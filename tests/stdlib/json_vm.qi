@@ -11,8 +11,8 @@ fun parse_ok(text: str): json.Value {
     match json.parse(text) {
         ok(v) => ret v
         err(e) => match e.as (json.Error) {
-            some(x) => panic("parse failed: " + x.message())
-            none => panic("parse failed: " + e.message())
+            some(x) => panic("parse failed: " + str(x))
+            none => panic("parse failed: " + str(e))
         }
     }
 }
@@ -20,7 +20,7 @@ fun parse_ok(text: str): json.Value {
 fun print_ok(v: json.Value): str {
     match json.stringify(v) {
         ok(text) => ret text
-        err(e) => panic("print failed: " + e.message())
+        err(e) => panic("print failed: " + str(e))
     }
 }
 
@@ -34,7 +34,7 @@ fun member(v: json.Value, name: str): json.Value {
 fun element(v: json.Value, index: i64): json.Value {
     match v.at(index) {
         some(x) => ret x
-        none => panic("missing element " + itoa(index))
+        none => panic("missing element " + str(index))
     }
 }
 
@@ -70,16 +70,16 @@ fun main(): void {
 
     # Errors keep their variant and position on this kernel too.
     let e = error_of("[1, 02]")
-    assert(e.line() == 1 && e.column() == 5, "number position: " + e.message())
-    assert(e.message() == "invalid number at line 1, column 5", e.message())
+    assert(e.line() == 1 && e.column() == 5, "number position: " + str(e))
+    assert(str(e) == "invalid number at line 1, column 5", str(e))
     let quote = error_of("\"a\\q\"")
     assert(quote.column() == 4, "escape position")
     let surrogate = error_of("\"\\uD800\"")
-    assert(surrogate.message() == "unpaired surrogate escape at line 1, column 2", surrogate.message())
+    assert(str(surrogate) == "unpaired surrogate escape at line 1, column 2", str(surrogate))
     let utf8 = error_of("\"" + bytes1(0xff) + "\"")
-    assert(utf8.message() == "invalid UTF-8 at line 1, column 2", utf8.message())
+    assert(str(utf8) == "invalid UTF-8 at line 1, column 2", str(utf8))
     let control = error_of("\"a" + bytes1(9) + "b\"")
-    assert(control.message() == "unescaped control character at line 1, column 3", control.message())
+    assert(str(control) == "unescaped control character at line 1, column 3", str(control))
 
     # The depth cap is enforced before recursion.
     let deep = ""
@@ -87,14 +87,14 @@ fun main(): void {
         deep += "["
     }
     let limit = error_of(deep)
-    assert(limit.offset() == 512, "depth offset: " + itoa(limit.offset()))
-    assert(limit.message().contains("nesting deeper than 512 levels"), limit.message())
+    assert(limit.offset() == 512, "depth offset: " + str(limit.offset()))
+    assert(str(limit).contains("nesting deeper than 512 levels"), str(limit))
 
     # Printing validates what it is given, including hand-built values.
     match json.stringify(json.Value.Number("01")) {
         ok(_) => panic("invalid number text printed")
         err(e) => match e.as (json.Error) {
-            some(x) => assert(x.message() == "invalid JSON number text \"01\"", x.message())
+            some(x) => assert(str(x) == "invalid JSON number text \"01\"", str(x))
             none => panic("erased")
         }
     }
@@ -109,7 +109,7 @@ fun main(): void {
     # Pretty output is still valid JSON.
     let pretty = match json.stringify_indented(doc, 2) {
         ok(text) => text
-        err(e) => panic("pretty failed: " + e.message())
+        err(e) => panic("pretty failed: " + str(e))
     }
     assert(json.equal(parse_ok(pretty), doc), "pretty reparses")
     assert(pretty.contains("\n  \"a\": "), pretty)

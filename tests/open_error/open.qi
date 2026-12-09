@@ -28,7 +28,7 @@ fun main(): void {
     match deep("bad") {
         ok(value) => panic("should fail")
         err(e) => {
-            assert(e.message() == "ReadError.Missing")
+            assert(str(e) == "ReadError.Missing")
             assert(e.is(ReadError))
             assert(!e.is(str))
             match e.as(ReadError) {

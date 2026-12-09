@@ -160,8 +160,8 @@ fun start_shell(id: json.Value, state: State, args: json.Value): http.Response {
     if shell != "pwsh" { ret tool_failure(id, "this experiment supports only pwsh") }
 
     state.seq += 1
-    let job_id = "qi-" + itoa(state.seq)
-    let prefix = state.dir + "\\job-" + itoa(state.seq)
+    let job_id = "qi-" + str(state.seq)
+    let prefix = state.dir + "\\job-" + str(state.seq)
     let source = prefix + "-command.ps1"
     let wrapper = prefix + "-run.ps1"
     let out_path = prefix + "-stdout.txt"
@@ -427,11 +427,11 @@ fun main(): void {
     let state = State { jobs: [], seq: 0, token: args[3], dir: args[4], shell_exe: args[5] }
     let listener = net.listen("127.0.0.1", port) ?? panic("listen failed")
     let bound = listener.local_port() ?? panic("local_port failed")
-    println("QI_MCP_SHELL_LISTEN " + itoa(bound))
+    println("QI_MCP_SHELL_LISTEN " + str(bound))
     let handler = fun(request: http.Request): http.Response { ret route(request, state) }
     let tick = fun(): void { refresh(state) }
     let stats = http.serve_cooperative_with_tick(listener, count, handler, tick) ?? panic("cooperative HTTP failed")
     finish_jobs(state)
     listener.close() ?? panic("listener close failed")
-    println("QI_MCP_SHELL_DONE served=" + itoa(stats.served) + " peak=" + itoa(stats.peak))
+    println("QI_MCP_SHELL_DONE served=" + str(stats.served) + " peak=" + str(stats.peak))
 }

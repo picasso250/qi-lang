@@ -11,7 +11,7 @@ pub enum Error {
     LimitExceeded
     TrailingData
 }
-pub fun (e: Error) message(): str {
+pub fun (e: Error) str(): str {
     ret match e {
         Error.InvalidLimit => "negative DEFLATE output limit"
         Error.Truncated => "truncated DEFLATE input"

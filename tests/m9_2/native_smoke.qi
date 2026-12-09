@@ -28,7 +28,7 @@ fun main(): void {
     }
     match combined(path, false) {
         ok(n) => assert(n == 14)
-        err(e) => panic("unexpected error: " + e.message())
+        err(e) => panic("unexpected error: " + str(e))
     }
     match fail_local() {
         ok(_) => panic("should fail")

@@ -5,10 +5,10 @@ pub enum Error {
     InvalidUtf16(i64)
 }
 
-pub fun (e: Error) message(): str {
+pub fun (e: Error) str(): str {
     ret match e {
-        Error.InvalidUtf8(at) => "invalid UTF-8 at byte " + itoa(at)
-        Error.InvalidUtf16(at) => "invalid UTF-16 at byte " + itoa(at)
+        Error.InvalidUtf8(at) => "invalid UTF-8 at byte " + str(at)
+        Error.InvalidUtf16(at) => "invalid UTF-16 at byte " + str(at)
     }
 }
 

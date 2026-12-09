@@ -35,11 +35,11 @@ fun main(): void {
     let child_path = args[1]
     let listener = net.listen("127.0.0.1", 0) ?? panic("listen failed")
     let port = listener.local_port() ?? panic("local_port failed")
-    println("QI_BLOCKING_LISTEN " + itoa(port))
+    println("QI_BLOCKING_LISTEN " + str(port))
     let handler = fun(request: http.Request): http.Response {
         ret route(request, child_path)
     }
     let stats = http.serve_cooperative(listener, 3, handler) ?? panic("serve failed")
     listener.close() ?? panic("listener close failed")
-    println("QI_BLOCKING_DONE served=" + itoa(stats.served) + " peak=" + itoa(stats.peak))
+    println("QI_BLOCKING_DONE served=" + str(stats.served) + " peak=" + str(stats.peak))
 }

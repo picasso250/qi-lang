@@ -9,10 +9,10 @@ pub enum Error {
     ProcessTimeout
 }
 
-pub fun (e: Error) message(): str {
+pub fun (e: Error) str(): str {
     ret match e {
         Error.InvalidArgument => "invalid OS argument"
-        Error.Os(code) => "OS error " + itoa(code)
+        Error.Os(code) => "OS error " + str(code)
         Error.OutputTooLarge => "subprocess stdout exceeds max_bytes"
         Error.ProcessTimeout => "subprocess exceeded timeout_ms"
     }

@@ -57,7 +57,7 @@ fun main(): void { println(os.platform()) }
         custom = work/'installed-std'
         write(custom/'custompkg/hello.qi', 'pub fun number(): i64 { ret 73 }\n')
         custom_main = write(work/'custom_main.qi', '''import "std/custompkg"
-fun main(): void { println(itoa(custompkg.number())) }
+fun main(): void { println(str(custompkg.number())) }
 ''')
         qi('check', str(custom_main), cwd=work, success=False)
         qi('check', '--std-root', str(custom), str(custom_main), cwd=work)
@@ -150,7 +150,7 @@ test "target selection" { assert(platform_value() == os.platform()) }
         only_pkg = work/'only'
         write(only_pkg/'feature_windows.qi', 'pub fun feature(): i64 { ret 1 }\n')
         only_main = write(work/'only_main.qi', '''import "only"
-fun main(): void { println(itoa(only.feature())) }
+fun main(): void { println(str(only.feature())) }
 ''')
         qi('check', '--target', 'windows', str(only_main))
         missing = qi('check', '--target', 'linux', str(only_main), success=False)
@@ -182,7 +182,7 @@ fun main(): void {}
         legacy = write(work/'legacy/foo.qi', 'pub fun number(): i64 { ret 42 }\n')
         assert legacy.is_file()
         legacy_main = write(work/'legacy_main.qi', '''import "legacy"
-fun main(): void { println(itoa(legacy.number())) }
+fun main(): void { println(str(legacy.number())) }
 ''')
         legacy_binary = work/('legacy.exe' if HOST == 'windows' else 'legacy_elf')
         qi('build', '-o', str(legacy_binary), str(legacy_main))

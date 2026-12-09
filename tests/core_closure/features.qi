@@ -6,7 +6,7 @@ enum Issue {
     Detail(Item)
     Empty
 }
-fun (e: Issue) message(): str {
+fun (e: Issue) str(): str {
     ret match e {
         Issue.Detail(x) => "detail: " + x.name
         Issue.Empty => "empty"
@@ -14,7 +14,7 @@ fun (e: Issue) message(): str {
 }
 enum Default { Plain }
 enum Wrong { Plain }
-fun (e: Wrong) message(n: i64): str { ret itoa(n) }
+fun (e: Wrong) str(n: i64): str { ret str(n) }
 fun fail(item: Item): !void { err Issue.Detail(item) }
 fun pass(item: Item): !void { ret fail(item) }
 fun saved_error(item: Item): error {
@@ -71,7 +71,7 @@ fun main(): void {
     assert(pop(flags) == none)
     let floats = [1.25, 2.5]
     assert((pop(floats) ?? panic("float")) == 2.5)
-    let items = [Item { name: "saved" + itoa(7) }, Item { name: "last" }]
+    let items = [Item { name: "saved" + str(7) }, Item { name: "last" }]
     let item = pop(items) ?? panic("pop")
     let saved = saved_error(item)
     truncate(items, 0)
@@ -81,28 +81,28 @@ fun main(): void {
     }
     assert(item.name == "last")
     assert(saved.is(Issue))
-    assert(saved.message() == "detail: last")
+    assert(str(saved) == "detail: last")
     item.name = "updated"
-    assert(saved.message() == "detail: updated")
+    assert(str(saved) == "detail: updated")
     match default_error() {
         ok(_) => panic("default")
-        err(e) => assert(e.message() == "Default.Plain")
+        err(e) => assert(str(e) == "Default.Plain")
     }
     match wrong_error() {
         ok(_) => panic("wrong")
-        err(e) => assert(e.message() == "Wrong.Plain")
+        err(e) => assert(str(e) == "Wrong.Plain")
     }
     match string_error() {
         ok(_) => panic("string")
-        err(e) => assert(e.message() == "raw message")
+        err(e) => assert(str(e) == "raw message")
     }
     match zip.unpack(view([]), 0, 0) {
         ok(_) => panic("zip")
-        err(e) => assert(e.message() == "invalid ZIP structure")
+        err(e) => assert(str(e) == "invalid ZIP structure")
     }
     match fs.read_all("nonexistent-qi-core-closure-fixture.txt") {
         ok(_) => panic("fs")
-        err(e) => assert(e.message() == "file or directory not found")
+        err(e) => assert(str(e) == "file or directory not found")
     }
     println("QI_CORE_CLOSURE_OK")
 }

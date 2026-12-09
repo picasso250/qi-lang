@@ -24,7 +24,7 @@ fun make_garbage(blocks: i64): i64 {
 }
 
 fun main(): void {
-    let kept = "gc-smoke-" + itoa(7)
+    let kept = "gc-smoke-" + str(7)
     let prev = gc.set_auto(false)
     assert(prev && !gc.stats().auto_enabled)
     let before = gc.stats()

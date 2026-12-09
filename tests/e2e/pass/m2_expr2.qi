@@ -7,17 +7,17 @@
 # STDOUT: 5
 extern "kernel32.dll" fun ExitProcess(code: i64): void
 fun main(): void {
-    print(itoa(10 / 3))
+    print(str(10 / 3))
     print("\n")
-    print(itoa(10 % 3))
+    print(str(10 % 3))
     print("\n")
-    print(itoa(10 + 20 * 3))
+    print(str(10 + 20 * 3))
     print("\n")
-    print(itoa((1 + 2) * 3))
+    print(str((1 + 2) * 3))
     print("\n")
-    print(itoa(0 - 5))
+    print(str(0 - 5))
     print("\n")
-    print(itoa(10 - 3 - 2))
+    print(str(10 - 3 - 2))
     print("\n")
     ExitProcess(0)
 }

@@ -24,11 +24,11 @@ fun main(): void {
             some(code) => {
                 child.close() ?? panic("close failed")
                 if timed_out {
-                    println("QI_JOB_RESULT timeout=1 exit=" + itoa(code))
+                    println("QI_JOB_RESULT timeout=1 exit=" + str(code))
                     exit(124)
                 }
                 let elapsed = (time.now_ms() ?? started) - started
-                println("QI_JOB_RESULT timeout=0 exit=" + itoa(code) + " elapsed_ms=" + itoa(elapsed))
+                println("QI_JOB_RESULT timeout=0 exit=" + str(code) + " elapsed_ms=" + str(elapsed))
                 exit(code)
             }
             none => {}

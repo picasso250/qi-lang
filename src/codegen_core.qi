@@ -139,7 +139,7 @@ fun out_s(e: EmitterState, s: str): i64 {
     ret 0
 }
 fun out_i(e: EmitterState, n: i64): i64 {
-    ret out_s(e, itoa(n))
+    ret out_s(e, str(n))
 }
 fun out_nl(e: EmitterState): i64 {
     ret out_s(e, "\n")
@@ -167,7 +167,7 @@ fun emit_label(e: EmitterState, name: str): i64 {
 }
 fun emit_label_id(e: EmitterState, prefix: str, id: i64): i64 {
     if e.structured == 1 && e.asm_line.len == 0 {
-        ret asm_program_line(e.asm_program, prefix + itoa(id) + ":")
+        ret asm_program_line(e.asm_program, prefix + str(id) + ":")
     }
     out_s(e, prefix)
     out_i(e, id)
@@ -209,7 +209,7 @@ fun emit_lea_ref_id(e: EmitterState, dst: str, prefix: str, id: i64): i64 {
     if e.structured == 1 && e.asm_line.len == 0 {
         let source = asm_operand_empty()
         source.kind = 3
-        source.symbol = asm_qualify(e.asm_program.parse_state, prefix + itoa(id))
+        source.symbol = asm_qualify(e.asm_program.parse_state, prefix + str(id))
         let dest = asm_program_operand(e.asm_program, dst)
         ret asm_program_instruction(e.asm_program, "lea", dest, source)
     }
@@ -243,7 +243,7 @@ fun emit_jmp(e: EmitterState, label: str): i64 {
 }
 fun emit_jmp_id(e: EmitterState, op: str, prefix: str, id: i64): i64 {
     if e.structured == 1 && e.asm_line.len == 0 {
-        let dest = asm_program_symbol(e.asm_program, prefix + itoa(id))
+        let dest = asm_program_symbol(e.asm_program, prefix + str(id))
         ret asm_program_instruction(e.asm_program, op, dest, asm_operand_empty())
     }
     out_s(e, "    ")
@@ -553,13 +553,13 @@ fun get_eq_helper_name(e: EmitterState, typ_str: str): str {
     let i = 0
     for i < e.eq_types.len {
         if e.eq_types.data[i] == typ_str {
-            ret "_qi_eq_" + itoa(i)
+            ret "_qi_eq_" + str(i)
         }
         i = i + 1
     }
     let id = e.eq_types.len
     push(e.eq_types, typ_str)
-    ret "_qi_eq_" + itoa(id)
+    ret "_qi_eq_" + str(id)
 }
 fun get_map_eq_fn_name(e: EmitterState, typ_str: str): str {
     if sema_is_int(typ_str) == 1 || typ_str == "bool" || type_is_scalar_enum(e, typ_str) {
@@ -580,13 +580,13 @@ fun get_hash_fn_name(e: EmitterState, typ_str: str): str {
     let i = 0
     for i < e.hash_types.len {
         if e.hash_types.data[i] == typ_str {
-            ret "_qi_hash_" + itoa(i)
+            ret "_qi_hash_" + str(i)
         }
         i = i + 1
     }
     let id = e.hash_types.len
     push(e.hash_types, typ_str)
-    ret "_qi_hash_" + itoa(id)
+    ret "_qi_hash_" + str(id)
 }
 fun codegen_error(message: str): i64 {
     print("codegen: ")
@@ -612,7 +612,7 @@ fun runtime_error_at(message: str, file: str, line: i64, col: i64): str {
     if file.len > 0 {
         origin = file + ":"
     }
-    ret message + " at " + origin + itoa(line) + ":" + itoa(col) + "\n"
+    ret message + " at " + origin + str(line) + ":" + str(col) + "\n"
 }
 fun runtime_error_expr(message: str, expr: AstExpr): str {
     ret runtime_error_at(message, expr.file, expr.line, expr.col)
@@ -622,14 +622,14 @@ fun assert_prefix(expr: AstExpr): str {
     if expr.file.len > 0 {
         loc = expr.file + ":"
     }
-    ret "ASSERTION FAILED (" + loc + itoa(expr.line) + "): "
+    ret "ASSERTION FAILED (" + loc + str(expr.line) + "): "
 }
 fun panic_prefix(expr: AstExpr): str {
     let loc = ""
     if expr.file.len > 0 {
         loc = expr.file + ":"
     }
-    ret "PANIC (" + loc + itoa(expr.line) + "): "
+    ret "PANIC (" + loc + str(expr.line) + "): "
 }
 # Cache all possible default error messages before .data emission.
 fun collect_error_type_strings(e: EmitterState, typ: str): i64 {
@@ -754,7 +754,7 @@ fun contract_fail_msg(kind: str, expr: AstExpr, fn_name: str): str {
     if expr.file.len > 0 {
         loc = expr.file + ":"
     }
-    ret "CONTRACT VIOLATION (" + kind + ") (" + loc + itoa(expr.line) + "): in '" + fn_name + "'\n"
+    ret "CONTRACT VIOLATION (" + kind + ") (" + loc + str(expr.line) + "): in '" + fn_name + "'\n"
 }
 fun collect_program_strings(e: EmitterState, program: AstProgram): i64 {
     let i = 0
@@ -837,7 +837,7 @@ fun emit_narrow_rax(e: EmitterState, typ: str): i64 {
 }
 fun emit_element_load(e: EmitterState, typ: str, base: str, index: str): i64 {
     let size = list_element_width(typ)
-    let addr = "[" + base + "+" + index + "*" + itoa(size) + "]"
+    let addr = "[" + base + "+" + index + "*" + str(size) + "]"
     if size == 1 { ret emit_inst(e, "movzx rax, byte " + addr) }
     if size == 2 { ret emit_inst(e, "movzx eax, word " + addr) }
     if size == 4 { ret emit_mov(e, "eax", addr) }
@@ -852,7 +852,7 @@ fun emit_element_store(e: EmitterState, typ: str, addr: str): i64 {
 }
 fun emit_field_load(e: EmitterState, field: FieldInfo, dst: str, dst32: str, base: str): i64 {
     let width = struct_field_width(type_str_repr(field.typ))
-    let addr = "[" + base + "+" + itoa(field.offset) + "]"
+    let addr = "[" + base + "+" + str(field.offset) + "]"
     if width == 1 { ret emit_inst(e, "movzx " + dst + ", byte " + addr) }
     if width == 2 { ret emit_inst(e, "movzx " + dst32 + ", word " + addr) }
     if width == 4 { ret emit_mov(e, dst32, addr) }
@@ -860,7 +860,7 @@ fun emit_field_load(e: EmitterState, field: FieldInfo, dst: str, dst32: str, bas
 }
 fun emit_field_store(e: EmitterState, field: FieldInfo, base: str, src: str, src32: str, src8: str): i64 {
     let width = struct_field_width(type_str_repr(field.typ))
-    let addr = "[" + base + "+" + itoa(field.offset) + "]"
+    let addr = "[" + base + "+" + str(field.offset) + "]"
     if width == 1 { ret emit_mov(e, addr, src8) }
     if width == 2 {
         if src == "rax" { ret emit_mov(e, addr, "ax") }
@@ -1114,7 +1114,7 @@ fun expr_type(e: EmitterState, expr: AstExpr): TypeInfo {
             let vt = expr_type(e, expr.args.data[1])
             ret type_array(type_str_repr(vt))
         }
-        if expr.name == "itoa" {
+        if expr.name == "str" {
             ret type_str()
         }
         if expr.name == "bytes" {
@@ -1200,7 +1200,7 @@ fun pre_scan_stmt_here(e: EmitterState, stmt: AstStmt): i64 {
         add_local_bound(e, stmt.name, lt, stmt.binding_id)
     }
     if stmt.kind == StmtKind.Defer {
-        stmt.binding_id = add_local(e, "$defer_" + itoa(e.defer_stmts.len), type_i64())
+        stmt.binding_id = add_local(e, "$defer_" + str(e.defer_stmts.len), type_i64())
         push(e.defer_stmts, stmt)
     }
     ret 0

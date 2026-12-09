@@ -4,5 +4,5 @@ type Point {
 }
 fun main(): void {
     let point = Point { x: 1 }
-    println(itoa(point.x))
+    println(str(point.x))
 }

@@ -83,24 +83,24 @@ fun trace_size(): i64 { ret trace_tail_offset() + sizeof(TraceTail) }
 fun context_size(): i64 { ret sizeof(Counters) + ring_capacity * sizeof(ProcessRow) }
 
 fun layout_report(): void {
-    println("EVENT_TRACE_LOGFILEW size=" + itoa(trace_size()))
-    println("EVENT_TRACE_LOGFILEW.LoggerName=" + itoa(offsetof(TracePrefix, logger_name)))
-    println("EVENT_TRACE_LOGFILEW.ProcessTraceMode=" + itoa(offsetof(TracePrefix, mode)))
-    println("EVENT_TRACE_LOGFILEW.EventRecordCallback=" + itoa(trace_tail_offset() + offsetof(TraceTail, event_callback)))
-    println("EVENT_TRACE_LOGFILEW.Context=" + itoa(trace_tail_offset() + offsetof(TraceTail, context)))
-    println("EVENT_TRACE_LOGFILEW.EventsLost=" + itoa(trace_tail_offset() + offsetof(TraceTail, events_lost)))
-    println("EVENT_TRACE_LOGFILEW.BufferCallback=" + itoa(trace_tail_offset() + offsetof(TraceTail, buffer_callback)))
-    println("EVENT_TRACE_LOGFILEW.CurrentEvent=" + itoa(sizeof(TracePrefix)))
-    println("EVENT_TRACE_LOGFILEW.LogfileHeader=" + itoa(sizeof(TracePrefix) + 88))
-    println("EVENT_RECORD size=" + itoa(sizeof(EventRecord)))
-    println("EVENT_RECORD.EventHeader.ProcessId=" + itoa(offsetof(EventRecord, process_id)))
-    println("EVENT_RECORD.EventHeader.TimeStamp=" + itoa(offsetof(EventRecord, timestamp)))
-    println("EVENT_RECORD.EventHeader.ProviderId=" + itoa(offsetof(EventRecord, provider_low)))
-    println("EVENT_RECORD.EventHeader.EventDescriptor.Id=" + itoa(offsetof(EventRecord, id)))
-    println("EVENT_RECORD.EventHeader.EventDescriptor.Version=" + itoa(offsetof(EventRecord, version)))
-    println("EVENT_RECORD.UserDataLength=" + itoa(offsetof(EventRecord, user_length)))
-    println("EVENT_RECORD.UserData=" + itoa(offsetof(EventRecord, user_data)))
-    println("EVENT_RECORD.UserContext=" + itoa(offsetof(EventRecord, user_context)))
+    println("EVENT_TRACE_LOGFILEW size=" + str(trace_size()))
+    println("EVENT_TRACE_LOGFILEW.LoggerName=" + str(offsetof(TracePrefix, logger_name)))
+    println("EVENT_TRACE_LOGFILEW.ProcessTraceMode=" + str(offsetof(TracePrefix, mode)))
+    println("EVENT_TRACE_LOGFILEW.EventRecordCallback=" + str(trace_tail_offset() + offsetof(TraceTail, event_callback)))
+    println("EVENT_TRACE_LOGFILEW.Context=" + str(trace_tail_offset() + offsetof(TraceTail, context)))
+    println("EVENT_TRACE_LOGFILEW.EventsLost=" + str(trace_tail_offset() + offsetof(TraceTail, events_lost)))
+    println("EVENT_TRACE_LOGFILEW.BufferCallback=" + str(trace_tail_offset() + offsetof(TraceTail, buffer_callback)))
+    println("EVENT_TRACE_LOGFILEW.CurrentEvent=" + str(sizeof(TracePrefix)))
+    println("EVENT_TRACE_LOGFILEW.LogfileHeader=" + str(sizeof(TracePrefix) + 88))
+    println("EVENT_RECORD size=" + str(sizeof(EventRecord)))
+    println("EVENT_RECORD.EventHeader.ProcessId=" + str(offsetof(EventRecord, process_id)))
+    println("EVENT_RECORD.EventHeader.TimeStamp=" + str(offsetof(EventRecord, timestamp)))
+    println("EVENT_RECORD.EventHeader.ProviderId=" + str(offsetof(EventRecord, provider_low)))
+    println("EVENT_RECORD.EventHeader.EventDescriptor.Id=" + str(offsetof(EventRecord, id)))
+    println("EVENT_RECORD.EventHeader.EventDescriptor.Version=" + str(offsetof(EventRecord, version)))
+    println("EVENT_RECORD.UserDataLength=" + str(offsetof(EventRecord, user_length)))
+    println("EVENT_RECORD.UserData=" + str(offsetof(EventRecord, user_data)))
+    println("EVENT_RECORD.UserContext=" + str(offsetof(EventRecord, user_context)))
 }
 
 # Context counters followed by a ring of 512 naturally aligned ProcessRows.
@@ -259,7 +259,7 @@ fun main(): void {
     let handle = OpenTraceW(log.data)
     if handle == -1 {
         let code = GetLastError()
-        eprintln("OpenTraceW error=" + itoa(code))
+        eprintln("OpenTraceW error=" + str(code))
         exit(1)
     }
     handles[0] = handle
@@ -269,12 +269,12 @@ fun main(): void {
     let status = ProcessTrace(handles.data, 1, 0, 0)
     let close = CloseTrace(handle)
     let address = ptr(ctx.data)
-    println("SUMMARY " + itoa(ffi.load_i64(address + offsetof(Counters, total))) + " " + itoa(ffi.load_i64(address + offsetof(Counters, starts))) + " " + itoa(ffi.load_i64(address + offsetof(Counters, stops))) + " " + itoa(ffi.load_i64(address + offsetof(Counters, unsupported))) + " " + itoa(ffi.load_i64(address + offsetof(Counters, overflow))))
+    println("SUMMARY " + str(ffi.load_i64(address + offsetof(Counters, total))) + " " + str(ffi.load_i64(address + offsetof(Counters, starts))) + " " + str(ffi.load_i64(address + offsetof(Counters, stops))) + " " + str(ffi.load_i64(address + offsetof(Counters, unsupported))) + " " + str(ffi.load_i64(address + offsetof(Counters, overflow))))
     for i in 0..ffi.load_i64(address + offsetof(Counters, stored)) {
         let row = recent_row(address, i)
-        println("EVENT " + itoa(ffi.load_u32(row + offsetof(ProcessRow, id))) + " " + itoa(ffi.load_u32(row + offsetof(ProcessRow, pid))) + " " + itoa(ffi.load_u32(row + offsetof(ProcessRow, parent))) + " " + itoa(ffi.load_u8(row + offsetof(ProcessRow, version))))
+        println("EVENT " + str(ffi.load_u32(row + offsetof(ProcessRow, id))) + " " + str(ffi.load_u32(row + offsetof(ProcessRow, pid))) + " " + str(ffi.load_u32(row + offsetof(ProcessRow, parent))) + " " + str(ffi.load_u8(row + offsetof(ProcessRow, version))))
     }
-    println("STATUS " + itoa(status) + " " + itoa(close))
+    println("STATUS " + str(status) + " " + str(close))
     assert(name.len > 0 && handles.len == 1 && log.len == trace_size() && ctx.len == context_size())
     if status != 0 || close != 0 { exit(1) }
 }

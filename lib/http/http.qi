@@ -11,7 +11,7 @@ pub enum Error {
     InvalidResponse
 }
 
-pub fun (e: Error) message(): str {
+pub fun (e: Error) str(): str {
     ret match e {
         Error.BadRequest => "malformed or unsupported HTTP request"
         Error.HeadersTooLarge => "HTTP header section exceeds 8192 bytes"
@@ -177,10 +177,10 @@ fun response_bytes(response: Response, head_only: bool): !list[u8] {
     if response.status < 200 || response.status > 599 { err Error.InvalidResponse }
     if response.content_type.contains("\r") || response.content_type.contains("\n") { err Error.InvalidResponse }
     if response.status == 204 && response.body.len != 0 { err Error.InvalidResponse }
-    let header = "HTTP/1.1 " + itoa(response.status) + " " + reason(response.status) + "\r\n"
+    let header = "HTTP/1.1 " + str(response.status) + " " + reason(response.status) + "\r\n"
     header += "Content-Type: " + response.content_type + "\r\n"
     if response.status != 204 {
-        header += "Content-Length: " + itoa(response.body.len) + "\r\n"
+        header += "Content-Length: " + str(response.body.len) + "\r\n"
     }
     if response.status == 405 { header += "Allow: GET, HEAD\r\n" }
     header += "Connection: close\r\n\r\n"

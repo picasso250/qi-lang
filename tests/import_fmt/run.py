@@ -50,7 +50,7 @@ def main() -> None:
         # Compiler accepts an import appearing after the function using it.
         before = (
             "fun main(): void {\n"
-            "    print(itoa(widget.answer()))\n"
+            "    print(str(widget.answer()))\n"
             "}\n\n"
             'import "lib/widget" # dependency discovered late\n'
         )
@@ -61,7 +61,7 @@ def main() -> None:
         expected = (
             'import "lib/widget"  # dependency discovered late\n\n'
             "fun main(): void {\n"
-            "    print(itoa(widget.answer()))\n"
+            "    print(str(widget.answer()))\n"
             "}\n"
         )
         actual = fmt(work, source.name)

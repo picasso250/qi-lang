@@ -43,8 +43,8 @@ fun must_parse(text: str): json.Value {
     match json.parse(text) {
         ok(v) => ret v
         err(e) => match e.as (json.Error) {
-            some(x) => panic("unexpected parse error: " + x.message())
-            none => panic("unexpected parse error: " + e.message())
+            some(x) => panic("unexpected parse error: " + str(x))
+            none => panic("unexpected parse error: " + str(e))
         }
     }
 }
@@ -54,7 +54,7 @@ fun error_of(text: str): json.Error {
         ok(_) => panic("expected a parse error for: " + text)
         err(e) => match e.as (json.Error) {
             some(x) => ret x
-            none => panic("error is not json.Error: " + e.message())
+            none => panic("error is not json.Error: " + str(e))
         }
     }
 }
@@ -63,8 +63,8 @@ fun must_stringify(v: json.Value): str {
     match json.stringify(v) {
         ok(text) => ret text
         err(e) => match e.as (json.Error) {
-            some(x) => panic("unexpected print error: " + x.message())
-            none => panic("unexpected print error: " + e.message())
+            some(x) => panic("unexpected print error: " + str(x))
+            none => panic("unexpected print error: " + str(e))
         }
     }
 }
@@ -74,7 +74,7 @@ fun print_error_of(v: json.Value): json.Error {
         ok(text) => panic("expected a print error, got " + text)
         err(e) => match e.as (json.Error) {
             some(x) => ret x
-            none => panic("error is not json.Error: " + e.message())
+            none => panic("error is not json.Error: " + str(e))
         }
     }
 }
@@ -103,8 +103,8 @@ fun assert_error(text: str, kind: str, line: i64, column: i64): void {
         json.Error.InvalidNumberText { text } => assert(kind == "InvalidNumberText", "kind for " + text)
         json.Error.InvalidStringText { text } => assert(kind == "InvalidStringText", "kind for " + text)
     }
-    assert(e.line() == line, "line for " + text + ": " + itoa(e.line()))
-    assert(e.column() == column, "column for " + text + ": " + itoa(e.column()))
+    assert(e.line() == line, "line for " + text + ": " + str(e.line()))
+    assert(e.column() == column, "column for " + text + ": " + str(e.column()))
 }
 
 # --- literals and top-level values -------------------------------------------
@@ -319,10 +319,10 @@ test "nesting is capped at 512 levels" {
 
     let too_deep = "[" + text
     let e = error_of(too_deep)
-    assert(e.offset() == 512, "offset: " + itoa(e.offset()))
+    assert(e.offset() == 512, "offset: " + str(e.offset()))
     assert(e.line() == 1, "line")
     assert(e.column() == 513, "column")
-    assert(e.message().contains("nesting deeper than 512 levels"), e.message())
+    assert(str(e).contains("nesting deeper than 512 levels"), str(e))
 }
 
 # --- printing ----------------------------------------------------------------
@@ -349,7 +349,7 @@ test "printing rejects a number that is not valid json" {
         let e = print_error_of(json.Value.Number(text))
         assert(e.offset() == -1, "no position for " + text)
         assert(e.line() == 0 && e.column() == 0, "no line for " + text)
-        assert(e.message() == "invalid JSON number text \"" + text + "\"", e.message())
+        assert(str(e) == "invalid JSON number text \"" + text + "\"", str(e))
     }
     assert(must_stringify(json.Value.Number("1e400")) == "1e400", "legal text")
 }
@@ -357,7 +357,7 @@ test "printing rejects a number that is not valid json" {
 test "printing rejects a string that is not utf-8" {
     let bad = str(view([u8(0xff)]))
     let e = print_error_of(json.Value.String(bad))
-    assert(e.message() == "string value is not valid UTF-8", e.message())
+    assert(str(e) == "string value is not valid UTF-8", str(e))
     assert(e.offset() == -1, "no position")
 }
 
@@ -367,7 +367,7 @@ test "number and int constructors validate" {
     match json.number("1.") {
         ok(_) => panic("invalid number accepted")
         err(e) => match e.as (json.Error) {
-            some(x) => assert(x.message() == "invalid JSON number text \"1.\"", x.message())
+            some(x) => assert(str(x) == "invalid JSON number text \"1.\"", str(x))
             none => panic("erased")
         }
     }
@@ -379,13 +379,13 @@ test "pretty output round-trips and indents" {
     let text = "{\"a\":[1,{\"b\":null}],\"c\":true}"
     let pretty = match json.stringify_indented(must_parse(text), 2) {
         ok(out) => out
-        err(e) => panic("pretty failed: " + e.message())
+        err(e) => panic("pretty failed: " + str(e))
     }
     assert(pretty == "{\n  \"a\": [\n    1,\n    {\n      \"b\": null\n    }\n  ],\n  \"c\": true\n}", pretty)
     assert(norm(pretty) == text, "pretty reparses to the same canonical form")
     let compact = match json.stringify_indented(must_parse(text), 0) {
         ok(out) => out
-        err(e) => panic("compact failed: " + e.message())
+        err(e) => panic("compact failed: " + str(e))
     }
     assert(compact == text, compact)
     assert(must_stringify(json.Value.Array([])) == "[]", "empty array stays inline")

@@ -13,11 +13,11 @@ pub enum Error {
     ReopenRequired
 }
 
-pub fun (e: Error) message(): str {
+pub fun (e: Error) str(): str {
     ret match e {
         Error.InvalidPath => "invalid database path"
         Error.InvalidFile => "not a QIKV0001 database"
-        Error.Corrupt(at) => "corrupt KV record at byte " + itoa(at)
+        Error.Corrupt(at) => "corrupt KV record at byte " + str(at)
         Error.TooLarge => "KV key, value or file exceeds format limits"
         Error.Changed => "database changed outside its active handle"
         Error.ReopenRequired => "write outcome uncertain; reopen database"

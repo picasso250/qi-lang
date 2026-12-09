@@ -6,7 +6,7 @@
 # STDOUT: 1
 extern "kernel32.dll" fun ExitProcess(code: i64): void
 fun line(value: i64): void {
-    print(itoa(value))
+    print(str(value))
     print("\n")
 }
 fun main(): void {

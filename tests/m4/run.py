@@ -214,7 +214,7 @@ REQ_FAIL = """fun boom(a: i64): i64
 
 fun main(): void {
     let n = boom(0 - 1)
-    print(itoa(n))
+    print(str(n))
 }
 """
 
@@ -226,7 +226,7 @@ ENS_FAIL = """fun boom(a: i64): i64
 
 fun main(): void {
     let n = boom(1)
-    print(itoa(n))
+    print(str(n))
 }
 """
 
@@ -254,7 +254,7 @@ LIST_OOB = """fun main(): void {
     let xs: list[i64] = []
     push(xs, 1)
     let sl = xs[0..2]
-    print(itoa(sl.len))
+    print(str(sl.len))
 }
 """
 
@@ -264,7 +264,7 @@ SLICE_OOB = """fun main(): void {
     push(xs, 2)
     let sl = xs[0..2]
     let bad = sl[0..3]
-    print(itoa(bad.len))
+    print(str(bad.len))
 }
 """
 
@@ -272,7 +272,7 @@ INDEX_OOB = """fun main(): void {
     let xs: list[i64] = []
     push(xs, 1)
     let sl = xs[0..1]
-    print(itoa(sl[1]))
+    print(str(sl[1]))
 }
 """
 
@@ -449,7 +449,7 @@ FN_PRIV = """import "lib" as lib
 
 fun main(): void {
     let f = lib.hidden
-    print(itoa(f(1)))
+    print(str(f(1)))
 }
 """
 
@@ -660,7 +660,7 @@ fun bad(n: i64): void {
 
 LIST_FILL_NEG = r"""fun main(): void {
     let xs = list_fill(-1, 0)
-    print(itoa(xs.len))
+    print(str(xs.len))
 }
 """
 

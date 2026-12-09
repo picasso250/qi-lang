@@ -35,10 +35,10 @@ fun kind_name(e: base64.Error): str {
 
 fun decode_mode(text: str): str {
     match base64.decode(text) {
-        ok(data) => ret "OK " + itoa(data.len) + "\n" + hex(data) + "\n"
+        ok(data) => ret "OK " + str(data.len) + "\n" + hex(data) + "\n"
         err(e) => match e.as (base64.Error) {
-            some(x) => ret "ERR " + kind_name(x) + " " + itoa(x.offset()) + " " + x.message() + "\n"
-            none => ret "ERR Other -1 " + e.message() + "\n"
+            some(x) => ret "ERR " + kind_name(x) + " " + str(x.offset()) + " " + str(x) + "\n"
+            none => ret "ERR Other -1 " + str(e) + "\n"
         }
     }
 }
@@ -46,8 +46,8 @@ fun decode_mode(text: str): str {
 fun rt_mode(data: list[u8]): str {
     let text = base64.encode(view(data))
     match base64.decode(text) {
-        ok(back) => ret "RT " + itoa(back.len) + "\n" + hex(back) + "\n"
-        err(e) => ret "ERR Other -1 " + e.message() + "\n"
+        ok(back) => ret "RT " + str(back.len) + "\n" + hex(back) + "\n"
+        err(e) => ret "ERR Other -1 " + str(e) + "\n"
     }
 }
 
@@ -83,7 +83,7 @@ fun main(): void {
             print(run_case(cli_args, str(view(raw))))
         }
         err(e) => {
-            eprintln(e.message())
+            eprintln(str(e))
             exit(1)
         }
     }

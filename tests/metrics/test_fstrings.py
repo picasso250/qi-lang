@@ -48,6 +48,7 @@ def main() -> None:
         print('PASS f-strings: fmt preserves nested quotes and escapes, reaches fixed point and recompiles')
 
         broken_cases = [
+            ('let s = itoa(42)', 'E0311'),
             ('let s = str([1])', 'E0304'),
             ('let s = str()', 'E0312'),
             ('let s = str(1, 2)', 'E0312'),
@@ -73,6 +74,29 @@ def main() -> None:
                             + 'fun main() { println(str(P { n: 1 })) }', encoding='utf8')
             errors = json.loads(run('check', '--error-format=json', file, good=False).stdout)
             assert code in [d['code'] for d in errors], errors
+        file = work / 'retired_error.qi'
+        file.write_text('fun fail(): !void { err "bad" }' + chr(10)
+            + 'fun main() { match fail() { ok(_) => {} err(e) => println(e.message()) } }', encoding='utf8')
+        errors = json.loads(run('check', '--error-format=json', file, good=False).stdout)
+        assert 'E0311' in [d['code'] for d in errors], errors
+        # An ordinary user method named message no longer participates in error formatting.
+        file = work / 'ordinary_method.qi'
+        file.write_text('''enum Old { Bad }
+fun (e: Old) message(): str { ret "ordinary" }
+fun fail(): !void { err Old.Bad }
+fun main() {
+    assert(Old.Bad.message() == "ordinary")
+    match fail() {
+        ok(_) => panic("expected error")
+        err(e) => assert(str(e) == "Old.Bad")
+    }
+}
+''', encoding='utf8')
+        image = work / ('ordinary.exe' if HOST == 'windows' else 'ordinary')
+        run('build', '-o', image, file)
+        result = subprocess.run([str(image)], capture_output=True, text=True, timeout=20)
+        assert result.returncode == 0, (result.stdout, result.stderr)
+        print('PASS retired builtins: itoa and error.message rejected; ordinary message methods not dynamically dispatched')
         pkg = work / 'private_fmt'
         pkg.mkdir()
         (pkg / 'private_fmt.qi').write_text('pub type P { n: i64 }' + chr(10)

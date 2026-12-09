@@ -19,7 +19,7 @@ pub enum Error {
     BadSyntax(str)
 }
 
-pub fun (e: Error) message(): str {
+pub fun (e: Error) str(): str {
     ret match e {
         Error.UnknownFlag(name) => f"unknown flag \"{name}\""
         Error.MissingValue(name) => f"missing value for flag \"{name}\""
@@ -66,7 +66,7 @@ pub fun (f: FlagSet) bool(name: str, def: bool, help: str): void {
 }
 
 pub fun (f: FlagSet) i64(name: str, def: i64, help: str): void {
-    f.register(name, "i64", itoa(def), help)
+    f.register(name, "i64", str(def), help)
 }
 
 pub fun (f: FlagSet) str(name: str, def: str, help: str): void {
@@ -190,18 +190,12 @@ pub fun (f: FlagSet) parse(items: view[str]): !void {
 }
 
 # Convenience for programs whose only reaction to bad input is to complain
-# and exit with the conventional usage exit code 2. The open error is narrowed
-# back to Error so the message is the readable one, not the default type name.
+# and exit with the conventional usage exit code 2.
 pub fun (f: FlagSet) parse_or_exit(prog: str, items: view[str]): void {
     match f.parse(items) {
         ok(_) => {}
         err(e) => {
-            let text = e.message()
-            match e.as (Error) {
-                some(x) => text = x.message()
-                none => {}
-            }
-            eprintln(prog + ": " + text)
+            eprintln(prog + ": " + str(e))
             eprint(f.usage(prog))
             exit(2)
         }

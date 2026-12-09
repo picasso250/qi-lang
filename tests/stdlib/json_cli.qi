@@ -20,7 +20,7 @@ import "std/fs"
 
 fun put_header(buf: list[u8], tag: u8, size: i64): void {
     push(buf, tag)
-    extend(buf, itoa(size))
+    extend(buf, str(size))
     push(buf, u8(10))
 }
 
@@ -81,8 +81,8 @@ fun kind_name(e: json.Error): str {
 # "ERR <kind> <line> <column> <offset> <message>" on one line.
 fun err_line(e: error): str {
     match e.as (json.Error) {
-        some(x) => ret "ERR " + kind_name(x) + " " + itoa(x.line()) + " " + itoa(x.column()) + " " + itoa(x.offset()) + " " + x.message() + "\n"
-        none => ret "ERR Other 0 0 -1 " + e.message() + "\n"
+        some(x) => ret "ERR " + kind_name(x) + " " + str(x.line()) + " " + str(x.column()) + " " + str(x.offset()) + " " + str(x) + "\n"
+        none => ret "ERR Other 0 0 -1 " + str(e) + "\n"
     }
 }
 
@@ -112,7 +112,7 @@ fun rt_mode(text: str): str {
     }
     let body: list[u8] = []
     encode_value(back, body)
-    ret "S" + itoa(encoded.len) + "\n" + encoded + "\n" + str(view(body))
+    ret "S" + str(encoded.len) + "\n" + encoded + "\n" + str(view(body))
 }
 
 fun pretty_mode(text: str): str {
@@ -124,7 +124,7 @@ fun pretty_mode(text: str): str {
         ok(printed) => printed
         err(e) => ret err_line(e)
     }
-    ret "S" + itoa(out.len) + "\n" + out + "\n"
+    ret "S" + str(out.len) + "\n" + out + "\n"
 }
 
 fun run_case(args: list[str], text: str): str {
@@ -155,7 +155,7 @@ fun main(): void {
             print(run_case(cli_args, str(view(data))))
         }
         err(e) => {
-            eprintln(e.message())
+            eprintln(str(e))
             exit(1)
         }
     }

@@ -74,7 +74,7 @@ def source(task: str, lang: str, n: int | None = None) -> Path:
         elif lang == 'rust':
             lines.append(f'fn main() {{ println!("{{}}", {expr}); }}')
         else:
-            lines.append(f'fun main(): void {{ println(itoa({expr})) }}')
+            lines.append(f'fun main(): void {{ println(str({expr})) }}')
         result.write_text('\n'.join(lines) + '\n', 'utf8')
     return result
 

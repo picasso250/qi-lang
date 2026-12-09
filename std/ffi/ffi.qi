@@ -9,9 +9,9 @@ pub enum Error {
     InteriorNul(i64)
 }
 
-pub fun (e: Error) message(): str {
+pub fun (e: Error) str(): str {
     ret match e {
-        Error.InteriorNul(at) => "C string contains NUL at byte " + itoa(at)
+        Error.InteriorNul(at) => "C string contains NUL at byte " + str(at)
     }
 }
 

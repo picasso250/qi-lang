@@ -75,7 +75,7 @@ def main() -> None:
             directory.mkdir(parents=True)
             (directory / "ops.asm").write_text("collide:\n    ret\n", encoding="utf-8")
             (directory / "decl.qi").write_text('pub asm "./ops.asm" fun collide(x: i64): i64\n', encoding="utf-8")
-        (clash / "main.qi").write_text('import "./a"\nimport "./b"\nfun main(): void { println(itoa(a.collide(1))) }\n', encoding="utf-8")
+        (clash / "main.qi").write_text('import "./a"\nimport "./b"\nfun main(): void { println(str(a.collide(1))) }\n', encoding="utf-8")
         failed("conflicting extern ABI", "check", clash / "main.qi")
     print("PASS asm fun: imported package, Windows run, Linux ELF, doc/fmt, missing file/symbol, bad instruction/ABI, duplicate", flush=True)
 

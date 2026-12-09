@@ -167,7 +167,7 @@ def main() -> None:
         exe = work / ("trap.exe" if host == "windows" else "trap")
         for value in ("1.0/0.0", "0.0/0.0", "f32(-1)/f32(0)",
                       "9223372036854775808.0", "-9223372036854777856.0"):
-            probe.write_text(f"fun main(): void {{ println(itoa(i64({value}))) }}\n", encoding="ascii")
+            probe.write_text(f"fun main(): void {{ println(str(i64({value}))) }}\n", encoding="ascii")
             run(qi, "build", "-o", exe, probe)
             trap_out = run(exe, code=1)
             assert trap_out.startswith(b"RUNTIME ERROR: float outside i64 range at "), trap_out

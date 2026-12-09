@@ -32,11 +32,11 @@ fun main(): void {
         ok(_) => panic("unterminated field accepted"),
         err(e) => match e.as (csv.Error) {
             some(x) => {
-                assert(e.message() == x.message())
+                assert(str(e) == str(x))
                 assert(x.kind == csv.ErrorKind.UnterminatedQuote)
-                assert(x.line == 2, "error line is the opening quote line: " + itoa(x.line))
-                assert(x.column == 3, "error column: " + itoa(x.column))
-                assert(x.message() == "unterminated quoted field at line 2, column 3", x.message())
+                assert(x.line == 2, "error line is the opening quote line: " + str(x.line))
+                assert(x.column == 3, "error column: " + str(x.column))
+                assert(str(x) == "unterminated quoted field at line 2, column 3", str(x))
             }
             none => panic("csv.Error was erased")
         }
@@ -44,7 +44,7 @@ fun main(): void {
     match csv.parse("a\"b\n") {
         ok(_) => panic("bare quote accepted"),
         err(e) => match e.as (csv.Error) {
-            some(x) => assert(x.message() == "bare quote in unquoted field at line 1, column 2", x.message()),
+            some(x) => assert(str(x) == "bare quote in unquoted field at line 1, column 2", str(x)),
             none => panic("csv.Error was erased")
         }
     }

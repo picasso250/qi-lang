@@ -29,7 +29,7 @@ type Box[T] {
 }
 fun size_of[T](): i64 { ret sizeof(T) }
 fun make_parent(): Parent {
-    ret Parent { a: 9, ready: true, child: Child { text: "kept-" + itoa(42) }, fraction: 0.5, tail: 77 }
+    ret Parent { a: 9, ready: true, child: Child { text: "kept-" + str(42) }, fraction: 0.5, tail: 77 }
 }
 fun main(): void {
     assert(sizeof(Packet) == 24 && alignof(Packet) == 8)

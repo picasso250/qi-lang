@@ -1,4 +1,4 @@
 fun main(): void {
     let values = [1, 2]
-    println(itoa(values[3]))
+    println(str(values[3]))
 }

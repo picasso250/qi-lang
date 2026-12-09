@@ -20,7 +20,7 @@ fun main(): void {
     let module = GetModuleHandleA(0)
     let hwnd = CreateWindowExA(0, class_name.data, title.data, style, 300, 180, 600, 350, 0, 0, module, 0)
     if hwnd == 0 {
-        eprintln("CreateWindowExA failed, GetLastError=" + itoa(GetLastError()))
+        eprintln("CreateWindowExA failed, GetLastError=" + str(GetLastError()))
         exit(1)
     }
     ShowWindow(hwnd, 5)

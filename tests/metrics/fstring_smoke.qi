@@ -29,7 +29,6 @@ fun (e: Counted) str(): str {
     e.calls[0] += 1
     ret "formatted"
 }
-fun (e: Counted) message(): str { ret "legacy" }
 fun fail(c: Counted): !void { err c }
 fun forward(c: Counted): !void { ret fail(c)? }
 fun old_error(): !void { err "old" }
@@ -83,12 +82,10 @@ fun main(): void {
             assert(calls[0] == 1)
             assert(f"{e}" == "formatted")
             assert(calls[0] == 2)
-            assert(e.message() == "formatted")
-            assert(calls[0] == 3)
         }
     }
     assert(str(c) == "formatted")
-    assert(calls[0] == 4)
+    assert(calls[0] == 3)
     match old_error() {
         ok(_) => panic("expected error")
         err(e) => assert(str(e) == "old")

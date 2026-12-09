@@ -1,4 +1,4 @@
 fun main(): void {
     let p = syscall(39)
-    println(itoa(p))
+    println(str(p))
 }

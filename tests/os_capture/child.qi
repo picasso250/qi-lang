@@ -24,6 +24,6 @@ fun main(): void {
         exit(7)
     }
     for i in 1..cli_args.len {
-        println("ARG" + itoa(i) + "=" + cli_args[i])
+        println("ARG" + str(i) + "=" + cli_args[i])
     }
 }

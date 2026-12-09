@@ -38,7 +38,7 @@ fun main(): void {
     if count < 0 { panic("negative request count") }
     let listener = net.listen("127.0.0.1", port) ?? panic("listen failed")
     let bound = listener.local_port() ?? panic("local_port failed")
-    println("QI_HTTP_LISTEN " + itoa(bound))
+    println("QI_HTTP_LISTEN " + str(bound))
     if count == 0 {
         http.serve(listener, route) ?? panic("serve failed")
     } else {

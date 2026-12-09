@@ -12,7 +12,7 @@ fun target(calls: list[i64], xs: list[i64]): list[i64] {
     ret xs
 }
 fun refs(): list[Item] {
-    let src: list[Item] = [Item { text: "x" + itoa(123) }, Item { text: "y" + itoa(456) }]
+    let src: list[Item] = [Item { text: "x" + str(123) }, Item { text: "y" + str(456) }]
     let dst: list[Item] = []
     extend(dst, view(src))
     ret dst

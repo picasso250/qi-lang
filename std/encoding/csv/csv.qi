@@ -41,10 +41,6 @@ pub fun (e: Error) str(): str {
     ret f"{reason} at line {e.line}, column {e.column}"
 }
 
-pub fun (e: Error) message(): str {
-    ret str(e)
-}
-
 type Cursor {
     text: str
     pos: i64
@@ -264,7 +260,7 @@ pub fun stringify(rows: list[list[str]]): str {
     for r in 0..rows.len {
         let row = rows[r]
         if row.len == 0 {
-            panic("csv.stringify: row " + itoa(r) + " has no fields; an empty record has no CSV spelling")
+            panic("csv.stringify: row " + str(r) + " has no fields; an empty record has no CSV spelling")
         }
         for i in 0..row.len {
             if i > 0 {

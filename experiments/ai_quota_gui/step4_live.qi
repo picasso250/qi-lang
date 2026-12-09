@@ -104,7 +104,7 @@ fun label(dc: i64, x: i64, y: i64, value: str, text_color: i64): void {
 
 fun pct_label(value: i64): str {
     if value < 0 { ret "?" }
-    ret itoa(value) + "%"
+    ret str(value) + "%"
 }
 
 fun set_window_title(hwnd: i64, text: str): void {
@@ -200,13 +200,13 @@ fun main(): void {
     write_u64(wc, 48, 6)
     write_u64(wc, 64, ptr(class_name.data))
     if RegisterClassA(wc.data) == 0 {
-        eprintln("register failed: " + itoa(proc.last_error()))
+        eprintln("register failed: " + str(proc.last_error()))
         exit(1)
     }
 
     let hwnd = CreateWindowExA(0, class_name.data, title.data, 0x00CF0000, 280, 130, 760, 625, 0, 0, instance, 0)
     if hwnd == 0 {
-        eprintln("create failed: " + itoa(proc.last_error()))
+        eprintln("create failed: " + str(proc.last_error()))
         exit(2)
     }
     ShowWindow(hwnd, 5)

@@ -8,5 +8,5 @@ fun main(): void {
             total += i
         }
     }
-    println(itoa(total))
+    println(str(total))
 }

@@ -24,7 +24,7 @@ test "interior NUL is rejected, not silently truncated" {
     match ffi.cstr(embedded) {
         ok(_) => panic("accepted embedded NUL")
         err(e) => match e.as (ffi.Error) {
-            some(value) => assert(value.message() == "C string contains NUL at byte 1")
+            some(value) => assert(str(value) == "C string contains NUL at byte 1")
             none => panic("wrong error type")
         }
     }

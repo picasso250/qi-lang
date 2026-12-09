@@ -104,9 +104,9 @@ fun main(): void {
         ok(_) => panic("directory accepted")
         err(_) => {}
     }
-    match run(dir + "/qi-file-测试-" + itoa(os.pid())) {
+    match run(dir + "/qi-file-测试-" + str(os.pid())) {
         ok(_) => {}
-        err(e) => panic(e.message())
+        err(e) => panic(str(e))
     }
     println("QI_FS_FILE_OK")
 }

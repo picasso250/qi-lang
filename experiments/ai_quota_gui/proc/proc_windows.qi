@@ -25,14 +25,14 @@ pub enum Error {
     ProcessFailed(i64)
 }
 
-pub fun (e: Error) message(): str {
+pub fun (e: Error) str(): str {
     ret match e {
         Error.InvalidCommand => "command contains quote or invalid value"
-        Error.PipeFailed(code) => "pipe error " + itoa(code)
-        Error.SpawnFailed(code) => "process creation error " + itoa(code)
-        Error.ReadFailed(code) => "pipe read error " + itoa(code)
+        Error.PipeFailed(code) => "pipe error " + str(code)
+        Error.SpawnFailed(code) => "process creation error " + str(code)
+        Error.ReadFailed(code) => "pipe read error " + str(code)
         Error.TooLarge => "output too large"
-        Error.ProcessFailed(code) => "child exit status " + itoa(code)
+        Error.ProcessFailed(code) => "child exit status " + str(code)
     }
 }
 

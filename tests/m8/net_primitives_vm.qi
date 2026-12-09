@@ -1,6 +1,6 @@
 # M8 network primitive smoke in the real Linux QEMU guest.
 fun fail(where: str, code: i64): void {
-    println("QI_M8_NET_FAIL:" + where + ":" + itoa(code))
+    println("QI_M8_NET_FAIL:" + where + ":" + str(code))
     exit(1)
 }
 fun enable_loopback(): void {

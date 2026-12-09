@@ -49,7 +49,7 @@ fun (p: Point) shift(dx: i64, dy: i64): Point {
 fun (e: Expr) describe(): str {
     ret match e {
         Expr.Zero => "0"
-        Expr.Int(n) => itoa(n)
+        Expr.Int(n) => str(n)
         Expr.Str(s) => s
         Expr.Add { lhs, rhs } => "(" + lhs.describe() + "+" + rhs.describe() + ")"
     }
@@ -176,10 +176,10 @@ test "result[T, E] and ? propagation" {
     assert(r_ok != r_div, "ok != err")
 
     let msg = match r_neg {
-        ok(v) => "ok:" + itoa(v)
+        ok(v) => "ok:" + str(v)
         err(e) => match e {
             CalcErr.DivByZero => "div0"
-            CalcErr.Negative(n) => "neg:" + itoa(n)
+            CalcErr.Negative(n) => "neg:" + str(n)
         }
     }
     assert(msg == "neg:-4", "nested match on result + enum")
@@ -221,7 +221,7 @@ enum MixedColor {
     Unit
     Payload(ScalarColor)
 }
-fun (c: ScalarColor) message(): str {
+fun (c: ScalarColor) str(): str {
     ret match c {
         ScalarColor.Red => "red"
         ScalarColor.Green => "green"
@@ -260,7 +260,7 @@ test "unit enum scalar representation preserves nominal behavior" {
         err(e) => {
             assert(e.is(ScalarColor))
             assert(e.as(ScalarColor) == some(a))
-            assert(e.message() == "red")
+            assert(str(e) == "red")
         }
     }
     match scalar_recover() {
@@ -271,7 +271,7 @@ test "unit enum scalar representation preserves nominal behavior" {
 
 fun main(): void {
     let e = Expr.Add { lhs: Expr.Int(20), rhs: Expr.Int(22) }
-    print(itoa(e.eval()) + "\\n")
+    print(str(e.eval()) + "\\n")
 }
 """
 

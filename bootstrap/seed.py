@@ -80,9 +80,8 @@ def __str_new(p,n):
 
 def qstr(x):
     if type(x) is bool: return S(b"true" if x else b"false")
-    if isinstance(x,int): return S(str(x).encode())
+    if isinstance(x,int): return S(str(i64(x)).encode())
     return x if type(x) is S else S(x)
-def itoa(n): return S(str(i64(n)).encode())
 def qprint(s): sys.stdout.buffer.write(bytes(s));sys.stdout.buffer.flush()
 def __fs_read_file(path):
     try:return L(Path(os.fsdecode(path)).read_bytes())

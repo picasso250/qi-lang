@@ -44,7 +44,7 @@ pub fun dark(): Theme {
 pub enum Error {
     Native(str)
 }
-pub fun (e: Error) message(): str {
+pub fun (e: Error) str(): str {
     ret match e {
         Error.Native(name) => "GUI native call failed: " + name
     }

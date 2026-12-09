@@ -5,7 +5,7 @@ import "std/time"
 fun main(): void {
     let dir = "build"
     if !fs.is_dir(dir) { dir = "/" }
-    let a = dir + "/qi-fs-incremental-测试-" + itoa(os.pid())
+    let a = dir + "/qi-fs-incremental-测试-" + str(os.pid())
     let b = a + "-target"
     let parent = fs.stat(dir) ?? panic("stat directory")
     assert(parent.is_dir && !parent.is_file)

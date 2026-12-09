@@ -667,7 +667,7 @@ fun parse_closure(p: Parser): AstExpr {
     let cl_id = p.closures.len
     let cl = AstClosure {
         id: cl_id,
-        symbol: "$cl$" + itoa(cl_id),
+        symbol: "$cl$" + str(cl_id),
         mode: "body",
         target: "",
         params: params,
@@ -1239,7 +1239,7 @@ fun parse_asm_declaration(p: Parser, node: AstProgram, is_pub: i64): i64 {
     }
     for i in 0..choices.len {
         choices[i].entry = fn.name
-        choices[i].symbol = fn.symbol_name + "$asm" + itoa(i)
+        choices[i].symbol = fn.symbol_name + "$asm" + str(i)
     }
     fn.asm_choices = choices
     push(node.funcs, fn)

@@ -717,14 +717,14 @@ fun sema_bind_extern_call(ctx: SemaCtx, expr: AstExpr, pkg: str): str {
         diag_detail(d, "pub extern", "private extern", "mark it 'pub extern' in package '" + ext.pkg + "' to export it")
     }
     if expr.args.len != ext.params.len {
-        let d = sema_err_expr(ctx, "E0311", expr, "extern '" + ext.name + "' expects " + itoa(ext.params.len) + " argument(s), got " + itoa(expr.args.len))
-        diag_detail(d, itoa(ext.params.len) + " args", itoa(expr.args.len) + " args", "")
+        let d = sema_err_expr(ctx, "E0311", expr, "extern '" + ext.name + "' expects " + str(ext.params.len) + " argument(s), got " + str(expr.args.len))
+        diag_detail(d, str(ext.params.len) + " args", str(expr.args.len) + " args", "")
     }
     let i = 0
     for i < expr.args.len {
         let arg_t = sema_check_expr(ctx, expr.args.data[i])
         if sema_is_err(arg_t) == 0 && sema_is_int(arg_t) == 0 && sema_is_any_ptr(arg_t) == 0 {
-            let d = sema_err_expr(ctx, "E0311", expr.args.data[i], "extern '" + ext.name + "' argument " + itoa(i + 1) + " must be i64 or raw pointer")
+            let d = sema_err_expr(ctx, "E0311", expr.args.data[i], "extern '" + ext.name + "' argument " + str(i + 1) + " must be i64 or raw pointer")
             diag_detail(d, "i64 | ptr", sema_fmt_type(arg_t), "pass raw pointers explicitly via .data")
         }
         i = i + 1
@@ -983,7 +983,7 @@ fun sema_fields_hint(owner: str, fields: AstStructField[]): str {
 }
 fun sema_fmt_loc(file: str, line: i64): str {
     if file.len > 0 && line > 0 {
-        ret " (" + file + ":" + itoa(line) + ")"
+        ret " (" + file + ":" + str(line) + ")"
     }
     ret ""
 }
@@ -1297,7 +1297,7 @@ fun sema_layout_query(ctx: SemaCtx, expr: AstExpr): str {
         ret "<error>"
     }
     expr.kind = ExprKind.Literal
-    expr.value = itoa(value)
+    expr.value = str(value)
     expr.type_name = ""
     ret "i64"
 }

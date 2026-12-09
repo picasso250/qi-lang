@@ -25,7 +25,7 @@ fun main(): void {
         push(all, u8(v))
     }
     let text = base64.encode(view(all))
-    assert(text.len == 344, "256 bytes pad to 344 characters: " + itoa(text.len))
+    assert(text.len == 344, "256 bytes pad to 344 characters: " + str(text.len))
     assert(eq_bytes(base64.decode(text) ?? panic("decode failed"), all), "all byte values")
 
     let binary: list[u8] = [u8(0), u8(255), u8(251), u8(254)]
@@ -43,8 +43,8 @@ fun main(): void {
         ok(_) => panic("invalid character accepted"),
         err(e) => match e.as (base64.Error) {
             some(x) => {
-                assert(x.offset() == 2, "offset: " + itoa(x.offset()))
-                assert(x.message() == "invalid base64 character (byte 33) at offset 2", x.message())
+                assert(x.offset() == 2, "offset: " + str(x.offset()))
+                assert(str(x) == "invalid base64 character (byte 33) at offset 2", str(x))
             }
             none => panic("base64.Error was erased")
         }
@@ -52,21 +52,21 @@ fun main(): void {
     match base64.decode("Zg=") {
         ok(_) => panic("bad length accepted"),
         err(e) => match e.as (base64.Error) {
-            some(x) => assert(x.message() == "invalid base64 length 3: not a multiple of 4", x.message()),
+            some(x) => assert(str(x) == "invalid base64 length 3: not a multiple of 4", str(x)),
             none => panic("base64.Error was erased")
         }
     }
     match base64.decode("Zg==Zg==") {
         ok(_) => panic("inner padding accepted"),
         err(e) => match e.as (base64.Error) {
-            some(x) => assert(x.message() == "invalid base64 padding at offset 2", x.message()),
+            some(x) => assert(str(x) == "invalid base64 padding at offset 2", str(x)),
             none => panic("base64.Error was erased")
         }
     }
     match base64.decode("Zh==") {
         ok(_) => panic("non-canonical tail accepted"),
         err(e) => match e.as (base64.Error) {
-            some(x) => assert(x.message() == "non-zero trailing bits at offset 1", x.message()),
+            some(x) => assert(str(x) == "non-zero trailing bits at offset 1", str(x)),
             none => panic("base64.Error was erased")
         }
     }

@@ -9,11 +9,11 @@ fun main(): void {
     let count = [0]
     let frame = fun(ui: gui.UI): void {
         if ui.button(gui.rect(20,20,130,36),"Increment") { count[0] += 1 }
-        ui.text(20,70,itoa(count[0]),24,700,ui.theme.ink)
+        ui.text(20,70,str(count[0]),24,700,ui.theme.ink)
     }
     match gui.run("Qi GUI",320,200,0,gui.dark(),frame) {
         ok(_) => {}
-        err(e) => panic(e.message())
+        err(e) => panic(str(e))
     }
 }
 import "../../lib/gui"

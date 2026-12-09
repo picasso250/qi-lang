@@ -52,7 +52,7 @@ pub enum Error {
 
 # One-line English description. Parse errors include the position; serialisation
 # errors name the offending value instead, because there is no source text.
-pub fun (e: Error) message(): str {
+pub fun (e: Error) str(): str {
     ret match e {
         Error.UnexpectedEnd { offset, line, column } => "unexpected end of input" + at(line, column)
         Error.UnexpectedChar { offset, line, column, byte } => "unexpected character " + describe_byte(byte) + at(line, column)
@@ -64,7 +64,7 @@ pub fun (e: Error) message(): str {
         Error.InvalidUtf8 { offset, line, column } => "invalid UTF-8" + at(line, column)
         Error.ControlChar { offset, line, column } => "unescaped control character" + at(line, column)
         Error.TrailingContent { offset, line, column } => "trailing content after the JSON value" + at(line, column)
-        Error.DepthLimit { offset, line, column, limit } => "nesting deeper than " + itoa(limit) + " levels" + at(line, column)
+        Error.DepthLimit { offset, line, column, limit } => "nesting deeper than " + str(limit) + " levels" + at(line, column)
         Error.ByteOrderMark { offset } => "byte order mark at offset 0 is not allowed"
         Error.InvalidNumberText { text } => "invalid JSON number text \"" + text + "\""
         Error.InvalidStringText { text } => "string value is not valid UTF-8"
@@ -72,7 +72,7 @@ pub fun (e: Error) message(): str {
 }
 
 fun at(line: i64, column: i64): str {
-    ret " at line " + itoa(line) + ", column " + itoa(column)
+    ret " at line " + str(line) + ", column " + str(column)
 }
 
 # 0-based byte offset of the offending character, or -1 for an error that is
@@ -1123,7 +1123,7 @@ pub fun number(text: str): !Value {
 
 # Exact integer as a `Number`.
 pub fun int(n: i64): Value {
-    ret Value.Number(itoa(n))
+    ret Value.Number(str(n))
 }
 
 # Compact output: no spaces, names sorted, no trailing newline.
@@ -1135,7 +1135,7 @@ pub fun stringify(value: Value): !str {
 # output, identical to `stringify`.
 pub fun stringify_indented(value: Value, indent: i64): !str {
     if indent < 0 || indent > 8 {
-        panic("json.stringify_indented: indent must be 0..8, got " + itoa(indent))
+        panic("json.stringify_indented: indent must be 0..8, got " + str(indent))
     }
     let out: list[u8] = []
     emit(value, out, indent, 0)?

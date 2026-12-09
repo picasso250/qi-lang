@@ -15,7 +15,7 @@ pub enum Error {
     HeaderChecksum
     SizeOutOfRange
 }
-pub fun (e: Error) message(): str {
+pub fun (e: Error) str(): str {
     ret match e {
         Error.InvalidLimit => "negative TAR limit"
         Error.LimitExceeded => "TAR entry or output limit exceeded"

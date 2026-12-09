@@ -3,7 +3,7 @@
 extern "kernel32.dll" fun ExitProcess(code: i64): void
 fun main(): void {
     let s = "hello"
-    print(itoa(s.len))
+    print(str(s.len))
     print("\n")
     ExitProcess(0)
 }

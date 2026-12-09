@@ -5,7 +5,7 @@
 
 import "std/os"
 fun fail(where: str, code: i64): void {
-    println("QI_M8_FAIL:" + where + ":" + itoa(code))
+    println("QI_M8_FAIL:" + where + ":" + str(code))
     exit(1)
 }
 

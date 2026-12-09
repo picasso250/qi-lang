@@ -8,12 +8,12 @@ type LintKey {
     valid: i64
 }
 fun lint_part(k: LintKey, s: str): void {
-    extend(k.data, itoa(s.len))
+    extend(k.data, str(s.len))
     extend(k.data, ":")
     extend(k.data, s)
 }
 fun lint_number(k: LintKey, n: i64): void {
-    lint_part(k, itoa(n))
+    lint_part(k, str(n))
 }
 fun lint_expr(k: LintKey, e: AstExpr): void {
     if k.valid == 0 { ret }
@@ -261,8 +261,8 @@ fun lint_near_run(ast: AstProgram, bag: DiagBag): void {
                 let other_first = other.body.stmts.data[best.other_first]
                 let d = diag_new("W1002", first.file, first.line, first.col)
                 d.severity = DiagSeverity.Warning
-                diag_msg(d, first.end_col, "shared implementation candidate: " + itoa(best.count) + " consecutive statements in '" + sema_display_name(f.name) + "' and '" + sema_display_name(other.name) + "'")
-                diag_def(d, sema_fmt_func_def(other) + "; matching block starts at " + other_first.file + ":" + itoa(other_first.line))
+                diag_msg(d, first.end_col, "shared implementation candidate: " + str(best.count) + " consecutive statements in '" + sema_display_name(f.name) + "' and '" + sema_display_name(other.name) + "'")
+                diag_def(d, sema_fmt_func_def(other) + "; matching block starts at " + other_first.file + ":" + str(other_first.line))
                 d.hint = "Review only if reuse simplifies the code; independent implementations can be intentional."
                 diag_push(bag, d)
             }

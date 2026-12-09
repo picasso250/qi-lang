@@ -3,7 +3,7 @@
 import "std/fs"
 import "std/os"
 fun fail(where: str, code: i64): void {
-    println("QI_M8_2PROC_FAIL:" + where + ":" + itoa(code))
+    println("QI_M8_2PROC_FAIL:" + where + ":" + str(code))
     exit(1)
 }
 fun enable_loopback(): void {

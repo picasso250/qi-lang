@@ -70,17 +70,17 @@ def main() -> None:
                  'RUNTIME ERROR: list index out of bounds', 3)
         run_case(work, 'u8_divzero', (HERE/'u8_divzero.qi').read_text('utf8'),
                  'RUNTIME ERROR: integer division by zero', 4)
-        run_case(work, 'modzero', 'fun main(): void {\n    let a = 8\n    let b = 0\n    println(itoa(a % b))\n}\n',
+        run_case(work, 'modzero', 'fun main(): void {\n    let a = 8\n    let b = 0\n    println(str(a % b))\n}\n',
                  'RUNTIME ERROR: integer division by zero', 4)
-        run_case(work, 'modoverflow', 'fun main(): void {\n    let a = -9223372036854775808\n    let b = -1\n    println(itoa(a % b))\n}\n',
+        run_case(work, 'modoverflow', 'fun main(): void {\n    let a = -9223372036854775808\n    let b = -1\n    println(str(a % b))\n}\n',
                  'RUNTIME ERROR: integer division overflow', 4)
-        run_case(work, 'str_oob', 'fun main(): void {\n    let s = "abc"\n    println(itoa(s[5]))\n}\n',
+        run_case(work, 'str_oob', 'fun main(): void {\n    let s = "abc"\n    println(str(s[5]))\n}\n',
                  'RUNTIME ERROR: str index out of bounds', 3)
         run_case(work, 'list_write', 'fun main(): void {\n    let xs = [1]\n    xs[3] = 9\n}\n',
                  'RUNTIME ERROR: list index out of bounds', 3)
         run_case(work, 'list_compound', 'fun main(): void {\n    let xs = [1]\n    xs[3] += 9\n}\n',
                  'RUNTIME ERROR: list index out of bounds', 3)
-        run_case(work, 'slice_oob', 'fun main(): void {\n    let xs = [1,2]\n    let s = xs[0..1]\n    println(itoa(s[3]))\n}\n',
+        run_case(work, 'slice_oob', 'fun main(): void {\n    let xs = [1,2]\n    let s = xs[0..1]\n    println(str(s[3]))\n}\n',
                  'RUNTIME ERROR: view index out of bounds', 4)
         run_case(work, 'list_range', 'fun main(): void {\n    let xs = [1,2]\n    let s = xs[0..3]\n}\n',
                  'RUNTIME ERROR: list slice out of bounds', 3)

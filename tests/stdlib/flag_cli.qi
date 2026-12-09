@@ -12,7 +12,7 @@ fun main(): void {
     flags.str("output", "out.txt", "output file")
     flags.parse_or_exit("app", cli_args[1..])
     let verbose = flags.get_bool("verbose")
-    println("port=" + itoa(flags.get_i64("port")))
+    println("port=" + str(flags.get_i64("port")))
     if verbose {
         println("verbose=true")
     } else {
@@ -20,7 +20,7 @@ fun main(): void {
     }
     println("output=" + flags.get_str("output"))
     let rest = flags.args()
-    println("args=" + itoa(rest.len))
+    println("args=" + str(rest.len))
     for item in rest {
         println("arg=" + item)
     }

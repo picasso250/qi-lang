@@ -1,5 +1,5 @@
 fun main(): void {
     let o: option[i64] = none
     let v = o ?? panic("boom")
-    println(itoa(v))
+    println(str(v))
 }

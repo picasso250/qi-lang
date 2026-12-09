@@ -4,10 +4,10 @@
 extern "kernel32.dll" fun ExitProcess(code: i64): void
 fun main(): void {
     let x = 42
-    print(itoa(x))
+    print(str(x))
     print("\n")
     x = x + 1
-    print(itoa(x))
+    print(str(x))
     print("\n")
     ExitProcess(0)
 }

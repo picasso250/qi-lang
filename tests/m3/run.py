@@ -31,7 +31,7 @@ fun make_garbage(round: i64): i64 {
         push(buf, round + i)
         i = i + 1
     }
-    let a = Cycle { id: round, peer: none, tag: "tmp-" + itoa(round) }
+    let a = Cycle { id: round, peer: none, tag: "tmp-" + str(round) }
     let b = Cycle { id: round + 1, peer: some(a), tag: "tmp2" }
     a.peer = some(b)
     let m: map[str, i64] = {}
@@ -60,7 +60,7 @@ fun main(): void {
         none => false
     }
     assert(peer_ok, "cyclic root survived GC")
-    print("OK:" + itoa(acc) + "\\n")
+    print("OK:" + str(acc) + "\\n")
 }
 """
 
@@ -224,7 +224,7 @@ import "mathx"
 fun main(): void {
     let p = g.Point { x: 15, y: 25 }
     let total = p.sum() + local_offset()
-    print(itoa(total) + "\\n")
+    print(str(total) + "\\n")
 }
 """
 
@@ -248,8 +248,8 @@ test "cross-package types, methods, enums, match, maps, and zero collisions" {
 
     let label = match s3 {
         g.Shape.Unit => "u"
-        g.Shape.Circle(r) => "c:" + itoa(r)
-        g.Shape.Rect { w, h } => "r:" + itoa(w) + "x" + itoa(h)
+        g.Shape.Circle(r) => "c:" + str(r)
+        g.Shape.Rect { w, h } => "r:" + str(w) + "x" + str(h)
     }
     assert(label == "r:4x5", "exhaustive match on imported enum")
 
@@ -443,7 +443,7 @@ REGRESS_EXT_OK = """import "lib"
 
 fun main(): void {
     let t = lib.GetTickCount()
-    print(itoa(t))
+    print(str(t))
 }
 """
 
@@ -454,7 +454,7 @@ fun _p1_f(): i64 {
 }
 
 fun main(): void {
-    print(itoa(lib.f() + _p1_f()))
+    print(str(lib.f() + _p1_f()))
 }
 """
 
@@ -463,7 +463,7 @@ import "lib" as b
 
 fun main(): void {
     let p: a.Point = b.Point { x: 7 }
-    print(itoa(p.x))
+    print(str(p.x))
 }
 """
 

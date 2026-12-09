@@ -20,8 +20,8 @@ fun git_native(arguments: list[str]): i64 {
     let random = list_fill(8, u8(0))
     if syscall(318, random.data, 8, 0) != 8 { ret -1 } # getrandom
     let suffix = ""
-    for b in random { suffix = suffix + itoa(i64(b)) + "_" }
-    let file = ".qi_git_" + itoa(__os_pid()) + "_" + suffix + ".sh"
+    for b in random { suffix = suffix + str(i64(b)) + "_" }
+    let file = ".qi_git_" + str(__os_pid()) + "_" + suffix + ".sh"
     if __fs_exists(file) == 1 { ret -1 }
     let script = "#!/bin/sh\nexec " + git_quote_sh(exe)
     for arg in arguments {

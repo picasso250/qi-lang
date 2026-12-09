@@ -25,10 +25,10 @@ def main():
                 run=subprocess.run([str(image)],capture_output=True,timeout=30)
                 assert run.returncode==0 and run.stdout.strip()==b"QI_OWNER_VIEW_OK",(run.returncode,run.stdout,run.stderr)
         for expr, message in [
-            ("print(itoa(v[1]))", b"view index out of bounds"),
+            ("print(str(v[1]))", b"view index out of bounds"),
             ("let x = v[0..2]", b"view range out of bounds"),
             ("let x = ptr(v.data)", b"view range out of bounds"),
-            ("for x in v { print(itoa(x)) }", b"view index out of bounds"),
+            ("for x in v { print(str(x)) }", b"view index out of bounds"),
         ]:
             src=folder/"trap.qi"
             src.write_text('fun main(): void { let xs = [1,2,3]'+chr(10)+'let v = view(xs)'+chr(10)+'xs.len = 1'+chr(10)+expr+chr(10)+'}',encoding="utf8")

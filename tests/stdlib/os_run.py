@@ -55,7 +55,7 @@ def main() -> None:
             clock_src.write_text(
                 'import "std/time"\n'
                 'fun main(): void {\n'
-                '    println(itoa(time.now_ms() ?? panic("clock")))\n'
+                '    println(str(time.now_ms() ?? panic("clock")))\n'
                 '}\n', encoding='utf8'
             )
             clock_exe = work / ('clock.exe' if target == 'windows' else 'clock')

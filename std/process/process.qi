@@ -7,12 +7,12 @@ pub enum Error {
     Os(i64)
 }
 
-pub fun (e: Error) message(): str {
+pub fun (e: Error) str(): str {
     ret match e {
         Error.InvalidArgument => "invalid process argument"
         Error.Closed => "process handle already closed"
         Error.Running => "process still running: wait or kill then reap before close"
-        Error.Os(code) => "process OS error " + itoa(code)
+        Error.Os(code) => "process OS error " + str(code)
     }
 }
 

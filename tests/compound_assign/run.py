@@ -107,7 +107,7 @@ def main() -> None:
 
         messy = work / 'messy.qi'
         messy.write_text(
-            'fun main():void{\nlet a=6\na*=2\na/=3\na%=2\na&=3\na|=8\na^=1\na<<=2\na>>=1\nprintln(itoa(a))\n}\n',
+            'fun main():void{\nlet a=6\na*=2\na/=3\na%=2\na&=3\na|=8\na^=1\na<<=2\na>>=1\nprintln(str(a))\n}\n',
             encoding='utf8')
         normalized = qi('fmt', '--stdout', str(messy)).stdout
         assert '    a *= 2\n    a /= 3\n    a %= 2\n    a &= 3\n    a |= 8\n    a ^= 1\n    a <<= 2\n    a >>= 1\n' in normalized, normalized

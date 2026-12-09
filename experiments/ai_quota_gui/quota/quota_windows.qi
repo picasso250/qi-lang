@@ -146,13 +146,13 @@ pub fun refresh(): bool {
                             if n == raw.len { ret true }
                             eprintln("quota.refresh: partial snapshot write")
                         }
-                        err(e) => eprintln("quota.refresh: write " + e.message())
+                        err(e) => eprintln("quota.refresh: write " + str(e))
                     }
                 }
-                err(e) => eprintln("quota.refresh: bad JSON " + e.message())
+                err(e) => eprintln("quota.refresh: bad JSON " + str(e))
             }
         }
-        err(e) => eprintln("quota.refresh: subprocess " + e.message())
+        err(e) => eprintln("quota.refresh: subprocess " + str(e))
     }
     ret false
 }

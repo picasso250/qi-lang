@@ -63,7 +63,7 @@ def main() -> int:
             ("mov word [cx], dx", "memory address requires a 64-bit register"),
         ]
         bad = folder / "bad.qi"
-        bad.write_text('asm "./bad.asm" fun bad(a: i64, b: i64): i64\nfun main(): void { println(itoa(bad(1, 2))) }\n', encoding="utf8")
+        bad.write_text('asm "./bad.asm" fun bad(a: i64, b: i64): i64\nfun main(): void { println(str(bad(1, 2))) }\n', encoding="utf8")
         for inst, message in cases:
             (folder / "bad.asm").write_text("bad:\n    " + inst + "\n    ret\n", encoding="utf8")
             proc = subprocess.run([str(COMPILER), "build", "--target", host, "-o",

@@ -2,8 +2,8 @@
 # STDOUT: 3:0
 fun main(): void {
     let values = list_fill(3, 0)
-    print(itoa(values.len))
+    print(str(values.len))
     print(":")
-    print(itoa(values.data[1]))
+    print(str(values.data[1]))
     print("\n")
 }

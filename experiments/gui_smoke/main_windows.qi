@@ -12,6 +12,6 @@ fun main(): void {
     }
     match gui.run("Qi GUI smoke", 320, 200, 200, gui.dark(), frame) {
         ok(_) => println("GUI_CLOSED")
-        err(e) => panic(e.message())
+        err(e) => panic(str(e))
     }
 }

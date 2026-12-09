@@ -12,14 +12,14 @@ fun main(): void {
     let payload = bytes("hello")
     match stream.write_all(payload[..]) {
         ok(_) => {}
-        err(e) => panic(e.message())
+        err(e) => panic(str(e))
     }
     let buffer = list_fill(512, u8(0))
     let n = stream.read(buffer) ?? panic("read failed")
-    println(itoa(n)) # n == 0 means EOF
+    println(str(n)) # n == 0 means EOF
     match stream.close() {
         ok(_) => {}
-        err(e) => panic(e.message())
+        err(e) => panic(str(e))
     }
 }
 ```
@@ -46,7 +46,7 @@ API:
 - `net.Error` distinguishes InvalidAddr, InvalidPort, InvalidBuffer, Closed,
   Refused, Reset (including Linux EPIPE / Windows WSAECONNABORTED), AddrInUse,
   TimedOut, WouldBlock, ZeroProgress, and unrecognized `Os(code)`;
-  `.message(): str` formats a diagnostic. On sockets explicitly switched
+  `str(e)` formats a diagnostic. On sockets explicitly switched
   to nonblocking mode, Linux `EAGAIN`/`EWOULDBLOCK` (`-11`) and Windows
   `WSAEWOULDBLOCK` (`-10035`) become `net.Error.WouldBlock`, not `Os(code)`.
   `std/net` does not switch sockets to nonblocking mode itself.

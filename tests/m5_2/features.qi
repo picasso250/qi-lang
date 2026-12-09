@@ -365,7 +365,7 @@ fun never_returns(): i64 {
 
 fun panic_after_alloc(): i64 {
     let junk = list_fill(64, 1)
-    panic("boom" + itoa(junk.len))
+    panic("boom" + str(junk.len))
 }
 
 fun run_all(): void {

@@ -15,7 +15,7 @@ pub enum Error {
     ReadOnly
 }
 
-pub fun (e: Error) message(): str {
+pub fun (e: Error) str(): str {
     ret match e {
         Error.NotFound => "file or directory not found"
         Error.PermissionDenied => "permission denied"
@@ -23,7 +23,7 @@ pub fun (e: Error) message(): str {
         Error.IsDirectory => "path is a directory"
         Error.InvalidPath => "invalid path"
         Error.Io => "filesystem I/O failure"
-        Error.Os(code) => "filesystem OS error " + itoa(code)
+        Error.Os(code) => "filesystem OS error " + str(code)
         Error.InvalidRange => "invalid file offset or length"
         Error.AlreadyExists => "file already exists"
         Error.Closed => "file handle is closed"

@@ -63,7 +63,7 @@ def main() -> None:
         parent = tmp / "project"
         parent.mkdir()
         put(parent / "qi.json", json.dumps(manifest(("alpha", alpha_rev))))
-        put(parent / "main.qi", 'import "alpha"\nfun main(): void { println(itoa(alpha.number())) }\n')
+        put(parent / "main.qi", 'import "alpha"\nfun main(): void { println(str(alpha.number())) }\n')
         env = os.environ.copy()
         env.update({
             "GIT_CONFIG_COUNT": "1",

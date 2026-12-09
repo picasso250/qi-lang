@@ -16,9 +16,9 @@ type Client {
 }
 
 fun response(status: i64, message: str, body: str): list[u8] {
-    let prefix = "HTTP/1.1 " + itoa(status) + " " + message + "\r\n"
+    let prefix = "HTTP/1.1 " + str(status) + " " + message + "\r\n"
     prefix += "Content-Type: text/plain; charset=utf-8\r\n"
-    prefix += "Content-Length: " + itoa(body.len) + "\r\n"
+    prefix += "Content-Length: " + str(body.len) + "\r\n"
     prefix += "Connection: close\r\n\r\n" + body
     ret bytes(prefix)
 }

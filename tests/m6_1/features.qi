@@ -172,7 +172,7 @@ fun main(): void {
     assert(until_none() == 3)
     assert(always() == 5)
     let x = -9223372036854775808
-    assert(itoa(x) == "-9223372036854775808")
+    assert(str(x) == "-9223372036854775808")
     let y = -0x8000000000000000
     assert(y == x)
     assert(x == -9223372036854775807 - 1)

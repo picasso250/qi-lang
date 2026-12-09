@@ -26,7 +26,7 @@ fun main(): void {
     }
     match parse_number("nope") {
         ok(_) => panic("expected failure")
-        err(e) => assert(e.message() == "Problem.BadNumber")
+        err(e) => assert(str(e) == "Problem.BadNumber")
     }
     match parse_number("19") {
         ok(n) => assert(n == 19)

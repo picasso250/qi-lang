@@ -3,7 +3,7 @@ import "std/os"
 import "std/net"
 # Two-process TCP echo client: 16 * 4096 = 65536 bytes, plus negative probe.
 fun fail(where: str, code: i64): void {
-    eprintln("M8_CLIENT_FAIL:" + where + ":" + itoa(code))
+    eprintln("M8_CLIENT_FAIL:" + where + ":" + str(code))
     exit(1)
 }
 fun main(): void {
@@ -31,7 +31,7 @@ fun main(): void {
         extend(prefixed, data)
         match socket.write_all(prefixed[3..]) {
             ok(_) => {}
-            err(e) => panic(e.message())
+            err(e) => panic(str(e))
         }
         let echoed = list_fill(4096, u8(0))
         let received = 0
@@ -52,7 +52,7 @@ fun main(): void {
     }
     match socket.close() {
         ok(_) => {}
-        err(e) => panic(e.message())
+        err(e) => panic(str(e))
     }
     println("QI_M8_CLIENT_OK")
 }

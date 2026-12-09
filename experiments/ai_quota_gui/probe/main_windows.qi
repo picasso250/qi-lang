@@ -8,7 +8,7 @@ fun main(): void {
     let executable = program_files + "\\nodejs\\node.exe"
     let cli = home + "\\projects\\ai-quota\\cli.js"
     let raw = proc.capture(executable, cli) ?? panic("capture failed")
-    println("CAPTURED_BYTES=" + itoa(raw.len))
+    println("CAPTURED_BYTES=" + str(raw.len))
     let data = json.parse(raw) ?? panic("JSON parse failed")
     let date = (data.get("generated_at") ?? json.Value.Null).as_str() ?? ""
     assert(date.len > 8)
@@ -16,9 +16,9 @@ fun main(): void {
     let source = (agy.get("source") ?? json.Value.Null).as_str() ?? ""
     println("AGY_SOURCE=" + source)
     let groups = (agy.get("groups") ?? json.Value.Null).as_array() ?? panic("groups absent")
-    println("AGY_GROUPS=" + itoa(groups.len))
+    println("AGY_GROUPS=" + str(groups.len))
     let codex = data.get("codex") ?? panic("missing codex")
     let cx = (codex.get("windows") ?? json.Value.Null).as_array() ?? panic("windows absent")
-    println("CODEX_WINDOWS=" + itoa(cx.len))
+    println("CODEX_WINDOWS=" + str(cx.len))
     println("QI_NATIVE_CAPTURE_JSON_OK")
 }

@@ -21,7 +21,7 @@ pub enum Error {
     LimitExceeded
 }
 
-pub fun (e: Error) message(): str {
+pub fun (e: Error) str(): str {
     ret match e {
         Error.InvalidCount => "stream returned an invalid byte count"
         Error.InvalidLimit => "invalid stream size limit"

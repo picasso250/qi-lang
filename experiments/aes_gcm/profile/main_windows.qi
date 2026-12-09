@@ -49,6 +49,6 @@ fun main(): void {
     assert(QueryPerformanceCounter(stopped.data) != 0)
     let ns = (stopped[0] - started[0]) * 1000000000 / freq[0]
     assert(result.len > 0, "missing result")
-    println("result=" + itoa(result.len) + "," + itoa(i64(result[0])) + "," + itoa(i64(result[result.len - 1])))
-    println("elapsed_ns=" + itoa(ns))
+    println("result=" + str(result.len) + "," + str(i64(result[0])) + "," + str(i64(result[result.len - 1])))
+    println("elapsed_ns=" + str(ns))
 }

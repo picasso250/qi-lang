@@ -262,7 +262,7 @@ fun emit_compound_assign(e: EmitterState, stmt: AstStmt): i64 {
             emit_label_id(e, "L", ok_id)
             emit_mov(e, "rcx", "[rcx]")
         }
-        emit_element_store(e, type_str_repr(typ), "[rcx+rdx*" + itoa(list_element_width(type_str_repr(typ))) + "]")
+        emit_element_store(e, type_str_repr(typ), "[rcx+rdx*" + str(list_element_width(type_str_repr(typ))) + "]")
     }
     ret 0
 }
@@ -300,7 +300,7 @@ fun emit_subscript_assign(e: EmitterState, stmt: AstStmt): i64 {
     if base_type.kind == TypeKind.Array {
         emit_list_bounds_and_data(e, stmt.index)
     }
-    emit_inst(e, "lea rcx, [rcx+rax*" + itoa(list_element_width(type_str_repr(elem_type))) + "]")
+    emit_inst(e, "lea rcx, [rcx+rax*" + str(list_element_width(type_str_repr(elem_type))) + "]")
     emit_stack_load(e, "rax", val_slot)
     emit_element_store(e, type_str_repr(elem_type), "[rcx]")
     ret 0
@@ -626,7 +626,7 @@ fun emit_store_param(e: EmitterState, reg_i: i64, slot: i64, width: i64): i64 {
             if width == 2 { emit_inst(e, "movzx eax, " + words[reg_i]) }
             else { emit_mov(e, "eax", dwords[reg_i]) }
         } else {
-            let addr = "[rbp+" + itoa(48 + (reg_i - 4) * 8) + "]"
+            let addr = "[rbp+" + str(48 + (reg_i - 4) * 8) + "]"
             if width == 2 { emit_inst(e, "movzx eax, word " + addr) }
             else { emit_mov(e, "eax", addr) }
         }
@@ -667,7 +667,7 @@ fun emit_asm_feature_dispatch(e: EmitterState, fn: AstFunDef): i64 {
             if choice.feature == "pclmul" { bit = 8 }
             if choice.feature == "aesgcm" { bit = 16 }
             emit_mov(e, "rax", "[_qi_cpu_features]")
-            emit_inst(e, "and rax, " + itoa(bit))
+            emit_inst(e, "and rax, " + str(bit))
             emit_inst(e, "cmp rax, 0")
             emit_jmp_id(e, "je", "L", next_id)
         }
@@ -819,9 +819,9 @@ fun emit_eq_val_check(e: EmitterState, typ_str: str, fail_id: i64): i64 {
 fun emit_eq_one_helper(e: EmitterState, id: i64, typ_str: str, reflexive: i64): i64 {
     let true_id = fresh_label(e)
     let false_id = fresh_label(e)
-    emit_label(e, "_qi_eq_" + itoa(id))
+    emit_label(e, "_qi_eq_" + str(id))
     emit_inst(e, "xor r8d, r8d")
-    emit_label(e, "_qi_eq_" + itoa(id) + "_walk")
+    emit_label(e, "_qi_eq_" + str(id) + "_walk")
     emit_inst(e, "push rbp")
     emit_mov(e, "rbp", "rsp")
     emit_inst(e, "sub rsp, 64")
@@ -971,7 +971,7 @@ fun emit_hash_combine_field(e: EmitterState, typ_str: str): i64 {
 }
 fun emit_hash_one_helper(e: EmitterState, id: i64, typ_str: str): i64 {
     let done_id = fresh_label(e)
-    emit_label(e, "_qi_hash_" + itoa(id))
+    emit_label(e, "_qi_hash_" + str(id))
     emit_inst(e, "push rbp")
     emit_mov(e, "rbp", "rsp")
     emit_inst(e, "sub rsp, 48")

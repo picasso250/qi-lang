@@ -156,10 +156,10 @@ fun run_features(): void {
     }
     assert(iife_ran == 1)
 
-    let live = [itoa(42), churn("list")]
+    let live = [str(42), churn("list")]
     let u8s: list[u8] = [if false { ret } else { 255 }, 0]
     assert(u8s[0] == 255 && u8s[1] == 0)
-    let roots = {itoa(41): live, itoa(42): [churn("map")]}
+    let roots = {str(41): live, str(42): [churn("map")]}
     let saved = match roots["41"] { some(v) => v, none => { exit(1) } }
     assert(saved[0] == "42" && saved[1] == "list!")
     assert(parse_i64("0") == some(0) && parse_i64("-0000") == some(0))

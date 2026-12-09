@@ -278,7 +278,7 @@ def batch_runner_source(cases: list[tuple[str, Path, bytes]], token: str) -> str
         lines.extend([
             f'    println("QI_VM_CASE_START:{token}:{name}")',
             f'    let case_status_{i} = os.run_unchecked("/{name}")',
-            f'    println("QI_VM_CASE_END:{token}:{name}:" + itoa(case_status_{i}))',
+            f'    println("QI_VM_CASE_END:{token}:{name}:" + str(case_status_{i}))',
             f'    if case_status_{i} != 0 {{ failed = failed + 1 }}',
         ])
     lines.extend(["    if failed != 0 { exit(1) }", "}"])

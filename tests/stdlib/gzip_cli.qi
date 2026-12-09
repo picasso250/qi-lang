@@ -13,7 +13,7 @@ fun run_case(args: list[str], text: str): void {
     let limit = parse_i64(args[2]) ?? panic("limit")
     match gzip.decompress(data[..], limit) {
         ok(out) => println("OK:" + base64.encode(view(out)))
-        err(e) => println("ERR:" + e.message())
+        err(e) => println("ERR:" + str(e))
     }
 }
 

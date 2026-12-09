@@ -48,7 +48,7 @@ fun main(): void {
     syscall(3, server)
     let result = match net.resolve_ipv4("A.TEST.") {
         ok(v) => v
-        err(e) => panic(e.message())
+        err(e) => panic(str(e))
     }
     assert(result.len == 1 && result[0] == "192.0.2.42")
     match net.resolve_ipv4("timeout.test") {

@@ -81,7 +81,7 @@ fun dce_prune(image: ExeImage, e: EmitterState, ast: AstProgram): void {
     }
     for cl in ast.closures { push(funcs, cl.symbol) }
     let strings: list[str] = []
-    for lit in e.strings { push(strings, "_str_" + itoa(lit.id)) }
+    for lit in e.strings { push(strings, "_str_" + str(lit.id)) }
     let blocks: list[DceBlock] = []
     if !dce_partition(image, blocks, funcs, "$qi$dce$text_end", 1, image.text.len) { ret }
     if !dce_partition(image, blocks, strings, "$qi$dce$data_end", 2, image.data.len) { ret }

@@ -5,7 +5,7 @@ pub enum Error {
     OutOfRange
 }
 
-pub fun (e: Error) message(): str {
+pub fun (e: Error) str(): str {
     ret match e {
         Error.OutOfBounds => "binary integer extends beyond buffer"
         Error.OutOfRange => "binary integer value out of range"

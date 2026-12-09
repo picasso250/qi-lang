@@ -18,7 +18,7 @@ fun msg_of(f: flag.FlagSet, items: view[str]): str {
     match f.parse(items) {
         ok(_) => panic("expected a parse failure")
         err(e) => match e.as (flag.Error) {
-            some(x) => ret x.message()
+            some(x) => ret str(x)
             none => panic("error is not flag.Error")
         }
     }
@@ -28,7 +28,7 @@ test "defaults for the three types" {
     let f = new_cli()
     match f.parse(no_args()[..]) {
         ok(_) => {},
-        err(e) => panic(e.message())
+        err(e) => panic(str(e))
     }
     assert(!f.get_bool("verbose"), "bool default")
     assert(f.get_i64("port") == 8080, "i64 default")
@@ -41,7 +41,7 @@ test "double dash with equals and space" {
     let cmd = ["--port=9000", "--verbose", "--output", "result.txt", "input.json"]
     match f.parse(cmd[..]) {
         ok(_) => {},
-        err(e) => panic(e.message())
+        err(e) => panic(str(e))
     }
     assert(f.get_i64("port") == 9000, "port from --port=9000")
     assert(f.get_bool("verbose"), "bool switch")
@@ -56,7 +56,7 @@ test "single dash forms" {
     let cmd = ["-port", "7000", "-output=log.txt", "-verbose"]
     match f.parse(cmd[..]) {
         ok(_) => {},
-        err(e) => panic(e.message())
+        err(e) => panic(str(e))
     }
     assert(f.get_i64("port") == 7000, "-port value")
     assert(f.get_str("output") == "log.txt", "-name=value")
@@ -69,7 +69,7 @@ test "bool switch never consumes the next argument" {
     let cmd = ["--verbose", "false", "input.json"]
     match f.parse(cmd[..]) {
         ok(_) => {},
-        err(e) => panic(e.message())
+        err(e) => panic(str(e))
     }
     assert(f.get_bool("verbose"), "switch stays on without =")
     let rest = f.args()
@@ -85,7 +85,7 @@ test "bool explicit values" {
     for i in 0..cases.len {
         match f.parse(cases[i][..]) {
             ok(_) => {},
-            err(e) => panic(e.message())
+            err(e) => panic(str(e))
         }
         assert(f.get_bool("verbose") == want[i], "explicit bool value")
     }
@@ -99,17 +99,17 @@ test "i64 sign and range" {
     let f = new_cli()
     match f.parse(["--port=-1"][..]) {
         ok(_) => {},
-        err(e) => panic(e.message())
+        err(e) => panic(str(e))
     }
     assert(f.get_i64("port") == -1, "negative via =")
     match f.parse(["--port", "-9223372036854775808"][..]) {
         ok(_) => {},
-        err(e) => panic(e.message())
+        err(e) => panic(str(e))
     }
     assert(f.get_i64("port") == -9223372036854775808, "i64 minimum via space")
     match f.parse(["--port=9223372036854775807"][..]) {
         ok(_) => {},
-        err(e) => panic(e.message())
+        err(e) => panic(str(e))
     }
     assert(f.get_i64("port") == 9223372036854775807, "i64 maximum")
     let overflow = msg_of(f, ["--port=9223372036854775808"][..])
@@ -124,7 +124,7 @@ test "double dash ends option parsing" {
     let cmd = ["--port", "100", "--", "--verbose", "-x", "file"]
     match f.parse(cmd[..]) {
         ok(_) => {},
-        err(e) => panic(e.message())
+        err(e) => panic(str(e))
     }
     assert(f.get_i64("port") == 100, "flags before --")
     assert(!f.get_bool("verbose"), "flags after -- are not parsed")
@@ -140,7 +140,7 @@ test "positional edge cases" {
     let cmd = ["-", "", "in.json", "--", ""]
     match f.parse(cmd[..]) {
         ok(_) => {},
-        err(e) => panic(e.message())
+        err(e) => panic(str(e))
     }
     let rest = f.args()
     assert(rest.len == 4, "dash, empty, name and trailing empty are all positional")
@@ -182,19 +182,19 @@ test "repeated parse has no residual state" {
     let first = ["--port=1", "--verbose", "one.json"]
     match f.parse(first[..]) {
         ok(_) => {},
-        err(e) => panic(e.message())
+        err(e) => panic(str(e))
     }
     assert(f.get_i64("port") == 1 && f.args().len == 1, "first parse")
     match f.parse(no_args()[..]) {
         ok(_) => {},
-        err(e) => panic(e.message())
+        err(e) => panic(str(e))
     }
     assert(f.get_i64("port") == 8080, "value returns to the default")
     assert(!f.get_bool("verbose"), "bool returns to the default")
     assert(f.args().len == 0, "no stale positional arguments")
     match f.parse(["--port=2"][..]) {
         ok(_) => {},
-        err(e) => panic(e.message())
+        err(e) => panic(str(e))
     }
     assert(f.get_i64("port") == 2, "third parse applies")
 }
@@ -203,7 +203,7 @@ test "repeated input keeps the last value" {
     let f = new_cli()
     match f.parse(["--port=1", "--port=2", "--output=a", "--output=b"][..]) {
         ok(_) => {},
-        err(e) => panic(e.message())
+        err(e) => panic(str(e))
     }
     assert(f.get_i64("port") == 2, "last integer wins")
     assert(f.get_str("output") == "b", "last string wins")
@@ -218,7 +218,7 @@ test "error exposes its nominal type" {
             match e.as (flag.Error) {
                 some(x) => {
                     assert(x == flag.Error.UnknownFlag("nope"), "payload kept")
-                    assert(x.message() == "unknown flag \"nope\"", "typed message")
+                    assert(str(x) == "unknown flag \"nope\"", "typed message")
                 }
                 none => panic("error was erased")
             }
@@ -256,7 +256,7 @@ test "invalid definition names rejected" {
     f.bool("dry-run", false, "hyphens remain valid")
     match f.parse(["--file.path=y", "--dry-run"][..]) {
         ok(_) => {},
-        err(e) => panic(e.message())
+        err(e) => panic(str(e))
     }
     assert(f.get_str("file.path") == "y", "dot name")
     assert(f.get_bool("dry-run"), "hyphen name")

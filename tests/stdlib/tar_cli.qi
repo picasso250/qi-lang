@@ -19,7 +19,7 @@ fun run_case(args: list[str], text: str): void {
                 if args[1] == "pack-gzip" { out = gzip.compress(view(out)) }
                 println("OK:" + base64.encode(view(out)))
             }
-            err(e) => println("ERR:" + e.message())
+            err(e) => println("ERR:" + str(e))
         }
         ret
     }
@@ -28,13 +28,13 @@ fun run_case(args: list[str], text: str): void {
     let count = parse_i64(args[3]) ?? panic("entries")
     match tar.unpack(view(data), limit, count) {
         ok(entries) => {
-            println("OK:" + itoa(entries.len))
+            println("OK:" + str(entries.len))
             for e in entries {
                 println(base64.encode(view(e.name)))
                 println(base64.encode(view(e.data)))
             }
         }
-        err(e) => println("ERR:" + e.message())
+        err(e) => println("ERR:" + str(e))
     }
 }
 

@@ -21,7 +21,7 @@ fun rows_eq(got: list[list[str]], want: list[list[str]]): bool {
 fun must_parse(text: str): list[list[str]] {
     match csv.parse(text) {
         ok(rows) => ret rows
-        err(e) => panic("unexpected parse error: " + e.message())
+        err(e) => panic("unexpected parse error: " + str(e))
     }
 }
 
@@ -32,11 +32,9 @@ fun error_of(text: str): csv.Error {
             some(x) => {
                 assert(e.is(csv.Error))
                 assert(str(e) == str(x))
-                assert(e.message() == str(e))
-                assert(x.message() == str(x))
                 ret x
             }
-            none => panic("error is not csv.Error: " + e.message())
+            none => panic("error is not csv.Error: " + str(e))
         }
     }
 }
@@ -148,49 +146,49 @@ test "unicode content survives" {
 test "bare quote in unquoted field is an error" {
     let e = error_of("a\"b\n")
     assert(e.kind == csv.ErrorKind.BareQuote)
-    assert(e.line == 1, itoa(e.line))
-    assert(e.column == 2, itoa(e.column))
-    assert(e.message() == "bare quote in unquoted field at line 1, column 2", e.message())
+    assert(e.line == 1, str(e.line))
+    assert(e.column == 2, str(e.column))
+    assert(str(e) == "bare quote in unquoted field at line 1, column 2", str(e))
 }
 
 test "bare quote error reports the second record" {
     let e = error_of("ok\nbad\"x\n")
-    assert(e.line == 2, itoa(e.line))
-    assert(e.column == 4, itoa(e.column))
+    assert(e.line == 2, str(e.line))
+    assert(e.column == 4, str(e.column))
 }
 
 test "bare quote column counts characters, not bytes" {
     let e = error_of("é\"a\n")
-    assert(e.line == 1, itoa(e.line))
-    assert(e.column == 2, "column after a two-byte character: " + itoa(e.column))
+    assert(e.line == 1, str(e.line))
+    assert(e.column == 2, "column after a two-byte character: " + str(e.column))
 }
 
 test "data after a closing quote is an error" {
     let e = error_of("\"a\"b\n")
     assert(e.kind == csv.ErrorKind.ExtraneousQuote)
-    assert(e.line == 1, itoa(e.line))
-    assert(e.column == 4, itoa(e.column))
-    assert(e.message() == "extraneous quote after quoted field at line 1, column 4", e.message())
+    assert(e.line == 1, str(e.line))
+    assert(e.column == 4, str(e.column))
+    assert(str(e) == "extraneous quote after quoted field at line 1, column 4", str(e))
 }
 
 test "unterminated quoted field reports the opening quote" {
     let e = error_of("\"abc\n")
     assert(e.kind == csv.ErrorKind.UnterminatedQuote)
-    assert(e.line == 1, itoa(e.line))
-    assert(e.column == 1, itoa(e.column))
-    assert(e.message() == "unterminated quoted field at line 1, column 1", e.message())
+    assert(e.line == 1, str(e.line))
+    assert(e.column == 1, str(e.column))
+    assert(str(e) == "unterminated quoted field at line 1, column 1", str(e))
 }
 
 test "error position after a multi-line field" {
     let e = error_of("a,b\nc,\"d\ne\n")
-    assert(e.line == 2, "opening quote line: " + itoa(e.line))
-    assert(e.column == 3, "opening quote column: " + itoa(e.column))
+    assert(e.line == 2, "opening quote line: " + str(e.line))
+    assert(e.column == 3, "opening quote column: " + str(e.column))
 }
 
 test "extraneous quote position after a multi-line field" {
     let e = error_of("\"x\ny\"z\n")
-    assert(e.line == 2, itoa(e.line))
-    assert(e.column == 3, itoa(e.column))
+    assert(e.line == 2, str(e.line))
+    assert(e.column == 3, str(e.column))
 }
 
 test "parse keeps an empty trailing field before eof" {

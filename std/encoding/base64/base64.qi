@@ -33,7 +33,7 @@ pub enum Error {
     NonZeroTrailingBits { offset: i64 }
 }
 
-pub fun (e: Error) message(): str {
+pub fun (e: Error) str(): str {
     ret match e {
         Error.InvalidCharacter { offset, byte } => f"invalid base64 character (byte {byte}) at offset {offset}"
         Error.InvalidLength { length } => f"invalid base64 length {length}: not a multiple of 4"

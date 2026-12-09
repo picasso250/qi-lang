@@ -30,7 +30,7 @@ test "set_auto pauses automatic GC while explicit collect still reclaims" {
     assert(initial.threshold >= 8388608)
     assert(initial.live_bytes >= 0)
 
-    let kept = "alive-" + itoa(42)
+    let kept = "alive-" + str(42)
     let prev = set_auto(false)
     assert(prev)
     assert(!set_auto(false))
@@ -84,18 +84,18 @@ fun small_burst(n: i64): i64 {
     let words: list[str] = []
     let total = 0
     for i in 0..n {
-        let s = "slab-" + itoa(i) + "-abcdefghijklmnop"
+        let s = "slab-" + str(i) + "-abcdefghijklmnop"
         push(words, s)
         total += s.len
     }
     for i in 0..n {
-        assert(words[i] == "slab-" + itoa(i) + "-abcdefghijklmnop")
+        assert(words[i] == "slab-" + str(i) + "-abcdefghijklmnop")
     }
     ret total
 }
 
 test "explicit collection releases empty slabs and subsequent allocations remain valid" {
-    let kept = ["keep-" + itoa(42), "keep-" + itoa(73)]
+    let kept = ["keep-" + str(42), "keep-" + str(73)]
     let prev = set_auto(false)
     for round in 0..4 {
         assert(small_burst(20000) > 0)

@@ -282,7 +282,7 @@ fun mono_instantiate_struct(state: MonoState, full: str, args: str[], file: str,
     if idx < 0 { ret 0 }
     let src = state.structs.data[idx]
     if args.len != src.type_params.len {
-        ret mono_diagnostic(state, file, line, col, "generic type '" + head + "' expects " + itoa(src.type_params.len) + " type argument(s)")
+        ret mono_diagnostic(state, file, line, col, "generic type '" + head + "' expects " + str(src.type_params.len) + " type argument(s)")
     }
     let name = head + mono_suffix(args)
     if sema_find_struct(state.program, name) >= 0 { ret 0 }
@@ -314,7 +314,7 @@ fun mono_instantiate_fn(state: MonoState, full: str, args: str[], file: str, lin
     if idx < 0 { ret 0 }
     let src = state.functions.data[idx]
     if args.len != src.type_params.len {
-        ret mono_diagnostic(state, file, line, col, "generic function '" + head + "' expects " + itoa(src.type_params.len) + " type argument(s)")
+        ret mono_diagnostic(state, file, line, col, "generic function '" + head + "' expects " + str(src.type_params.len) + " type argument(s)")
     }
     let name = head + mono_suffix(args)
     if sema_find_func(state.program, name) >= 0 { ret 0 }
@@ -352,7 +352,7 @@ fun mono_instantiate_fn(state: MonoState, full: str, args: str[], file: str, lin
         name: name, type_params: [], pkg: src.pkg, is_pub: src.is_pub,
         type_name: mono_subst(src.type_name, src.type_params, scoped_args),
         recv_name: "", recv_type: "", recv_binding_id: 0,
-        symbol_name: "$g$" + itoa(state.instances),
+        symbol_name: "$g$" + str(state.instances),
         params: params, body: mono_clone_block(src.body, src.type_params, scoped_args),
         pre_exprs: pres, post_exprs: posts,
         result_binding_id: 0, is_ignored_main: 0,

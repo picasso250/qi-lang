@@ -230,8 +230,8 @@ fun main(): void {
     flags.i64("port", 8080, "listening port")
     flags.str("output", "out.txt", "output file")
     flags.parse_or_exit("app", cli_args[1..])
-    println(itoa(flags.get_i64("port")))
-    println(itoa(flags.args().len))
+    println(str(flags.get_i64("port")))
+    println(str(flags.args().len))
 }
 ```
 

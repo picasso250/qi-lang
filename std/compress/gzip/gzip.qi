@@ -11,7 +11,7 @@ pub enum Error {
     DataChecksum
     SizeMismatch
 }
-pub fun (e: Error) message(): str {
+pub fun (e: Error) str(): str {
     ret match e {
         Error.InvalidLimit => "negative gzip output limit"
         Error.Truncated => "truncated gzip member"

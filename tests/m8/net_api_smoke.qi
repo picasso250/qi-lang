@@ -1,7 +1,7 @@
 import "std/net"
 import "std/os"
 fun fail(where: str, code: i64): void {
-    panic(where + ":" + itoa(code))
+    panic(where + ":" + str(code))
 }
 fun enable_loopback(): void {
     # socket(AF_INET, SOCK_DGRAM, 0) for network-interface ioctl.
@@ -62,11 +62,11 @@ fun main(): void {
     }
     match peer.close() {
         ok(_) => {}
-        err(e) => panic(e.message())
+        err(e) => panic(str(e))
     }
     match client.close() {
         ok(_) => {}
-        err(e) => panic(e.message())
+        err(e) => panic(str(e))
     }
     match client.close() {
         ok(_) => panic("double-close client unexpectedly succeeded")
@@ -78,7 +78,7 @@ fun main(): void {
     }
     match listener.close() {
         ok(_) => {}
-        err(e) => panic(e.message())
+        err(e) => panic(str(e))
     }
     match listener.close() {
         ok(_) => panic("double-close listener unexpectedly succeeded")

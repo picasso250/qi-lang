@@ -4,14 +4,14 @@
 # STDOUT: 4
 fun main(): void {
     let x = 40 + 2
-    print(itoa(x))
+    print(str(x))
     print("\n")
 
     x = x + 5
-    print(itoa(x))
+    print(str(x))
     print("\n")
 
     let y = (10 / 3) + (10 % 3)
-    print(itoa(y))
+    print(str(y))
     print("\n")
 }

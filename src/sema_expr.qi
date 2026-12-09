@@ -46,7 +46,7 @@ fun sema_closure_index(program: AstProgram, id: i64): i64 {
     ret 0 - 1
 }
 fun sema_is_builtin_value(name: str): i64 {
-    if is_float_builtin(name) == 1 || sema_is_int(name) == 1 || name == "list_fill" || name == "print" || name == "println" || name == "eprint" || name == "eprintln" || name == "exit" || name == "itoa" || name == "assert" || name == "push" || name == "extend" || name == "pop" || name == "truncate" || name == "str" {
+    if is_float_builtin(name) == 1 || sema_is_int(name) == 1 || name == "list_fill" || name == "print" || name == "println" || name == "eprint" || name == "eprintln" || name == "exit" || name == "assert" || name == "push" || name == "extend" || name == "pop" || name == "truncate" || name == "str" {
         ret 1
     }
     if name == "view" || name == "bytes" || name == "parse_i64" || name == "__str_new" || name == "__fs_exists" || name == "__fs_read_file" || name == "__fs_write_file" {
@@ -116,7 +116,7 @@ fun sema_wrap_func(ctx: SemaCtx, expr: AstExpr, fn: AstFunDef): str {
     let fn_t = sema_fn_type_of_params(params, fn.type_name)
     let cl = AstClosure {
         id: cl_id,
-        symbol: "$fnwrap$" + itoa(cl_id),
+        symbol: "$fnwrap$" + str(cl_id),
         mode: "wrap",
         target: target,
         params: params,
@@ -266,8 +266,8 @@ fun sema_check_indirect_call(ctx: SemaCtx, expr: AstExpr, callee: AstExpr): str 
     }
     let params = sema_fn_params(ft)
     if expr.args.len != params.len {
-        let d = sema_err_expr(ctx, "E0311", expr, "function expects " + itoa(params.len) + " argument(s), got " + itoa(expr.args.len))
-        diag_detail(d, itoa(params.len) + " args", itoa(expr.args.len) + " args", "")
+        let d = sema_err_expr(ctx, "E0311", expr, "function expects " + str(params.len) + " argument(s), got " + str(expr.args.len))
+        diag_detail(d, str(params.len) + " args", str(expr.args.len) + " args", "")
     }
     let i = 0
     for i < expr.args.len {
@@ -277,7 +277,7 @@ fun sema_check_indirect_call(ctx: SemaCtx, expr: AstExpr, callee: AstExpr): str 
         }
         let arg_t = sema_check_expr_expect(ctx, expr.args.data[i], param_t)
         if param_t.len > 0 && sema_types_compat(param_t, arg_t) == 0 {
-            let d = sema_err_expr(ctx, "E0311", expr.args.data[i], "argument " + itoa(i + 1) + " has wrong type")
+            let d = sema_err_expr(ctx, "E0311", expr.args.data[i], "argument " + str(i + 1) + " has wrong type")
             diag_detail(d, sema_fmt_type(param_t), sema_fmt_type(arg_t), "")
         }
         i = i + 1
@@ -368,8 +368,8 @@ fun sema_check_call(ctx: SemaCtx, expr: AstExpr, expected: str): str {
     }
     let fn_def = sema_fmt_func_def(fn)
     if expr.args.len != fn.params.len {
-        let d = sema_err_expr(ctx, "E0311", expr, "function '" + sema_display_name(fn.name) + "' expects " + itoa(fn.params.len) + " argument(s), got " + itoa(expr.args.len))
-        diag_detail(d, itoa(fn.params.len) + " args", itoa(expr.args.len) + " args", "")
+        let d = sema_err_expr(ctx, "E0311", expr, "function '" + sema_display_name(fn.name) + "' expects " + str(fn.params.len) + " argument(s), got " + str(expr.args.len))
+        diag_detail(d, str(fn.params.len) + " args", str(expr.args.len) + " args", "")
         diag_def(d, fn_def)
     }
     let i = 0
@@ -380,7 +380,7 @@ fun sema_check_call(ctx: SemaCtx, expr: AstExpr, expected: str): str {
         }
         let arg_t = sema_check_expr_expect(ctx, expr.args.data[i], param_t)
         if param_t.len > 0 && sema_types_compat(param_t, arg_t) == 0 {
-            let d = sema_err_expr(ctx, "E0311", expr.args.data[i], "argument " + itoa(i + 1) + " of '" + sema_display_name(fn.name) + "' has wrong type")
+            let d = sema_err_expr(ctx, "E0311", expr.args.data[i], "argument " + str(i + 1) + " of '" + sema_display_name(fn.name) + "' has wrong type")
             diag_detail(d, sema_fmt_type(param_t), sema_fmt_type(arg_t), "parameter '" + fn.params.data[i].name + "' expects " + sema_fmt_type(param_t))
             diag_def(d, fn_def)
         }
@@ -410,8 +410,8 @@ fun sema_check_enum_tuple_on(ctx: SemaCtx, en: AstEnumDef, expr: AstExpr): str {
         ret en.name
     }
     if expr.args.len != 1 {
-        let d = sema_err_expr(ctx, "E0311", expr, "variant '" + sema_display_name(en.name) + "." + v.name + "' expects 1 argument, got " + itoa(expr.args.len))
-        diag_detail(d, sema_fmt_type(v.payload_type), itoa(expr.args.len) + " args", "")
+        let d = sema_err_expr(ctx, "E0311", expr, "variant '" + sema_display_name(en.name) + "." + v.name + "' expects 1 argument, got " + str(expr.args.len))
+        diag_detail(d, sema_fmt_type(v.payload_type), str(expr.args.len) + " args", "")
         diag_def(d, v_def)
         ret en.name
     }
@@ -455,8 +455,8 @@ fun sema_check_method_or_enum_tuple(ctx: SemaCtx, expr: AstExpr): str {
                 diag_def(d, fn_def)
             }
             if expr.args.len != fn.params.len {
-                let d = sema_err_expr(ctx, "E0311", expr, "function '" + sema_display_name(fn.name) + "' expects " + itoa(fn.params.len) + " argument(s), got " + itoa(expr.args.len))
-                diag_detail(d, itoa(fn.params.len) + " args", itoa(expr.args.len) + " args", "")
+                let d = sema_err_expr(ctx, "E0311", expr, "function '" + sema_display_name(fn.name) + "' expects " + str(fn.params.len) + " argument(s), got " + str(expr.args.len))
+                diag_detail(d, str(fn.params.len) + " args", str(expr.args.len) + " args", "")
                 diag_def(d, fn_def)
             }
             let i = 0
@@ -467,7 +467,7 @@ fun sema_check_method_or_enum_tuple(ctx: SemaCtx, expr: AstExpr): str {
                 }
                 let arg_t = sema_check_expr_expect(ctx, expr.args.data[i], param_t)
                 if param_t.len > 0 && sema_types_compat(param_t, arg_t) == 0 {
-                    let d = sema_err_expr(ctx, "E0311", expr.args.data[i], "argument " + itoa(i + 1) + " of '" + sema_display_name(fn.name) + "' has wrong type")
+                    let d = sema_err_expr(ctx, "E0311", expr.args.data[i], "argument " + str(i + 1) + " of '" + sema_display_name(fn.name) + "' has wrong type")
                     diag_detail(d, sema_fmt_type(param_t), sema_fmt_type(arg_t), "parameter '" + fn.params.data[i].name + "' expects " + sema_fmt_type(param_t))
                     diag_def(d, fn_def)
                 }
@@ -514,17 +514,10 @@ fun sema_check_method_or_enum_tuple(ctx: SemaCtx, expr: AstExpr): str {
     }
     if obj_t == "error" {
         expr.kind = ExprKind.ErrorMethod
-        if expr.name == "message" {
-            if expr.args.len != 0 {
-                let d = sema_err_expr(ctx, "E0311", expr, "error.message expects no arguments")
-                diag_detail(d, "message()", itoa(expr.args.len) + " arguments", "")
-            }
-            ret "str"
-        }
         if expr.name == "is" || expr.name == "as" {
             if expr.args.len != 1 {
                 let d = sema_err_expr(ctx, "E0311", expr, "error." + expr.name + " expects one type name")
-                diag_detail(d, "error." + expr.name + "(Type)", itoa(expr.args.len) + " arguments", "")
+                diag_detail(d, "error." + expr.name + "(Type)", str(expr.args.len) + " arguments", "")
                 ret "<error>"
             }
             let arg = expr.args.data[0]
@@ -552,7 +545,7 @@ fun sema_check_method_or_enum_tuple(ctx: SemaCtx, expr: AstExpr): str {
             ret "option[" + typ + "]"
         }
         let d = sema_err_expr(ctx, "E0311", expr, "unknown error method '" + expr.name + "'")
-        diag_detail(d, "as | is | message", expr.name, "")
+        diag_detail(d, "as | is; use str(e) for text", expr.name, "")
         ret "<error>"
     }
     if sema_is_map(obj_t) == 1 {
@@ -571,8 +564,8 @@ fun sema_check_method_or_enum_tuple(ctx: SemaCtx, expr: AstExpr): str {
         if expr.name == "has" || expr.name == "del" {
             let ret_t = "bool"
             if expr.args.len != 1 {
-                let d = sema_err_expr(ctx, "E0311", expr, "map." + expr.name + " expects 1 argument, got " + itoa(expr.args.len))
-                diag_detail(d, "(" + sema_fmt_type(kt) + ")", itoa(expr.args.len) + " args", "")
+                let d = sema_err_expr(ctx, "E0311", expr, "map." + expr.name + " expects 1 argument, got " + str(expr.args.len))
+                diag_detail(d, "(" + sema_fmt_type(kt) + ")", str(expr.args.len) + " args", "")
                 diag_def(d, mdef)
                 ret ret_t
             }
@@ -586,8 +579,8 @@ fun sema_check_method_or_enum_tuple(ctx: SemaCtx, expr: AstExpr): str {
         }
         if expr.name == "keys" {
             if expr.args.len != 0 {
-                let d = sema_err_expr(ctx, "E0311", expr, "map.keys expects 0 arguments, got " + itoa(expr.args.len))
-                diag_detail(d, "()", itoa(expr.args.len) + " args", "")
+                let d = sema_err_expr(ctx, "E0311", expr, "map.keys expects 0 arguments, got " + str(expr.args.len))
+                diag_detail(d, "()", str(expr.args.len) + " args", "")
                 diag_def(d, mdef)
             }
             ret sema_list_type(kt)
@@ -645,8 +638,8 @@ fun sema_check_method_or_enum_tuple(ctx: SemaCtx, expr: AstExpr): str {
     }
     expr.type_name = fn.symbol_name
     if expr.args.len != fn.params.len {
-        let d = sema_err_expr(ctx, "E0311", expr, "method '" + obj_t + "." + fn.name + "' expects " + itoa(fn.params.len) + " argument(s), got " + itoa(expr.args.len))
-        diag_detail(d, itoa(fn.params.len) + " args", itoa(expr.args.len) + " args", "")
+        let d = sema_err_expr(ctx, "E0311", expr, "method '" + obj_t + "." + fn.name + "' expects " + str(fn.params.len) + " argument(s), got " + str(expr.args.len))
+        diag_detail(d, str(fn.params.len) + " args", str(expr.args.len) + " args", "")
         diag_def(d, fn_def)
     }
     let i = 0
@@ -657,7 +650,7 @@ fun sema_check_method_or_enum_tuple(ctx: SemaCtx, expr: AstExpr): str {
         }
         let arg_t = sema_check_expr_expect(ctx, expr.args.data[i], param_t)
         if param_t.len > 0 && sema_types_compat(param_t, arg_t) == 0 {
-            let d = sema_err_expr(ctx, "E0311", expr.args.data[i], "argument " + itoa(i + 1) + " of method '" + fn.name + "' has wrong type")
+            let d = sema_err_expr(ctx, "E0311", expr.args.data[i], "argument " + str(i + 1) + " of method '" + fn.name + "' has wrong type")
             diag_detail(d, sema_fmt_type(param_t), sema_fmt_type(arg_t), "")
             diag_def(d, fn_def)
         }
@@ -689,8 +682,8 @@ fun sema_check_str_method(ctx: SemaCtx, expr: AstExpr): str {
             rt = "option[i64]"
         }
         if argc != 1 {
-            let d = sema_err_expr(ctx, "E0311", expr, "str." + expr.name + " expects 1 argument, got " + itoa(argc))
-            diag_detail(d, "(str)", itoa(argc) + " args", "")
+            let d = sema_err_expr(ctx, "E0311", expr, "str." + expr.name + " expects 1 argument, got " + str(argc))
+            diag_detail(d, "(str)", str(argc) + " args", "")
             diag_def(d, mdef)
             let i = 0
             for i < argc {
@@ -704,8 +697,8 @@ fun sema_check_str_method(ctx: SemaCtx, expr: AstExpr): str {
     }
     if expr.name == "trim" {
         if argc != 0 {
-            let d = sema_err_expr(ctx, "E0311", expr, "str.trim expects 0 arguments, got " + itoa(argc))
-            diag_detail(d, "()", itoa(argc) + " args", "")
+            let d = sema_err_expr(ctx, "E0311", expr, "str.trim expects 0 arguments, got " + str(argc))
+            diag_detail(d, "()", str(argc) + " args", "")
             diag_def(d, mdef)
             let i = 0
             for i < argc {
@@ -717,8 +710,8 @@ fun sema_check_str_method(ctx: SemaCtx, expr: AstExpr): str {
     }
     if expr.name == "split" {
         if argc != 1 {
-            let d = sema_err_expr(ctx, "E0311", expr, "str.split expects 1 argument, got " + itoa(argc))
-            diag_detail(d, "(str)", itoa(argc) + " args", "")
+            let d = sema_err_expr(ctx, "E0311", expr, "str.split expects 1 argument, got " + str(argc))
+            diag_detail(d, "(str)", str(argc) + " args", "")
             diag_def(d, mdef)
             let i = 0
             for i < argc {
@@ -1767,7 +1760,7 @@ fun sema_check_expr_expect_inner(ctx: SemaCtx, expr: AstExpr, expected: str): st
                 sema_err_expr(ctx, "E0008", expr, message)
                 ret sema_set_type(expr, "<error>")
             }
-            expr.type_name = itoa(bits)
+            expr.type_name = str(bits)
             ret sema_set_type(expr, width)
         }
         ExprKind.Literal => {

@@ -8,30 +8,30 @@ fun idx(track: i64[]): i64 {
 fun main(): void {
     let a = 6
     a *= 3
-    println(itoa(a))
+    println(str(a))
     a /= 4
-    println(itoa(a))
+    println(str(a))
     a %= 3
-    println(itoa(a))
+    println(str(a))
     let b = 6
     b &= 3
-    println(itoa(b))
+    println(str(b))
     b |= 8
-    println(itoa(b))
+    println(str(b))
     b ^= 3
-    println(itoa(b))
+    println(str(b))
     let c = 3
     c <<= 4
-    println(itoa(c))
+    println(str(c))
     c >>= 2
-    println(itoa(c))
+    println(str(c))
     let d = -8
     d >>= 1
-    println(itoa(d))
+    println(str(d))
     # The RHS is a full expression, not just a primary.
     let e = 5
     e *= 2 + 1
-    println(itoa(e))
+    println(str(e))
     # Float targets support *= and /=.
     let f: f64 = 1.5
     f *= 2.0
@@ -40,14 +40,14 @@ fun main(): void {
     # Field and subscript targets.
     let s = S { n: 4 }
     s.n *= 5
-    println(itoa(s.n))
+    println(str(s.n))
     let xs: i64[] = [10, 20]
     xs[1] <<= 3
-    println(itoa(xs[1]))
+    println(str(xs[1]))
     # The assignment target must be evaluated exactly once: idx() increments
     # calls[0], and that counter must end at 1, not 2.
     let calls: i64[] = [0]
     xs[idx(calls)] *= 7
-    println(itoa(xs[0]))
-    println(itoa(calls[0]))
+    println(str(xs[0]))
+    println(str(calls[0]))
 }

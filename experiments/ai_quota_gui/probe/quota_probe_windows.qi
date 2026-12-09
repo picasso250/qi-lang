@@ -5,10 +5,10 @@ fun main(): void {
     if !refreshed { panic("real ai-quota refresh failed") }
     let x = quota.read()
     assert(x.generated.len > 10)
-    println("AGY_WEEKLY_MIN=" + itoa(x.agy))
+    println("AGY_WEEKLY_MIN=" + str(x.agy))
     println("AGY_SOURCE=" + x.agy_source)
-    println("CODEX_WEEKLY=" + itoa(x.codex))
-    println("GEMINI_WEEKLY=" + itoa(x.gemini))
+    println("CODEX_WEEKLY=" + str(x.codex))
+    println("GEMINI_WEEKLY=" + str(x.gemini))
     println("GEMINI_SOURCE=" + x.gemini_source)
     println("WORKBUDDY_CREDITS=" + x.workbuddy_credits)
     println("WORKBUDDY_SOURCE=" + x.workbuddy_source)

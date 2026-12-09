@@ -9,5 +9,5 @@ fun main(): void {
     let cli_args = os.args()
     let parts = cli_args[1].split(":")
     let r = Rect { width: parse_i64(parts[0]) ?? 0, height: parse_i64(parts[1]) ?? 0 }
-    println(itoa(area(r)) + ":" + itoa(perimeter(r)))
+    println(str(area(r)) + ":" + str(perimeter(r)))
 }

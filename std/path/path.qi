@@ -5,7 +5,7 @@ pub enum Error {
     InvalidPath
     UnsupportedNamespace
 }
-pub fun (e: Error) message(): str {
+pub fun (e: Error) str(): str {
     ret match e {
         Error.InvalidPath => "invalid lexical path"
         Error.UnsupportedNamespace => "Windows device/extended path namespace is unsupported"

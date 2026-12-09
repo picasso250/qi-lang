@@ -3,7 +3,7 @@ import "std/os"
 import "std/net"
 # Two-process TCP echo server, launched by tests/m8/run.py.
 fun fail(where: str, code: i64): void {
-    eprintln("M8_SERVER_FAIL:" + where + ":" + itoa(code))
+    eprintln("M8_SERVER_FAIL:" + where + ":" + str(code))
     exit(1)
 }
 fun main(): void {
@@ -13,7 +13,7 @@ fun main(): void {
     let listener = net.listen("127.0.0.1", 0) ?? panic("listen failed")
     let port = listener.local_port() ?? panic("local port failed")
     # The newline is a completion marker for readers racing file creation.
-    let message = bytes(itoa(port) + "\n")
+    let message = bytes(str(port) + "\n")
     match fs.write_all(portfile, view(message)) {
         ok(_) => {}
         err(_) => fail("portfile", port)
@@ -35,7 +35,7 @@ fun main(): void {
         }
         match socket.write_all(buf[..]) {
             ok(_) => {}
-            err(e) => panic(e.message())
+            err(e) => panic(str(e))
         }
     }
     let eofbuf = list_fill(1, u8(0))
@@ -43,11 +43,11 @@ fun main(): void {
     if eof != 0 { fail("eof", eof) }
     match socket.close() {
         ok(_) => {}
-        err(e) => panic(e.message())
+        err(e) => panic(str(e))
     }
     match listener.close() {
         ok(_) => {}
-        err(e) => panic(e.message())
+        err(e) => panic(str(e))
     }
     println("QI_M8_SERVER_OK")
 }

@@ -38,7 +38,7 @@ def main() -> None:
         tmp = Path(td)
         app = tmp/'project'
         app.mkdir()
-        main_qi = put(app/'main.qi', 'import "local"\nfun main(): void { println(itoa(local.number())) }\n')
+        main_qi = put(app/'main.qi', 'import "local"\nfun main(): void { println(str(local.number())) }\n')
         put(app/'local'/'local.qi', 'pub fun number(): i64 { ret 42 }\n')
         run('check', main_qi)
         print('PASS legacy bare local import without qi.json')
@@ -46,12 +46,12 @@ def main() -> None:
         manifest(app, local=('github.com/example/local',SHA_A))
         run('check', main_qi, ok=False, message='E0505')
         run('doc', app/'local')
-        put(main_qi, 'import "./local"\nfun main(): void { println(itoa(local.number())) }\n')
+        put(main_qi, 'import "./local"\nfun main(): void { println(str(local.number())) }\n')
         run('check', main_qi)
         print('PASS local vs manifest ambiguity; explicit ./local works')
 
         manifest(app, remote=('github.com/example/remote', SHA_A))
-        put(main_qi, 'import "remote"\nfun main(): void { println(itoa(remote.number())) }\n')
+        put(main_qi, 'import "remote"\nfun main(): void { println(str(remote.number())) }\n')
         run('check', main_qi, ok=False, message='missing cached dependency')
         # Only Qi source in a prepopulated local cache; no network or git invoked.
         cache = app/'.qi'/'pkg'
@@ -75,7 +75,7 @@ def main() -> None:
         put(alpha/'main.qi','import "child"\npub fun answer(): i64 { ret child.number() }\n')
         child=cache/'github.com'/'other'/('child@'+SHA_B)
         put(child/'child.qi','pub fun number(): i64 { ret 71 }\n')
-        put(main_qi,'import "alpha"\nfun main(): void { println(itoa(alpha.answer())) }\n')
+        put(main_qi,'import "alpha"\nfun main(): void { println(str(alpha.answer())) }\n')
         run('check',main_qi)
         print('PASS transitive scoped qi.json dependency; caller aliases are not inherited')
 
@@ -112,7 +112,7 @@ def main() -> None:
 
         # --pkg-cache allows a shared cache outside the project without modifying its manifest.
         manifest(app,remote=('github.com/example/remote',SHA_A))
-        put(main_qi,'import "remote"\nfun main(): void { println(itoa(remote.number())) }\n')
+        put(main_qi,'import "remote"\nfun main(): void { println(str(remote.number())) }\n')
         alternate=tmp/'shared-cache'
         put(alternate/'github.com'/'example'/('remote@'+SHA_A)/'source.qi',
             'pub fun number(): i64 { ret 19 }\n')
@@ -121,7 +121,7 @@ def main() -> None:
         # Standard layout: qi.json lives at project root, entrypoint in src/.
         project=tmp/'nested-root'
         manifest(project, remote=('github.com/example/remote',SHA_A))
-        entry=put(project/'src'/'main.qi', 'import "remote"\nfun main(): void { println(itoa(remote.number())) }\n')
+        entry=put(project/'src'/'main.qi', 'import "remote"\nfun main(): void { println(str(remote.number())) }\n')
         run('check','--pkg-cache',alternate,entry)
         print('PASS nearest enclosing qi.json found for src/main.qi')
 

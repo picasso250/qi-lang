@@ -45,5 +45,5 @@ fun main(): void {
     assert(QueryPerformanceCounter(t1.data) != 0, "counter end")
     let ns = (t1[0] - t0[0]) * 1000000000 / frequency[0]
     println("tag=" + hex_tag(result))
-    println("elapsed_ns=" + itoa(ns))
+    println("elapsed_ns=" + str(ns))
 }

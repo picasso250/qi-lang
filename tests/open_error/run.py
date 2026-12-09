@@ -52,7 +52,7 @@ fun main(): void {
     match again() {
         ok(_) => panic("should fail")
         err(e) => {
-            assert(e.message() == "E.Corrupt")
+            assert(str(e) == "E.Corrupt")
             match e.as(E) {
                 some(value) => match value {
                     E.Corrupt(msg) => assert(msg == "raw")
@@ -77,7 +77,7 @@ fun main(): void {
     match high() {
         ok(_) => panic("wrong")
         err(e) => {
-            assert(e.message() == "disk full")
+            assert(str(e) == "disk full")
             assert(e.as(str) == some("disk full"))
             assert(!e.is(i64))
         }
@@ -176,7 +176,7 @@ fun main(): void {
         private_pkg = d / 'private_error'
         private_pkg.mkdir()
         (private_pkg / 'private_error.qi').write_text('type Hidden { code: i64 }' + chr(10) + 'pub fun fail(): !i64 { err Hidden { code: 42 } }', encoding='utf8')
-        bad.write_text('import "private_error"' + chr(10) + 'fun main() { match private_error.fail() { ok(_) => {} err(e: private_error.Hidden) => println(itoa(e.code)) err(_) => {} } }', encoding='utf8')
+        bad.write_text('import "private_error"' + chr(10) + 'fun main() { match private_error.fail() { ok(_) => {} err(e: private_error.Hidden) => println(str(e.code)) err(_) => {} } }', encoding='utf8')
         errors = json.loads(qi('check', '--error-format=json', bad, success=False))
         assert any(x['code'] == 'E0504' for x in errors), errors
         formatted_typed = qi('fmt', '--stdout', HERE / 'typed_match.qi')

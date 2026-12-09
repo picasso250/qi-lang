@@ -85,7 +85,7 @@ fun format_bits(bits: i64, fraction: i64, bias: i64): str {
     let i = limbs.len
     for i > 0 {
         i -= 1
-        let chunk = itoa(limbs[i])
+        let chunk = str(limbs[i])
         if i < limbs.len - 1 {
             for pad in chunk.len..9 {
                 push(digits, 48)

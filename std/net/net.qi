@@ -15,7 +15,7 @@ pub enum Error {
     Os(i64)
 }
 
-pub fun (e: Error) message(): str {
+pub fun (e: Error) str(): str {
     ret match e {
         Error.InvalidAddr => "invalid IPv4 address"
         Error.InvalidPort => "invalid TCP port"
@@ -27,7 +27,7 @@ pub fun (e: Error) message(): str {
         Error.TimedOut => "TCP operation timed out"
         Error.WouldBlock => "TCP operation would block"
         Error.ZeroProgress => "TCP send made no progress"
-        Error.Os(code) => "TCP operating-system error " + itoa(code)
+        Error.Os(code) => "TCP operating-system error " + str(code)
     }
 }
 

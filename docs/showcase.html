@@ -996,7 +996,7 @@
         </div>
         <div class="ortho-box">
           <div class="ortho-sig">!<span>T</span> &amp; error</div>
-          <p>开放返回契约 <code>!T</code>：<code>ret value</code> 成功，<code>err e</code> 失败，<code>?</code> 原样传播，<code>? { ... }</code> 选择性兜底，<code>e.message()</code> 惰性格式化。</p>
+          <p>开放返回契约 <code>!T</code>：<code>ret value</code> 成功，<code>err e</code> 失败，<code>?</code> 原样传播，<code>? { ... }</code> 选择性兜底，<code>str(e)</code> 惰性格式化。</p>
           <span class="badge badge-done">不可静默丢弃</span>
         </div>
         <div class="ortho-box">
@@ -1126,12 +1126,11 @@
             </div>
           </div>
           <div>
-            <div class="kw-group-title">字符串与解析（4）</div>
+            <div class="kw-group-title">字符串与解析（3）</div>
             <div class="kw-chips">
-              <span class="kw-chip builtin">itoa</span>
+              <span class="kw-chip builtin">str</span>
               <span class="kw-chip builtin">parse_i64</span>
               <span class="kw-chip builtin">bytes</span>
-              <span class="kw-chip builtin">str</span>
             </div>
           </div>
           <div>
@@ -1417,7 +1416,7 @@ const EXAMPLES = {
 <span class="t-dim">    if err := json.Unmarshal(data, &amp;v); err != nil { return nil, err }</span>
 <span class="t-dim">    return v, nil</span>
 <span class="t-dim">}</span>`,
-    note: `<strong>看点：</strong> <code>!T</code> 是仅限返回契约的开放错误（不可静默丢弃），每个 <code>?</code> 保留原始类型与惰性 <code>e.message()</code>；需要局部兜底时可写 <code>read(p)? { fs.Error.NotFound =&gt; "{}" }</code>，未匹配变体继续传播。真实源码见 <code>examples/showcase_open_error.qi</code>。`
+    note: `<strong>看点：</strong> <code>!T</code> 是仅限返回契约的开放错误（不可静默丢弃），每个 <code>?</code> 保留原始类型与惰性 <code>str(e)</code>；需要局部兜底时可写 <code>read(p)? { fs.Error.NotFound =&gt; "{}" }</code>，未匹配变体继续传播。真实源码见 <code>examples/showcase_open_error.qi</code>。`
   },
   tailimport: {
     cmd: "$ qi check &amp;&amp; qi fmt --stdout examples/showcase_tail_import.qi",

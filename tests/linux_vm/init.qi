@@ -4,11 +4,11 @@ import "std/os"
 # for each run so test stdout cannot accidentally be mistaken for a result.
 fun main(): void {
     let status = os.run_unchecked("/test")
-    println("QI_VM_RESULT:__RUN_TOKEN__:" + itoa(status))
+    println("QI_VM_RESULT:__RUN_TOKEN__:" + str(status))
     # Linux x86-64 SYS_reboot(169), LINUX_REBOOT_MAGIC1 / MAGIC2,
     # LINUX_REBOOT_CMD_POWER_OFF. PID 1 runs as root with CAP_SYS_BOOT.
     let shutdown = syscall(169, 0xfee1dead, 0x28121969, 0x4321fedc)
-    println("QI_VM_POWER_OFF_FAILED:__RUN_TOKEN__:" + itoa(shutdown))
+    println("QI_VM_POWER_OFF_FAILED:__RUN_TOKEN__:" + str(shutdown))
     # PID 1 must never exit; a failed reboot causes host timeout/failure.
     for true {}
 }
