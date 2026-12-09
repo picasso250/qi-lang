@@ -87,7 +87,7 @@ fun emit_return(e: EmitterState, stmt: IrStmt): i64 {
     }
     if stmt.op == "effect_fail" {
         emit_expr(e, stmt.expr)
-        emit_effect_box(e, stmt.type_name, 0)
+        emit_effect_box(e, stmt.type_name)
         emit_jmp_id(e, "jmp", "L", e.current_ep_id)
         ret 0
     }
@@ -873,26 +873,6 @@ fun emit_eq_one_helper(e: EmitterState, id: i64, typ_str: str, reflexive: i64): 
         emit_mov(e, "rdx", "[rdx+8]")
         emit_eq_val_check(e, inner_t, false_id)
         emit_jmp_id(e, "jmp", "L", true_id)
-    } else if sema_is_result(typ_str) == 1 {
-        let ok_t = sema_result_ok(typ_str)
-        let err_t = sema_result_err(typ_str)
-        let err_branch = fresh_label(e)
-        emit_mov(e, "rax", "[rcx]")
-        emit_inst(e, "cmp rax, [rdx]")
-        emit_jmp_id(e, "jne", "L", false_id)
-        emit_inst(e, "cmp rax, 0")
-        emit_jmp_id(e, "jne", "L", err_branch)
-        if ok_t != "void" {
-            emit_mov(e, "rcx", "[rcx+8]")
-            emit_mov(e, "rdx", "[rdx+8]")
-            emit_eq_val_check(e, ok_t, false_id)
-        }
-        emit_jmp_id(e, "jmp", "L", true_id)
-        emit_label_id(e, "L", err_branch)
-        emit_mov(e, "rcx", "[rcx+8]")
-        emit_mov(e, "rdx", "[rdx+8]")
-        emit_eq_val_check(e, err_t, false_id)
-        emit_jmp_id(e, "jmp", "L", true_id)
     } else if find_enum_def(e, typ_str) >= 0 {
         let en = e.enums.data[find_enum_def(e, typ_str)]
         emit_mov(e, "rax", "[rcx]")
@@ -995,22 +975,6 @@ fun emit_hash_one_helper(e: EmitterState, id: i64, typ_str: str): i64 {
         emit_jmp_id(e, "jne", "L", done_id)
         emit_mov(e, "rcx", "[rax+8]")
         emit_hash_combine_field(e, inner_t)
-    } else if sema_is_result(typ_str) == 1 {
-        let ok_t = sema_result_ok(typ_str)
-        let err_t = sema_result_err(typ_str)
-        let err_branch = fresh_label(e)
-        emit_mov(e, "rax", "[rbp-8]")
-        emit_inst(e, "cmp qword [rax], 0")
-        emit_jmp_id(e, "jne", "L", err_branch)
-        if ok_t != "void" {
-            emit_mov(e, "rcx", "[rax+8]")
-            emit_hash_combine_field(e, ok_t)
-        }
-        emit_jmp_id(e, "jmp", "L", done_id)
-        emit_label_id(e, "L", err_branch)
-        emit_mov(e, "rax", "[rbp-8]")
-        emit_mov(e, "rcx", "[rax+8]")
-        emit_hash_combine_field(e, err_t)
     } else if find_enum_def(e, typ_str) >= 0 {
         let en = e.enums.data[find_enum_def(e, typ_str)]
         let vi = 0

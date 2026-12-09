@@ -44,7 +44,7 @@ def main() -> None:
         negatives = (
             ('reserved-local', 'fun f(): void { let defer = 14 }', 'E0101'),
             ('reserved-fn', 'fun defer(): void {}', 'E0101'),
-            ('typed-result', 'fun g(): result[i64, str] { ret ok(1) }\nfun f(): void { defer { g() } }', 'E0422'),
+            ('fallible-call', 'fun g(): !i64 { ret 1 }\nfun f(): void { defer { g() } }', 'E0422'),
             ('nested', 'fun f(): void {\n    if true { defer { println("x") } }\n}\n', 'E0418'),
             ('loop', 'fun f(): void {\n    for i in 0..2 { defer { println("x") } }\n}\n', 'E0418'),
             ('two', 'fun f(): void {\n    defer { println("x")\n        println("y") }\n}\n', 'E0419'),

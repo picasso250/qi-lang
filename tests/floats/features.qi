@@ -75,11 +75,11 @@ fun main(): void {
         total += v
     }
     assert(total == 4.0)
-    let m: map[str, f32] = {"x": x}
+    let m: map[str, f32] = { "x": x }
     assert(m["x"] == some(x))
     let tagged = Value.Double { number: nan }
     assert(tagged != tagged && Value.Single(negzero) == Value.Single(0.0))
-    let pair: result[f64, str] = ok(nan)
+    let pair: option[f64] = some(nan)
     assert(pair != pair)
     let n = Node { next: none, value: 1.0 }
     n.next = some(n)

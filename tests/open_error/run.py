@@ -30,7 +30,8 @@ def main() -> None:
                                  (HERE / 'selective.qi', 'QI_SELECTIVE_TRY_OK'),
                                  (HERE / 'selective_pkg.qi', 'QI_SELECTIVE_PKG_OK'),
                                  (HERE / 'typed_match.qi', 'QI_TYPED_MATCH_OK'),
-                                 (HERE / 'register_abi.qi', 'QI_REGISTER_ABI_OK')):
+                                 (HERE / 'register_abi.qi', 'QI_REGISTER_ABI_OK'),
+                                 (HERE / 'conversion.qi', 'QI_ERROR_CONVERSION_OK')):
             for target in ('windows', 'linux'):
                 qi('check', '--target', target, source)
                 binary = d / (source.stem + '-' + target + ('.exe' if target == 'windows' else ''))
@@ -40,13 +41,13 @@ def main() -> None:
                     out = subprocess.run([str(binary)], cwd=ROOT, capture_output=True,
                                          text=True, timeout=15)
                     assert out.returncode == 0 and out.stdout.strip() == expected, (source, out.stdout, out.stderr)
-        print('PASS open !T: seven host programs including zero-allocation register ABI, err statement, recoverable payload, PE & ELF')
+        print('PASS open !T: eight host programs including zero-allocation register ABI, err statement, recoverable payload, PE & ELF')
 
-        # A separately-named source simulates a legacy nominal result moving
+        # A separately-named source simulates a nominal error moving
         # through a modern open !T function without losing its original value.
         typed = d / 'typed_lift.qi'
         typed.write_text('''enum E { Corrupt(str) }
-fun low(): result[i64, E] { ret err(E.Corrupt("raw")) }
+fun low(): !i64 { err E.Corrupt("raw") }
 fun high(): !i64 { ret low()? }
 fun again(): !i64 { ret high()? }
 fun main(): void {
@@ -58,7 +59,7 @@ fun main(): void {
                 some(value) => match value {
                     E.Corrupt(msg) => assert(msg == "raw")
                 }
-                none => panic("lost legacy error")
+                none => panic("lost nominal error")
             }
         }
     }
@@ -69,7 +70,7 @@ fun main(): void {
         qi('build', '-o', image, typed)
         p = subprocess.run([str(image)], capture_output=True, text=True, timeout=15)
         assert p.returncode == 0 and p.stdout.strip() == 'QI_TYPED_LIFT_OK', (p.returncode, p.stdout, p.stderr)
-        print('PASS open !T: legacy typed result to open error preserves type and payload through hops')
+        print('PASS open !T: nominal error preserves type and payload through hops')
 
         text_file = d / 'string_failure.qi'
         text_file.write_text('''fun low(): !i64 { err "disk full" }
@@ -105,8 +106,8 @@ fun main(): void {
         restrictions = [
             ('fun main(): void { f() }', 'E0422'),
             ('fun main(): void { g() }', 'E0422'),
-            ('fun old(): result[i64,str] { ret ok(1) }\nfun main(): void { old() }', 'E0422'),
-            ('fun old(): result[i64,str] { ret ok(1) }\nfun main(): void { match true { true => old() false => old() } }', 'E0422'),
+            ('fun old(): result[i64,str] { ret ok(1) }\nfun main(): void { old() }', 'E0122'),
+            ('fun old(): result[i64,str] { ret ok(1) }\nfun main(): void { match true { true => old() false => old() } }', 'E0122'),
             ('fun main(): void { let x = f() }', 'E0422'),
             ('fun main(): void { let xs = [f()] }', 'E0422'),
             ('fun main(): void { let m = {1: f()} }', 'E0422'),
@@ -135,6 +136,12 @@ fun main(): void {
             ('err "oops"', 'void', 'E0405'),
             ('err', '!i64', 'E0118'),
             ('ret fail("legacy")', '!i64', 'E0114'),
+            ('ret err("bad")', '!i64', 'E0114'),
+            ('ret ok(1)', '!i64', 'E0114'),
+            ('let x = err("bad")', 'void', 'E0114'),
+            ('let x = error()', 'void', 'E0312'),
+            ('let x = error(1, 2)', 'void', 'E0312'),
+            ('let x = error(println("bad"))', 'void', 'E0314'),
         ]
         for body, ret_type, code in negative_cases:
             bad.write_text('fun invalid(): ' + ret_type + ' {' + chr(10) + '    ' + body + chr(10) + '}' + chr(10), encoding='utf8')
@@ -171,9 +178,9 @@ fun main(): void {
             bad.write_text(typed_header + 'fun main() { let n = match work() { ' + arms + ' } }', encoding='utf8')
             errors = json.loads(qi('check', '--error-format=json', bad, success=False))
             assert code in [x['code'] for x in errors], (arms, errors)
-        bad.write_text('fun old(): result[i64,str] { ret err("bad") }' + chr(10) + 'fun main() { match old() { ok(_) => {} err(_: str) => {} err(_) => {} } }', encoding='utf8')
+        bad.write_text('fun old(): result[i64,str] { err "bad" }' + chr(10) + 'fun main() { match old() { ok(_) => {} err(_: str) => {} err(_) => {} } }', encoding='utf8')
         errors = json.loads(qi('check', '--error-format=json', bad, success=False))
-        assert any(x['code'] == 'E0401' for x in errors), errors
+        assert any(x['code'] == 'E0122' for x in errors), errors
         private_pkg = d / 'private_error'
         private_pkg.mkdir()
         (private_pkg / 'private_error.qi').write_text('type Hidden { code: i64 }' + chr(10) + 'pub fun fail(): !i64 { err Hidden { code: 42 } }', encoding='utf8')

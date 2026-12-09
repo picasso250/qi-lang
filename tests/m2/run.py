@@ -71,32 +71,32 @@ fun sum_nodes(head: option[Node]): i64 {
     }
 }
 
-fun safe_div(a: i64, b: i64): result[i64, CalcErr] {
+fun safe_div(a: i64, b: i64): !i64 {
     if b == 0 {
-        ret err(CalcErr.DivByZero)
+        err CalcErr.DivByZero
     }
     if a < 0 {
-        ret err(CalcErr.Negative(a))
+        err CalcErr.Negative(a)
     }
-    ret ok(a / b)
+    ret a / b
 }
 
-fun pipeline(a: i64, b: i64): result[i64, CalcErr] {
+fun pipeline(a: i64, b: i64): !i64 {
     let q = safe_div(a, b)?
     let r = safe_div(q + 10, 2)?
-    ret ok(r)
+    ret r
 }
 
-fun check_positive(x: i64): result[void, str] {
+fun check_positive(x: i64): !void {
     if x <= 0 {
-        ret err("non-positive")
+        err "non-positive"
     }
-    ret ok()
+    ret
 }
 
-fun run_void_try(x: i64): result[i64, str] {
+fun run_void_try(x: i64): !i64 {
     check_positive(x)?
-    ret ok(x * 2)
+    ret x * 2
 }
 
 test "struct literals, empty list [], and receiver methods" {
@@ -161,33 +161,25 @@ test "recursive tagged union enum, exhaustive match, and structural eq" {
     }
 }
 
-test "result[T, E] and ? propagation" {
-    let r_ok = pipeline(20, 5)
-    let r_div = pipeline(20, 0)
-    let r_neg = pipeline(-4, 2)
-
-    let exp_ok: result[i64, CalcErr] = ok(7)
-    let exp_div: result[i64, CalcErr] = err(CalcErr.DivByZero)
-    let exp_neg: result[i64, CalcErr] = err(CalcErr.Negative(-4))
-
-    assert(r_ok == exp_ok, "pipeline ok(7)")
-    assert(r_div == exp_div, "pipeline propagated DivByZero")
-    assert(r_neg == exp_neg, "pipeline propagated Negative(-4)")
-    assert(r_ok != r_div, "ok != err")
-
-    let msg = match r_neg {
+test "!T and ? propagation" {
+    assert((pipeline(20, 5) ?? 0) == 7)
+    match pipeline(20, 0) {
+        ok(_) => panic("expected div0")
+        err(e) => assert(e.as(CalcErr) == some(CalcErr.DivByZero))
+    }
+    let msg = match pipeline(-4, 2) {
         ok(v) => "ok:" + str(v)
-        err(e) => match e {
+        err(e) => match e.as(CalcErr) ?? panic("lost type") {
             CalcErr.DivByZero => "div0"
             CalcErr.Negative(n) => "neg:" + str(n)
         }
     }
-    assert(msg == "neg:-4", "nested match on result + enum")
-
-    let v_ok: result[i64, str] = ok(10)
-    let v_err: result[i64, str] = err("non-positive")
-    assert(run_void_try(5) == v_ok, "void result ? ok path")
-    assert(run_void_try(0) == v_err, "void result ? err path")
+    assert(msg == "neg:-4", "nested match on !T + enum")
+    assert((run_void_try(5) ?? 0) == 10)
+    match run_void_try(0) {
+        ok(_) => panic("expected failure")
+        err(e) => assert(e.as(str) == some("non-positive"))
+    }
 }
 
 test "bool match and block match arms" {
@@ -252,9 +244,6 @@ test "unit enum scalar representation preserves nominal behavior" {
     let oa: option[ScalarColor] = some(a)
     let ob: option[ScalarColor] = some(b)
     assert(oa == some(a) && oa != ob && oa != none)
-    let ra: result[i64, ScalarColor] = err(a)
-    let rb: result[i64, ScalarColor] = err(b)
-    assert(ra == err(a) && ra != rb)
     match scalar_failure(a) {
         ok(_) => panic("expected error")
         err(e) => {
@@ -302,15 +291,14 @@ fun bad_struct_and_match(c: Color, o: option[i64]): i64 {
         some(v2) => v2
         none => 0
     }
-    let r: result[i64, str] = ok(1)
-    let bad_try = r?
+    let bad_try = bad_source()?
     ret n + m + bad_try
 }
 
-fun bad_err_mismatch(): result[i64, i64] {
-    let r: result[i64, str] = err("boom")
-    let v = r?
-    ret ok(v)
+fun bad_source(): !i64 { err "boom" }
+fun bad_err_mismatch(): option[i64] {
+    let v = bad_source()?
+    ret some(v)
 }
 """
 
@@ -402,7 +390,7 @@ def main() -> int:
             "def: type Item { label: str, value: i64 } (m2_err.qi:1)",
             "def: enum Color { Red, Green, Blue } (m2_err.qi:6)",
             "def: fun bad_struct_and_match(c: Color, o: option[i64]): i64 (m2_err.qi:16)",
-            "def: fun bad_err_mismatch(): result[i64, i64] (m2_err.qi:33)",
+            "def: fun bad_err_mismatch(): option[i64] (m2_err.qi:33)",
             "17 |     let a = Item { value: 10 }",
             "at: Item",
             "at: none",
@@ -544,7 +532,6 @@ fun main() {
             ("option[E]", "some(E.B(v))"),
             ("E", "E.B(some(v))"),
             ("E", "E.C { item: some(v) }"),
-            ("result[E, str]", "ok(E.A)"),
         ]:
             (work / "nested_pattern.qi").write_text(nested_header + f"fun probe(v: {typ}): i64 {{ ret match v {{\n    {pat} => 1\n    _ => 0\n}} }}\n", encoding="utf8")
             res = run_qi(compiler, work, "check", "--error-format=json", "nested_pattern.qi")

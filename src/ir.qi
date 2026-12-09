@@ -28,8 +28,6 @@ enum IrExprKind {
     OptNone
     OptSome
     RawPtrAddr
-    ResErr
-    ResOk
     Slice
     String
     StructLit
@@ -210,8 +208,6 @@ fun ir_expr_kind(kind: ExprKind): IrExprKind {
         ExprKind.OptNone => IrExprKind.OptNone
         ExprKind.OptSome => IrExprKind.OptSome
         ExprKind.RawPtrAddr => IrExprKind.RawPtrAddr
-        ExprKind.ResErr => IrExprKind.ResErr
-        ExprKind.ResOk => IrExprKind.ResOk
         ExprKind.Slice => IrExprKind.Slice
         ExprKind.String => IrExprKind.String
         ExprKind.StructLit => IrExprKind.StructLit
@@ -291,10 +287,9 @@ fun lower_expr(ctx: IrLower, x: AstExpr): IrExpr {
         file: x.file, line: x.line, col: x.col, end_col: x.end_col,
     }
     match x.kind {
-        ExprKind.Unary | ExprKind.OptSome | ExprKind.ResErr | ExprKind.EnumTuple | ExprKind.RawPtrAddr => {
+        ExprKind.Unary | ExprKind.OptSome | ExprKind.EnumTuple | ExprKind.RawPtrAddr => {
             n.kids = [lower_required(ctx, expr_right(x))]
         }
-        ExprKind.ResOk => { n.kids = [lower_expr(ctx, expr_right(x))] }
         ExprKind.Try => {
             n.kids = [lower_required(ctx, expr_right(x))]
             n.arms = lower_arms(ctx, x.arms)

@@ -230,22 +230,22 @@ fun main(): void {
 }
 """
 
-ENS_TRY_FAIL = """fun fail_inner(): result[i64, str] {
-    ret err("boom")
+ENS_TRY_FAIL = """fun fail_inner(): !i64 {
+    err "boom"
 }
 
-fun wrap(): result[i64, str]
+fun wrap(): !i64
     post match result {
         ok(_) => true
         err(_) => false
     }
 {
     let v = fail_inner()?
-    ret ok(v)
+    ret v
 }
 
 fun main(): void {
-    let r = wrap()
+    let r = wrap() ?? 0
     print("UNREACHABLE")
 }
 """
@@ -338,11 +338,11 @@ fun apply(f: fun(i64, i64): i64, a: i64, b: i64): i64 {
     ret f(a, b)
 }
 
-fun parse_num(s: str): result[i64, str] {
+fun parse_num(s: str): !i64 {
     if s == "no" {
-        ret err("bad")
+        err "bad"
     }
-    ret ok(3)
+    ret 3
 }
 
 test "snapshot ignores later assignment" {
@@ -396,10 +396,10 @@ test "function values in containers" {
         none => 0
     }
     assert(n == 42, "map")
-    let r: result[fun(i64, i64): i64, str] = ok(fun(a: i64, b: i64): i64 { ret a + b })
-    let rn = match r {
+    let maker = fun(): !fun(i64, i64): i64 { ret fun(a: i64, b: i64): i64 { ret a + b } }
+    let rn = match maker() {
         ok(f) => f(20, 22)
-        err(e) => e.len
+        err(e) => str(e).len
     }
     assert(rn == 42, "result")
     let o: option[fun(i64): i64] = some(fun(x: i64): i64 { ret x + 1 })
@@ -416,12 +416,11 @@ test "function values in containers" {
         ret xs
     }
     assert(mk()[0] == 42, "fun returns list")
-    let f = fun(s: str): result[i64, str] {
+    let f = fun(s: str): !i64 {
         let v = parse_num(s)?
-        ret ok(v + 1)
+        ret v + 1
     }
-    let expected: result[i64, str] = ok(4)
-    assert(f("yes") == expected, "question")
+    assert((f("yes") ?? 0) == 4, "question")
 }
 
 fun main(): void {
@@ -578,14 +577,14 @@ NARROW_TAGGED_BAD = r"""enum Byte {
     B(u8)
     S { v: u8 }
 }
-fun source(): result[i64, i64] { ret err(257) }
-fun bad_try(): result[i64, u8] { ret ok(source()?) }
+fun source(): !i64 { err 257 }
+fun bad_try(): option[i64] { ret some(source()?) }
+fun bad_err(n: i64): !u8 { ret n }
 fun bad(n: i64): void {
     let a = Byte.B(n)
     let b = Byte.S { v: n }
     let c: option[u8] = some(n)
-    let d: result[u8, u8] = ok(n)
-    let e: result[u8, u8] = err(n)
+    let d: option[u8] = some(n)
     let low: u8 = 0 - 1
     let high: u8 = 256
     let hex: u8 = 0x100
@@ -741,7 +740,7 @@ def main() -> int:
             failed = True
         if not expect_codes(compiler, work, "narrow_bad.qi", NARROW_BAD, ["E0305", "E0304", "E0304", "E0311", "E0311", "E0304", "E0304", "E0311", "E0312", "E0304", "E0310", "E0304", "E0310"]):
             failed = True
-        if not expect_codes(compiler, work, "narrow_tagged_bad.qi", NARROW_TAGGED_BAD, ["E0406", "E0304", "E0304", "E0304", "E0304", "E0304", "E0304", "E0304", "E0304", "E0304", "E0312", "E0312"]):
+        if not expect_codes(compiler, work, "narrow_tagged_bad.qi", NARROW_TAGGED_BAD, ["E0406", "E0305", "E0304", "E0304", "E0304", "E0304", "E0304", "E0304", "E0304", "E0304", "E0312", "E0312"]):
             failed = True
         (work / "narrow_ok.qi").write_text(NARROW_OK, encoding="utf-8", newline="\n")
         res = run_qi(compiler, work, "test", "narrow_ok.qi")

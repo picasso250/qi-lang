@@ -46,7 +46,7 @@ fun sema_closure_index(program: AstProgram, id: i64): i64 {
     ret 0 - 1
 }
 fun sema_is_builtin_value(name: str): i64 {
-    if is_float_builtin(name) == 1 || sema_is_int(name) == 1 || name == "list_fill" || name == "print" || name == "println" || name == "eprint" || name == "eprintln" || name == "exit" || name == "assert" || name == "push" || name == "extend" || name == "pop" || name == "truncate" || name == "str" {
+    if is_float_builtin(name) == 1 || sema_is_int(name) == 1 || name == "list_fill" || name == "print" || name == "println" || name == "eprint" || name == "eprintln" || name == "exit" || name == "assert" || name == "push" || name == "extend" || name == "pop" || name == "truncate" || name == "str" || name == "error" {
         ret 1
     }
     if name == "view" || name == "bytes" || name == "parse_i64" || name == "__str_new" || name == "__fs_exists" || name == "__fs_read_file" || name == "__fs_write_file" {
@@ -58,7 +58,7 @@ fun sema_is_builtin_value(name: str): i64 {
     if name == "__os_args" || name == "__os_platform" || name == "embed" || name == "__os_pid" || name == "__os_run" || name == "__fs_remove" || name == "__fs_is_dir" || name == "__fs_list_dir" || name == "__fs_list_dir_checked" || name == "syscall" || name == "__os_getenv" || name == "__os_cwd" || name == "__os_chdir" || name == "__os_mkdir" || name == "__os_sleep_ms" || name == "__os_unix_ms" || name == "__os_envp" || name == "__os_stdin_read" || name == "__gc_collect" || name == "__gc_set_auto" || name == "__gc_stat" {
         ret 1
     }
-    if name == "some" || name == "ok" || name == "err" || name == "none" {
+    if name == "some" || name == "ok" || name == "none" {
         ret 1
     }
     if name == "panic" || name == "ptr" || name == "sizeof" || name == "alignof" || name == "offsetof" {
@@ -687,7 +687,7 @@ fun sema_check_match(ctx: SemaCtx, expr: AstExpr, expected: str, discard: i64): 
         total_cases = 2
     } else {
         let d = sema_err_expr(ctx, "E0401", expr_left(expr), "cannot match on value of type '" + sema_fmt_type(scrut_t) + "'")
-        diag_detail(d, "enum | option | result | bool", sema_fmt_type(scrut_t), "")
+        diag_detail(d, "enum | option | !T | bool", sema_fmt_type(scrut_t), "")
         ret "<error>"
     }
     let covered = list_fill(total_cases, 0)
@@ -1075,13 +1075,7 @@ fun sema_is_comparable_rec(structs: AstStructDef[], enums: AstEnumDef[], t: str,
     if sema_is_option(t) == 1 {
         ret sema_is_comparable_rec(structs, enums, sema_option_inner(t), visited, allow_float)
     }
-    if sema_is_result(t) == 1 {
-        let ok_t = sema_result_ok(t)
-        if ok_t != "void" && sema_is_comparable_rec(structs, enums, ok_t, visited, allow_float) == 0 {
-            ret 0
-        }
-        ret sema_is_comparable_rec(structs, enums, sema_result_err(t), visited, allow_float)
-    }
+    if sema_is_result(t) == 1 { ret 0 }
     if sema_visited_has(visited, t) == 1 {
         ret 1
     }
@@ -1367,8 +1361,8 @@ fun sema_check_try(ctx: SemaCtx, expr: AstExpr): str {
     let ret_opt = sema_is_option(ret_t)
     let ret_res = sema_is_result(ret_t)
     if ret_opt == 0 && ret_res == 0 {
-        let d = sema_err_expr(ctx, "E0405", expr, "'?' operator can only be used in a function returning option[T] or result[T, E]")
-        diag_detail(d, "option[T] or result[T, E]", sema_fmt_type(ret_t), "change the return type or handle the value with match")
+        let d = sema_err_expr(ctx, "E0405", expr, "'?' operator can only be used in a function returning option[T] or !T")
+        diag_detail(d, "option[T] or !T", sema_fmt_type(ret_t), "change the return type or handle the value with match")
         diag_def(d, ctx.current_fn_def)
         ret "<error>"
     }
@@ -1383,30 +1377,19 @@ fun sema_check_try(ctx: SemaCtx, expr: AstExpr): str {
             }
             let d = sema_err_expr(ctx, "E0406", expr, "'?' requires an option[T] operand")
             diag_detail(d, "option[T]", sema_fmt_type(op_t), hint)
+            diag_def(d, ctx.current_fn_def)
             ret "<error>"
         }
         ret sema_option_inner(op_t)
     }
     if sema_is_result(op_t) == 0 {
-        let hint = "operand must be result[T, E]"
+        let hint = "operand must be !T"
         if sema_is_option(op_t) == 1 {
-            hint = "use '?? ret err(...)' or match to convert option to result"
+            hint = "use '?? err value' or match to convert option to result"
         }
-        let d = sema_err_expr(ctx, "E0406", expr, "'?' requires a result[T, E] operand")
-        diag_detail(d, "result[T, E]", sema_fmt_type(op_t), hint)
+        let d = sema_err_expr(ctx, "E0406", expr, "'?' requires a !T operand")
+        diag_detail(d, "!T", sema_fmt_type(op_t), hint)
         ret "<error>"
-    }
-    let fn_err = sema_result_err(ret_t)
-    let op_err = sema_result_err(op_t)
-    if fn_err == "error" {
-        # Any nominal error can be promoted to the open error carrier.
-        # An already-open error propagates without reboxing.
-        ret sema_result_ok(op_t)
-    }
-    if sema_types_compat(fn_err, op_err) == 0 {
-        let d = sema_err_expr(ctx, "E0406", expr, "'?' error type mismatch with enclosing function")
-        diag_detail(d, sema_fmt_type(fn_err), sema_fmt_type(op_err), "use !T for open error propagation")
-        diag_def(d, ctx.current_fn_def)
     }
     ret sema_result_ok(op_t)
 }
@@ -1545,8 +1528,8 @@ fun sema_check_coalesce(ctx: SemaCtx, expr: AstExpr, expected: str): str {
         ret "<error>"
     }
     if sema_is_option(lt) == 0 && sema_is_result(lt) == 0 {
-        let d = sema_err_expr(ctx, "E0313", expr, "'??' requires an option[T] or result[T, E] left operand")
-        diag_detail(d, "option[T] | result[T, E]", sema_fmt_type(lt), "")
+        let d = sema_err_expr(ctx, "E0313", expr, "'??' requires an option[T] or !T left operand")
+        diag_detail(d, "option[T] | !T", sema_fmt_type(lt), "")
         sema_check_coalesce_fallback(ctx, expr, expected)
         ret "<error>"
     }
@@ -1637,16 +1620,8 @@ fun sema_check_expr_expect(ctx: SemaCtx, expr: AstExpr, expected: str): str {
     }
     ret actual
 }
-# Legacy typed results remain ordinary values for migration, but expression
-# statements must not silently discard their failure either.
 fun sema_check_discarded_expr(ctx: SemaCtx, expr: AstExpr, expected: str): str {
-    let actual = sema_check_expr_expect(ctx, expr, expected)
-    if sema_is_result(actual) == 1 {
-        let d = sema_err_expr(ctx, "E0422", expr, "unhandled result cannot be discarded")
-        diag_detail(d, "? | ?? | match", sema_fmt_type(actual), "handle the result explicitly")
-        ret sema_set_type(expr, "<error>")
-    }
-    ret actual
+    ret sema_check_expr_expect(ctx, expr, expected)
 }
 # Only the immediate operand of an error-handling construct may have !T.
 # Its children are checked through the ordinary (non-consuming) entry point.
@@ -1659,7 +1634,7 @@ fun sema_check_consumed_expr(ctx: SemaCtx, expr: AstExpr, expected: str): str {
 }
 fun sema_check_expr_expect_inner(ctx: SemaCtx, expr: AstExpr, expected: str): str {
     match expr.kind {
-        ExprKind.Empty | ExprKind.EnumTuple | ExprKind.EnumUnit | ExprKind.ErrorMethod | ExprKind.FnAddr | ExprKind.IndirectCall | ExprKind.MapMethod | ExprKind.OptNone | ExprKind.OptSome | ExprKind.RawPtrAddr | ExprKind.ResErr | ExprKind.ResOk => {
+        ExprKind.Empty | ExprKind.EnumTuple | ExprKind.EnumUnit | ExprKind.ErrorMethod | ExprKind.FnAddr | ExprKind.IndirectCall | ExprKind.MapMethod | ExprKind.OptNone | ExprKind.OptSome | ExprKind.RawPtrAddr => {
             ret sema_set_type(expr, "<error>")
         }
         ExprKind.LayoutQuery => {

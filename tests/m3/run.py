@@ -304,14 +304,14 @@ fun void_match(b: bool): void {
     }
 }
 
-fun f_err(): result[i64, i64] {
-    ret err(257)
+fun f_err(): !i64 {
+    err 257
 }
 
-fun g_err(): result[i64, u8] {
-    ret match f_err() {
-        ok(v) => ok(v)
-        err(e) => err(u8(e))
+fun g_err(): !i64 {
+    match f_err() {
+        ok(v) => ret v
+        err(e) => err u8(e.as(i64) ?? panic("wrong error"))
     }
 }
 
@@ -342,7 +342,7 @@ test "explicitly narrow map keys and result errors" {
     m[u8(257)] = 9
     assert(m.has(m.keys()[0]), "stored key matches keys()[0]")
     assert(m[1] == some(9), "257 truncates to 1")
-    assert(g_err() == err(1), "explicitly converted err(257) becomes err(1)")
+    match g_err() { ok(_) => panic("expected error") err(e) => assert(e.as(u8) == some(u8(1))) }
 }
 
 test "exhaustive match of returns is a valid i64 function" {

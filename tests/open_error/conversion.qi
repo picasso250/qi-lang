@@ -1,0 +1,58 @@
+import "std/gc"
+import "std/io"
+
+enum E {
+    Plain
+    Payload(str)
+}
+
+type Detail {
+    n: i64
+    count: list[i64]
+}
+
+fun (d: Detail) str(): str {
+    d.count[0] += 1
+    ret str(d.n)
+}
+
+fun create(count: list[i64]): Detail {
+    count[0] += 1
+    ret Detail { n: 42, count: count }
+}
+
+fun propagate(e: error): !void { err e }
+fun main() {
+    let e = error(io.Error.LimitExceeded)
+    assert(e.as (io.Error) == some(io.Error.LimitExceeded))
+    assert(str(e) == "stream size limit exceeded")
+    assert(str(error(E.Plain)) == "E.Plain")
+    assert(error(E.Payload("x")).as (E) == some(E.Payload("x")))
+    assert(error(42).as (i64) == some(42))
+    assert(error(u8(255)).as (u8) == some(u8(255)))
+    assert(error(true).as (bool) == some(true))
+    assert(error(1.25).as (f64) == some(1.25))
+    assert(error("bad").as (str) == some("bad"))
+    let values = [0]
+    let x = error(create(values))
+    assert(values[0] == 1)
+    let xs: list[error] = [x, e]
+    gc.collect()
+    assert(xs[0].is(Detail))
+    let obj = xs[0].as (Detail) ?? panic("wrong payload")
+    assert(obj.n == 42)
+    assert(str(xs[0]) == "42" && values[0] == 2)
+    let prev = gc.set_auto(false)
+    let before = gc.stats()
+    let y = error(x)
+    for i in 0..10000 {
+        match propagate(y) {
+            ok(_) => panic("expected error")
+            err(e) => assert(e.is(Detail))
+        }
+    }
+    let after = gc.stats()
+    gc.set_auto(prev)
+    assert(after.live_bytes - before.live_bytes == 32)
+    println("QI_ERROR_CONVERSION_OK")
+}

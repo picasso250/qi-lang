@@ -18,28 +18,30 @@ fun box_n(o: option[Box]): option[i64] {
     ret some(o?.n)
 }
 
-fun div(a: i64, b: i64): result[i64, str] {
+fun bad_result(e: str): !i64 { err e }
+
+fun div(a: i64, b: i64): !i64 {
     if b == 0 {
-        ret err("z")
+        err "z"
     }
-    ret ok(a / b)
+    ret a / b
 }
 
-fun calc(a: i64, b: i64): result[i64, str] {
+fun calc(a: i64, b: i64): !i64 {
     let q = div(a, b)?
-    ret ok(q)
+    ret q
 }
 
-fun calc2(a: i64, b: i64): result[i64, str] {
+fun calc2(a: i64, b: i64): !i64 {
     let q = div(a, b)?
     let o: option[i64] = some(q)
     let v = o ?? 0
-    ret ok(v)
+    ret v
 }
 
-fun need(o: option[i64]): result[i64, str] {
-    let v = o ?? ret err("missing")
-    ret ok(v)
+fun need(o: option[i64]): !i64 {
+    let v = o ?? err "missing"
+    ret v
 }
 
 fun need_opt(o: option[i64]): option[i64] {
@@ -47,21 +49,21 @@ fun need_opt(o: option[i64]): option[i64] {
     ret some(v)
 }
 
-fun or_zero(r: result[i64, str]): i64 {
-    let v = r ?? ret 0
+fun or_zero(r: fun(): !i64): i64 {
+    let v = r() ?? ret 0
     ret v + 1
 }
 
-fun make_ok(): result[void, str] {
-    ret ok()
+fun make_ok(): !void {
+    ret
 }
 
-fun make_err(): result[void, str] {
-    ret err("e")
+fun make_err(): !void {
+    err "e"
 }
 
-fun touch(r: result[void, str]): i64 {
-    r ?? ret 7
+fun touch(r: fun(): !void): i64 {
+    r() ?? ret 7
     ret 1
 }
 
@@ -103,11 +105,9 @@ fun main(): void {
     assert(c[0] == 0)
     assert((n ?? bump(c, 99)) == 99)
     assert(c[0] == 1)
-    let okv: result[i64, str] = ok(1)
-    let bad: result[i64, str] = err("x")
-    assert((okv ?? bump(c, 99)) == 1)
+    assert((div(1, 1) ?? bump(c, 99)) == 1)
     assert(c[0] == 1)
-    assert((bad ?? bump(c, 99)) == 99)
+    assert((bad_result("x") ?? bump(c, 99)) == 99)
     assert(c[0] == 2)
     let a: option[i64] = none
     let b: option[i64] = some(2)
@@ -156,18 +156,19 @@ fun main(): void {
     assert(gated(some(7)) == some(7))
     assert(box_n(some(Box { n: 3 })) == some(3))
     assert(box_n(none) == none)
-    let q: result[i64, str] = ok(5)
-    assert(calc(10, 2) == q)
-    assert(calc2(10, 2) == q)
-    let missing: result[i64, str] = err("missing")
-    assert(need(none) == missing)
-    assert(need(some(4)) == ok(4))
+    assert((calc(10, 2) ?? 0) == 5)
+    assert((calc2(10, 2) ?? 0) == 5)
+    match need(none) {
+        ok(_) => panic("expected missing")
+        err(e) => assert(e.as (str) == some("missing"))
+    }
+    assert((need(some(4)) ?? 0) == 4)
     assert(need_opt(none) == none)
     assert(need_opt(some(4)) == some(4))
-    assert(or_zero(ok(3)) == 4)
-    assert(or_zero(err("x")) == 0)
-    assert(touch(make_ok()) == 1)
-    assert(touch(make_err()) == 7)
+    assert(or_zero(fun(): !i64 { ret 3 }) == 4)
+    assert(or_zero(fun(): !i64 { err "x" }) == 0)
+    assert(touch(make_ok) == 1)
+    assert(touch(make_err) == 7)
     assert(first_some() == 6)
     assert(until_none() == 3)
     assert(always() == 5)

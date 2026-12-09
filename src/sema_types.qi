@@ -775,7 +775,7 @@ fun sema_type_exists(program: AstProgram, typ: str, allow_void: i64): i64 {
     if sema_is_result(typ) == 1 {
         let ok_t = sema_result_ok(typ)
         let err_t = sema_result_err(typ)
-        if (err_t == "error" && allow_void == 0) || sema_is_open_result(ok_t) {
+        if err_t != "error" || allow_void == 0 || sema_is_open_result(ok_t) {
             ret 0
         }
         if sema_type_exists(program, ok_t, 1) == 1 && sema_type_exists(program, err_t, 0) == 1 {
@@ -825,14 +825,7 @@ fun sema_is_hashable_rec(program: AstProgram, typ: str, visited: str[]): i64 {
     if sema_is_option(typ) == 1 {
         ret sema_is_hashable_rec(program, sema_option_inner(typ), visited)
     }
-    if sema_is_result(typ) == 1 {
-        let ok_t = sema_result_ok(typ)
-        let err_t = sema_result_err(typ)
-        if (ok_t == "void" || sema_is_hashable_rec(program, ok_t, visited) == 1) && sema_is_hashable_rec(program, err_t, visited) == 1 {
-            ret 1
-        }
-        ret 0
-    }
+    if sema_is_result(typ) == 1 { ret 0 }
     let eidx = sema_find_enum(program, typ)
     if eidx >= 0 {
         if sema_visited_has(visited, typ) == 1 {

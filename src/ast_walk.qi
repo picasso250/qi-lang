@@ -12,7 +12,7 @@ fun walk_expr(base: i64, expr: AstExpr): i64 {
     if expr.kind == ExprKind.Empty { ret 0 }
     if expr.kind == ExprKind.Closure { expr.binding_id += base }
     match expr.kind {
-        ExprKind.Unary | ExprKind.OptSome | ExprKind.ResOk | ExprKind.ResErr | ExprKind.EnumTuple | ExprKind.RawPtrAddr => {
+        ExprKind.Unary | ExprKind.OptSome | ExprKind.EnumTuple | ExprKind.RawPtrAddr => {
             walk_expr(base, expr_right(expr))
         }
         ExprKind.Try => {

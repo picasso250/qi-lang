@@ -163,6 +163,11 @@ fun emit_numeric_cast(e: EmitterState, src: str, dst: str, at: IrExpr): i64 {
 }
 fun emit_call_expr(e: EmitterState, expr: IrExpr): i64 {
     let name = expr.name
+    if name == "error" {
+        let value = expr.args.data[0]
+        emit_expr(e, value)
+        ret emit_error_box(e, value.resolved_type)
+    }
     if is_float_bits_builtin(name) == 1 {
         emit_expr(e, expr.args.data[0])
         if name == "f32_from_bits" {
@@ -1292,12 +1297,6 @@ fun tagged_payload_u8(expr: IrExpr): i64 {
     if expr.kind == IrExprKind.OptSome && sema_is_option(t) == 1 && sema_option_inner(t) == "u8" {
         ret 1
     }
-    if expr.kind == IrExprKind.ResOk && sema_is_result(t) == 1 && sema_result_ok(t) == "u8" {
-        ret 1
-    }
-    if expr.kind == IrExprKind.ResErr && sema_is_result(t) == 1 && sema_result_err(t) == "u8" {
-        ret 1
-    }
     ret 0
 }
 fun emit_tagged_one(e: EmitterState, tag: i64, val_expr: IrExpr, trunc_u8: i64): i64 {
@@ -1386,13 +1385,9 @@ fun error_formatter(e: EmitterState, typ: str): str {
     }
     ret ""
 }
-# An already-open error is passed through; no rebox per '?' hop.
-# Internal open return ABI: RAX = success payload, RDX = error pointer or zero.
-fun emit_effect_box(e: EmitterState, source_err: str, from_result: i64): i64 {
+# Box an already-evaluated value in RAX; an existing error is unchanged.
+fun emit_error_box(e: EmitterState, source_err: str): i64 {
     let old_temps = e.temp_count
-    if from_result == 1 {
-        emit_mov(e, "rax", "[rax+8]")
-    }
     if source_err != "error" {
         let raw_slot = temp_save_rax(e)
         let typename_id = get_string_id(e, source_err)
@@ -1439,9 +1434,14 @@ fun emit_effect_box(e: EmitterState, source_err: str, from_result: i64): i64 {
             emit_mov(e, "[rax+24]", "rdx")
         }
     }
+    e.temp_count = old_temps
+    ret 0
+}
+# Internal open return ABI: RAX = success payload, RDX = error pointer or zero.
+fun emit_effect_box(e: EmitterState, source_err: str): i64 {
+    emit_error_box(e, source_err)
     emit_mov(e, "rdx", "rax")
     emit_inst(e, "xor eax, eax")
-    e.temp_count = old_temps
     ret 0
 }
 # Selective recovery: evaluate the operand once, inspect the open carrier's
@@ -1547,40 +1547,6 @@ fun emit_try(e: EmitterState, expr: IrExpr): i64 {
         emit_mov(e, "rax", "[rax+8]")
         ret 0
     }
-    emit_inst(e, "cmp qword [rax], 0")
-    emit_jmp_id(e, "je", "L", ok_id)
-    let fn_t = type_str_repr(e.current_ret_type)
-    if sema_is_result(fn_t) == 1 && sema_result_err(fn_t) == "error" {
-        if sema_result_err(op_t) != "error" {
-            emit_effect_box(e, sema_result_err(op_t), 1)
-        }
-        emit_jmp_id(e, "jmp", "L", e.current_ep_id)
-        emit_label_id(e, "L", ok_id)
-        emit_mov(e, "rax", "[rax+8]")
-        ret 0
-    }
-    let rewrap = 0
-    if sema_is_result(op_t) == 1 && sema_is_result(fn_t) == 1 {
-        if sema_result_err(fn_t) == "u8" && sema_result_err(op_t) != "u8" {
-            rewrap = 1
-        }
-    }
-    if rewrap == 1 {
-        emit_mov(e, "rdx", "[rax+8]")
-        emit_inst(e, "movzx edx, dl")
-        let saved_temps = e.temp_count
-        let vslot = temp_save_rax(e)
-        emit_stack_store(e, vslot, "rdx")
-        emit_mov(e, "rcx", "16")
-        emit_call_inst(e, "_rt_alloc")
-        emit_mov(e, "qword [rax]", "1")
-        emit_stack_load(e, "rdx", vslot)
-        emit_mov(e, "[rax+8]", "rdx")
-        e.temp_count = saved_temps
-    }
-    emit_jmp_id(e, "jmp", "L", e.current_ep_id)
-    emit_label_id(e, "L", ok_id)
-    emit_mov(e, "rax", "[rax+8]")
     ret 0
 }
 fun emit_coalesce(e: EmitterState, expr: IrExpr): i64 {
@@ -1592,11 +1558,7 @@ fun emit_coalesce(e: EmitterState, expr: IrExpr): i64 {
         emit_inst(e, "test rdx, rdx")
         emit_jmp_id(e, "jne", "L", fb_id)
     } else {
-        if sema_is_option(op_t) == 1 {
-            emit_inst(e, "cmp qword [rax], 1")
-        } else {
-            emit_inst(e, "cmp qword [rax], 0")
-        }
+        emit_inst(e, "cmp qword [rax], 1")
         emit_jmp_id(e, "jne", "L", fb_id)
         emit_mov(e, "rax", "[rax+8]")
     }
@@ -1843,25 +1805,8 @@ fun emit_expr(e: EmitterState, expr: IrExpr): i64 {
             emit_opt_none(e)
             ret 0
         }
-        IrExprKind.OptSome | IrExprKind.ResErr => {
-            if sema_is_open_result(expr.resolved_type) {
-                emit_expr(e, ir_right(expr))
-                emit_mov(e, "rdx", "rax")
-                emit_inst(e, "xor eax, eax")
-                ret 0
-            }
+        IrExprKind.OptSome => {
             emit_tagged_one(e, 1, ir_right(expr), tagged_payload_u8(expr))
-            ret 0
-        }
-        IrExprKind.ResOk => {
-            if sema_is_open_result(expr.resolved_type) {
-                if ir_right(expr).kind == IrExprKind.Empty { emit_inst(e, "xor eax, eax") }
-                else { emit_expr(e, ir_right(expr)) }
-                emit_narrow_rax(e, sema_result_ok(expr.resolved_type))
-                emit_inst(e, "xor edx, edx")
-                ret 0
-            }
-            emit_tagged_one(e, 0, ir_right(expr), tagged_payload_u8(expr))
             ret 0
         }
         IrExprKind.EnumUnit => {

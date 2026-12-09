@@ -71,11 +71,11 @@ fun original_error(): error {
         err(e) => ret e
     }
 }
-fun legacy(okay: bool): result[i64, Failure] {
-    if okay { ret ok(23) }
-    ret err(Failure.Broken("legacy"))
+fun lower(okay: bool): !i64 {
+    if okay { ret 23 }
+    err Failure.Broken("lower")
 }
-fun promote(okay: bool): !i64 { ret legacy(okay)? }
+fun promote(okay: bool): !i64 { ret lower(okay)? }
 fun small(): !u8 { ret u8(255) }
 fun fractional(): !f64 { ret -0.0 }
 fun nested(): !option[i64] { ret some(42) }
@@ -99,10 +99,10 @@ fun main() {
     assert((recovered(10) ?? 0) == 11)
     assert((promote(true) ?? 0) == 23)
     match promote(false) {
-        ok(_) => panic("expected legacy error")
+        ok(_) => panic("expected lower error")
         err(e: Failure) => match e {
             Failure.Missing(_) => panic("wrong variant")
-            Failure.Broken(s) => assert(s == "legacy")
+            Failure.Broken(s) => assert(s == "lower")
         }
         err(e) => panic(str(e))
     }

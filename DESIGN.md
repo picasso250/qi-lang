@@ -22,7 +22,7 @@
 4. **毫秒级自包含反馈闭环（Fast & Self-Contained Feedback）**
    单文件原生编译器，内置汇编器与 PE/ELF 输出，默认 `qi check` 通过即输出极简 `OK`（退出码 `0`），报错即以**高密度自包含文本**一次性输出全部独立错误（原样源码行 + `at:` 精确出错片段 + 关联类型/函数/枚举 `def:` 声明 + `hint`，摒弃对 BPE 分词器不友好的二维空格 `^^^` 对齐），让 AI 无需额外 `read_file`/`rg` 即可一轮修净；同时保留 `--error-format=json` 供外部脚本/工具按需接入。
 5. **低语料税 + 自回归友好（Minimal Orthogonal Core & Progressive Commitment）**
-   同一件事尽量只有一种标准写法，保持整份语言规范可压缩在 **≤ 4,000 tokens** 的 `docs/AI_SPEC.md` 内。不发明高语料税的外星语法，而是从既有高语料语法中精挑细选最顺应 Transformer 从左到右逐步决策（Stop-and-Think）的组合——前导关键字（`fun`/`type`/`enum`/`let`/`ret`/`match`/`import`/`pub`）、先名后型（`a: i64`）、后置返回类型（`fun add(...): i64`）与分步显式返回（`ret err(...)`），在零语料税前提下最大程度减轻生成时的前瞻规划与注意力负担。
+   同一件事尽量只有一种标准写法，保持整份语言规范可压缩在 **≤ 4,000 tokens** 的 `docs/AI_SPEC.md` 内。不发明高语料税的外星语法，而是从既有高语料语法中精挑细选最顺应 Transformer 从左到右逐步决策（Stop-and-Think）的组合——前导关键字（`fun`/`type`/`enum`/`let`/`ret`/`match`/`import`/`pub`）、先名后型（`a: i64`）、后置返回类型（`fun add(...): i64`）与分步显式返回（`err value`），在零语料税前提下最大程度减轻生成时的前瞻规划与注意力负担。
 6. **端到端优先，验证集成边界（End-to-End First）**
    AI-First 的工作假设是：在局部上下文充分、契约明确时，AI 更擅长一次正确生成局部实现；相对更容易在跨文件、跨模块、跨进程及外部系统的组合中出错。这是待实证检验的设计假设，而非所有模型和任务的普遍定律。因此测试预算优先投入真实集成与端到端场景：阅读实现以发现薄弱路径（白盒设计），执行完整工作流，以可观察行为验收；不默认逐函数编写单元测试或追求覆盖率。局部高风险算法、必要不变量和难以通过 E2E 验证的边界仍可做针对性测试。
 
@@ -420,9 +420,9 @@ M4.2.1 / M4.3（已完成）：禁止隐式有损 `i64 -> u8` 窄化并新增显
 
 - **公开契约稳定**：`!T` 表示可能成功产出 `T`、也可能携带失败。2026-12-06 修订：`!T` 仅用于函数（含闭包、方法及函数类型）的返回契约，不是一等数据类型；禁止局部、参数、字段、容器元素及嵌套 `!!T`。内部仍降低为 `result[T,error]`，不允许源码用此别名绕过限制。调用产生的结果必须在当前位置用 `?`、`??`、`match` 或同契约 `ret` 消费；禁止暂存、传参、裸调用和静默丢弃。函数内部调用新增错误来源，不再改写外部签名；删除全程序 `effects.qi` 不动点推断及闭合集合穷尽要求。
 - **唯一推荐路径**：`ret value`（成功），`err error_value`（失败，仅为 `!T` 函数的控制流语句，允许在 `??`、`match` 分支里提前退出），`?`（传播），`match { ok(v) => ...; err(e) => ... }`（边界处理）；`!void` 用裸 `ret` 成功。`?` 从旧 `result[T,E]` 到开放 `!T` 的转换只装箱一次；开放 `error` 在后续 `?` 中原样传递。`option[T]` 只表示值缺席，不自动把 `none` 变成错误。
-- **可追溯错误**：`error` 本身是一等类型，可以保存于变量、结构字段和容器、传参、返回或通过 `err e` 原样传播。`error` 描述符包含名义类型字符串、原始值与消息，另存可选的格式化方法入口，目标机上当前使用 32 字节堆对象；外层带成功/失败标记的值仍是 16 字节。`e.is(Type)` 判断类型，`e.as(Type)` 返回 `option[Type]` 并原样恢复负载，`str(e)` 在调用时执行原始类型定义的无参 `str(): str` 方法；否则返回默认 `Type.Variant`、类型名或字符串错误的原文字。装箱与传播不执行格式化；方法入口由编译器解析并保留；暂不包含隐式 cause chain 或完整动态接口。类型身份当前依赖全程序内规范类型名比对，**不保证分离编译 ABI**。
-- **精确性与兼容**：保留枚举自己的穷尽 `match`，但不再强制跨模块枚举所有错误来源。旧 `result[T,E]` **暂时仍能解析和编译**，仅作已有程序的迁移入口（仍可存储具体类型的旧结果，但禁止裸表达式丢弃），暂不一次性删除以免破坏已覆盖的功能测试；新库的主要返回接口迁往 `!T`，不是同时鼓励两种新写法。
-- **验证**：`tests/open_error/` 覆盖非法嵌套 `!T`、未消费调用、一等 `error`、动态错误投影、保留带负载原始枚举、字符串错误、跨层传播、旧结果向新错误提升；`tests/m9_2/` 验证底层函数实现变更不会破坏调用者、私有错误不会泄露公开类型、跨包标准库与 TCP。`python test.py --linux-vm` 验证 Python 冷启动、gen1/gen2 字节不动点、所有历史测试及 QEMU Linux 客体。
+- **可追溯错误**：`error` 本身是一等类型，可以保存于变量、结构字段和容器、传参、返回或通过 `err e` 原样传播。`error` 描述符包含名义类型字符串、原始值与消息，另存可选的格式化方法入口，目标机上当前使用 32 字节堆对象；`!T` 使用 RAX/RDX 双寄存器返回，无外层堆对象。`e.is(Type)` 判断类型，`e.as(Type)` 返回 `option[Type]` 并原样恢复负载，`str(e)` 在调用时执行原始类型定义的无参 `str(): str` 方法；否则返回默认 `Type.Variant`、类型名或字符串错误的原文字。装箱与传播不执行格式化；方法入口由编译器解析并保留；暂不包含隐式 cause chain 或完整动态接口。类型身份当前依赖全程序内规范类型名比对，**不保证分离编译 ABI**。
+- **单一错误系统（2026-12-09）**：删除源码 `result[T,E]`、`ok(x)` 与 `err(x)` 值构造器；`ok(v)` / `err(e)` 仅是 match 模式。`error(x)` 显式擦除非 void 值，已有 error 原样返回；与 `err x` 共享装箱逻辑。需要保存完整业务结果时使用领域 enum / struct。保留枚举穷尽检查，不再要求跨模块穷尽错误。
+- **验证**：`tests/open_error/` 覆盖非法嵌套 `!T`、未消费调用、一等 `error`、动态错误投影、保留带负载原始枚举、字符串错误、跨层传播、显式 error 转换及旧语法拒绝；`tests/m9_2/` 验证底层函数实现变更不会破坏调用者、私有错误不会泄露公开类型、跨包标准库与 TCP。`python test.py --linux-vm` 验证 Python 冷启动、gen1/gen2 字节不动点、所有历史测试及 QEMU Linux 客体。
 
 ### 统一字符串转换协议（2026-12-09）
 
@@ -433,7 +433,7 @@ M4.2.1 / M4.3（已完成）：禁止隐式有损 `i64 -> u8` 窄化并新增显
 ## 8. 已确认的工程决策（Resolved Decisions）
 
 1. **函数返回值风格**：全函数统一要求显式 `ret`（Go 风格，零歧义）；表达式型 `match` 分支产出值。
-2. **错误与可选语法（M11 覆盖旧决定）**：新 API 以仅限返回契约的 `!T` 为唯一推荐失败形式，开放 `error` 保留具体类型和值，`?` 负责传播；`option[T]` 仍独立，`result[T,E]` 仅为迁移兼容语法，不再作为新设计的双轨入口。
+2. **错误与可选语法（M11 覆盖旧决定）**：新 API 以仅限返回契约的 `!T` 为唯一推荐失败形式，开放 `error` 保留具体类型和值，`?` 负责传播；`option[T]` 仍独立，`result[T,E]` 已移除。
 3. **执行方式**：单主线演进，由当前 Agent 直接起仓推进 M0 → M1 并通过本地编译、测试与 `gen2 == gen3` 字节级不动点验证。
 
 ### Bulk list extension
@@ -462,9 +462,9 @@ String ordering (`< <= > >=`) is unsigned byte lexicographic, including embedded
 
 Map read/write uses only `m[k]: option[V]` and `m[k] = v`. Builtin map get/set aliases are removed; has/del/keys remain. User-defined methods are unaffected.
 
-2026-12-07: `defer` is now reserved; cleanup may discard ordinary return values, but not unhandled open or typed results. Existing outer-body, single-expression, and early-exit restrictions are unchanged. The active keyword count is 19, including the previously omitted `asm`.
+2026-12-07: `defer` is now reserved; cleanup may discard ordinary return values, but not unhandled fallible returns. Existing outer-body, single-expression, and early-exit restrictions are unchanged. The active keyword count is 19, including the previously omitted `asm`.
 
-2026-12-07: reserve `err` (20 active keywords). Failure statement `err value`, legacy constructor `err(value)`, and match patterns keep their existing semantics; user identifiers named err must be renamed.
+2026-12-07: reserve `err` (20 active keywords). Failure statement `err value` and match patterns remain; user identifiers named err must be renamed. 2026-12-09: remove the legacy constructor.
 
 
 ### Package-scope let

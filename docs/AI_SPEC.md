@@ -30,10 +30,10 @@ Use `qi --help` and `qi <command> --help` for options. Check one compilation uni
 
 ## Errors (`!T` & `error`)
 
-- Open `!T`: `fun load(p: str): !str` succeeds with `ret val` (bare `ret` for `!void`) and fails with `err MyErr.Bad(p)`.
-- **`!T` is a return contract only** (including `fun(): !T`). Consume every fallible call immediately via `?`, `? { ... }`, `??`, `match call() { ok(v) => ... err(e) => ... }`, or `ret call()`. No bare calls, `let x = call()`, `!T` fields/params/containers, or `!!T`.
+- `!T`: `fun load(p: str): !str` succeeds with `ret val` (bare `ret` for `!void`) and fails with `err MyErr.Bad(p)`.
+- **`!T` is a return contract only** (including `fun(): !T`). Consume every fallible call immediately via `?`, `? { ... }`, `??`, `match call() { ok(v) => ... err(e) => ... }`, or `ret call()`. No bare calls, `let x = call()`, `!T` fields/params/containers, or `!!T`. No `result[T,E]` type or `ok(x)`/`err(x)` value constructors.
 - **Typed error arms & selective recovery**: in `!T` `match`, `err(e: MyError) => ...` binds the concrete error before a catch-all `err(e) => ...` (typed arms alone do not exhaust `!T`). Inline `read(p)? { FileErr.NotFound(_) => "{}" }` recovers named enum variants and propagates the rest.
-- `error` is first-class (store, pass, re-raise via `err e`) with lazy `str(e)` (calls receiver `str(): str` if defined, else fallback text). `??` is lazy fallback on `option` or `!T` (`call() ?? default` / `?? ret ...` / `?? panic(...)`).
+- `error` is first-class (store, pass, re-raise via `err e`). Construct with `error(x)` (any non-void value; existing error unchanged); lazy `str(e)` (calls receiver `str(): str` if defined, else fallback text). `??` is lazy fallback on `option` or `!T` (`call() ?? default` / `?? ret ...` / `?? panic(...)`).
 
 ## Packages, `std/` & Builtins
 

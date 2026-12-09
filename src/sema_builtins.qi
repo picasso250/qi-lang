@@ -281,6 +281,7 @@ fun builtin_signatures(): list[str] {
         "assert(condition: bool[, message: str]): void",
         "# Conversion and numeric text",
         "str(value: str | integer | bool | float | view[u8] | error | str(): str method): str",
+        "error(value: any non-void value): error",
         "i64(value: integer | float): i64",
         "u8(value: integer): u8",
         "u16(value: integer): u16",
@@ -307,12 +308,10 @@ fun builtin_signatures(): list[str] {
         "truncate(xs: list[T], length: i64): void",
         "extend(dst: list[T], src: view[T] | list[T]): void",
         "extend(dst: list[u8], src: str): void",
-        "# Option and legacy result constructors",
+        "# Option constructors and fallible returns",
         "some(value: T): option[T]",
         "none: option[T] (requires type context)",
-        "ok(value: T): result[T, E] (legacy result context)",
-        "ok(): result[void, E] (legacy result context)",
-        "err(value: E): result[T, E] (legacy result context)",
+        "err value: failure return statement (not a value constructor)",
         "# Compile-time embedding and native interop",
         "embed(path: string literal): list[u8]",
         "sizeof(Type): i64",
@@ -349,7 +348,7 @@ fun builtin_doc(): str {
         out += sig + "\n"
     }
     out += "\n# Types\ni64, u8, u16, u32, bool, str, f32, f64, void, error\nlist[T], view[T], map[K, V], option[T], fun(A): R\n"
-    out += "!T (fallible return only); result[T, E] (legacy)\n"
+    out += "!T (fallible return only)\n"
     out += "\n# map[K, V]\n" + builtin_map_doc() + "\n"
     out += "\n# error\n" + builtin_error_doc() + "\n"
     out += "\n# str\ns.len: i64; s[i]: u8; s[a..b]: str; str(view[u8]) copies raw bytes without UTF-8 validation; bytes(s) copies bytes; string algorithms: qi doc std/strings\n"
@@ -548,82 +547,22 @@ fun sema_check_builtin_call(ctx: SemaCtx, expr: AstExpr, expected: str): str {
         ret "option[" + vt + "]"
     }
     if name == "ok" {
-        if sema_is_err(expected) == 1 {
-            let i = 0
-            for i < argc {
-                sema_check_expr(ctx, expr.args.data[i])
-                i = i + 1
-            }
-            ret "<error>"
-        }
-        if sema_is_result(expected) == 0 {
-            let i = 0
-            for i < argc {
-                sema_check_expr(ctx, expr.args.data[i])
-                i = i + 1
-            }
-            let d = sema_builtin_error(ctx, name, "E0403", expr, "cannot infer result error type for ok(...)")
-            diag_detail(d, "result[T, E] context", "ok(...)", "annotate target with ': result[T, E]' or return from a result function")
-            ret "<error>"
-        }
-        let ok_t = sema_result_ok(expected)
-        expr.kind = ExprKind.ResOk
-        if ok_t == "void" {
-            if argc != 0 {
-                let d = sema_builtin_error(ctx, name, "E0312", expr, "ok() expects 0 arguments for result[void, E]")
-                diag_detail(d, "ok()", str(argc) + " args", "")
-            }
-            expr_set_right(expr, ast_expr_empty())
-            ret expected
-        }
-        if argc != 1 {
-            let d = sema_builtin_error(ctx, name, "E0312", expr, "ok expects 1 argument, got " + str(argc))
-            diag_detail(d, "ok(" + sema_fmt_type(ok_t) + ")", str(argc) + " args", "")
-            expr_set_right(expr, ast_expr_empty())
-            ret expected
-        }
-        let vt = sema_check_expr_expect(ctx, expr.args.data[0], ok_t)
-        if sema_types_compat(ok_t, vt) == 0 {
-            let d = sema_builtin_error(ctx, name, "E0304", expr.args.data[0], "ok(...) value type mismatch")
-            diag_detail(d, sema_fmt_type(ok_t), sema_fmt_type(vt), "")
-        }
-        expr_set_right(expr, expr.args.data[0])
-        ret expected
+        let d = sema_builtin_error(ctx, name, "E0114", expr, "obsolete ok(...) constructor")
+        diag_detail(d, "ret value", "ok(...)", "use 'ret value' in !T functions; ok(v) is only a match pattern")
+        ret "<error>"
     }
-    if name == "err" {
-        if sema_is_err(expected) == 1 {
-            let i = 0
-            for i < argc {
-                sema_check_expr(ctx, expr.args.data[i])
-                i = i + 1
-            }
-            ret "<error>"
-        }
-        if sema_is_result(expected) == 0 {
-            let i = 0
-            for i < argc {
-                sema_check_expr(ctx, expr.args.data[i])
-                i = i + 1
-            }
-            let d = sema_builtin_error(ctx, name, "E0403", expr, "cannot infer result ok type for err(...)")
-            diag_detail(d, "result[T, E] context", "err(...)", "annotate target with ': result[T, E]' or return from a result function")
-            ret "<error>"
-        }
-        let err_t = sema_result_err(expected)
-        expr.kind = ExprKind.ResErr
+    if name == "error" {
         if argc != 1 {
-            let d = sema_builtin_error(ctx, name, "E0312", expr, "err expects 1 argument, got " + str(argc))
-            diag_detail(d, "err(" + sema_fmt_type(err_t) + ")", str(argc) + " args", "")
-            expr_set_right(expr, ast_expr_empty())
-            ret expected
+            sema_builtin_error(ctx, name, "E0312", expr, "error expects exactly one argument")
+            ret "<error>"
         }
-        let vt = sema_check_expr_expect(ctx, expr.args.data[0], err_t)
-        if sema_types_compat(err_t, vt) == 0 {
-            let d = sema_builtin_error(ctx, name, "E0304", expr.args.data[0], "err(...) value type mismatch")
-            diag_detail(d, sema_fmt_type(err_t), sema_fmt_type(vt), "")
+        let typ = sema_check_expr(ctx, expr.args.data[0])
+        if sema_is_err(typ) == 1 { ret "<error>" }
+        if typ == "void" {
+            sema_builtin_error(ctx, name, "E0314", expr, "cannot convert void to error")
+            ret "<error>"
         }
-        expr_set_right(expr, expr.args.data[0])
-        ret expected
+        ret "error"
     }
     if name == "list_fill" {
         if argc != 2 {

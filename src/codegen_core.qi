@@ -650,6 +650,9 @@ fun collect_error_type_strings(e: EmitterState, typ: str): i64 {
     ret 0
 }
 fun collect_call_strings_here(e: EmitterState, node: IrExpr): i64 {
+    if node.name == "error" && node.args.len == 1 {
+        collect_error_type_strings(e, node.args.data[0].resolved_type)
+    }
     if (node.name == "str" && node.args.len == 1 && node.args.data[0].resolved_type == "view[u8]") || node.name == "__net_tcp_send" || (node.name == "extend" && node.args.len == 2 && sema_is_slice(node.args.data[1].resolved_type) == 1) {
         get_string_id(e, runtime_error_expr("RUNTIME ERROR: view range out of bounds", node))
     }
@@ -677,10 +680,6 @@ fun collect_call_strings_here(e: EmitterState, node: IrExpr): i64 {
 fun collect_expr_strings_here(e: EmitterState, node: IrExpr): i64 {
     if node.kind == IrExprKind.ErrorMethod && (node.name == "as" || node.name == "is") {
         get_string_id(e, node.type_name)
-    }
-    if node.kind == IrExprKind.Try && sema_is_result(ir_right(node).resolved_type) == 1 {
-        let err_t = sema_result_err(ir_right(node).resolved_type)
-        if err_t != "error" { collect_error_type_strings(e, err_t) }
     }
     if node.kind == IrExprKind.Call {
         collect_call_strings_here(e, node)

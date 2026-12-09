@@ -71,8 +71,6 @@ enum ExprKind {
     OptNone
     OptSome
     RawPtrAddr
-    ResErr
-    ResOk
     Slice
     String
     StructLit
@@ -112,8 +110,6 @@ fun expr_kind_name(kind: ExprKind): str {
         ExprKind.OptNone => "OptNone"
         ExprKind.OptSome => "OptSome"
         ExprKind.RawPtrAddr => "RawPtrAddr"
-        ExprKind.ResErr => "ResErr"
-        ExprKind.ResOk => "ResOk"
         ExprKind.Slice => "Slice"
         ExprKind.String => "String"
         ExprKind.StructLit => "StructLit"
@@ -804,10 +800,8 @@ fun parse_type(p: Parser): str {
         expect(p, TokenKind.COMMA)
         let err_t = parse_type(p)
         expect(p, TokenKind.RBRACKET)
-        if err_t == "error" {
-            parser_err_tok(p, "E0122", t, "use !T only as a function return contract; store error separately")
-        }
-        typ = "result[" + ok_t + "," + err_t + "]"
+        parser_err_tok(p, "E0122", t, "result[T,E] has been removed; use !T as a return contract or a domain enum for stored outcomes")
+        typ = "<error>"
     } else if typ == "map" && check(p, TokenKind.LBRACKET) == 1 {
         let key_t = parse_type(p)
         expect(p, TokenKind.COMMA)
@@ -1418,18 +1412,8 @@ fun parse_return_stmt(p: Parser): AstStmt {
     ret node
 }
 # Reserved 'err value' is a terminating failure statement.
-# Keep err(...) available as a legacy result constructor and match pattern.
 fun is_error_stmt(p: Parser): i64 {
-    if peek_kind(p, TokenKind.ERR) == 0 {
-        ret 0
-    }
-    if p.pos + 1 < p.tokens.len {
-        let next = p.tokens.data[p.pos + 1].kind
-        if next == TokenKind.LPAREN {
-            ret 0
-        }
-    }
-    ret 1
+    ret peek_kind(p, TokenKind.ERR)
 }
 fun parse_error_stmt(p: Parser): AstStmt {
     let kw = expect(p, TokenKind.ERR)
@@ -2542,13 +2526,17 @@ fun parse_primary(p: Parser): AstExpr {
     }
     if peek_kind(p, TokenKind.ERR) == 1 {
         let t = advance(p)
-        let node = ast_expr(ExprKind.Call)
+        let node = ast_expr(ExprKind.Empty)
         set_expr_span(node, p.source_path, t)
-        node.name = "err"
-        expect(p, TokenKind.LPAREN)
-        node.args = parse_args(p)
-        expect(p, TokenKind.RPAREN)
-        ret parse_postfix(p, node)
+        if check(p, TokenKind.LPAREN) == 1 {
+            let d = parser_err_tok(p, "E0114", t, "obsolete err(...) expression")
+            diag_detail(d, "err value | error(value)", "err(...)", "use 'err value' to return a failure or 'error(value)' to construct an error")
+            parse_args(p)
+            expect(p, TokenKind.RPAREN)
+        } else {
+            parser_err_tok(p, "E0101", t, "err is a control-flow keyword, not an expression")
+        }
+        ret node
     }
     if peek_kind(p, TokenKind.ID) == 1 {
         let t = advance(p)
