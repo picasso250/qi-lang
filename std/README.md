@@ -116,6 +116,7 @@ bytes. No locale, Unicode normalization or case folding.
 `trim(text)` removes ASCII space, tab, CR and LF. `split(text, sep)` preserves empty fields,
 uses non-overlapping left-to-right matches, and splits into individual bytes for an empty separator.
 These are ordinary package functions, not builtin methods of `str`.
+`join(parts: view[str], sep: str)` preserves empty elements. `replace_all(text, old, new)` replaces non-overlapping matches; an empty old matches every byte boundary, including the start and end. `repeat(text, count)` requires a nonnegative count and rejects overflowing output lengths.
 
 `time.now_ms()` returns UTC Unix wall-clock milliseconds. `parse_rfc3339(text)`
 requires an explicit Z/z or numeric offset and returns UTC milliseconds;

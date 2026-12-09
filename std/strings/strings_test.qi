@@ -21,3 +21,36 @@ test "trim preserves non-ASCII whitespace and raw byte semantics" {
     assert(split("", ",").len == 1)
     assert(split("", "").len == 0)
 }
+
+test "join preserves empty elements and arbitrary bytes" {
+    let empty: list[str] = []
+    assert(join(view(empty), ",") == "")
+    assert(join(view(["", "a", "", ""]), "-") == "-a--")
+    assert(join(view(["你", "好"]), "·") == "你·好")
+    let raw = str(view([u8(255), u8(0)]))
+    assert(join(view([raw, raw]), "") == raw + raw)
+}
+
+test "replace_all uses byte boundaries and non-overlapping matches" {
+    assert(replace_all("aaa", "aa", "X") == "Xa")
+    assert(replace_all("aaa", "a", "aa") == "aaaaaa")
+    assert(replace_all("abc", "b", "") == "ac")
+    assert(replace_all("abc", "z", "x") == "abc")
+    assert(replace_all("", "", "X") == "X")
+    assert(replace_all("", "x", "y") == "")
+    assert(replace_all("abc", "", "X") == "XaXbXcX")
+    let raw = str(view([u8(255), u8(0)]))
+    assert(replace_all(raw, "", "X") == "X" + raw[..1] + "X" + raw[1..] + "X")
+    let wide = "中"
+    assert(replace_all(wide, "", "X") == "X" + wide[..1] + "X" + wide[1..2] + "X" + wide[2..] + "X")
+}
+
+test "repeat and large outputs" {
+    assert(repeat("ab", 0) == "")
+    assert(repeat("", 9223372036854775807) == "")
+    assert(repeat("ab", 3) == "ababab")
+    let large = repeat("a", 20000)
+    assert(large.len == 20000)
+    assert(replace_all(large, "a", "ab").len == 40000)
+    assert(join(view(list_fill(1000, "x")), ",").len == 1999)
+}

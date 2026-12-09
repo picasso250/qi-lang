@@ -26,7 +26,7 @@ GROUPS = [
     ]),
     ("数据与工具", [
         ("std/bytes", "bytes", "纯 Qi 可增长字节缓冲区", "轻量 growable Buffer，支持 append(view[u8])、append_byte、to_text、snapshot、clear。"),
-        ("std/strings", "strings", "字节字符串搜索、拆分与 ASCII 大小写", "普通 Qi 函数：compare、contains、starts_with、ends_with、find、trim、split、lower_ascii、upper_ascii；find 返回 option[i64]，空分隔符按字节切分。"),
+        ("std/strings", "strings", "字节字符串搜索、拆分与 ASCII 大小写", "普通 Qi 函数：compare、contains、starts_with、ends_with、find、trim、split、join、replace_all、repeat、lower_ascii、upper_ascii；find 返回 option[i64]，空分隔符与空替换模式均按字节边界处理。"),
         ("std/time", "time", "UTC 毫秒时钟与 RFC 3339", "唯一规范墙上时钟 now_ms()，以及有界公元 0001..9999 年 RFC 3339 解析与格式化。"),
         ("std/sort", "sort", "原地堆排序（泛型 + 常用特化）", "O(n log n) 最坏复杂度、O(1) 额外空间、零递归：by[T](xs, less)（bool 比较器）、i64s 与 strs。"),
         ("std/flag", "flag", "无全局状态命令行参数解析", "先注册 .bool / .i64 / .str，再 .parse(os.args()[1..]) 或 .parse_or_exit，无反射与隐藏全局状态。"),

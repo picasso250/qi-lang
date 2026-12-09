@@ -94,3 +94,47 @@ pub fun split(text: str, sep: str): list[str] {
     push(out, text[start..])
     ret out
 }
+
+pub fun join(parts: view[str], sep: str): str {
+    let out: list[u8] = []
+    let first = true
+    for part in parts {
+        if !first { extend(out, sep) }
+        extend(out, part)
+        first = false
+    }
+    ret str(view(out))
+}
+
+# Replace non-overlapping matches. Empty old matches every byte boundary.
+pub fun replace_all(text: str, old: str, new: str): str {
+    let out: list[u8] = []
+    if old.len == 0 {
+        extend(out, new)
+        for b in text {
+            push(out, b)
+            extend(out, new)
+        }
+        ret str(view(out))
+    }
+    let start = 0
+    for true {
+        let index = index_from(text, old, start)
+        if index < 0 { break }
+        extend(out, text[start..index])
+        extend(out, new)
+        start = index + old.len
+    }
+    extend(out, text[start..])
+    ret str(view(out))
+}
+
+pub fun repeat(text: str, count: i64): str
+    pre count >= 0
+{
+    if count == 0 || text.len == 0 { ret "" }
+    if count > 9223372036854775807 / text.len { panic("strings.repeat: output length overflow") }
+    let out: list[u8] = []
+    for i in 0..count { extend(out, text) }
+    ret str(view(out))
+}
