@@ -1,3 +1,5 @@
+# Internal validation of relative UTF-8 archive entry names.
+
 # Strict UTF-8: reject overlong encodings, surrogates and > U+10FFFF.
 fun valid_utf8(s: str): bool {
     let i = 0

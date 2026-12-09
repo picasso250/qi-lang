@@ -1,4 +1,5 @@
 # Strict UTF-8 <-> UTF-16 bytes, explicit endianness.
+
 # No implicit BOM or NUL handling. Errors report byte offsets in the input.
 pub enum Error {
     InvalidUtf8(i64)

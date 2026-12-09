@@ -1,5 +1,5 @@
-# std/ffi: explicit C-string boundary.
-#
+# Explicit C/Win32 string boundaries and unsafe native memory access.
+
 # A Qi str is a byte view, not a NUL-terminated C string. Make a separate
 # mutable allocation and append exactly one trailing zero.
 # Keep the returned list alive across any native call using buffer.data.

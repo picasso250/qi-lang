@@ -1,5 +1,5 @@
-# std/flag: a small, typed command-line flag parser for real Qi CLI programs.
-#
+# a small, typed command-line flag parser for real Qi CLI programs.
+
 # Design notes:
 #   * One ordinary struct, no globals, no reflection, no hidden exceptions.
 #   * Flag values are stored as canonical text and converted by the typed

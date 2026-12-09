@@ -1,4 +1,5 @@
 # CRC-32/ISO-HDLC (IEEE, reflected polynomial 0xEDB88320).
+
 # The 256 entries are the eight-step remainder of each possible byte.
 # All intermediate values remain nonnegative i64 in the unsigned 32-bit range.
 fun table(): list[i64] {

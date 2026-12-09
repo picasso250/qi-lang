@@ -39,6 +39,48 @@ def main() -> None:
             assert net == must_ok('doc', 'std/net', '--target', target, cwd=other)
         print('PASS qi doc std/net: self-contained root lookup, API-only, both targets, deterministic')
 
+        # Catalog is derived from installed source, not the documentation site.
+        index = must_ok('doc', 'std', cwd=other)
+        rows = index.splitlines()
+        assert rows == sorted(rows) and len(rows) == len(set(rows))
+        assert all(' # ' in row for row in rows), rows
+        assert 'std/fs # Checked filesystem operations and explicit-lifetime file handles.' in rows
+        assert any(row.startswith('std/crypto/sha256 # ') for row in rows)
+        assert not any(row.startswith(('std/encoding ', 'std/encoding/json/json', 'std/hash/sha256')) for row in rows)
+        assert index == must_ok('doc', 'std', '--target', 'linux', cwd=other)
+        assert index == must_ok('doc', 'std', '--target', 'windows', cwd=other)
+
+        custom_std = other / 'custom_std'
+        custom_std.mkdir()
+        def source(rel, content):
+            f = custom_std / rel
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_text(content, encoding='utf8', newline='\n')
+        source('alpha/alpha.qi', '# Primary summary.\n# Never include this.\npub fun f(): void {}\n')
+        source('alpha/a.qi', '# Wrong primary.\n')
+        source('beta.qi', '# Standalone module.\n')
+        source('category/beta.qi', '# One file module.\n')
+        source('category/gamma/gamma.qi', '#!/bin/qi # script\n# Never include this either.\n')
+        source('category/blank/blank.qi', '\n# Not a header.\n')
+        source('category/plain/plain.qi', 'pub fun f(): void {}\n')
+        source('fallback/z.qi', '# Last file.\n')
+        source('fallback/a.qi', '# First selected file.\n')
+        source('only_windows/platform_windows.qi', '# Windows only.\n')
+        source('only_linux/platform_linux.qi', '# Linux only.\n')
+        source('tests_only/hidden_test.qi', '# Test only.\n')
+        source('ignored-name/ignored.qi', '# Invalid import name.\n')
+        common = ['std/alpha # Primary summary.', 'std/beta # Standalone module.', 'std/category # One file module.',
+                  'std/category/blank', 'std/category/gamma #!/bin/qi # script', 'std/category/plain',
+                  'std/fallback # First selected file.']
+        for target in ('windows', 'linux'):
+            txt = must_ok('doc', 'std', '--std-root', str(custom_std), '--target', target, cwd=other)
+            assert txt.splitlines() == sorted(common + [f'std/only_{target} # {target.capitalize()} only.']), txt
+        source('alpha.qi', '# Conflicting file module.\n')
+        ambiguous = cmd('doc', 'std', '--std-root', str(custom_std), cwd=other)
+        assert ambiguous.returncode != 0 and 'ambiguous module' in ambiguous.stdout
+        assert cmd('doc', 'std', '--std-root', str(other / 'absent'), cwd=other).returncode != 0
+        print('PASS qi doc std: source catalog, first-line summaries, target filtering, namespace/file modules and conflicts')
+
         sort = must_ok('doc', 'std/sort', cwd=other)
         assert 'pub fun by[T](xs: list[T], less: fun(T, T): bool): void' in sort, sort
         assert 'pub fun i64s(xs: list[i64]): void' in sort and 'pub fun strs(xs: list[str]): void' in sort

@@ -1593,6 +1593,57 @@ fun compile_ir_to_exe(ir: IrProgram, target: str, asm_path: str, output_path: st
 }
 # Minimal machine-readable-by-eye public API view, from parsed declarations.
 # Keep generic templates intact: sema_check_program monomorphizes and removes them.
+# A package summary comes only from the first physical source line.
+# No special documentation grammar, no body/comment scanning.
+fun doc_summary(path: str): str {
+    let raw = __fs_read_file(path)
+    if raw.len <= 0 || raw[0] != 35 { ret "" }
+    let end = 1
+    for end < raw.len && raw[end] != 10 && raw[end] != 13 { end += 1 }
+    ret " " + __str_new(raw.data, end)
+}
+
+# A folder owns its immediate source files. Namespace-only folders are not
+# packages; standalone file modules under those folders are listed separately.
+fun doc_std_collect(dir: str, logical: str, name: str, target: str, rows: str[], depth: i64): i64 {
+    if depth > 64 { die_driver("doc: std directory nesting exceeds 64 levels: " + logical) }
+    let files = list_qi_files_in_dir(dir, 0, target)
+    if logical != "std" && files.len > 0 {
+        let chosen = files[0]
+        let primary = path_join(dir, name + ".qi")
+        for file in files {
+            if file == primary { chosen = file }
+        }
+        push(rows, logical + doc_summary(chosen))
+    }
+    let entries = __fs_list_dir(dir)
+    for entry in entries {
+        let full = path_join(dir, entry)
+        let child = logical + "/" + entry
+        if __fs_is_dir(full) == 1 {
+            if std_import_path_valid(child) == 0 { continue }
+            if module_kind(full) == 3 { die_driver("doc: ambiguous module '" + child + "'") }
+            doc_std_collect(full, child, entry, target, rows, depth + 1)
+        } else if (logical == "std" || files.len == 0) && qi_file_for_target(entry, target) == 1 && qi_file_is_test(entry) == 0 {
+            let stem = entry[..entry.len - 3]
+            let module = logical + "/" + stem
+            if std_import_path_valid(module) == 0 { continue }
+            if module_kind(path_join(dir, stem)) == 3 { die_driver("doc: ambiguous module '" + module + "'") }
+            push(rows, module + doc_summary(full))
+        }
+    }
+    ret 0
+}
+
+fun doc_std_index(root: str, target: str): i64 {
+    if __fs_is_dir(root) != 1 { die_driver("doc: standard library directory not found: " + root) }
+    let rows: list[str] = []
+    doc_std_collect(root, "std", "std", target, rows, 0)
+    sort_strs(rows)
+    for row in rows { println(row) }
+    ret 0
+}
+
 fun doc_type_params(params: str[]): str {
     if params.len == 0 { ret "" }
     let out = "["
@@ -1718,6 +1769,10 @@ fun main(): void {
             die_driver("doc expects exactly one .qi file, directory, or std/<package>")
         }
         let path = options.inputs[0]
+        if path == "std" {
+            doc_std_index(options.std_root, options.target)
+            exit(0)
+        }
         if path.len >= 4 && __str_new(path.data, 4) == "std/" {
             if std_import_path_valid(path) == 0 {
                 die_driver("doc: invalid std package path: " + path)

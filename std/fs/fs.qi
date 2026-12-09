@@ -1,5 +1,6 @@
-# Checked filesystem APIs. Directory listing uses a private intrinsic;
-# its negative-length failure sentinel never escapes here.
+# Checked filesystem operations and explicit-lifetime file handles.
+
+# Directory listing uses a private intrinsic; its negative-length failure sentinel never escapes here.
 
 pub enum Error {
     NotFound

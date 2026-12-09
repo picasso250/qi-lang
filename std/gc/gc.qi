@@ -1,5 +1,5 @@
 # Explicit control and observability for Qi's conservative mark-and-sweep GC.
-#
+
 # `set_auto(false)` disables automatic threshold-triggered collections during
 # allocation. Explicit `collect()` still runs, and raw OS OOM fallback still
 # applies. Do not use `set_auto(false)` as a substitute for FFI pointer

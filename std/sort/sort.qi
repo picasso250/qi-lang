@@ -1,5 +1,5 @@
-# std/sort: in-place ordering for list[T].
-#
+# in-place ordering for list[T].
+
 # All functions sort the original list in place using iterative heapsort:
 #   * Worst case is O(n log n) with O(1) extra space and zero recursion.
 #   * Heapsort is not stable: equal-key elements may change relative order.

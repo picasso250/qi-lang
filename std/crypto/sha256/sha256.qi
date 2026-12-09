@@ -1,4 +1,5 @@
 # SHA-256 (FIPS 180-4) with Qi-native SHA-NI acceleration and pure-Qi fallback.
+
 # Bytes in, 32 digest bytes out.
 
 asm "./shani_available.asm" requires("sha")

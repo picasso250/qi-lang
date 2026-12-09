@@ -29,7 +29,8 @@ python test.py --linux-vm                                 # optional: also execu
 .\build\qi.exe check --error-format=json examples\00_hello_world.qi
 .\build\qi.exe test std\crypto\sha256
 .\build\qi.exe fmt --check src\fmt.qi
-.\build\qi.exe doc std\net
+.\build\qi.exe doc std
+.\build\qi.exe doc std/net
 .\build\qi.exe run examples\00_hello_world.qi
 .\build\qi.exe build -o hello.exe examples\00_hello_world.qi
 .\build\qi.exe build --target linux -o hello-linux examples\00_hello_world.qi
@@ -70,7 +71,7 @@ Unmatched error variants propagate automatically; wildcards are disallowed so un
   - `qi lint` (advisory exact/near function-clone detector `W1001`/`W1002`; `--exact-only`, JSON mode)
   - `qi test` (native test runner for integration and E2E workflows as well as focused tests; detects early `exit(0)` false-greens)
   - `qi fmt` (lossless canonical formatter; hoists append-only late imports)
-  - `qi doc` (public API extractor from target-filtered package sources)
+  - `qi doc` (standard-library catalog via `qi doc std`, public API extractor from target-filtered package sources)
   - `qi fetch` (offline-by-default pinned Git dependency fetcher via `qi.json`)
 - **Opt-in features**: `f"Hello {name}"` typed string interpolation, `pre`/`post` runtime contracts, outer-scope `defer { cleanup() }`, and native `asm` functions with startup CPUID dispatch (`requires("sha")` / `requires("avx2")`) and pure-Qi fallback.
 

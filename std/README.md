@@ -25,7 +25,10 @@ An extensionless import `path/name` resolves either `path/name.qi` or a director
 
 Follow principle 8 in [`DESIGN.md`](../DESIGN.md). Common capabilities shared by mature standard libraries belong in Qi's standard library. Before designing an API, compare established names, parameter order, types and behavior; choose the most reasonable familiar convention rather than inventing a new one. If a better design is warranted, retain at least one conventional entry point and expose the improvement as an additional `pub` API, sharing implementation wherever possible. Adapt to Qi's explicit types and error model; document necessary semantic differences instead of silently inheriting unsafe behavior or changing a familiar contract. Record justified gaps rather than treating omissions as a design goal.
 
-## `qi doc`: public API signatures
+## `qi doc`: standard library index and public API signatures
+
+Run `qi doc std` to list installed packages, one import path per line, sorted by path, followed by the first physical source line verbatim if it starts with `#`. The index respects `--std-root` and `--target`. Prefer a single `#` comment on the first physical line of each package's main source (`<package>.qi`); leave a blank line before further implementation notes. A blank or non-comment first line supplies no summary. `#!` is not special to the index; no interpreter or argument parsing is performed. For directory packages without the conventional main source, the first target-selected source in sorted order supplies the summary. Test files and namespace-only directories are not listed as packages; standalone file modules at the standard library root are listed. The index is source-derived, not a second documentation database.
+
 
 Run `qi doc std/net` or `qi doc --target linux std/os` to list exported
 functions, methods, enums and types from the target-selected package files.

@@ -1,5 +1,5 @@
-# std/encoding/csv: RFC 4180-style CSV reading and writing in plain Qi.
-#
+# RFC 4180-style CSV reading and writing in plain Qi.
+
 # Scope: text in, rows out; rows in, text out. No files, no streaming, no
 # automatic type conversion, no external dependency.
 #

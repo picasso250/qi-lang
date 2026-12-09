@@ -1,5 +1,5 @@
-# std/encoding/json: RFC 8259 JSON parsing and serialisation in plain Qi.
-#
+# RFC 8259 JSON parsing and serialisation in plain Qi.
+
 # Scope: text in, `Value` out; `Value` in, text out. No files, no streaming, no
 # schema binding, no external dependency.
 #

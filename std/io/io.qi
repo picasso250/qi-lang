@@ -1,4 +1,5 @@
 # Synchronous byte streams: explicit function values, no language interfaces.
+
 # Readers accept nonempty mutable buffers; 0 means EOF. Writers may short-write.
 # The source/sink owns its resources; adapters borrow them and never close them.
 import "std/os"

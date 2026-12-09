@@ -1,5 +1,5 @@
-# std/encoding/base64: RFC 4648 standard Base64 in plain Qi.
-#
+# RFC 4648 standard Base64 in plain Qi.
+
 # Scope: bytes in, text out; text in, bytes out. No files, no streaming, no
 # URL-safe alphabet, no external dependency. Both directions are ordinary Qi
 # built on `list[u8]`, so any byte value round-trips, including NUL and bytes
