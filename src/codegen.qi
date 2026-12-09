@@ -1116,7 +1116,6 @@ fun emit_asm_sources(e: EmitterState, ast: AstProgram): i64 {
     ret 0
 }
 
-
 fun emit_program(e: EmitterState, ast: AstProgram): i64 {
     # Avoid repeated capacity doubling for multi-MB compiler assemblies.
     # This is only a capacity estimate: normal push/extend still grow safely.

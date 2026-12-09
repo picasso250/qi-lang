@@ -420,7 +420,7 @@ fun lex_with_diags(src: str, file: str, bag: DiagBag): Token[] {
             }
             let text = __str_new(p + start, pos - start)
             let kind = "ID"
-            if text == "fun"    {
+            if text == "fun" {
                 kind = "FUN"
             }
             if text == "extern" {
@@ -438,19 +438,19 @@ fun lex_with_diags(src: str, file: str, bag: DiagBag): Token[] {
             if text == "return" {
                 kind = "REMOVED_KEYWORD"
             }
-            if text == "if"     {
+            if text == "if" {
                 kind = "IF"
             }
-            if text == "else"   {
+            if text == "else" {
                 kind = "ELSE"
             }
-            if text == "for"    {
+            if text == "for" {
                 kind = "WHILE"
             }
-            if text == "while"  {
+            if text == "while" {
                 kind = "REMOVED_KEYWORD"
             }
-            if text == "break"  {
+            if text == "break" {
                 kind = "BREAK"
             }
             if text == "continue" {
@@ -462,31 +462,31 @@ fun lex_with_diags(src: str, file: str, bag: DiagBag): Token[] {
             if text == "type" {
                 kind = "TYPE"
             }
-            if text == "new"    {
+            if text == "new" {
                 kind = "REMOVED_KEYWORD"
             }
-            if text == "let"    {
+            if text == "let" {
                 kind = "LET"
             }
-            if text == "true"   {
+            if text == "true" {
                 kind = "TRUE"
             }
-            if text == "false"  {
+            if text == "false" {
                 kind = "FALSE"
             }
-            if text == "test"   {
+            if text == "test" {
                 kind = "TEST"
             }
-            if text == "enum"   {
+            if text == "enum" {
                 kind = "ENUM"
             }
-            if text == "match"  {
+            if text == "match" {
                 kind = "MATCH"
             }
             if text == "import" {
                 kind = "IMPORT"
             }
-            if text == "pub"    {
+            if text == "pub" {
                 kind = "PUB"
             }
             let tok = push_token_span(tokens, kind, text, start_line)
@@ -618,7 +618,7 @@ fun lex_with_diags(src: str, file: str, bag: DiagBag): Token[] {
             emit_tok(tokens, tok, col, col + op.len - 1)
             consumed = 1
         }
-        if consumed == 0 && ch == 42  {
+        if consumed == 0 && ch == 42 {
             let col = pos - line_start + 1
             if pos + 1 < n && p[pos + 1] == 61 {
                 let tok = push_token_span(tokens, "STAR_ASSIGN", "*=", line)
@@ -631,7 +631,7 @@ fun lex_with_diags(src: str, file: str, bag: DiagBag): Token[] {
             }
             consumed = 1
         }
-        if consumed == 0 && ch == 47  {
+        if consumed == 0 && ch == 47 {
             let col = pos - line_start + 1
             if pos + 1 < n && p[pos + 1] == 61 {
                 let tok = push_token_span(tokens, "SLASH_ASSIGN", "/=", line)
@@ -644,7 +644,7 @@ fun lex_with_diags(src: str, file: str, bag: DiagBag): Token[] {
             }
             consumed = 1
         }
-        if consumed == 0 && ch == 37  {
+        if consumed == 0 && ch == 37 {
             let col = pos - line_start + 1
             if pos + 1 < n && p[pos + 1] == 61 {
                 let tok = push_token_span(tokens, "PERCENT_ASSIGN", "%=", line)
@@ -657,7 +657,7 @@ fun lex_with_diags(src: str, file: str, bag: DiagBag): Token[] {
             }
             consumed = 1
         }
-        if consumed == 0 && ch == 94  {
+        if consumed == 0 && ch == 94 {
             let col = pos - line_start + 1
             if pos + 1 < n && p[pos + 1] == 61 {
                 let tok = push_token_span(tokens, "CARET_ASSIGN", "^=", line)
@@ -677,7 +677,7 @@ fun lex_with_diags(src: str, file: str, bag: DiagBag): Token[] {
             pos = pos + 1
             consumed = 1
         }
-        if consumed == 0 && ch == 46  {
+        if consumed == 0 && ch == 46 {
             let col = pos - line_start + 1
             if pos + 1 < n && p[pos + 1] == 46 {
                 let tok = push_token_span(tokens, "DOTDOT", "..", line)
@@ -690,28 +690,28 @@ fun lex_with_diags(src: str, file: str, bag: DiagBag): Token[] {
             }
             consumed = 1
         }
-        if consumed == 0 && ch == 91  {
+        if consumed == 0 && ch == 91 {
             let col = pos - line_start + 1
             let tok = push_token_span(tokens, "LBRACKET", "[", line)
             emit_tok(tokens, tok, col, col)
             pos = pos + 1
             consumed = 1
         }
-        if consumed == 0 && ch == 93  {
+        if consumed == 0 && ch == 93 {
             let col = pos - line_start + 1
             let tok = push_token_span(tokens, "RBRACKET", "]", line)
             emit_tok(tokens, tok, col, col)
             pos = pos + 1
             consumed = 1
         }
-        if consumed == 0 && ch == 40  {
+        if consumed == 0 && ch == 40 {
             let col = pos - line_start + 1
             let tok = push_token_span(tokens, "LPAREN", "(", line)
             emit_tok(tokens, tok, col, col)
             pos = pos + 1
             consumed = 1
         }
-        if consumed == 0 && ch == 41  {
+        if consumed == 0 && ch == 41 {
             let col = pos - line_start + 1
             let tok = push_token_span(tokens, "RPAREN", ")", line)
             emit_tok(tokens, tok, col, col)
@@ -741,21 +741,21 @@ fun lex_with_diags(src: str, file: str, bag: DiagBag): Token[] {
             pos = pos + 1
             consumed = 1
         }
-        if consumed == 0 && ch == 44  {
+        if consumed == 0 && ch == 44 {
             let col = pos - line_start + 1
             let tok = push_token_span(tokens, "COMMA", ",", line)
             emit_tok(tokens, tok, col, col)
             pos = pos + 1
             consumed = 1
         }
-        if consumed == 0 && ch == 58  {
+        if consumed == 0 && ch == 58 {
             let col = pos - line_start + 1
             let tok = push_token_span(tokens, "COLON", ":", line)
             emit_tok(tokens, tok, col, col)
             pos = pos + 1
             consumed = 1
         }
-        if consumed == 0 && ch == 63  {
+        if consumed == 0 && ch == 63 {
             let col = pos - line_start + 1
             if pos + 1 < n && p[pos + 1] == 63 {
                 let tok = push_token_span(tokens, "QMARK_QMARK", "??", line)

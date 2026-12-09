@@ -53,14 +53,14 @@ fun elf_patch_relocs(image: ExeImage, data_va: i64): i64 {
 }
 fun elf_phdr(out: u8[], flags: i64, offset: i64, size: i64): i64 {
     let vaddr = 0x400000 + offset
-    bin_u32(out, 1)             # p_type: PT_LOAD
-    bin_u32(out, flags)         # p_flags
-    bin_u64(out, offset)        # p_offset
-    bin_u64(out, vaddr)         # p_vaddr
-    bin_u64(out, vaddr)         # p_paddr
-    bin_u64(out, size)          # p_filesz
-    bin_u64(out, size)          # p_memsz
-    bin_u64(out, 0x1000)        # p_align
+    bin_u32(out, 1)  # p_type: PT_LOAD
+    bin_u32(out, flags)  # p_flags
+    bin_u64(out, offset)  # p_offset
+    bin_u64(out, vaddr)  # p_vaddr
+    bin_u64(out, vaddr)  # p_paddr
+    bin_u64(out, size)  # p_filesz
+    bin_u64(out, size)  # p_memsz
+    bin_u64(out, 0x1000)  # p_align
     ret 0
 }
 fun elf_build_exe(image: ExeImage): u8[] {
@@ -72,26 +72,26 @@ fun elf_build_exe(image: ExeImage): u8[] {
     let out: list[u8] = []
     # Elf64_Ehdr (64 bytes)
     bin_byte(out, 0x7F)
-    bin_byte(out, 0x45)         # 'E'
-    bin_byte(out, 0x4C)         # 'L'
-    bin_byte(out, 0x46)         # 'F'
-    bin_byte(out, 2)            # ELFCLASS64
-    bin_byte(out, 1)            # ELFDATA2LSB
-    bin_byte(out, 1)            # EV_CURRENT
-    bin_zero(out, 9)            # OSABI + padding
-    bin_u16(out, 2)             # e_type: ET_EXEC
-    bin_u16(out, 0x3E)          # e_machine: EM_X86_64
-    bin_u32(out, 1)             # e_version: EV_CURRENT
+    bin_byte(out, 0x45)  # 'E'
+    bin_byte(out, 0x4C)  # 'L'
+    bin_byte(out, 0x46)  # 'F'
+    bin_byte(out, 2)  # ELFCLASS64
+    bin_byte(out, 1)  # ELFDATA2LSB
+    bin_byte(out, 1)  # EV_CURRENT
+    bin_zero(out, 9)  # OSABI + padding
+    bin_u16(out, 2)  # e_type: ET_EXEC
+    bin_u16(out, 0x3E)  # e_machine: EM_X86_64
+    bin_u32(out, 1)  # e_version: EV_CURRENT
     bin_u64(out, 0x400100 + image.entry_offset)  # e_entry
-    bin_u64(out, 64)            # e_phoff
-    bin_u64(out, 0)             # e_shoff
-    bin_u32(out, 0)             # e_flags
-    bin_u16(out, 64)            # e_ehsize
-    bin_u16(out, 56)            # e_phentsize
-    bin_u16(out, 2)             # e_phnum
-    bin_u16(out, 0)             # e_shentsize
-    bin_u16(out, 0)             # e_shnum
-    bin_u16(out, 0)             # e_shstrndx
+    bin_u64(out, 64)  # e_phoff
+    bin_u64(out, 0)  # e_shoff
+    bin_u32(out, 0)  # e_flags
+    bin_u16(out, 64)  # e_ehsize
+    bin_u16(out, 56)  # e_phentsize
+    bin_u16(out, 2)  # e_phnum
+    bin_u16(out, 0)  # e_shentsize
+    bin_u16(out, 0)  # e_shnum
+    bin_u16(out, 0)  # e_shstrndx
 
     # Program headers: Segment 0 (RX headers + .text), Segment 1 (RW .data)
     elf_phdr(out, 5, 0, text_end)

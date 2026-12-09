@@ -125,9 +125,9 @@ fun lint_run(ast: AstProgram, bag: DiagBag): void {
         if key.len > 0 {
             let found = seen[key] ?? 0
             if found == 0 {
-                seen[key] = i+1
+                seen[key] = i + 1
             } else {
-                let other = ast.funcs.data[found-1]
+                let other = ast.funcs.data[found - 1]
                 # Do not report duplicates exclusively inside dependencies.
                 if f.pkg == "" || other.pkg == "" {
                     let d = diag_new("W1001", f.file, f.line, f.col)
@@ -196,7 +196,7 @@ fun lint_window_key(b: LintNearBody, start: i64): str {
     lint_part(k, b.signature)
     let i = 0
     for i < 3 {
-        lint_part(k, b.keys.data[start+i])
+        lint_part(k, b.keys.data[start + i])
         i = i + 1
     }
     ret __str_new(k.data.data, k.data.len)
@@ -206,19 +206,19 @@ fun lint_near_match(a: LintNearBody, b: LintNearBody, x: i64, y: i64): LintNearM
     if a.exact == b.exact { ret m }
     let first = x
     let other = y
-    for first > 0 && other > 0 && a.keys.data[first-1] == b.keys.data[other-1] {
+    for first > 0 && other > 0 && a.keys.data[first - 1] == b.keys.data[other - 1] {
         first = first - 1
         other = other - 1
     }
     let n = 0
     let nodes = 0
-    for first+n < a.keys.len && other+n < b.keys.len && a.keys.data[first+n] == b.keys.data[other+n] {
-        nodes = nodes + a.counts.data[first+n]
+    for first + n < a.keys.len && other + n < b.keys.len && a.keys.data[first + n] == b.keys.data[other + n] {
+        nodes = nodes + a.counts.data[first + n]
         n = n + 1
     }
     let shorter = a.keys.len
     if b.keys.len < shorter { shorter = b.keys.len }
-    if n < 3 || nodes < 24 || n*10 < shorter*7 { ret m }
+    if n < 3 || nodes < 24 || n * 10 < shorter * 7 { ret m }
     m.count = n
     m.first = first
     m.other_first = other
@@ -236,12 +236,12 @@ fun lint_near_run(ast: AstProgram, bag: DiagBag): void {
             let best = LintNearMatch { count: 0, first: 0, other_first: 0 }
             let best_body = 0
             let start = 0
-            for start+3 <= b.keys.len {
+            for start + 3 <= b.keys.len {
                 let key = lint_window_key(b, start)
                 let cursor = heads[key] ?? 0
                 let attempts = 0
                 for cursor > 0 && attempts < 32 {
-                    let w = windows.data[cursor-1]
+                    let w = windows.data[cursor - 1]
                     let other = bodies.data[w.body_index]
                     if f.pkg == "" || ast.funcs.data[other.fn_index].pkg == "" {
                         let m = lint_near_match(b, other, start, w.start)
@@ -267,7 +267,7 @@ fun lint_near_run(ast: AstProgram, bag: DiagBag): void {
                 diag_push(bag, d)
             }
             start = 0
-            for start+3 <= b.keys.len {
+            for start + 3 <= b.keys.len {
                 let key = lint_window_key(b, start)
                 let previous = heads[key] ?? 0
                 push(windows, LintWindow { body_index: bodies.len, start: start, previous: previous })

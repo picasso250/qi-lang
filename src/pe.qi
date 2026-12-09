@@ -353,44 +353,44 @@ fun pe_build_headers(image: ExeImage, rdata: u8[], dlls: PeDll[], data_rva: i64)
     pe_append_str(out, "PE")
     bin_byte(out, 0)
     bin_byte(out, 0)
-    bin_u16(out, 0x8664)         # Machine: AMD64
-    bin_u16(out, 3)              # NumberOfSections (.text, .rdata, .data)
-    bin_u32(out, 0)              # TimeDateStamp (fixed 0 for determinism)
-    bin_u32(out, 0)              # PointerToSymbolTable
-    bin_u32(out, 0)              # NumberOfSymbols
-    bin_u16(out, 240)            # SizeOfOptionalHeader (PE32+)
-    bin_u16(out, 0x0022)         # Characteristics: EXECUTABLE_IMAGE | LARGE_ADDRESS_AWARE
+    bin_u16(out, 0x8664)  # Machine: AMD64
+    bin_u16(out, 3)  # NumberOfSections (.text, .rdata, .data)
+    bin_u32(out, 0)  # TimeDateStamp (fixed 0 for determinism)
+    bin_u32(out, 0)  # PointerToSymbolTable
+    bin_u32(out, 0)  # NumberOfSymbols
+    bin_u16(out, 240)  # SizeOfOptionalHeader (PE32+)
+    bin_u16(out, 0x0022)  # Characteristics: EXECUTABLE_IMAGE | LARGE_ADDRESS_AWARE
 
     # Optional header (PE32+, 240 bytes)
-    bin_u16(out, 0x020B)         # Magic: PE32+
-    bin_byte(out, 0)             # MajorLinkerVersion
-    bin_byte(out, 0)             # MinorLinkerVersion
+    bin_u16(out, 0x020B)  # Magic: PE32+
+    bin_byte(out, 0)  # MajorLinkerVersion
+    bin_byte(out, 0)  # MinorLinkerVersion
     bin_u32(out, text.raw_size)  # SizeOfCode
     bin_u32(out, rdata_sec.raw_size + data_sec.raw_size)  # SizeOfInitializedData
-    bin_u32(out, 0)              # SizeOfUninitializedData
-    bin_u32(out, 0x1000 + image.entry_offset)             # AddressOfEntryPoint
-    bin_u32(out, 0x1000)         # BaseOfCode
-    bin_u64(out, 0x140000000)    # ImageBase (fixed, no ASLR/.reloc)
-    bin_u32(out, 0x1000)         # SectionAlignment (4 KiB)
-    bin_u32(out, 0x200)          # FileAlignment (512 B)
-    bin_u16(out, 6)              # MajorOperatingSystemVersion
-    bin_u16(out, 0)              # MinorOperatingSystemVersion
-    bin_u16(out, 0)              # MajorImageVersion
-    bin_u16(out, 0)              # MinorImageVersion
-    bin_u16(out, 6)              # MajorSubsystemVersion
-    bin_u16(out, 0)              # MinorSubsystemVersion
-    bin_u32(out, 0)              # Win32VersionValue
-    bin_u32(out, image_size)     # SizeOfImage
-    bin_u32(out, 0x400)          # SizeOfHeaders (1 KiB)
-    bin_u32(out, 0)              # CheckSum
-    bin_u16(out, 3)              # Subsystem: WINDOWS_CUI (console)
-    bin_u16(out, 0x0100)         # DllCharacteristics: NX_COMPAT
-    bin_u64(out, 0x800000)       # SizeOfStackReserve (8 MiB)
-    bin_u64(out, 0x1000)         # SizeOfStackCommit (4 KiB)
-    bin_u64(out, 0x100000)       # SizeOfHeapReserve (1 MiB)
-    bin_u64(out, 0x1000)         # SizeOfHeapCommit (4 KiB)
-    bin_u32(out, 0)              # LoaderFlags
-    bin_u32(out, 16)             # NumberOfRvaAndSizes
+    bin_u32(out, 0)  # SizeOfUninitializedData
+    bin_u32(out, 0x1000 + image.entry_offset)  # AddressOfEntryPoint
+    bin_u32(out, 0x1000)  # BaseOfCode
+    bin_u64(out, 0x140000000)  # ImageBase (fixed, no ASLR/.reloc)
+    bin_u32(out, 0x1000)  # SectionAlignment (4 KiB)
+    bin_u32(out, 0x200)  # FileAlignment (512 B)
+    bin_u16(out, 6)  # MajorOperatingSystemVersion
+    bin_u16(out, 0)  # MinorOperatingSystemVersion
+    bin_u16(out, 0)  # MajorImageVersion
+    bin_u16(out, 0)  # MinorImageVersion
+    bin_u16(out, 6)  # MajorSubsystemVersion
+    bin_u16(out, 0)  # MinorSubsystemVersion
+    bin_u32(out, 0)  # Win32VersionValue
+    bin_u32(out, image_size)  # SizeOfImage
+    bin_u32(out, 0x400)  # SizeOfHeaders (1 KiB)
+    bin_u32(out, 0)  # CheckSum
+    bin_u16(out, 3)  # Subsystem: WINDOWS_CUI (console)
+    bin_u16(out, 0x0100)  # DllCharacteristics: NX_COMPAT
+    bin_u64(out, 0x800000)  # SizeOfStackReserve (8 MiB)
+    bin_u64(out, 0x1000)  # SizeOfStackCommit (4 KiB)
+    bin_u64(out, 0x100000)  # SizeOfHeapReserve (1 MiB)
+    bin_u64(out, 0x1000)  # SizeOfHeapCommit (4 KiB)
+    bin_u32(out, 0)  # LoaderFlags
+    bin_u32(out, 16)  # NumberOfRvaAndSizes
 
     # Data directories (16 entries: [1]=Import Table, [12]=IAT)
     let i = 0

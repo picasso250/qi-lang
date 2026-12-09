@@ -1499,7 +1499,7 @@ fun asm_process_line(image: ExeImage, raw: str): i64 {
 # assembly passes through the same parser once. Legacy assemble_text stays
 # available as a byte-exact reference implementation.
 type AsmItem {
-    kind: i64     # 1=instruction; 0=directive, label or other raw syntax
+    kind: i64  # 1=instruction; 0=directive, label or other raw syntax
     name: str
     a: AsmOperand
     b: AsmOperand

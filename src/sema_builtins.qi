@@ -42,9 +42,9 @@ fun sema_fold_const(ctx: SemaCtx, e: AstExpr): bool {
         if r.kind == "Literal" {
             let n = asm_number(r.value)
             if e.op == "-" { sema_const_int(e, 0 - n)
-            ret true }
+                ret true }
             if e.op == "~" { sema_const_int(e, ~n)
-            ret true }
+                ret true }
         }
         if r.kind == "Float" && e.op == "-" {
             let mask = -9223372036854775808
@@ -70,11 +70,11 @@ fun sema_fold_const(ctx: SemaCtx, e: AstExpr): bool {
             let a = asm_number(l.value)
             let b = asm_number(r.value)
             if op == "+" { sema_const_int(e, a + b)
-            ret true }
+                ret true }
             if op == "-" { sema_const_int(e, a - b)
-            ret true }
+                ret true }
             if op == "*" { sema_const_int(e, a * b)
-            ret true }
+                ret true }
             if op == "/" || op == "%" {
                 if b == 0 || (a == -9223372036854775808 && b == -1) {
                     sema_const_error(ctx, e, "invalid constant integer division")
@@ -84,11 +84,11 @@ fun sema_fold_const(ctx: SemaCtx, e: AstExpr): bool {
                 ret true
             }
             if op == "&" { sema_const_int(e, a & b)
-            ret true }
+                ret true }
             if op == "|" { sema_const_int(e, a | b)
-            ret true }
+                ret true }
             if op == "^" { sema_const_int(e, a ^ b)
-            ret true }
+                ret true }
             if op == "<<" || op == ">>" {
                 if b < 0 || b > 63 {
                     sema_const_error(ctx, e, "constant shift count must be 0..63")
@@ -98,44 +98,44 @@ fun sema_fold_const(ctx: SemaCtx, e: AstExpr): bool {
                 ret true
             }
             if op == "==" { sema_const_bool(e, a == b)
-            ret true }
+                ret true }
             if op == "!=" { sema_const_bool(e, a != b)
-            ret true }
+                ret true }
             if op == "<" { sema_const_bool(e, a < b)
-            ret true }
+                ret true }
             if op == "<=" { sema_const_bool(e, a <= b)
-            ret true }
+                ret true }
             if op == ">" { sema_const_bool(e, a > b)
-            ret true }
+                ret true }
             if op == ">=" { sema_const_bool(e, a >= b)
-            ret true }
+                ret true }
         }
         if l.kind == "Bool" && r.kind == "Bool" {
             if op == "&&" { sema_const_bool(e, l.value == "1" && r.value == "1")
-            ret true }
+                ret true }
             if op == "||" { sema_const_bool(e, l.value == "1" || r.value == "1")
-            ret true }
+                ret true }
             if op == "==" { sema_const_bool(e, l.value == r.value)
-            ret true }
+                ret true }
             if op == "!=" { sema_const_bool(e, l.value != r.value)
-            ret true }
+                ret true }
         }
         if l.kind == "String" && r.kind == "String" {
             if op == "+" { e.kind = "String"
                 e.value = l.value + r.value
-            ret true }
+                ret true }
             if op == "==" { sema_const_bool(e, l.value == r.value)
-            ret true }
+                ret true }
             if op == "!=" { sema_const_bool(e, l.value != r.value)
-            ret true }
+                ret true }
             if op == "<" { sema_const_bool(e, l.value < r.value)
-            ret true }
+                ret true }
             if op == "<=" { sema_const_bool(e, l.value <= r.value)
-            ret true }
+                ret true }
             if op == ">" { sema_const_bool(e, l.value > r.value)
-            ret true }
+                ret true }
             if op == ">=" { sema_const_bool(e, l.value >= r.value)
-            ret true }
+                ret true }
         }
     }
     sema_const_error(ctx, e, "unsupported compile-time expression in global let")

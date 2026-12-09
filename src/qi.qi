@@ -1,3 +1,7 @@
+import "../std/encoding/json"
+import "../lib/qi_fetch"
+import "../std/process"
+
 #
 # Qi self-hosted compiler driver: qi build | qi check | qi test | qi fmt | qi doc.
 #
@@ -2043,9 +2047,6 @@ fun main(): void {
     }
     print("\n")
 }
-import "../std/encoding/json"
-import "../lib/qi_fetch"
-import "../std/process"
 # The fetch command is deliberately isolated from compilation and uses Git
 # as a subprocess. Its in-progress marker makes interrupted downloads fail
 # closed for build/check/test instead of exposing an incomplete source tree.

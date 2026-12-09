@@ -1423,7 +1423,7 @@ fun parse_for_in(p: Parser, kw: Token): AstStmt {
     let name_tok = advance(p)
     if check(p, "COMMA") == 1 {
         let value_tok = expect(p, "ID")
-        advance(p) # contextual `in`
+        advance(p)  # contextual `in`
         let node = ast_stmt("ForMap")
         set_stmt_span(node, p.source_path, kw)
         node.name = name_tok.text
@@ -1434,7 +1434,7 @@ fun parse_for_in(p: Parser, kw: Token): AstStmt {
         p.loop_depth = p.loop_depth - 1
         ret node
     }
-    advance(p) # contextual `in`
+    advance(p)  # contextual `in`
     let first = parse_expr_no_struct_lit(p)
     if check(p, "DOTDOT") == 1 {
         let node = ast_stmt("ForRange")
