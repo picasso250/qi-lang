@@ -1,0 +1,20 @@
+# EXIT: 0
+# STDOUT: RAW_PTR_SCAN_OK
+type RawPtrScanBox {
+    n: i64
+}
+fun rawptr_scan_pick(n: i64, yes: RawPtrScanBox, no: RawPtrScanBox): RawPtrScanBox {
+    if n == 42 { ret yes }
+    ret no
+}
+fun main() {
+    let yes = RawPtrScanBox { n: 42 }
+    let no = RawPtrScanBox { n: 0 }
+    let o: option[i64] = some(42)
+    let addr = ptr(match o {
+        some(n) => rawptr_scan_pick(n, yes, no)
+        none => no
+    })
+    assert(addr == ptr(yes))
+    println("RAW_PTR_SCAN_OK")
+}

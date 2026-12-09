@@ -1398,7 +1398,7 @@ fun pre_scan_expr(e: EmitterState, expr: AstExpr): i64 {
         ExprKind.Empty | ExprKind.Closure => {
             ret 0
         }
-        ExprKind.Unary | ExprKind.OptSome | ExprKind.ResOk | ExprKind.ResErr | ExprKind.EnumTuple | ExprKind.Try => {
+        ExprKind.Unary | ExprKind.OptSome | ExprKind.ResOk | ExprKind.ResErr | ExprKind.EnumTuple | ExprKind.Try | ExprKind.RawPtrAddr => {
             ret pre_scan_expr_unary_group(e, expr)
         }
         ExprKind.Binary => {
@@ -1461,7 +1461,7 @@ fun pre_scan_expr(e: EmitterState, expr: AstExpr): i64 {
         ExprKind.Match | ExprKind.IfExpr => {
             ret pre_scan_expr_match_group(e, expr)
         }
-        ExprKind.Bool | ExprKind.Embed | ExprKind.EmptyList | ExprKind.EmptyMap | ExprKind.EnumUnit | ExprKind.Float | ExprKind.FnAddr | ExprKind.LayoutQuery | ExprKind.Literal | ExprKind.OptNone | ExprKind.RawPtrAddr | ExprKind.String | ExprKind.Var => {}
+        ExprKind.Bool | ExprKind.Embed | ExprKind.EmptyList | ExprKind.EmptyMap | ExprKind.EnumUnit | ExprKind.Float | ExprKind.FnAddr | ExprKind.LayoutQuery | ExprKind.Literal | ExprKind.OptNone | ExprKind.String | ExprKind.Var => {}
     }
     ret 0
 }
