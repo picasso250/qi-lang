@@ -1693,10 +1693,6 @@ fun parse_stmt(p: Parser): AstStmt {
         let msg = "removed keyword '" + t.text + "'"
         let exp = "ret or for"
         let hint = "use 'ret' or 'for' instead"
-        if t.text == "new" {
-            exp = "struct literal, '[]', or 'list_fill(n, val)'"
-            hint = "use 'Type { ... }', '[]', or 'list_fill(n, val)' instead of 'new'"
-        }
         let d = parser_err_tok(p, "E0114", t, msg)
         diag_detail(d, exp, t.text, hint)
     } else {
@@ -2483,10 +2479,6 @@ fun parse_primary(p: Parser): AstExpr {
         let msg = "removed keyword '" + kw.text + "'"
         let exp = "valid expression"
         let hint = "use 'ret' or 'for' instead"
-        if kw.text == "new" {
-            exp = "struct literal, '[]', or 'list_fill(n, val)'"
-            hint = "use 'Type { ... }', '[]', or 'list_fill(n, val)' instead of 'new'"
-        }
         let d = parser_err_tok(p, "E0114", kw, msg)
         diag_detail(d, exp, kw.text, hint)
         for peek_kind(p, TokenKind.NEWLINE) == 0 && peek_kind(p, TokenKind.RBRACE) == 0 && peek_kind(p, TokenKind.RPAREN) == 0 && peek_kind(p, TokenKind.COMMA) == 0 && peek_kind(p, TokenKind.EOF) == 0 {

@@ -615,9 +615,6 @@ fun lex_with_diags(src: str, file: str, bag: DiagBag): Token[] {
             if text == "type" {
                 kind = TokenKind.TYPE
             }
-            if text == "new" {
-                kind = TokenKind.REMOVED_KEYWORD
-            }
             if text == "let" {
                 kind = TokenKind.LET
             }

@@ -624,14 +624,22 @@ test "lossless literals and explicit conversions" {
 """
 
 
-NEW_REMOVED_BAD = r"""type Box { x: i64 }
-fun bad(): void {
-    let a = new Box
-    let b = new i64[]
-    let c = new i64[4]
-    let d = new list[i64]
+NEW_IDENTIFIER_OK = r"""type Box { new: i64 }
+fun replace(old: str, new: str): str {
+    ret new
+}
+fun new(x: i64): Box {
+    ret Box { new: x }
+}
+test "new is an ordinary identifier" {
+    let b = new(42)
+    assert(b.new == 42)
+    assert(replace("a", "b") == "b")
+    let new = 7
+    assert(new == 7)
 }
 """
+
 
 LIST_FILL_OK = r"""test "list_fill initializes i64, u8, option, and empty lists safely" {
     let nums = list_fill(4, 7)
@@ -854,8 +862,20 @@ def main() -> int:
             else:
                 print(f"  PASS  gc_view cross-build ({cross})")
 
-        if not expect_codes(compiler, work, "new_removed_bad.qi", NEW_REMOVED_BAD, ["E0114", "E0114", "E0114", "E0114"]):
+        (work / "new_identifier.qi").write_text(NEW_IDENTIFIER_OK, encoding="utf-8", newline="\n")
+        res = run_qi(compiler, work, "test", "new_identifier.qi")
+        if res.returncode != 0 or "1 passed, 0 failed" not in res.stdout:
+            print(f"  FAIL  new_identifier.qi:\n{res.stdout}\n{res.stderr}")
             failed = True
+        else:
+            print("  PASS  new is an ordinary identifier")
+        for i, expr in enumerate(("new Box", "new i64[]", "new i64[4]", "new list[i64]")):
+            name = f"old_allocation_{i}.qi"
+            (work / name).write_text(f"type Box {{ x: i64 }}\nfun bad() {{ let a = {expr} }}\n", encoding="utf-8")
+            res = run_qi(compiler, work, "check", "--error-format=json", name)
+            if res.returncode == 0 or any(d["code"] == "E0114" for d in json.loads(res.stdout)):
+                print(f"  FAIL  obsolete allocation {name}: {res.stdout}")
+                failed = True
         if not expect_codes(compiler, work, "list_fill_bad.qi", LIST_FILL_BAD, ["E0312", "E0312", "E0312", "E0304"]):
             failed = True
         (work / "list_fill_ok.qi").write_text(LIST_FILL_OK, encoding="utf-8", newline="\n")
