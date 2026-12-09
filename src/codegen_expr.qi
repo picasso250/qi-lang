@@ -1342,7 +1342,10 @@ fun emit_tagged_one(e: EmitterState, tag: i64, val_expr: AstExpr, trunc_u8: i64)
     }
     ret 0
 }
-fun emit_enum_unit(e: EmitterState, tag: i64): i64 {
+fun emit_enum_unit(e: EmitterState, typ: str, tag: i64): i64 {
+    if type_is_scalar_enum(e, typ) {
+        ret emit_mov_i(e, "rax", tag)
+    }
     emit_mov(e, "rcx", "8")
     emit_call_inst(e, "_rt_alloc")
     if tag != 0 {
@@ -1422,7 +1425,9 @@ fun emit_effect_box(e: EmitterState, source_err: str, target_err: str, from_resu
                 let en = e.enums.data[eidx]
                 let end_id = fresh_label(e)
                 emit_stack_load(e, "r10", raw_slot)
-                emit_mov(e, "r10", "[r10]")
+                if !enum_is_scalar(en) {
+                    emit_mov(e, "r10", "[r10]")
+                }
                 let i = 0
                 for i < en.variants.len {
                     let next_id = fresh_label(e)
@@ -1492,7 +1497,11 @@ fun emit_selective_try(e: EmitterState, expr: AstExpr): i64 {
         emit_stack_load(e, "rax", result_slot)
         emit_mov(e, "rax", "[rax+8]")
         emit_mov(e, "rax", "[rax+8]")
-        out_s(e, "    cmp qword [rax], ")
+        if enum_is_scalar(en) {
+            out_s(e, "    cmp rax, ")
+        } else {
+            out_s(e, "    cmp qword [rax], ")
+        }
         out_i(e, v.tag)
         out_nl(e)
         emit_jmp_id(e, "jne", "L", next)
@@ -1725,7 +1734,11 @@ fun emit_match(e: EmitterState, expr: AstExpr): i64 {
             let vidx = sema_find_variant(en, arm.variant_name)
             let v = en.variants.data[vidx]
             emit_stack_load(e, "rax", scrut_slot)
-            out_s(e, "    cmp qword [rax], ")
+            if enum_is_scalar(en) {
+                out_s(e, "    cmp rax, ")
+            } else {
+                out_s(e, "    cmp qword [rax], ")
+            }
             out_i(e, v.tag)
             out_nl(e)
             emit_jmp_id(e, "jne", "L", next_id)
@@ -1830,7 +1843,7 @@ fun emit_expr(e: EmitterState, expr: AstExpr): i64 {
             ret 0
         }
         ExprKind.EnumUnit => {
-            emit_enum_unit(e, expr.binding_id)
+            emit_enum_unit(e, expr.type_name, expr.binding_id)
             ret 0
         }
         ExprKind.EnumTuple => {

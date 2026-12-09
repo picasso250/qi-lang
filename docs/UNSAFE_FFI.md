@@ -91,3 +91,5 @@ passed by address. Nested Qi structs are references, not embedded C
 structs. Do not overwrite managed reference fields or write invalid scalar
 representations (e.g. noncanonical bool values). No packing, unions,
 inline arrays, by-value C aggregate ABI or asynchronous pinning is implied.
+
+Compiler-managed enum representation: an enum whose variants are all unit variants uses one 64-bit tag (declaration order, starting at zero); mixed/payload enums retain a managed tagged-object reference. This is not a C ABI promise: enums are still not supported as native callback scalar parameters or scalar-only borrowed struct fields. Do not interpret compiler-managed enum storage as a foreign ABI.

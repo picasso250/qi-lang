@@ -209,6 +209,66 @@ test "bool match and block match arms" {
     assert(hit == 10, "statement block match arm")
 }
 
+enum ScalarColor {
+    Red
+    Green
+    Blue
+}
+type ScalarBox {
+    color: ScalarColor
+}
+enum MixedColor {
+    Unit
+    Payload(ScalarColor)
+}
+fun (c: ScalarColor) message(): str {
+    ret match c {
+        ScalarColor.Red => "red"
+        ScalarColor.Green => "green"
+        ScalarColor.Blue => "blue"
+    }
+}
+fun scalar_failure(c: ScalarColor): !i64 {
+    err c
+}
+fun scalar_recover(): !i64 {
+    ret scalar_failure(ScalarColor.Red)? { ScalarColor.Red => 42 }
+}
+test "unit enum scalar representation preserves nominal behavior" {
+    let a = ScalarColor.Red
+    let b = ScalarColor.Green
+    assert(a == ScalarColor.Red && a != b)
+    let colors = [a, b, ScalarColor.Blue]
+    assert(colors[0] == a && colors[2] == ScalarColor.Blue)
+    assert(ScalarBox { color: a } == ScalarBox { color: a })
+    assert(ScalarBox { color: a } != ScalarBox { color: b })
+    assert(MixedColor.Payload(a) == MixedColor.Payload(a))
+    assert(MixedColor.Payload(a) != MixedColor.Payload(b))
+    let lookup: map[ScalarColor, i64] = {}
+    lookup[a] = 10
+    lookup[b] = 20
+    assert(lookup[a] == some(10) && lookup[b] == some(20))
+    assert(lookup[ScalarColor.Blue] == none)
+    let oa: option[ScalarColor] = some(a)
+    let ob: option[ScalarColor] = some(b)
+    assert(oa == some(a) && oa != ob && oa != none)
+    let ra: result[i64, ScalarColor] = err(a)
+    let rb: result[i64, ScalarColor] = err(b)
+    assert(ra == err(a) && ra != rb)
+    match scalar_failure(a) {
+        ok(_) => panic("expected error")
+        err(e) => {
+            assert(e.is(ScalarColor))
+            assert(e.as(ScalarColor) == some(a))
+            assert(e.message() == "red")
+        }
+    }
+    match scalar_recover() {
+        ok(v) => assert(v == 42)
+        err(_) => panic("expected recovered error")
+    }
+}
+
 fun main(): void {
     let e = Expr.Add { lhs: Expr.Int(20), rhs: Expr.Int(22) }
     print(itoa(e.eval()) + "\\n")
@@ -289,10 +349,10 @@ def main() -> int:
         print("  PASS  m2_app.qi passed qi check (OK) and --error-format=json ([]) cleanly")
 
         res = run_qi(compiler, work, "test", "m2_app.qi")
-        if res.returncode != 0 or "5 passed, 0 failed" not in res.stdout:
+        if res.returncode != 0 or "6 passed, 0 failed" not in res.stdout:
             print(f"  FAIL  m2_app.qi failed qi test (rc={res.returncode}):\n{res.stdout}\n{res.stderr}")
             return 1
-        print("  PASS  qi test executed all 5 M2 feature tests natively")
+        print("  PASS  qi test executed all 6 M2 feature tests natively")
 
         exe_out = work / ("m2_app" if is_linux else "m2_app.exe")
         res = run_qi(compiler, work, "build", "-o", str(exe_out), "m2_app.qi")

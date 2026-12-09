@@ -524,6 +524,19 @@ fun find_enum_def(e: EmitterState, name: str): i64 {
     }
     ret 0 - 1
 }
+# All-unit enums use a machine word containing the variant tag.
+# Mixed enums retain their boxed tagged representation.
+fun enum_is_scalar(en: AstEnumDef): bool {
+    for v in en.variants {
+        if v.kind != "Unit" { ret false }
+    }
+    ret true
+}
+fun type_is_scalar_enum(e: EmitterState, typ: str): bool {
+    let i = find_enum_def(e, typ)
+    if i < 0 { ret false }
+    ret enum_is_scalar(e.enums.data[i])
+}
 fun needs_structural_eq(e: EmitterState, typ_str: str): i64 {
     if sema_is_int(typ_str) == 1 || typ_str == "bool" || typ_str == "str" || typ_str == "void" || typ_str == "" {
         ret 0
@@ -534,7 +547,9 @@ fun needs_structural_eq(e: EmitterState, typ_str: str): i64 {
     if sema_is_option(typ_str) == 1 || sema_is_result(typ_str) == 1 {
         ret 1
     }
-    if find_enum_def(e, typ_str) >= 0 {
+    let eidx = find_enum_def(e, typ_str)
+    if eidx >= 0 {
+        if enum_is_scalar(e.enums.data[eidx]) { ret 0 }
         ret 1
     }
     let i = 0
@@ -559,7 +574,7 @@ fun get_eq_helper_name(e: EmitterState, typ_str: str): str {
     ret "_qi_eq_" + itoa(id)
 }
 fun get_map_eq_fn_name(e: EmitterState, typ_str: str): str {
-    if sema_is_int(typ_str) == 1 || typ_str == "bool" {
+    if sema_is_int(typ_str) == 1 || typ_str == "bool" || type_is_scalar_enum(e, typ_str) {
         ret "_eq_i64"
     }
     if typ_str == "str" {
@@ -568,7 +583,7 @@ fun get_map_eq_fn_name(e: EmitterState, typ_str: str): str {
     ret get_eq_helper_name(e, typ_str)
 }
 fun get_hash_fn_name(e: EmitterState, typ_str: str): str {
-    if sema_is_int(typ_str) == 1 || typ_str == "bool" {
+    if sema_is_int(typ_str) == 1 || typ_str == "bool" || type_is_scalar_enum(e, typ_str) {
         ret "_hash_i64"
     }
     if typ_str == "str" {
