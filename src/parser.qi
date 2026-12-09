@@ -1804,6 +1804,17 @@ fun parse_field_inits(p: Parser): AstFieldInit[] {
     p.allow_struct_lit = saved
     ret inits
 }
+# Recognize a common unsupported pattern shape without changing the grammar.
+fun reject_nested_pattern(p: Parser): bool {
+    let t = peek(p)
+    if t.kind != TokenKind.ID && t.kind != TokenKind.ERR { ret false }
+    if p.pos + 1 >= p.tokens.len { ret false }
+    let next = p.tokens[p.pos + 1]
+    if next.kind != TokenKind.DOT && next.kind != TokenKind.LPAREN && next.kind != TokenKind.LBRACE { ret false }
+    let d = parser_err_tok(p, "E0119", next, "nested patterns are not supported")
+    diag_detail(d, "payload binding name or _", "nested pattern", "bind the payload to a name, then compare or match it inside the arm")
+    ret true
+}
 fun parse_match_binding(p: Parser, field_name: str, tok: Token): AstMatchBinding {
     ret AstMatchBinding {
         name: tok.text,
@@ -1884,6 +1895,7 @@ fun parse_match_arm(p: Parser, allow_alternatives: bool): AstMatchArm {
             arm.pat_kind = "Builtin"
             arm.variant_name = id.text
             expect(p, TokenKind.LPAREN)
+            if reject_nested_pattern(p) { ret arm }
             let btok = expect(p, TokenKind.ID)
             push(arm.bindings, parse_match_binding(p, "", btok))
             if id.text == "err" && check(p, TokenKind.COLON) == 1 {
@@ -1903,6 +1915,7 @@ fun parse_match_arm(p: Parser, allow_alternatives: bool): AstMatchArm {
             arm.variant_name = vtok.text
             arm.end_col = vtok.end_col
             if check(p, TokenKind.LPAREN) == 1 {
+                if reject_nested_pattern(p) { ret arm }
                 let btok = expect(p, TokenKind.ID)
                 push(arm.bindings, parse_match_binding(p, "", btok))
                 expect(p, TokenKind.RPAREN)
@@ -1910,9 +1923,11 @@ fun parse_match_arm(p: Parser, allow_alternatives: bool): AstMatchArm {
                 skip_newlines(p)
                 let done_b = 0
                 for done_b == 0 && peek_kind(p, TokenKind.RBRACE) == 0 && peek_kind(p, TokenKind.EOF) == 0 {
+                    if reject_nested_pattern(p) { ret arm }
                     let ftok = expect(p, TokenKind.ID)
                     let btok = ftok
                     if check(p, TokenKind.COLON) == 1 {
+                        if reject_nested_pattern(p) { ret arm }
                         btok = expect(p, TokenKind.ID)
                     }
                     push(arm.bindings, parse_match_binding(p, ftok.text, btok))

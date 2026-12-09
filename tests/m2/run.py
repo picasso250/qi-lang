@@ -535,6 +535,24 @@ fun main() {
         assert res.returncode != 0 and "pattern alternatives" in res.stdout, res.stdout
         print("  PASS grouped unit patterns: scalar/mixed, qualified, generic, once-only, legacy/structured, cross-build, formatter and 11 negative cases")
 
+        # Nested constructor patterns remain invalid; diagnose the restriction,
+        # rather than a misleading missing ')' or field separator.
+        nested_header = "enum E {\n A\n B(option[i64])\n C { item: option[i64] }\n}\n"
+        for typ, pat in [
+            ("option[E]", "some(E.A)"),
+            ("option[option[i64]]", "some(some(v))"),
+            ("option[E]", "some(E.B(v))"),
+            ("E", "E.B(some(v))"),
+            ("E", "E.C { item: some(v) }"),
+            ("result[E, str]", "ok(E.A)"),
+        ]:
+            (work / "nested_pattern.qi").write_text(nested_header + f"fun probe(v: {typ}): i64 {{ ret match v {{\n    {pat} => 1\n    _ => 0\n}} }}\n", encoding="utf8")
+            res = run_qi(compiler, work, "check", "--error-format=json", "nested_pattern.qi")
+            assert res.returncode != 0, pat
+            errors = json.loads(res.stdout)
+            assert any(d["code"] == "E0119" and "nested patterns are not supported" in d["message"] and "compare or match" in d["hint"] for d in errors), (pat, errors)
+        print("  PASS unsupported nested patterns: precise diagnostic and actionable hint")
+
 
     return 0
 

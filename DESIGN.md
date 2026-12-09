@@ -10,7 +10,7 @@
 
 ## 1. 设计宪章（North Star）
 
-人类设计语言追求“少敲字”；AI 写代码不怕敲字，最怕**隐式魔法、远距离上下文耦合、以及慢/模糊的错误反馈**。`qi` 严格遵守八条设计铁律：
+人类设计语言追求“少敲字”；AI 写代码不怕敲字，最怕**隐式魔法、远距离上下文耦合、以及慢/模糊的错误反馈**。`qi` 严格遵守九条设计原则：
 
 1. **极致显式，零魔法（Explicit over Magic）**
    无隐式有损整数转换、无继承链、无宏/元编程、无隐式全局可变状态、无异常机制。**影响行为的一切，要么源码可见，要么可查且答案唯一，要么登记在案。三者之外，即为缺陷。**
@@ -33,6 +33,10 @@
 8. **标准库缝合，复用预训练知识（Standard Library Convergence）**
    如果一项通用功能已经是主流成熟语言标准库的共同能力，Qi 的 `std/` 也应提供。优先从既有标准库中选择最合理且为 AI 所熟悉的模块组织、函数命名、参数顺序与语义契约；不要为了独特性单独发明 API。若既有设计都不够合理，仍应保留至少一种常用、可识别的接口，并可通过额外的 `pub` API 提供更合理的设计，两者尽量共享实现，不以新接口取代熟悉的入口。适配 Qi 的命名风格、显式类型和错误模型，不照搬违反安全护栏的隐式行为；无法保持熟悉契约时，应明确记录差异，而非让同名函数悄悄改变含义。共同能力是默认建设目标，不要求一次实现所有语言标准库的并集；确有平台、语言原则或维护成本限制时记录原因。衡量标准是 Agent 能否利用已有知识直接正确调用，减少查文档、猜测和重复实现。
    *Reuse pretrained knowledge through familiar standard-library capabilities, names, signatures and semantics. Preserve a conventional entry point even when offering a better public API.*
+
+9. **可预测的编译成本（Predictable Compilation）**
+   AI Agent 会频繁调用编译器，编译成本是整个开发闭环的成本，而不仅是最终构建的成本。优先选择具备可解释、可预估的工作量与资源消耗的语言机制；不为少量语法便利引入无界组合搜索、复杂全局推断或潜在指数级的编译期分析。新增特征须评估最坏情形，必要时采用显式限制、确定性资源预算和对抗性测试；不能通过静默放宽正确性检查换取速度。保留熟悉语法带来的预训练收益，通过精确诊断纠正负迁移，不承诺与其他语言的全部语义兼容。例如现阶段保留扁平 match、穷尽性检查与显式负载绑定，不引入递归模式匹配；嵌套结构使用显式比较或多层 match。此原则是演进约束，不是现有编译器全路径复杂度的形式化证明。
+   *Prefer predictable compilation cost. Avoid unbounded combinatorial search for syntactic convenience; teach supported alternatives through precise diagnostics.*
 
 ---
 
