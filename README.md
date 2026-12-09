@@ -71,7 +71,7 @@ Unmatched error variants propagate automatically; wildcards are disallowed so un
   - `qi lint` (advisory exact/near function-clone detector `W1001`/`W1002`; `--exact-only`, JSON mode)
   - `qi test` (native test runner for integration and E2E workflows as well as focused tests; detects early `exit(0)` false-greens)
   - `qi fmt` (lossless canonical formatter; hoists append-only late imports)
-  - `qi doc` (standard-library catalog via `qi doc std`, public API extractor from target-filtered package sources)
+  - `qi doc` (standard-library catalog via `qi doc std`, batch public API extractor from target-filtered package sources)
   - `qi fetch` (offline-by-default pinned Git dependency fetcher via `qi.json`)
 - **Opt-in features**: `f"Hello {name}"` typed string interpolation, `pre`/`post` runtime contracts, outer-scope `defer { cleanup() }`, and native `asm` functions with startup CPUID dispatch (`requires("sha")` / `requires("avx2")`) and pure-Qi fallback.
 

@@ -2,7 +2,7 @@
 
 Read this specification once, then start implementing. Use your best guess. Prefer compiler feedback over speculation.
 
-Use `qi doc std/<pkg>` to look up APIs when needed. Read library implementations only when public signatures and diagnostics are insufficient. Do not exhaustively investigate the standard library before writing code.
+Use `qi doc std/<pkg> ...` to look up one or more package APIs when needed. Read library implementations only when public signatures and diagnostics are insufficient. Do not exhaustively investigate the standard library before writing code.
 
 Build early, iterate on concrete errors, and verify behavior with end-to-end tests.
 
@@ -15,7 +15,7 @@ qi test [--filter text] [--emit-only] <file.qi | dir>
 qi build [--target windows|linux] [-o out] <file.qi | dir>
 qi run <file.qi | dir> [-- args...]
 qi fmt [--check] <file.qi | dir>...
-qi doc [--target windows|linux] std | std/<package>
+qi doc [--target windows|linux] std | std/<package>...
 qi fetch [--pkg-cache PATH]
 ```
 

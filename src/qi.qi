@@ -1635,13 +1635,14 @@ fun doc_std_collect(dir: str, logical: str, name: str, target: str, rows: str[],
     ret 0
 }
 
-fun doc_std_index(root: str, target: str): i64 {
+fun doc_std_index(root: str, target: str): str {
     if __fs_is_dir(root) != 1 { die_driver("doc: standard library directory not found: " + root) }
     let rows: list[str] = []
     doc_std_collect(root, "std", "std", target, rows, 0)
     sort_strs(rows)
-    for row in rows { println(row) }
-    ret 0
+    let out = ""
+    for row in rows { out = out + row + "\n" }
+    ret out
 }
 
 fun doc_type_params(params: str[]): str {
@@ -1749,6 +1750,64 @@ fun doc_text(ast: AstProgram, bag: DiagBag): str {
     ret out
 }
 
+# Resolve and document one module in isolation; never merge independent roots.
+fun doc_one(input: str, options: DriverOptions): str {
+    let bag = diag_bag()
+    let path = input
+    if path == "std" {
+        ret doc_std_index(options.std_root, options.target)
+    }
+    if path.len >= 4 && __str_new(path.data, 4) == "std/" {
+        if std_import_path_valid(path) == 0 {
+            die_driver("doc: invalid std package path: " + path)
+        }
+        path = path_join(options.std_root, __str_new(path.data + 4, path.len - 4))
+    }
+    if str_ends_with(path, ".qi") == 0 {
+        path = path_normalize(path)
+        let imp = AstImport { path: input, alias: "", target_pkg: "", file: input, line: 1, col: 1, end_col: 1 }
+        let kind = module_kind(path)
+        path = module_source(bag, path, kind, imp)
+        if path.len == 0 { print_diags_and_exit(bag, options.error_format) }
+        if kind == 2 && (qi_file_for_target(path, options.target) == 0 || qi_file_is_test(path) == 1) {
+            die_driver("doc: module has no source for target " + options.target)
+        }
+    }
+    let ast = load_program_packages([path], options, bag)
+    let globals = ""
+    if diag_has_errors(bag) == 1 {
+        print_diags_and_exit(bag, options.error_format)
+    }
+    let api = doc_text(ast, bag)
+    if ast.globals.len > 0 {
+        mono_expand_program(ast, bag)
+        sema_resolve_all_decl_types(ast)
+        let ctx = sema_new_context(ast, bag)
+        sema_check_globals(ctx)
+        if diag_has_errors(bag) == 1 {
+            print_diags_and_exit(bag, options.error_format)
+        }
+        for g in ast.globals {
+            if g.pkg == "" && g.is_pub == 1 {
+                globals = globals + "pub let " + g.name + ": " + sema_fmt_type(g.typ) + "\n"
+            }
+        }
+    }
+    ret globals + api
+}
+
+fun doc_run(options: DriverOptions): i64 {
+    let out = ""
+    for input in options.inputs {
+        let api = doc_one(input, options)
+        if options.inputs.len > 1 { out = out + "# " + input + "\n" }
+        out = out + api
+        if options.inputs.len > 1 { out = out + "\n" }
+    }
+    print(out)
+    ret 0
+}
+
 fun main(): void {
     let options = parse_driver_options()
     if options.mode == "fetch" {
@@ -1763,57 +1822,11 @@ fun main(): void {
     if options.std_root.len == 0 {
         options.std_root = std_default_root()
     }
-    # Resolve standard packages independently of the caller's working directory.
     if options.mode == "doc" {
-        if options.inputs.len != 1 {
-            die_driver("doc expects exactly one .qi file, directory, or std/<package>")
-        }
-        let path = options.inputs[0]
-        if path == "std" {
-            doc_std_index(options.std_root, options.target)
-            exit(0)
-        }
-        if path.len >= 4 && __str_new(path.data, 4) == "std/" {
-            if std_import_path_valid(path) == 0 {
-                die_driver("doc: invalid std package path: " + path)
-            }
-            path = path_join(options.std_root, __str_new(path.data + 4, path.len - 4))
-        }
-        if str_ends_with(path, ".qi") == 0 {
-            path = path_normalize(path)
-            let imp = AstImport { path: options.inputs[0], alias: "", target_pkg: "", file: options.inputs[0], line: 1, col: 1, end_col: 1 }
-            let kind = module_kind(path)
-            path = module_source(bag, path, kind, imp)
-            if path.len == 0 { print_diags_and_exit(bag, options.error_format) }
-            if kind == 2 && (qi_file_for_target(path, options.target) == 0 || qi_file_is_test(path) == 1) {
-                die_driver("doc: module has no source for target " + options.target)
-            }
-        }
-        options.inputs[0] = path
-    }
-    let ast = load_program_packages(options.inputs, options, bag)
-    if options.mode == "doc" {
-        if diag_has_errors(bag) == 1 {
-            print_diags_and_exit(bag, options.error_format)
-        }
-        let api = doc_text(ast, bag)
-        if ast.globals.len > 0 {
-            mono_expand_program(ast, bag)
-            sema_resolve_all_decl_types(ast)
-            let ctx = sema_new_context(ast, bag)
-            sema_check_globals(ctx)
-            if diag_has_errors(bag) == 1 {
-                print_diags_and_exit(bag, options.error_format)
-            }
-            for g in ast.globals {
-                if g.pkg == "" && g.is_pub == 1 {
-                    println("pub let " + g.name + ": " + sema_fmt_type(g.typ))
-                }
-            }
-        }
-        print(api)
+        doc_run(options)
         exit(0)
     }
+    let ast = load_program_packages(options.inputs, options, bag)
     let require_main = 0
     if options.mode == "build" || options.mode == "run" {
         require_main = 1

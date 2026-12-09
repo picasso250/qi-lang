@@ -32,6 +32,7 @@ Run `qi doc std` to list installed packages, one import path per line, sorted by
 
 Run `qi doc std/net` or `qi doc --target linux std/os` to list exported
 functions, methods, enums and types from the target-selected package files.
+Multiple inputs (e.g. `qi doc std/fs std/os std/process`) are documented independently in argument order, with a `# <input>` heading before each section. Single-input output is unchanged.
 The output is derived from source declarations (including generic templates),
 not a separate documentation database. Function bodies and private declarations
 are omitted. `qi doc` is a parse-level API view, not a substitute for `qi check`

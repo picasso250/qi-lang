@@ -94,9 +94,9 @@ def main():
         # Edit a string that is embedded in the native executable.
         source = dest/"src/qi.qi"
         old = source.read_text("utf8")
-        marker = 'doc expects exactly one .qi file'
+        marker = 'doc: standard library directory not found:'
         assert old.count(marker) == 1
-        source.write_text(old.replace(marker, 'doc requires exactly one .qi file'),encoding="utf8")
+        source.write_text(old.replace(marker, 'doc: standard library directory missing:'),encoding="utf8")
         warm = run("verify.py")
         assert warm["mode"] == "native" and warm["fixed_point"]
         changed = warm["stages"]["stage2_final"]["sha256"]

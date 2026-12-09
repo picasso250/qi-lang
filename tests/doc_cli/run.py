@@ -98,6 +98,21 @@ def main() -> None:
         assert 'pub type Captured {' in win and 'pub type Captured {' in linux
         print('PASS qi doc: platform-specific OS public API separation')
 
+        # Each input is resolved in its own package context. Both os and
+        # process export Error/Captured, which cannot be merged into one root.
+        for target in ('windows', 'linux'):
+            inputs = ['std/os', 'std/process', 'std/encoding/json', 'std']
+            expected = ''.join('# ' + name + '\n' + must_ok('doc', name, '--target', target, cwd=other) + '\n'
+                               for name in inputs)
+            batch = must_ok('doc', *inputs, '--target', target, cwd=other)
+            assert batch == expected, batch
+            assert batch == must_ok('doc', *inputs, '--target', target, cwd=other)
+        bad_batch = cmd('doc', 'std/os', 'std/does_not_exist', '--error-format=json', cwd=other)
+        assert bad_batch.returncode != 0
+        assert json.loads(bad_batch.stdout)[0]['code'] == 'E0502', bad_batch.stdout
+        print('PASS batch qi doc: exact single-module APIs, independent contexts, input order, atomic JSON errors')
+
+
         pkg = other / 'demo'
         pkg.mkdir()
         (pkg / 'a.qi').write_text('pub type Box[T] {\n value: T\n}\npub type Widget {\n n: i64\n}\nfun hidden(): void {}\npub fun hello(x: i64): i64 { ret x }\n', encoding='utf8', newline='\n')
