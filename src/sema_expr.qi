@@ -546,11 +546,12 @@ fun sema_check_method_or_enum_tuple(ctx: SemaCtx, expr: AstExpr): str {
         }
         let d = sema_err_expr(ctx, "E0311", expr, "unknown error method '" + expr.name + "'")
         diag_detail(d, "as | is; use str(e) for text", expr.name, "")
+        diag_def(d, builtin_error_doc())
         ret "<error>"
     }
     if sema_is_map(obj_t) == 1 {
         let kt = sema_map_key(obj_t)
-        let mdef = "map " + sema_fmt_type(obj_t) + ": m[k]: option[" + sema_fmt_type(sema_map_val(obj_t)) + "], m[k] = v; has, del, keys"
+        let mdef = "map " + sema_fmt_type(obj_t) + ": " + builtin_map_doc()
         expr.kind = ExprKind.MapMethod
         expr.type_name = obj_t
         if expr.name == "get" || expr.name == "set" {

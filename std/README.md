@@ -27,6 +27,8 @@ Follow principle 8 in [`DESIGN.md`](../DESIGN.md). Common capabilities shared by
 
 ## `qi doc`: standard library index and public API signatures
 
+`qi doc builtin` lists predeclared identifiers and builtin operations. It is a compiler documentation topic, not an importable package. It works without a std installation and can be combined with package queries.
+
 Run `qi doc std` to list installed packages, one import path per line, sorted by path, followed by the first physical source line verbatim if it starts with `#`. The index respects `--std-root` and `--target`. Prefer a single `#` comment on the first physical line of each package's main source (`<package>.qi`); leave a blank line before further implementation notes. A blank or non-comment first line supplies no summary. `#!` is not special to the index; no interpreter or argument parsing is performed. For directory packages without the conventional main source, the first target-selected source in sorted order supplies the summary. Test files and namespace-only directories are not listed as packages; standalone file modules at the standard library root are listed. The index is source-derived, not a second documentation database.
 
 

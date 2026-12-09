@@ -29,6 +29,32 @@ def main() -> None:
     assert QI.is_file(), QI
     with tempfile.TemporaryDirectory(prefix='qi-doc-cli-') as tmp:
         other = Path(tmp)
+        builtin = must_ok('doc', 'builtin', cwd=other)
+        assert 'push(xs: list[T], value: T): void' in builtin
+        assert 'pop(xs: list[T]): option[T]' in builtin
+        assert 'm.del(key: K): bool' in builtin
+        assert 'e.as(Type): option[Type]' in builtin
+        assert 'string algorithms: qi doc std/strings' in builtin
+        assert '__fs_' not in builtin and '__os_' not in builtin
+        assert builtin == must_ok('doc', 'builtin', '--target', 'linux', cwd=other)
+        assert builtin == must_ok('doc', 'builtin', '--std-root', str(other / 'missing'), cwd=other)
+        for name, expression in [('push', 'push(xs)'), ('extend', 'extend(xs, 1)'), ('parse_i64', 'parse_i64(1)'), ('panic', 'panic()')]:
+            probe = other / 'builtin_probe.qi'
+            probe.write_text('fun main() {\n    let xs: list[i64] = []\n    ' + expression + '\n}\n', encoding='utf8')
+            bad = cmd('check', '--error-format=json', str(probe), cwd=other)
+            assert bad.returncode != 0
+            signatures = [line for line in builtin.splitlines() if line.startswith(name + '(')]
+            assert any(d.get('def') == ' | '.join(signatures) for d in json.loads(bad.stdout)), bad.stdout
+        probe.write_text('import "builtin"\nfun main() {}\n', encoding='utf8')
+        assert cmd('check', str(probe), cwd=other).returncode != 0
+        print('PASS qi doc builtin: public predeclared signatures, shared diagnostics, no import or std dependency')
+        repeat_doc = must_ok('doc', 'std/strings', cwd=other)
+        assert 'pub fun repeat(text: str, count: i64): str\n    pre count >= 0' in repeat_doc
+        for expr, needle in [('strings.repeat("x", -1)', 'CONTRACT VIOLATION (pre)'), ('strings.repeat("xy", 9223372036854775807)', 'output length overflow')]:
+            probe.write_text('import "std/strings"\nfun main() { println(' + expr + ') }\n', encoding='utf8')
+            bad = cmd('run', str(probe), cwd=other)
+            assert bad.returncode == 1 and needle in bad.stdout + bad.stderr, bad
+
         for target in ('linux', 'windows'):
             net = must_ok('doc', 'std/net', '--target', target, cwd=other)
             assert 'pub fun connect(ip: str, port: i64): !TcpStream' in net
@@ -101,7 +127,7 @@ def main() -> None:
         # Each input is resolved in its own package context. Both os and
         # process export Error/Captured, which cannot be merged into one root.
         for target in ('windows', 'linux'):
-            inputs = ['std/os', 'std/process', 'std/encoding/json', 'std']
+            inputs = ['builtin', 'std/os', 'std/process', 'std/encoding/json', 'std']
             expected = ''.join('# ' + name + '\n' + must_ok('doc', name, '--target', target, cwd=other) + '\n'
                                for name in inputs)
             batch = must_ok('doc', *inputs, '--target', target, cwd=other)

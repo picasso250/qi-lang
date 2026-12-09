@@ -1754,6 +1754,7 @@ fun doc_text(ast: AstProgram, bag: DiagBag): str {
 fun doc_one(input: str, options: DriverOptions): str {
     let bag = diag_bag()
     let path = input
+    if path == "builtin" { ret builtin_doc() }
     if path == "std" {
         ret doc_std_index(options.std_root, options.target)
     }
