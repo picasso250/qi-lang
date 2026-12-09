@@ -10,7 +10,7 @@ fun emit_store_result(e: EmitterState): i64 {
     }
     ret 0
 }
-fun emit_contract_expr(e: EmitterState, expr: AstExpr, msg: str): i64 {
+fun emit_contract_expr(e: EmitterState, expr: IrExpr, msg: str): i64 {
     let pass_id = fresh_label(e)
     emit_cond_jump(e, expr, 1, pass_id)
     emit_fail_exit(e, msg)
@@ -61,7 +61,7 @@ fun emit_deferred(e: EmitterState): i64 {
     }
     ret 0
 }
-fun emit_return(e: EmitterState, stmt: AstStmt): i64 {
+fun emit_return(e: EmitterState, stmt: IrStmt): i64 {
     if stmt.op == "effect_passthrough" {
         emit_expr(e, stmt.expr)
         emit_jmp_id(e, "jmp", "L", e.current_ep_id)
@@ -89,7 +89,7 @@ fun emit_return(e: EmitterState, stmt: AstStmt): i64 {
             emit_jmp_id(e, "jmp", "L", e.current_ep_id)
             ret 0
         }
-        if stmt.expr.kind == ExprKind.Empty {
+        if stmt.expr.kind == IrExprKind.Empty {
             emit_post(e)
             emit_mov(e, "ecx", "0")
         } else {
@@ -102,7 +102,7 @@ fun emit_return(e: EmitterState, stmt: AstStmt): i64 {
         }
         emit_call_inst(e, "_rt_exit")
     } else {
-        if stmt.expr.kind != ExprKind.Empty {
+        if stmt.expr.kind != IrExprKind.Empty {
             emit_expr(e, stmt.expr)
             if type_is_u8(e.current_ret_type) == 1 {
                 emit_inst(e, "movzx eax, al")
@@ -112,14 +112,14 @@ fun emit_return(e: EmitterState, stmt: AstStmt): i64 {
     }
     ret 0
 }
-fun emit_let(e: EmitterState, stmt: AstStmt): i64 {
-    if stmt.value_expr.kind == ExprKind.Empty {
+fun emit_let(e: EmitterState, stmt: IrStmt): i64 {
+    if stmt.value_expr.kind == IrExprKind.Empty {
         ret 0
     }
     ret emit_assign(e, stmt)
 }
 # The old value and every address base stay rooted while evaluating the RHS.
-fun emit_compound_value(e: EmitterState, stmt: AstStmt, typ: TypeInfo): i64 {
+fun emit_compound_value(e: EmitterState, stmt: IrStmt, typ: TypeInfo): i64 {
     let old = temp_save_rax(e)
     emit_expr(e, stmt.value_expr)
     if is_float_type(type_kind_name(typ.kind)) == 1 {
@@ -194,7 +194,7 @@ fun emit_compound_value(e: EmitterState, stmt: AstStmt, typ: TypeInfo): i64 {
 }
 # Raw length updates retain old buffer contents for legacy IO reuse.
 # rcx=list descriptor, rax=new length. Both assignment forms share this check.
-fun emit_list_length_store(e: EmitterState, at: AstExpr): i64 {
+fun emit_list_length_store(e: EmitterState, at: IrExpr): i64 {
     let bad = fresh_label(e)
     let ok = fresh_label(e)
     emit_inst(e, "cmp rax, 0")
@@ -207,8 +207,8 @@ fun emit_list_length_store(e: EmitterState, at: AstExpr): i64 {
     emit_inst(e, "mov [rcx+8], rax")
     ret 0
 }
-fun emit_compound_assign(e: EmitterState, stmt: AstStmt): i64 {
-    if stmt.kind == StmtKind.Assign {
+fun emit_compound_assign(e: EmitterState, stmt: IrStmt): i64 {
+    if stmt.kind == IrStmtKind.Assign {
         let slot = find_local_slot_bound(e, stmt.name, stmt.binding_id)
         let typ = find_local_type_bound(e, stmt.name, stmt.binding_id)
         if type_is_u8(typ) == 1 {
@@ -225,7 +225,7 @@ fun emit_compound_assign(e: EmitterState, stmt: AstStmt): i64 {
         } else {
             emit_stack_store(e, slot, "rax")
         }
-    } else if stmt.kind == StmtKind.FieldSet {
+    } else if stmt.kind == IrStmtKind.FieldSet {
         let obj_type = expr_type(e, stmt.object)
         let field = find_field_on_type(e, obj_type, stmt.name)
         emit_expr(e, stmt.object)
@@ -266,7 +266,7 @@ fun emit_compound_assign(e: EmitterState, stmt: AstStmt): i64 {
     }
     ret 0
 }
-fun emit_assign(e: EmitterState, stmt: AstStmt): i64 {
+fun emit_assign(e: EmitterState, stmt: IrStmt): i64 {
     emit_expr(e, stmt.value_expr)
     if type_is_u8(find_local_type_bound(e, stmt.name, stmt.binding_id)) == 1 {
         emit_stack_store(e, find_local_slot_bound(e, stmt.name, stmt.binding_id), "al")
@@ -275,7 +275,7 @@ fun emit_assign(e: EmitterState, stmt: AstStmt): i64 {
     }
     ret 0
 }
-fun emit_subscript_assign(e: EmitterState, stmt: AstStmt): i64 {
+fun emit_subscript_assign(e: EmitterState, stmt: IrStmt): i64 {
     let base_type = expr_type(e, stmt.base)
     if sema_is_map(type_str_repr(base_type)) == 1 {
         let mark = e.temp_count
@@ -305,7 +305,7 @@ fun emit_subscript_assign(e: EmitterState, stmt: AstStmt): i64 {
     emit_element_store(e, type_str_repr(elem_type), "[rcx]")
     ret 0
 }
-fun emit_field_set(e: EmitterState, stmt: AstStmt): i64 {
+fun emit_field_set(e: EmitterState, stmt: IrStmt): i64 {
     let obj_type = expr_type(e, stmt.object)
     let field = find_field_on_type(e, obj_type, stmt.name)
     emit_expr(e, stmt.value_expr)
@@ -320,7 +320,7 @@ fun emit_field_set(e: EmitterState, stmt: AstStmt): i64 {
     emit_field_store(e, field, "rax", "rcx", "ecx", "cl")
     ret 0
 }
-fun emit_if(e: EmitterState, stmt: AstStmt): i64 {
+fun emit_if(e: EmitterState, stmt: IrStmt): i64 {
     let else_id = fresh_label(e)
     let end_id = fresh_label(e)
     if stmt.else_block.present == 0 {
@@ -336,7 +336,7 @@ fun emit_if(e: EmitterState, stmt: AstStmt): i64 {
     emit_label_id(e, "L", end_id)
     ret 0
 }
-fun emit_while(e: EmitterState, stmt: AstStmt): i64 {
+fun emit_while(e: EmitterState, stmt: IrStmt): i64 {
     let start_id = fresh_label(e)
     let end_id = fresh_label(e)
     push(e.loop_starts, start_id)
@@ -351,7 +351,7 @@ fun emit_while(e: EmitterState, stmt: AstStmt): i64 {
     ret 0
 }
 # `continue` always jumps to the hidden step label so the counter advances first.
-fun emit_for_range(e: EmitterState, stmt: AstStmt): i64 {
+fun emit_for_range(e: EmitterState, stmt: IrStmt): i64 {
     let mark = e.temp_count
     emit_expr(e, stmt.expr)
     let cur_slot = temp_save_rax(e)
@@ -383,7 +383,7 @@ fun emit_for_range(e: EmitterState, stmt: AstStmt): i64 {
 }
 # The collection and its length are both snapshotted, and the data buffer is
 # reloaded from the header on every iteration, so `push` inside the body is safe.
-fun emit_for_in(e: EmitterState, stmt: AstStmt): i64 {
+fun emit_for_in(e: EmitterState, stmt: IrStmt): i64 {
     let mark = e.temp_count
     emit_expr(e, stmt.expr)
     let coll_slot = temp_save_rax(e)
@@ -436,7 +436,7 @@ fun emit_for_in(e: EmitterState, stmt: AstStmt): i64 {
 # The pointers saved below are GC roots, keeping the original storage alive
 # even if a body call rehashes the map. Mutating the map while iterating has
 # unspecified visited entries but must remain memory safe and finite.
-fun emit_for_map(e: EmitterState, stmt: AstStmt): i64 {
+fun emit_for_map(e: EmitterState, stmt: IrStmt): i64 {
     let mark = e.temp_count
     emit_expr(e, stmt.expr)
     let map_slot = temp_save_rax(e)
@@ -500,14 +500,14 @@ fun emit_for_map(e: EmitterState, stmt: AstStmt): i64 {
     e.temp_count = mark
     ret 0
 }
-fun emit_break(e: EmitterState, stmt: AstStmt): i64 {
+fun emit_break(e: EmitterState, stmt: IrStmt): i64 {
     if e.loop_ends.len == 0 {
         die("break outside loop")
     }
     emit_jmp_id(e, "jmp", "L", e.loop_ends.data[e.loop_ends.len - 1])
     ret 0
 }
-fun emit_continue(e: EmitterState, stmt: AstStmt): i64 {
+fun emit_continue(e: EmitterState, stmt: IrStmt): i64 {
     if e.loop_starts.len == 0 {
         die("continue outside loop")
     }
@@ -523,61 +523,61 @@ fun is_compound_assign_op(op: str): i64 {
     }
     ret 0
 }
-fun emit_stmt(e: EmitterState, stmt: AstStmt): i64 {
+fun emit_stmt(e: EmitterState, stmt: IrStmt): i64 {
     if is_compound_assign_op(stmt.op) == 1 {
         ret emit_compound_assign(e, stmt)
     }
     match stmt.kind {
-        StmtKind.Return => {
+        IrStmtKind.Return => {
             ret emit_return(e, stmt)
         }
-        StmtKind.Defer => {
+        IrStmtKind.Defer => {
             emit_mov(e, "rax", "1")
             emit_stack_store(e, stmt.binding_id, "rax")
             ret 0
         }
-        StmtKind.ExprStmt => {
+        IrStmtKind.ExprStmt => {
             ret emit_expr(e, stmt.expr)
         }
-        StmtKind.Let => {
+        IrStmtKind.Let => {
             ret emit_let(e, stmt)
         }
-        StmtKind.Assign => {
+        IrStmtKind.Assign => {
             ret emit_assign(e, stmt)
         }
-        StmtKind.SubscriptAssign => {
+        IrStmtKind.SubscriptAssign => {
             ret emit_subscript_assign(e, stmt)
         }
-        StmtKind.FieldSet => {
+        IrStmtKind.FieldSet => {
             ret emit_field_set(e, stmt)
         }
-        StmtKind.If => {
+        IrStmtKind.If => {
             ret emit_if(e, stmt)
         }
-        StmtKind.While => {
+        IrStmtKind.While => {
             ret emit_while(e, stmt)
         }
-        StmtKind.ForRange => {
+        IrStmtKind.ForRange => {
             ret emit_for_range(e, stmt)
         }
-        StmtKind.ForIn => {
+        IrStmtKind.ForIn => {
             ret emit_for_in(e, stmt)
         }
-        StmtKind.ForMap => {
+        IrStmtKind.ForMap => {
             ret emit_for_map(e, stmt)
         }
-        StmtKind.Break => {
+        IrStmtKind.Break => {
             ret emit_break(e, stmt)
         }
-        StmtKind.Continue => {
+        IrStmtKind.Continue => {
             ret emit_continue(e, stmt)
         }
-        StmtKind.Empty => {
+        IrStmtKind.Empty => {
             ret die("unsupported stmt")
         }
     }
 }
-fun emit_block(e: EmitterState, block: AstBlock): i64 {
+fun emit_block(e: EmitterState, block: IrBlock): i64 {
     if block.present == 0 {
         ret 0
     }
@@ -652,7 +652,7 @@ fun emit_store_param(e: EmitterState, reg_i: i64, slot: i64, width: i64): i64 {
 }
 # The feature mask is measured once in main. Each guarded function checks
 # the cached mask, invokes the first supported variant, or runs the Qi body.
-fun emit_asm_feature_dispatch(e: EmitterState, fn: AstFunDef): i64 {
+fun emit_asm_feature_dispatch(e: EmitterState, fn: IrFunction): i64 {
     if fn.asm_choices.len == 0 { ret 0 }
     let slots: list[i64] = []
     for param in fn.params {
@@ -679,7 +679,7 @@ fun emit_asm_feature_dispatch(e: EmitterState, fn: AstFunDef): i64 {
     ret 0
 }
 
-fun emit_fn_def(e: EmitterState, fn: AstFunDef): i64 {
+fun emit_fn_def(e: EmitterState, fn: IrFunction): i64 {
     reset_locals(e)
     let sym = fn.symbol_name
     if sym.len == 0 {
@@ -950,11 +950,11 @@ fun emit_eq_one_helper(e: EmitterState, id: i64, typ_str: str, reflexive: i64): 
     out_nl(e)
     ret 0
 }
-fun emit_eq_helpers(e: EmitterState, ast: AstProgram): i64 {
+fun emit_eq_helpers(e: EmitterState, ast: IrProgram): i64 {
     let i = 0
     for i < e.eq_types.len {
         let typ = e.eq_types.data[i]
-        let reflexive = sema_is_comparable_rec(ast, typ, [], 0)
+        let reflexive = sema_is_comparable_rec(ast.structs, ast.enums, typ, [], 0)
         emit_eq_one_helper(e, i, typ, reflexive)
         i = i + 1
     }
@@ -1054,7 +1054,7 @@ fun emit_hash_helpers(e: EmitterState): i64 {
 
 # Internal names keep identically named functions from distinct ASM variants
 # separate. Other labels should be local (.loop) or unique across files.
-fun asm_source_with_variant_names(ast: AstProgram, path: str): u8[] {
+fun asm_source_with_variant_names(ast: IrProgram, path: str): u8[] {
     let source = __fs_read_file(path)
     let out: list[u8] = []
     let start = 0
@@ -1089,7 +1089,7 @@ fun asm_source_with_variant_names(ast: AstProgram, path: str): u8[] {
     }
     ret out
 }
-fun emit_asm_sources(e: EmitterState, ast: AstProgram): i64 {
+fun emit_asm_sources(e: EmitterState, ast: IrProgram): i64 {
     let seen: list[str] = []
     for decl in ast.externs {
         if text_starts_with(decl.library, "asm:") == 0 { continue }
@@ -1119,7 +1119,7 @@ fun emit_asm_sources(e: EmitterState, ast: AstProgram): i64 {
     ret 0
 }
 
-fun emit_program(e: EmitterState, ast: AstProgram): i64 {
+fun emit_program(e: EmitterState, ast: IrProgram): i64 {
     # Avoid repeated capacity doubling for multi-MB compiler assemblies.
     # This is only a capacity estimate: normal push/extend still grow safely.
     if e.structured == 0 && e.out_buf.len == 0 && ast.funcs.len > 0 {

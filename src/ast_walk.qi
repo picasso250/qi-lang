@@ -1,135 +1,65 @@
-# One structural traversal for total compiler passes. This is not an evaluator:
-# control-flow-sensitive checking and code emission have their own order.
-enum AstWalkMode {
-    RemapClosures
-    CollectStrings
-    ScanLocals
-}
-type AstWalk {
-    mode: AstWalkMode
-    base: i64
-    emitter: option[EmitterState]
-}
-fun walk_expr_enter(w: AstWalk, expr: AstExpr): i64 {
-    match w.mode {
-        AstWalkMode.RemapClosures => {
-            if expr.kind == ExprKind.Closure { expr.binding_id += w.base }
-        }
-        AstWalkMode.CollectStrings => {
-            match w.emitter {
-                some(e) => { collect_expr_strings_here(e, expr) }
-                none => { panic("missing string collector") }
-            }
-        }
-        AstWalkMode.ScanLocals => {}
-    }
+# Syntax-phase closure ID remapping before semantic lowering.
+fun walk_arm(base: i64, expr: AstExpr, arm: AstMatchArm): i64 {
+    if arm.is_block == 1 { walk_block(base, arm.body) }
+    else { walk_expr(base, arm.expr) }
     ret 0
 }
-fun walk_stmt_enter(w: AstWalk, stmt: AstStmt): i64 {
-    match w.mode {
-        AstWalkMode.RemapClosures => {}
-        AstWalkMode.CollectStrings => {
-            match w.emitter {
-                some(e) => { collect_stmt_strings_here(e, stmt) }
-                none => { panic("missing string collector") }
-            }
-        }
-        AstWalkMode.ScanLocals => {
-            match w.emitter {
-                some(e) => { pre_scan_stmt_here(e, stmt) }
-                none => { panic("missing local scanner") }
-            }
-        }
-    }
+fun walk_args(base: i64, args: AstExpr[]): i64 {
+    for arg in args { walk_expr(base, arg) }
     ret 0
 }
-fun walk_arm(w: AstWalk, expr: AstExpr, arm: AstMatchArm): i64 {
-    match w.mode {
-        AstWalkMode.RemapClosures => {}
-        AstWalkMode.CollectStrings => {
-            if arm.pat_kind == "TypedErr" || (expr.kind == ExprKind.Try && expr.op == "selective") {
-                match w.emitter {
-                    some(e) => { get_string_id(e, arm.enum_name) }
-                    none => { panic("missing string collector") }
-                }
-            }
-        }
-        AstWalkMode.ScanLocals => {
-            match w.emitter {
-                some(e) => {
-                    for b in arm.bindings {
-                        if b.binding_id > 0 {
-                            add_local_bound(e, b.name, user_type(b.resolved_type), b.binding_id)
-                        }
-                    }
-                }
-                none => { panic("missing local scanner") }
-            }
-        }
-    }
-    if arm.is_block == 1 {
-        walk_block(w, arm.body)
-    } else {
-        walk_expr(w, arm.expr)
-    }
-    ret 0
-}
-fun walk_args(w: AstWalk, args: AstExpr[]): i64 {
-    for arg in args { walk_expr(w, arg) }
-    ret 0
-}
-fun walk_expr(w: AstWalk, expr: AstExpr): i64 {
+fun walk_expr(base: i64, expr: AstExpr): i64 {
     if expr.kind == ExprKind.Empty { ret 0 }
-    walk_expr_enter(w, expr)
+    if expr.kind == ExprKind.Closure { expr.binding_id += base }
     match expr.kind {
         ExprKind.Unary | ExprKind.OptSome | ExprKind.ResOk | ExprKind.ResErr | ExprKind.EnumTuple | ExprKind.RawPtrAddr => {
-            walk_expr(w, expr_right(expr))
+            walk_expr(base, expr_right(expr))
         }
         ExprKind.Try => {
-            walk_expr(w, expr_right(expr))
-            for arm in expr.arms { walk_arm(w, expr, arm) }
+            walk_expr(base, expr_right(expr))
+            for arm in expr.arms { walk_arm(base, expr, arm) }
         }
         ExprKind.Binary => {
-            walk_expr(w, expr_left(expr))
-            walk_expr(w, expr_right(expr))
+            walk_expr(base, expr_left(expr))
+            walk_expr(base, expr_right(expr))
         }
         ExprKind.Coalesce => {
-            walk_expr(w, expr_left(expr))
+            walk_expr(base, expr_left(expr))
             if expr.arms.len == 1 {
-                walk_arm(w, expr, expr.arms.data[0])
+                walk_arm(base, expr, expr.arms.data[0])
             } else {
-                walk_expr(w, expr_right(expr))
+                walk_expr(base, expr_right(expr))
             }
         }
         ExprKind.Call => {
-            if expr.name.len == 0 { walk_expr(w, expr_object(expr)) }
-            walk_args(w, expr.args)
+            if expr.name.len == 0 { walk_expr(base, expr_object(expr)) }
+            walk_args(base, expr.args)
         }
         ExprKind.IndirectCall | ExprKind.MethodCall | ExprKind.MapMethod | ExprKind.StrMethod | ExprKind.ErrorMethod => {
-            walk_expr(w, expr_object(expr))
-            walk_args(w, expr.args)
+            walk_expr(base, expr_object(expr))
+            walk_args(base, expr.args)
         }
         ExprKind.ListLit | ExprKind.MapLit | ExprKind.FString => {
-            walk_args(w, expr.args)
+            walk_args(base, expr.args)
         }
         ExprKind.StructLit | ExprKind.EnumStructLit => {
-            for field in expr.field_inits { walk_expr(w, field.value) }
+            for field in expr.field_inits { walk_expr(base, field.value) }
         }
         ExprKind.FieldAccess => {
-            walk_expr(w, expr_object(expr))
+            walk_expr(base, expr_object(expr))
         }
         ExprKind.Subscript => {
-            walk_expr(w, expr_base(expr))
-            walk_expr(w, expr_index(expr))
+            walk_expr(base, expr_base(expr))
+            walk_expr(base, expr_index(expr))
         }
         ExprKind.Slice => {
-            walk_expr(w, expr_base(expr))
-            walk_expr(w, expr_index(expr))
-            walk_expr(w, expr_right(expr))
+            walk_expr(base, expr_base(expr))
+            walk_expr(base, expr_index(expr))
+            walk_expr(base, expr_right(expr))
         }
         ExprKind.Match | ExprKind.IfExpr => {
-            walk_expr(w, expr_left(expr))
-            for arm in expr.arms { walk_arm(w, expr, arm) }
+            walk_expr(base, expr_left(expr))
+            for arm in expr.arms { walk_arm(base, expr, arm) }
         }
         # Closure definitions live in AstProgram.closures; each caller walks
         # those roots separately. Do not follow IDs or stale lowering fields.
@@ -137,56 +67,44 @@ fun walk_expr(w: AstWalk, expr: AstExpr): i64 {
     }
     ret 0
 }
-fun walk_loop_bindings(w: AstWalk, stmt: AstStmt): i64 {
-    if w.mode == AstWalkMode.ScanLocals {
-        match w.emitter {
-            some(e) => { pre_scan_loop_bindings(e, stmt) }
-            none => { panic("missing local scanner") }
-        }
-    }
-    ret 0
-}
-fun walk_stmt(w: AstWalk, stmt: AstStmt): i64 {
-    walk_stmt_enter(w, stmt)
+fun walk_stmt(base: i64, stmt: AstStmt): i64 {
     match stmt.kind {
-        StmtKind.Let | StmtKind.Assign => { walk_expr(w, stmt.value_expr) }
-        StmtKind.Return | StmtKind.ExprStmt => { walk_expr(w, stmt.expr) }
+        StmtKind.Let | StmtKind.Assign => { walk_expr(base, stmt.value_expr) }
+        StmtKind.Return | StmtKind.ExprStmt => { walk_expr(base, stmt.expr) }
         StmtKind.FieldSet => {
-            walk_expr(w, stmt.object)
-            walk_expr(w, stmt.value_expr)
+            walk_expr(base, stmt.object)
+            walk_expr(base, stmt.value_expr)
         }
         StmtKind.SubscriptAssign => {
-            walk_expr(w, stmt.base)
-            walk_expr(w, stmt.index)
-            walk_expr(w, stmt.value_expr)
+            walk_expr(base, stmt.base)
+            walk_expr(base, stmt.index)
+            walk_expr(base, stmt.value_expr)
         }
         StmtKind.If => {
-            walk_expr(w, stmt.expr)
-            walk_block(w, stmt.then_block)
-            walk_block(w, stmt.else_block)
+            walk_expr(base, stmt.expr)
+            walk_block(base, stmt.then_block)
+            walk_block(base, stmt.else_block)
         }
         StmtKind.While => {
-            walk_expr(w, stmt.expr)
-            walk_block(w, stmt.body)
+            walk_expr(base, stmt.expr)
+            walk_block(base, stmt.body)
         }
         StmtKind.ForRange => {
-            walk_expr(w, stmt.expr)
-            walk_expr(w, stmt.value_expr)
-            walk_loop_bindings(w, stmt)
-            walk_block(w, stmt.body)
+            walk_expr(base, stmt.expr)
+            walk_expr(base, stmt.value_expr)
+            walk_block(base, stmt.body)
         }
         StmtKind.ForIn | StmtKind.ForMap => {
-            walk_expr(w, stmt.expr)
-            walk_loop_bindings(w, stmt)
-            walk_block(w, stmt.body)
+            walk_expr(base, stmt.expr)
+            walk_block(base, stmt.body)
         }
-        StmtKind.Defer => { walk_block(w, stmt.body) }
+        StmtKind.Defer => { walk_block(base, stmt.body) }
         StmtKind.Break | StmtKind.Continue | StmtKind.Empty => {}
     }
     ret 0
 }
-fun walk_block(w: AstWalk, block: AstBlock): i64 {
+fun walk_block(base: i64, block: AstBlock): i64 {
     if block.present == 0 { ret 0 }
-    for stmt in block.stmts { walk_stmt(w, stmt) }
+    for stmt in block.stmts { walk_stmt(base, stmt) }
     ret 0
 }

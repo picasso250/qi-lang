@@ -1,0 +1,416 @@
+# Typed tree IR. Only lowering reads executable AST nodes.
+enum IrExprKind {
+    Binary
+    Bool
+    Call
+    Closure
+    Coalesce
+    Embed
+    Empty
+    EmptyList
+    EmptyMap
+    EnumStructLit
+    EnumTuple
+    EnumUnit
+    ErrorMethod
+    FString
+    FieldAccess
+    Float
+    FnAddr
+    IfExpr
+    IndirectCall
+    ListLit
+    Literal
+    MapLit
+    MapMethod
+    Match
+    DirectCall
+    OptNone
+    OptSome
+    RawPtrAddr
+    ResErr
+    ResOk
+    Slice
+    StrMethod
+    String
+    StructLit
+    Subscript
+    Try
+    Unary
+    Var
+}
+enum IrStmtKind {
+    Assign
+    Break
+    Continue
+    Defer
+    Empty
+    ExprStmt
+    FieldSet
+    ForIn
+    ForMap
+    ForRange
+    If
+    Let
+    Return
+    SubscriptAssign
+    While
+}
+type IrExpr {
+    kind: IrExprKind
+    name: str
+    type_name: str
+    op: str
+    value: str
+    args: IrExpr[]
+    field_inits: IrField[]
+    arms: IrArm[]
+    kids: IrExpr[]
+    binding_id: i64
+    resolved_type: str
+    file: str
+    line: i64
+    col: i64
+    end_col: i64
+}
+type IrStmt {
+    op: str
+    kind: IrStmtKind
+    name: str
+    name2: str
+    type_name: str
+    type_name2: str
+    expr: IrExpr
+    value_expr: IrExpr
+    object: IrExpr
+    base: IrExpr
+    index: IrExpr
+    then_block: IrBlock
+    else_block: IrBlock
+    body: IrBlock
+    binding_id: i64
+    binding_id2: i64
+    file: str
+    line: i64
+    col: i64
+    end_col: i64
+}
+type IrBlock {
+    present: i64
+    stmts: IrStmt[]
+}
+type IrArm {
+    alternatives: AstMatchAlternative[]
+    pat_kind: str
+    enum_name: str
+    variant_name: str
+    bool_val: i64
+    bindings: AstMatchBinding[]
+    is_block: i64
+    expr: IrExpr
+    body: IrBlock
+    file: str
+    line: i64
+    col: i64
+    end_col: i64
+}
+type IrField {
+    name: str
+    value: IrExpr
+    file: str
+    line: i64
+    col: i64
+    end_col: i64
+}
+type IrFunction {
+    asm_choices: AstAsmChoice[]
+    name: str
+    type_name: str
+    recv_name: str
+    recv_type: str
+    recv_binding_id: i64
+    symbol_name: str
+    params: AstParam[]
+    body: IrBlock
+    pre_exprs: IrExpr[]
+    post_exprs: IrExpr[]
+    result_binding_id: i64
+    is_ignored_main: i64
+}
+type IrClosure {
+    id: i64
+    symbol: str
+    mode: str
+    target: str
+    params: AstParam[]
+    ret_type: str
+    captures: AstCapture[]
+    body: IrBlock
+}
+type IrProgram {
+    funcs: IrFunction[]
+    structs: AstStructDef[]
+    enums: AstEnumDef[]
+    externs: AstExternDef[]
+    closures: IrClosure[]
+}
+fun ir_empty(): IrExpr {
+    ret IrExpr {
+        kind: IrExprKind.Empty, name: "", type_name: "", op: "", value: "",
+        args: [], field_inits: [], arms: [], kids: [], binding_id: 0, resolved_type: "void",
+        file: "", line: 0, col: 0, end_col: 0,
+    }
+}
+fun ir_block_empty(): IrBlock { ret IrBlock { present: 0, stmts: [] } }
+fun ir_kid(e: IrExpr, slot: i64): IrExpr {
+    if slot >= e.kids.len { panic("IR missing operand: " + e.file + ":" + str(e.line)) }
+    ret e.kids.data[slot]
+}
+fun ir_left(e: IrExpr): IrExpr { ret ir_kid(e, 0) }
+fun ir_right(e: IrExpr): IrExpr {
+    if e.kind == IrExprKind.Binary || e.kind == IrExprKind.Coalesce { ret ir_kid(e, 1) }
+    if e.kind == IrExprKind.Slice { ret ir_kid(e, 2) }
+    ret ir_kid(e, 0)
+}
+fun ir_object(e: IrExpr): IrExpr { ret ir_kid(e, 0) }
+fun ir_base(e: IrExpr): IrExpr { ret ir_kid(e, 0) }
+fun ir_index(e: IrExpr): IrExpr { ret ir_kid(e, 1) }
+fun ir_expr_kind(kind: ExprKind): IrExprKind {
+    let out = match kind {
+        ExprKind.Binary => IrExprKind.Binary
+        ExprKind.Bool => IrExprKind.Bool
+        ExprKind.Call => IrExprKind.Call
+        ExprKind.Closure => IrExprKind.Closure
+        ExprKind.Coalesce => IrExprKind.Coalesce
+        ExprKind.Embed => IrExprKind.Embed
+        ExprKind.Empty => IrExprKind.Empty
+        ExprKind.EmptyList => IrExprKind.EmptyList
+        ExprKind.EmptyMap => IrExprKind.EmptyMap
+        ExprKind.EnumStructLit => IrExprKind.EnumStructLit
+        ExprKind.EnumTuple => IrExprKind.EnumTuple
+        ExprKind.EnumUnit => IrExprKind.EnumUnit
+        ExprKind.ErrorMethod => IrExprKind.ErrorMethod
+        ExprKind.FString => IrExprKind.FString
+        ExprKind.FieldAccess => IrExprKind.FieldAccess
+        ExprKind.Float => IrExprKind.Float
+        ExprKind.FnAddr => IrExprKind.FnAddr
+        ExprKind.IfExpr => IrExprKind.IfExpr
+        ExprKind.IndirectCall => IrExprKind.IndirectCall
+        ExprKind.LayoutQuery => panic("unlowered layout query")
+        ExprKind.ListLit => IrExprKind.ListLit
+        ExprKind.Literal => IrExprKind.Literal
+        ExprKind.MapLit => IrExprKind.MapLit
+        ExprKind.MapMethod => IrExprKind.MapMethod
+        ExprKind.Match => IrExprKind.Match
+        ExprKind.MethodCall => IrExprKind.DirectCall
+        ExprKind.OptNone => IrExprKind.OptNone
+        ExprKind.OptSome => IrExprKind.OptSome
+        ExprKind.RawPtrAddr => IrExprKind.RawPtrAddr
+        ExprKind.ResErr => IrExprKind.ResErr
+        ExprKind.ResOk => IrExprKind.ResOk
+        ExprKind.Slice => IrExprKind.Slice
+        ExprKind.StrMethod => IrExprKind.StrMethod
+        ExprKind.String => IrExprKind.String
+        ExprKind.StructLit => IrExprKind.StructLit
+        ExprKind.Subscript => IrExprKind.Subscript
+        ExprKind.Try => IrExprKind.Try
+        ExprKind.Unary => IrExprKind.Unary
+        ExprKind.Var => IrExprKind.Var
+    }
+    ret out
+}
+fun ir_stmt_kind(kind: StmtKind): IrStmtKind {
+    let out = match kind {
+        StmtKind.Assign => IrStmtKind.Assign
+        StmtKind.Break => IrStmtKind.Break
+        StmtKind.Continue => IrStmtKind.Continue
+        StmtKind.Defer => IrStmtKind.Defer
+        StmtKind.Empty => IrStmtKind.Empty
+        StmtKind.ExprStmt => IrStmtKind.ExprStmt
+        StmtKind.FieldSet => IrStmtKind.FieldSet
+        StmtKind.ForIn => IrStmtKind.ForIn
+        StmtKind.ForMap => IrStmtKind.ForMap
+        StmtKind.ForRange => IrStmtKind.ForRange
+        StmtKind.If => IrStmtKind.If
+        StmtKind.Let => IrStmtKind.Let
+        StmtKind.Return => IrStmtKind.Return
+        StmtKind.SubscriptAssign => IrStmtKind.SubscriptAssign
+        StmtKind.While => IrStmtKind.While
+    }
+    ret out
+}
+# Empty IR values are shared within one lowering invocation. They are
+# read-only sentinels; nonempty vectors always have their own storage.
+type IrLower {
+    empty: IrExpr
+    empty_block: IrBlock
+    empty_exprs: IrExpr[]
+    empty_fields: IrField[]
+    empty_arms: IrArm[]
+}
+fun lower_required(ctx: IrLower, x: AstExpr): IrExpr {
+    if x.kind == ExprKind.Empty { panic("IR missing required expression") }
+    ret lower_expr(ctx, x)
+}
+fun lower_args(ctx: IrLower, xs: AstExpr[]): IrExpr[] {
+    if xs.len == 0 { ret ctx.empty_exprs }
+    let out: list[IrExpr] = []
+    for x in xs { push(out, lower_required(ctx, x)) }
+    ret out
+}
+fun lower_arm(ctx: IrLower, a: AstMatchArm): IrArm {
+    let value = ctx.empty
+    let body = ctx.empty_block
+    if a.is_block == 1 { body = lower_block(ctx, a.body) }
+    else { value = lower_required(ctx, a.expr) }
+    ret IrArm {
+        alternatives: a.alternatives, pat_kind: a.pat_kind, enum_name: a.enum_name,
+        variant_name: a.variant_name, bool_val: a.bool_val, bindings: a.bindings,
+        is_block: a.is_block, expr: value, body: body,
+        file: a.file, line: a.line, col: a.col, end_col: a.end_col,
+    }
+}
+fun lower_arms(ctx: IrLower, xs: AstMatchArm[]): IrArm[] {
+    if xs.len == 0 { ret ctx.empty_arms }
+    let out: list[IrArm] = []
+    for a in xs { push(out, lower_arm(ctx, a)) }
+    ret out
+}
+fun lower_expr(ctx: IrLower, x: AstExpr): IrExpr {
+    if x.kind == ExprKind.Empty { ret ctx.empty }
+    if x.resolved_type.len == 0 || x.resolved_type == "<error>" {
+        panic("IR unresolved " + expr_kind_name(x.kind) + " " + x.name + " at " + x.file + ":" + str(x.line))
+    }
+    let n = IrExpr {
+        kind: ir_expr_kind(x.kind), name: x.name, type_name: x.type_name,
+        op: x.op, value: x.value, args: ctx.empty_exprs, field_inits: ctx.empty_fields, arms: ctx.empty_arms, kids: ctx.empty_exprs,
+        binding_id: x.binding_id, resolved_type: x.resolved_type,
+        file: x.file, line: x.line, col: x.col, end_col: x.end_col,
+    }
+    match x.kind {
+        ExprKind.Unary | ExprKind.OptSome | ExprKind.ResErr | ExprKind.EnumTuple | ExprKind.RawPtrAddr => {
+            n.kids = [lower_required(ctx, expr_right(x))]
+        }
+        ExprKind.ResOk => { n.kids = [lower_expr(ctx, expr_right(x))] }
+        ExprKind.Try => {
+            n.kids = [lower_required(ctx, expr_right(x))]
+            n.arms = lower_arms(ctx, x.arms)
+        }
+        ExprKind.Binary => {
+            n.kids = [lower_required(ctx, expr_left(x)), lower_required(ctx, expr_right(x))]
+        }
+        ExprKind.Coalesce => {
+            n.kids = [lower_required(ctx, expr_left(x))]
+            if x.arms.len == 1 { n.arms = lower_arms(ctx, x.arms) }
+            else { push(n.kids, lower_required(ctx, expr_right(x))) }
+        }
+        ExprKind.Call => {
+            if x.name.len == 0 { panic("IR unresolved call target") }
+            n.args = lower_args(ctx, x.args)
+        }
+        ExprKind.ErrorMethod => { n.kids = [lower_required(ctx, expr_object(x))] }
+        ExprKind.MethodCall => {
+            n.name = x.type_name
+            n.type_name = ""
+            n.args = [lower_required(ctx, expr_object(x))]
+            for arg in x.args { push(n.args, lower_required(ctx, arg)) }
+        }
+        ExprKind.IndirectCall | ExprKind.MapMethod | ExprKind.StrMethod => {
+            n.kids = [lower_required(ctx, expr_object(x))]
+            n.args = lower_args(ctx, x.args)
+        }
+        ExprKind.ListLit | ExprKind.MapLit | ExprKind.FString => { n.args = lower_args(ctx, x.args) }
+        ExprKind.StructLit | ExprKind.EnumStructLit => {
+            if x.field_inits.len > 0 { n.field_inits = [] }
+            for field in x.field_inits {
+                push(n.field_inits, IrField { name: field.name, value: lower_required(ctx, field.value),
+                    file: field.file, line: field.line, col: field.col, end_col: field.end_col })
+            }
+        }
+        ExprKind.FieldAccess => { n.kids = [lower_required(ctx, expr_object(x))] }
+        ExprKind.Subscript => {
+            n.kids = [lower_required(ctx, expr_base(x)), lower_required(ctx, expr_index(x))]
+        }
+        ExprKind.Slice => {
+            n.kids = [lower_required(ctx, expr_base(x)), lower_expr(ctx, expr_index(x)), lower_expr(ctx, expr_right(x))]
+        }
+        ExprKind.Match | ExprKind.IfExpr => {
+            n.kids = [lower_required(ctx, expr_left(x))]
+            n.arms = lower_arms(ctx, x.arms)
+        }
+        ExprKind.LayoutQuery => { panic("unlowered layout query") }
+        ExprKind.Empty | ExprKind.Closure | ExprKind.Bool | ExprKind.Embed | ExprKind.EmptyList | ExprKind.EmptyMap | ExprKind.EnumUnit | ExprKind.Float | ExprKind.FnAddr | ExprKind.Literal | ExprKind.OptNone | ExprKind.String | ExprKind.Var => {}
+    }
+    ret n
+}
+fun lower_stmt(ctx: IrLower, x: AstStmt): IrStmt {
+    let n = IrStmt {
+        op: x.op, kind: ir_stmt_kind(x.kind), name: x.name, name2: x.name2,
+        type_name: x.type_name, type_name2: x.type_name2,
+        expr: ctx.empty, value_expr: ctx.empty, object: ctx.empty, base: ctx.empty, index: ctx.empty,
+        then_block: ctx.empty_block, else_block: ctx.empty_block, body: ctx.empty_block,
+        binding_id: x.binding_id, binding_id2: x.binding_id2,
+        file: x.file, line: x.line, col: x.col, end_col: x.end_col,
+    }
+    match x.kind {
+        StmtKind.Let => { n.value_expr = lower_expr(ctx, x.value_expr) }
+        StmtKind.Assign => { n.value_expr = lower_required(ctx, x.value_expr) }
+        StmtKind.Return => { n.expr = lower_expr(ctx, x.expr) }
+        StmtKind.ExprStmt => { n.expr = lower_required(ctx, x.expr) }
+        StmtKind.FieldSet => {
+            n.object = lower_required(ctx, x.object)
+            n.value_expr = lower_required(ctx, x.value_expr)
+        }
+        StmtKind.SubscriptAssign => {
+            n.base = lower_required(ctx, x.base)
+            n.index = lower_required(ctx, x.index)
+            n.value_expr = lower_required(ctx, x.value_expr)
+        }
+        StmtKind.If => {
+            n.expr = lower_required(ctx, x.expr)
+            n.then_block = lower_block(ctx, x.then_block)
+            n.else_block = lower_block(ctx, x.else_block)
+        }
+        StmtKind.While | StmtKind.ForIn | StmtKind.ForMap => {
+            n.expr = lower_required(ctx, x.expr)
+            n.body = lower_block(ctx, x.body)
+        }
+        StmtKind.ForRange => {
+            n.expr = lower_required(ctx, x.expr)
+            n.value_expr = lower_required(ctx, x.value_expr)
+            n.body = lower_block(ctx, x.body)
+        }
+        StmtKind.Defer => { n.body = lower_block(ctx, x.body) }
+        StmtKind.Break | StmtKind.Continue => {}
+        StmtKind.Empty => { panic("IR empty statement") }
+    }
+    ret n
+}
+fun lower_block(ctx: IrLower, x: AstBlock): IrBlock {
+    if x.present == 0 { ret ctx.empty_block }
+    let n = IrBlock { present: x.present, stmts: [] }
+    for s in x.stmts { push(n.stmts, lower_stmt(ctx, s)) }
+    ret n
+}
+fun lower_program(x: AstProgram): IrProgram {
+    let empty = ir_empty()
+    let ctx = IrLower { empty: empty, empty_block: ir_block_empty(), empty_exprs: empty.args, empty_fields: empty.field_inits, empty_arms: empty.arms }
+    let n = IrProgram { funcs: [], structs: x.structs, enums: x.enums, externs: x.externs, closures: [] }
+    for f in x.funcs {
+        if f.is_ignored_main != 0 { continue }
+        push(n.funcs, IrFunction {
+            asm_choices: f.asm_choices, name: f.name, type_name: f.type_name,
+            recv_name: f.recv_name, recv_type: f.recv_type, recv_binding_id: f.recv_binding_id,
+            symbol_name: f.symbol_name, params: f.params, body: lower_block(ctx, f.body),
+            pre_exprs: lower_args(ctx, f.pre_exprs), post_exprs: lower_args(ctx, f.post_exprs),
+            result_binding_id: f.result_binding_id, is_ignored_main: 0,
+        })
+    }
+    for c in x.closures {
+        push(n.closures, IrClosure {
+            id: c.id, symbol: c.symbol, mode: c.mode, target: c.target, params: c.params,
+            ret_type: c.ret_type, captures: c.captures, body: lower_block(ctx, c.body),
+        })
+    }
+    ret n
+}

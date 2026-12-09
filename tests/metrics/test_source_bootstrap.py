@@ -54,8 +54,10 @@ def main():
         guardrails = (
             ("lexer.qi", "TokenKind", {"lexer.qi"}),
             ("codegen_core.qi", "TypeKind", {"codegen_core.qi"}),
-            ("parser.qi", "StmtKind", {"parser.qi", "sema.qi", "codegen.qi", "ast_walk.qi"}),
-            ("parser.qi", "ExprKind", {"parser.qi", "sema_expr.qi", "codegen_expr.qi", "ast_walk.qi"}),
+            ("parser.qi", "StmtKind", {"parser.qi", "sema.qi", "ir.qi", "ast_walk.qi"}),
+            ("parser.qi", "ExprKind", {"parser.qi", "sema_expr.qi", "ir.qi", "ast_walk.qi"}),
+            ("ir.qi", "IrStmtKind", {"codegen.qi"}),
+            ("ir.qi", "IrExprKind", {"codegen_expr.qi"}),
         )
         for filename, enum, expected_files in guardrails:
             source = dest / "src" / filename
@@ -73,7 +75,21 @@ def main():
                 assert expected_files <= rejected, (enum, rejected, diagnostics)
             finally:
                 source.write_bytes(original_source)
-        print("PASS all four kind enums require exhaustive handling across compiler passes")
+        print("PASS six kind enums require exhaustive handling across compiler passes")
+        source = dest / "src/qi.qi"
+        old_bytes = source.read_bytes()
+        marker = b"compile_ir_to_exe(lower_program(ast),"
+        assert marker in old_bytes
+        source.write_bytes(old_bytes.replace(marker, b"compile_ir_to_exe(ast,", 1))
+        try:
+            result = subprocess.run([str(compiler), "check", "--error-format=json", str(dest / "src")],
+                                    cwd=dest, env=env, capture_output=True, timeout=60)
+            assert result.returncode != 0
+            assert any(d["code"] == "E0311" and d["expected"] == "IrProgram"
+                       and d["found"] == "AstProgram" for d in json.loads(result.stdout)), result.stdout
+        finally:
+            source.write_bytes(old_bytes)
+        print("PASS AST cannot bypass the typed IR boundary")
         original = report["stages"]["stage2_final"]["sha256"]
         # Edit a string that is embedded in the native executable.
         source = dest/"src/qi.qi"

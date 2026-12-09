@@ -1128,9 +1128,9 @@ fun sema_check_match(ctx: SemaCtx, expr: AstExpr, expected: str, discard: i64): 
     ret result_t
 }
 fun sema_is_comparable(program: AstProgram, t: str): i64 {
-    ret sema_is_comparable_rec(program, t, [], 1)
+    ret sema_is_comparable_rec(program.structs, program.enums, t, [], 1)
 }
-fun sema_is_comparable_rec(program: AstProgram, t: str, visited: str[], allow_float: i64): i64 {
+fun sema_is_comparable_rec(structs: AstStructDef[], enums: AstEnumDef[], t: str, visited: str[], allow_float: i64): i64 {
     if sema_is_err(t) == 1 {
         ret 1
     }
@@ -1150,26 +1150,26 @@ fun sema_is_comparable_rec(program: AstProgram, t: str, visited: str[], allow_fl
         ret 0
     }
     if sema_is_option(t) == 1 {
-        ret sema_is_comparable_rec(program, sema_option_inner(t), visited, allow_float)
+        ret sema_is_comparable_rec(structs, enums, sema_option_inner(t), visited, allow_float)
     }
     if sema_is_result(t) == 1 {
         let ok_t = sema_result_ok(t)
-        if ok_t != "void" && sema_is_comparable_rec(program, ok_t, visited, allow_float) == 0 {
+        if ok_t != "void" && sema_is_comparable_rec(structs, enums, ok_t, visited, allow_float) == 0 {
             ret 0
         }
-        ret sema_is_comparable_rec(program, sema_result_err(t), visited, allow_float)
+        ret sema_is_comparable_rec(structs, enums, sema_result_err(t), visited, allow_float)
     }
     if sema_visited_has(visited, t) == 1 {
         ret 1
     }
-    let sidx = sema_find_struct(program, t)
+    let sidx = find_struct_decl(structs, t)
     if sidx >= 0 {
         push(visited, t)
-        let st = program.structs.data[sidx]
+        let st = structs.data[sidx]
         let ok = 1
         let i = 0
         for i < st.fields.len {
-            if sema_is_comparable_rec(program, st.fields.data[i].type_name, visited, allow_float) == 0 {
+            if sema_is_comparable_rec(structs, enums, st.fields.data[i].type_name, visited, allow_float) == 0 {
                 ok = 0
             }
             i = i + 1
@@ -1177,22 +1177,22 @@ fun sema_is_comparable_rec(program: AstProgram, t: str, visited: str[], allow_fl
         visited.len = visited.len - 1
         ret ok
     }
-    let eidx = sema_find_enum(program, t)
+    let eidx = find_enum_decl(enums, t)
     if eidx >= 0 {
         push(visited, t)
-        let en = program.enums.data[eidx]
+        let en = enums.data[eidx]
         let ok = 1
         let i = 0
         for i < en.variants.len {
             let v = en.variants.data[i]
             if v.kind == "Tuple" {
-                if sema_is_comparable_rec(program, v.payload_type, visited, allow_float) == 0 {
+                if sema_is_comparable_rec(structs, enums, v.payload_type, visited, allow_float) == 0 {
                     ok = 0
                 }
             } else if v.kind == "Struct" {
                 let j = 0
                 for j < v.fields.len {
-                    if sema_is_comparable_rec(program, v.fields.data[j].type_name, visited, allow_float) == 0 {
+                    if sema_is_comparable_rec(structs, enums, v.fields.data[j].type_name, visited, allow_float) == 0 {
                         ok = 0
                     }
                     j = j + 1

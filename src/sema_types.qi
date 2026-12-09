@@ -643,10 +643,23 @@ fun sema_resolve_all_decl_types(program: AstProgram): i64 {
     }
     ret 0
 }
-fun sema_find_struct(program: AstProgram, name: str): i64 {
+fun find_struct_decl(decls: AstStructDef[], name: str): i64 {
     let i = 0
-    for i < program.structs.len {
-        if program.structs.data[i].name == name {
+    for i < decls.len {
+        if decls.data[i].name == name {
+            ret i
+        }
+        i = i + 1
+    }
+    ret 0 - 1
+}
+fun sema_find_struct(program: AstProgram, name: str): i64 {
+    ret find_struct_decl(program.structs, name)
+}
+fun find_enum_decl(decls: AstEnumDef[], name: str): i64 {
+    let i = 0
+    for i < decls.len {
+        if decls.data[i].name == name {
             ret i
         }
         i = i + 1
@@ -654,14 +667,7 @@ fun sema_find_struct(program: AstProgram, name: str): i64 {
     ret 0 - 1
 }
 fun sema_find_enum(program: AstProgram, name: str): i64 {
-    let i = 0
-    for i < program.enums.len {
-        if program.enums.data[i].name == name {
-            ret i
-        }
-        i = i + 1
-    }
-    ret 0 - 1
+    ret find_enum_decl(program.enums, name)
 }
 fun sema_find_variant(en: AstEnumDef, vname: str): i64 {
     let i = 0

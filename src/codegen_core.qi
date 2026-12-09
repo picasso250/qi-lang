@@ -106,13 +106,13 @@ type EmitterState {
     hash_types: str[]
     loop_starts: i64[]
     loop_ends: i64[]
-    pre_exprs: AstExpr[]
-    post_exprs: AstExpr[]
+    pre_exprs: IrExpr[]
+    post_exprs: IrExpr[]
     result_binding_id: i64
     current_fn_display: str
     ret_save_slot: i64
-    defer_stmts: AstStmt[]
-    closures: AstClosure[]
+    defer_stmts: IrStmt[]
+    closures: IrClosure[]
 }
 fun die(msg: str): i64 {
     print("Codegen error: ")
@@ -614,17 +614,17 @@ fun runtime_error_at(message: str, file: str, line: i64, col: i64): str {
     }
     ret message + " at " + origin + str(line) + ":" + str(col) + "\n"
 }
-fun runtime_error_expr(message: str, expr: AstExpr): str {
+fun runtime_error_expr(message: str, expr: IrExpr): str {
     ret runtime_error_at(message, expr.file, expr.line, expr.col)
 }
-fun assert_prefix(expr: AstExpr): str {
+fun assert_prefix(expr: IrExpr): str {
     let loc = ""
     if expr.file.len > 0 {
         loc = expr.file + ":"
     }
     ret "ASSERTION FAILED (" + loc + str(expr.line) + "): "
 }
-fun panic_prefix(expr: AstExpr): str {
+fun panic_prefix(expr: IrExpr): str {
     let loc = ""
     if expr.file.len > 0 {
         loc = expr.file + ":"
@@ -648,7 +648,7 @@ fun collect_error_type_strings(e: EmitterState, typ: str): i64 {
     }
     ret 0
 }
-fun collect_call_strings_here(e: EmitterState, node: AstExpr): i64 {
+fun collect_call_strings_here(e: EmitterState, node: IrExpr): i64 {
     if (node.name == "str" && node.args.len == 1 && node.args.data[0].resolved_type == "view[u8]") || node.name == "__net_tcp_send" || (node.name == "extend" && node.args.len == 2 && sema_is_slice(node.args.data[1].resolved_type) == 1) {
         get_string_id(e, runtime_error_expr("RUNTIME ERROR: view range out of bounds", node))
     }
@@ -673,90 +673,90 @@ fun collect_call_strings_here(e: EmitterState, node: AstExpr): i64 {
     }
     ret 0
 }
-fun collect_expr_strings_here(e: EmitterState, node: AstExpr): i64 {
-    if node.kind == ExprKind.ErrorMethod && (node.name == "as" || node.name == "is") {
+fun collect_expr_strings_here(e: EmitterState, node: IrExpr): i64 {
+    if node.kind == IrExprKind.ErrorMethod && (node.name == "as" || node.name == "is") {
         get_string_id(e, node.type_name)
     }
-    if node.kind == ExprKind.Try && sema_is_result(expr_right(node).resolved_type) == 1 {
-        let err_t = sema_result_err(expr_right(node).resolved_type)
+    if node.kind == IrExprKind.Try && sema_is_result(ir_right(node).resolved_type) == 1 {
+        let err_t = sema_result_err(ir_right(node).resolved_type)
         if err_t != "error" { collect_error_type_strings(e, err_t) }
     }
-    if node.kind == ExprKind.Call {
+    if node.kind == IrExprKind.Call {
         collect_call_strings_here(e, node)
         if node.name == "i64" && node.args.len == 1 && is_float_type(node.args.data[0].resolved_type) == 1 {
             get_string_id(e, runtime_error_expr("RUNTIME ERROR: float outside i64 range", node))
         }
     }
-    if node.kind == ExprKind.Binary && (node.op == "/" || node.op == "%") && node.resolved_type == "i64" {
+    if node.kind == IrExprKind.Binary && (node.op == "/" || node.op == "%") && node.resolved_type == "i64" {
         get_string_id(e, runtime_error_expr("RUNTIME ERROR: integer division by zero", node))
         get_string_id(e, runtime_error_expr("RUNTIME ERROR: integer division overflow", node))
     }
-    if node.kind == ExprKind.FString {
+    if node.kind == IrExprKind.FString {
         get_string_id(e, "")
     }
-    if node.kind == ExprKind.String || node.kind == ExprKind.Embed {
+    if node.kind == IrExprKind.String || node.kind == IrExprKind.Embed {
         get_string_id(e, node.value)
     }
-    if node.kind == ExprKind.FieldAccess && node.name == "data" && sema_is_slice(expr_object(node).resolved_type) == 1 {
+    if node.kind == IrExprKind.FieldAccess && node.name == "data" && sema_is_slice(ir_object(node).resolved_type) == 1 {
         get_string_id(e, runtime_error_expr("RUNTIME ERROR: view range out of bounds", node))
     }
-    if node.kind == ExprKind.Subscript && sema_is_map(expr_base(node).resolved_type) == 0 {
-        if expr_base(node).resolved_type == "str" {
+    if node.kind == IrExprKind.Subscript && sema_is_map(ir_base(node).resolved_type) == 0 {
+        if ir_base(node).resolved_type == "str" {
             get_string_id(e, runtime_error_expr("RUNTIME ERROR: str index out of bounds", node))
-        } else if sema_is_slice(expr_base(node).resolved_type) == 1 {
+        } else if sema_is_slice(ir_base(node).resolved_type) == 1 {
             get_string_id(e, runtime_error_expr("RUNTIME ERROR: view index out of bounds", node))
         } else {
             get_string_id(e, runtime_error_expr("RUNTIME ERROR: list index out of bounds", node))
         }
     }
-    if node.kind == ExprKind.Slice {
-        if sema_is_array(expr_base(node).resolved_type) == 1 {
+    if node.kind == IrExprKind.Slice {
+        if sema_is_array(ir_base(node).resolved_type) == 1 {
             get_string_id(e, runtime_error_expr("RUNTIME ERROR: list slice out of bounds", node))
-        } else if sema_is_slice(expr_base(node).resolved_type) == 1 {
+        } else if sema_is_slice(ir_base(node).resolved_type) == 1 {
             get_string_id(e, runtime_error_expr("RUNTIME ERROR: view range out of bounds", node))
         }
     }
     ret 0
 }
-fun collect_stmt_strings_here(e: EmitterState, node: AstStmt): i64 {
+fun collect_stmt_strings_here(e: EmitterState, node: IrStmt): i64 {
     if node.op == "/=" || node.op == "%=" {
         get_string_id(e, runtime_error_expr("RUNTIME ERROR: integer division by zero", node.value_expr))
         get_string_id(e, runtime_error_expr("RUNTIME ERROR: integer division overflow", node.value_expr))
     }
-    if (node.kind == StmtKind.Return || node.kind == StmtKind.ExprStmt) && node.op == "effect_fail" && node.type_name != "error" {
+    if (node.kind == IrStmtKind.Return || node.kind == IrStmtKind.ExprStmt) && node.op == "effect_fail" && node.type_name != "error" {
         collect_error_type_strings(e, node.type_name)
     }
-    if node.kind == StmtKind.FieldSet && sema_is_array(node.object.resolved_type) == 1 && node.name == "len" {
+    if node.kind == IrStmtKind.FieldSet && sema_is_array(node.object.resolved_type) == 1 && node.name == "len" {
         get_string_id(e, runtime_error_expr("RUNTIME ERROR: list length outside capacity", node.object))
     }
-    if node.kind == StmtKind.SubscriptAssign && sema_is_map(node.base.resolved_type) == 0 {
+    if node.kind == IrStmtKind.SubscriptAssign && sema_is_map(node.base.resolved_type) == 0 {
         get_string_id(e, runtime_error_expr("RUNTIME ERROR: list index out of bounds", node.index))
     }
-    if (node.kind == StmtKind.ForIn || node.kind == StmtKind.ForMap) && sema_is_slice(node.expr.resolved_type) == 1 {
+    if (node.kind == IrStmtKind.ForIn || node.kind == IrStmtKind.ForMap) && sema_is_slice(node.expr.resolved_type) == 1 {
         get_string_id(e, runtime_error_expr("RUNTIME ERROR: view index out of bounds", node.expr))
     }
     ret 0
 }
-fun collect_expr_strings(e: EmitterState, node: AstExpr): i64 {
-    ret walk_expr(AstWalk { mode: AstWalkMode.CollectStrings, base: 0, emitter: some(e) }, node)
+fun collect_expr_strings(e: EmitterState, node: IrExpr): i64 {
+    ret ir_walk_expr(e, IrWalkMode.CollectStrings, node)
 }
-fun collect_block_strings(e: EmitterState, block: AstBlock): i64 {
-    ret walk_block(AstWalk { mode: AstWalkMode.CollectStrings, base: 0, emitter: some(e) }, block)
+fun collect_block_strings(e: EmitterState, block: IrBlock): i64 {
+    ret ir_walk_block(e, IrWalkMode.CollectStrings, block)
 }
-fun contract_fn_label(fn: AstFunDef): str {
+fun contract_fn_label(fn: IrFunction): str {
     if fn.recv_type.len > 0 {
         ret sema_display_name(fn.recv_type) + "." + fn.name
     }
     ret sema_display_name(fn.name)
 }
-fun contract_fail_msg(kind: str, expr: AstExpr, fn_name: str): str {
+fun contract_fail_msg(kind: str, expr: IrExpr, fn_name: str): str {
     let loc = ""
     if expr.file.len > 0 {
         loc = expr.file + ":"
     }
     ret "CONTRACT VIOLATION (" + kind + ") (" + loc + str(expr.line) + "): in '" + fn_name + "'\n"
 }
-fun collect_program_strings(e: EmitterState, program: AstProgram): i64 {
+fun collect_program_strings(e: EmitterState, program: IrProgram): i64 {
     let i = 0
     for i < program.funcs.len {
         if program.funcs.data[i].is_ignored_main == 0 {
@@ -802,7 +802,7 @@ fun emit_string_bytes(e: EmitterState, s: str): i64 {
     out_line(e, "0")
     ret 0
 }
-fun add_func_infos(e: EmitterState, ast: AstProgram): i64 {
+fun add_func_infos(e: EmitterState, ast: IrProgram): i64 {
     let i = 0
     for i < ast.funcs.len {
         let fn = ast.funcs.data[i]
@@ -918,7 +918,7 @@ fun ensure_array_layout(e: EmitterState, elem: str): i64 {
 fun array_layout_name(elem: str): str {
     ret "_arr_" + elem
 }
-fun compute_struct_layouts(e: EmitterState, ast: AstProgram): i64 {
+fun compute_struct_layouts(e: EmitterState, ast: IrProgram): i64 {
     e.structs = []
     let s = add_struct_info(e, "str", 16)
     add_field(s, "data", type_info(TypeKind.Ptr, "u8"), 0)
@@ -952,16 +952,6 @@ fun compute_struct_layouts(e: EmitterState, ast: AstProgram): i64 {
         i = i + 1
     }
     ret 0
-}
-fun find_func_ret(e: EmitterState, name: str): TypeInfo {
-    let i = 0
-    for i < e.funcs.len {
-        if e.funcs.data[i].name == name {
-            ret e.funcs.data[i].ret_type
-        }
-        i = i + 1
-    }
-    ret type_i64()
 }
 fun reset_locals(e: EmitterState): i64 {
     e.locals = []
@@ -1068,159 +1058,45 @@ fun find_local_slot(e: EmitterState, name: str): i64 {
 fun find_local_type(e: EmitterState, name: str): TypeInfo {
     ret find_local_type_bound(e, name, 0)
 }
-fun expr_type(e: EmitterState, expr: AstExpr): TypeInfo {
-    if expr.resolved_type.len > 0 && expr.resolved_type != "<error>" {
-        ret user_type(expr.resolved_type)
-    }
-    if expr.kind == ExprKind.String {
-        ret type_str()
-    }
-    if expr.kind == ExprKind.Embed {
-        ret type_array("u8")
-    }
-    if expr.kind == ExprKind.Literal {
-        ret type_i64()
-    }
-    if expr.kind == ExprKind.Bool {
-        ret type_bool()
-    }
-    if expr.kind == ExprKind.Unary {
-        if expr.op == "!" {
-            ret type_bool()
-        }
-        ret type_i64()
-    }
-    if expr.kind == ExprKind.Binary {
-        if expr.op == "==" || expr.op == "!=" || expr.op == "<" || expr.op == "<=" || expr.op == ">" || expr.op == ">=" || expr.op == "&&" || expr.op == "||" {
-            ret type_bool()
-        }
-        if expr.op == "+" {
-            let lt = expr_type(e, expr_left(expr))
-            let rt = expr_type(e, expr_right(expr))
-            if lt.kind == TypeKind.Str && rt.kind == TypeKind.Str {
-                ret type_str()
-            }
-        }
-        ret type_i64()
-    }
-    if expr.kind == ExprKind.Var {
-        ret find_local_type_bound(e, expr.name, expr.binding_id)
-    }
-    if expr.kind == ExprKind.Call {
-        if expr.name == "list_fill" {
-            if expr.resolved_type.len > 0 {
-                ret user_type(expr.resolved_type)
-            }
-            let vt = expr_type(e, expr.args.data[1])
-            ret type_array(type_str_repr(vt))
-        }
-        if expr.name == "str" {
-            ret type_str()
-        }
-        if expr.name == "bytes" {
-            ret type_array("u8")
-        }
-        if expr.name == "__str_new" {
-            ret type_str()
-        }
-        if expr.name == "__fs_read_file" {
-            ret type_array("u8")
-        }
-        if expr.name == "__fs_write_file" {
-            ret type_i64()
-        }
-        if expr.name == "__fs_exists" || expr.name == "__os_pid" || expr.name == "__os_run" || expr.name == "__fs_remove" || expr.name == "__fs_is_dir" || expr.name == "syscall" || expr.name == "__net_tcp_listen" || expr.name == "__net_tcp_local_port" || expr.name == "__net_tcp_accept" || expr.name == "__net_tcp_connect" || expr.name == "__net_tcp_recv" || expr.name == "__net_tcp_send" || expr.name == "__net_tcp_close" {
-            ret type_i64()
-        }
-        if expr.name == "__fs_list_dir" || expr.name == "__fs_list_dir_checked" {
-            ret type_array("str")
-        }
-        if expr.name == "__os_getenv" || expr.name == "__os_cwd" {
-            ret type_str()
-        }
-        if expr.name == "__os_chdir" || expr.name == "__os_mkdir" || expr.name == "__os_sleep_ms" || expr.name == "__os_unix_ms" || expr.name == "__os_stdin_read" {
-            ret type_i64()
-        }
-        if expr.name == "__os_args" {
-            ret type_array("str")
-        }
-        if expr.name == "__os_platform" {
-            ret type_str()
-        }
-        if expr.name == "extend" || expr.name == "exit" || expr.name == "print" || expr.name == "println" || expr.name == "eprint" || expr.name == "eprintln" || expr.name == "assert" {
-            ret type_void()
-        }
-        let external = find_extern_index(e, expr.name)
-        if external >= 0 {
-            ret user_type(e.externs.data[external].type_name)
-        }
-        ret find_func_ret(e, expr.name)
-    }
-    if expr.kind == ExprKind.FieldAccess {
-        let base_type = expr_type(e, expr_object(expr))
-        let f = find_field_on_type(e, base_type, expr.name)
-        ret f.typ
-    }
-    if expr.kind == ExprKind.Subscript {
-        let bt = expr_type(e, expr_base(expr))
-        if bt.kind == TypeKind.Array {
-            ret user_type(bt.name)
-        }
-        if bt.kind == TypeKind.Ptr {
-            ret user_type(bt.name)
-        }
-    }
-    if expr.kind == ExprKind.Try || expr.kind == ExprKind.Coalesce {
-        let op = expr_right(expr)
-        if expr.kind == ExprKind.Coalesce {
-            op = expr_left(expr)
-        }
-        let ts = type_str_repr(expr_type(e, op))
-        if sema_is_option(ts) == 1 {
-            ret user_type(sema_option_inner(ts))
-        }
-        if sema_is_result(ts) == 1 {
-            ret user_type(sema_result_ok(ts))
-        }
-    }
-    ret type_i64()
+fun expr_type(e: EmitterState, expr: IrExpr): TypeInfo {
+    ret user_type(expr.resolved_type)
 }
-fun infer_let_type(e: EmitterState, value: AstExpr): TypeInfo {
-    if value.kind == ExprKind.Empty {
+fun infer_let_type(e: EmitterState, value: IrExpr): TypeInfo {
+    if value.kind == IrExprKind.Empty {
         ret type_i64()
     }
     ret expr_type(e, value)
 }
-fun pre_scan_stmt_here(e: EmitterState, stmt: AstStmt): i64 {
-    if stmt.kind == StmtKind.Let {
+fun pre_scan_stmt_here(e: EmitterState, stmt: IrStmt): i64 {
+    if stmt.kind == IrStmtKind.Let {
         let lt = infer_let_type(e, stmt.value_expr)
         if stmt.type_name.len > 0 && stmt.type_name != "<error>" {
             lt = user_type(stmt.type_name)
         }
         add_local_bound(e, stmt.name, lt, stmt.binding_id)
     }
-    if stmt.kind == StmtKind.Defer {
+    if stmt.kind == IrStmtKind.Defer {
         stmt.binding_id = add_local(e, "$defer_" + str(e.defer_stmts.len), type_i64())
         push(e.defer_stmts, stmt)
     }
     ret 0
 }
-fun pre_scan_loop_bindings(e: EmitterState, stmt: AstStmt): i64 {
-    if stmt.kind == StmtKind.ForRange {
+fun pre_scan_loop_bindings(e: EmitterState, stmt: IrStmt): i64 {
+    if stmt.kind == IrStmtKind.ForRange {
         add_local_bound(e, stmt.name, type_i64(), stmt.binding_id)
     } else {
         add_local_bound(e, stmt.name, user_type(stmt.type_name), stmt.binding_id)
-        if stmt.kind == StmtKind.ForMap {
+        if stmt.kind == IrStmtKind.ForMap {
             add_local_bound(e, stmt.name2, user_type(stmt.type_name2), stmt.binding_id2)
         }
     }
     ret 0
 }
-fun pre_scan_expr(e: EmitterState, expr: AstExpr): i64 {
-    ret walk_expr(AstWalk { mode: AstWalkMode.ScanLocals, base: 0, emitter: some(e) }, expr)
+fun pre_scan_expr(e: EmitterState, expr: IrExpr): i64 {
+    ret ir_walk_expr(e, IrWalkMode.ScanLocals, expr)
 }
-fun pre_scan_block(e: EmitterState, block: AstBlock): i64 {
-    ret walk_block(AstWalk { mode: AstWalkMode.ScanLocals, base: 0, emitter: some(e) }, block)
+fun pre_scan_block(e: EmitterState, block: IrBlock): i64 {
+    ret ir_walk_block(e, IrWalkMode.ScanLocals, block)
 }
 fun temp_reset(e: EmitterState): i64 {
     e.temp_count = 0
@@ -1273,9 +1149,9 @@ fun emit_epilogue(e: EmitterState): i64 {
 }
 # Evaluate the receiver/callee first, then arguments in source order.
 # Keep every result in a temporary stack slot for subsequent call lowering.
-fun spill_receiver_and_args(e: EmitterState, expr: AstExpr): i64[] {
+fun spill_receiver_and_args(e: EmitterState, expr: IrExpr): i64[] {
     let slots: list[i64] = []
-    emit_expr(e, expr_object(expr))
+    emit_expr(e, ir_object(expr))
     push(slots, temp_save_rax(e))
     let i = 0
     for i < expr.args.len {
@@ -1285,7 +1161,7 @@ fun spill_receiver_and_args(e: EmitterState, expr: AstExpr): i64[] {
     }
     ret slots
 }
-fun spill_args(e: EmitterState, args: AstExpr[]): i64[] {
+fun spill_args(e: EmitterState, args: IrExpr[]): i64[] {
     let slots: list[i64] = []
     let i = 0
     for i < args.len {
@@ -1359,7 +1235,7 @@ fun emit_indirect_slots(e: EmitterState, slots: i64[]): i64 {
     out_nl(e)
     ret 0
 }
-fun cg_closure_by_id(e: EmitterState, id: i64): AstClosure {
+fun cg_closure_by_id(e: EmitterState, id: i64): IrClosure {
     let i = 0
     for i < e.closures.len {
         if e.closures.data[i].id == id {
@@ -1368,7 +1244,7 @@ fun cg_closure_by_id(e: EmitterState, id: i64): AstClosure {
         i = i + 1
     }
     codegen_error("missing closure")
-    ret AstClosure {
+    ret IrClosure {
         id: 0,
         symbol: "",
         mode: "",
@@ -1376,15 +1252,10 @@ fun cg_closure_by_id(e: EmitterState, id: i64): AstClosure {
         params: [],
         ret_type: "",
         captures: [],
-        body: ast_block_empty(),
-        fn_type: "",
-        file: "",
-        line: 0,
-        col: 0,
-        end_col: 0,
+        body: ir_block_empty(),
     }
 }
-fun emit_closure_value(e: EmitterState, expr: AstExpr): i64 {
+fun emit_closure_value(e: EmitterState, expr: IrExpr): i64 {
     let cl = cg_closure_by_id(e, expr.binding_id)
     let size = (1 + cl.captures.len) * 8
     emit_mov_i(e, "rcx", size)

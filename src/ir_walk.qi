@@ -1,0 +1,45 @@
+# Executable children are stored in traversal order by lowering.
+enum IrWalkMode {
+    CollectStrings
+    ScanLocals
+}
+fun ir_walk_expr(e: EmitterState, mode: IrWalkMode, x: IrExpr): i64 {
+    if x.kind == IrExprKind.Empty { ret 0 }
+    if mode == IrWalkMode.CollectStrings { collect_expr_strings_here(e, x) }
+    for child in x.kids { ir_walk_expr(e, mode, child) }
+    for arg in x.args { ir_walk_expr(e, mode, arg) }
+    for field in x.field_inits { ir_walk_expr(e, mode, field.value) }
+    for a in x.arms {
+        if mode == IrWalkMode.CollectStrings {
+            if a.pat_kind == "TypedErr" || (x.kind == IrExprKind.Try && x.op == "selective") { get_string_id(e, a.enum_name) }
+        } else {
+            for b in a.bindings {
+                if b.binding_id > 0 { add_local_bound(e, b.name, user_type(b.resolved_type), b.binding_id) }
+            }
+        }
+        if a.is_block == 1 { ir_walk_block(e, mode, a.body) }
+        else { ir_walk_expr(e, mode, a.expr) }
+    }
+    ret 0
+}
+fun ir_walk_stmt(e: EmitterState, mode: IrWalkMode, s: IrStmt): i64 {
+    if mode == IrWalkMode.CollectStrings { collect_stmt_strings_here(e, s) }
+    else { pre_scan_stmt_here(e, s) }
+    ir_walk_expr(e, mode, s.expr)
+    ir_walk_expr(e, mode, s.object)
+    ir_walk_expr(e, mode, s.base)
+    ir_walk_expr(e, mode, s.index)
+    ir_walk_expr(e, mode, s.value_expr)
+    if mode == IrWalkMode.ScanLocals && (s.kind == IrStmtKind.ForRange || s.kind == IrStmtKind.ForIn || s.kind == IrStmtKind.ForMap) {
+        pre_scan_loop_bindings(e, s)
+    }
+    ir_walk_block(e, mode, s.then_block)
+    ir_walk_block(e, mode, s.else_block)
+    ir_walk_block(e, mode, s.body)
+    ret 0
+}
+fun ir_walk_block(e: EmitterState, mode: IrWalkMode, b: IrBlock): i64 {
+    if b.present == 0 { ret 0 }
+    for s in b.stmts { ir_walk_stmt(e, mode, s) }
+    ret 0
+}

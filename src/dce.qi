@@ -70,7 +70,7 @@ fun dce_compact_bytes(blocks: DceBlock[], section: i64, old: u8[]): u8[] {
     }
     ret out
 }
-fun dce_prune(image: ExeImage, e: EmitterState, ast: AstProgram): void {
+fun dce_prune(image: ExeImage, e: EmitterState, ast: IrProgram): void {
     let funcs: list[str] = []
     for fn in ast.funcs {
         if fn.is_ignored_main != 0 { continue }

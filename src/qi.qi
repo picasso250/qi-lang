@@ -479,10 +479,10 @@ fun check_duplicate_func(out: AstProgram, f: AstFunDef, bag: DiagBag): i64 {
     ret 0
 }
 fun remap_expr_ids(expr: AstExpr, base: i64): i64 {
-    ret walk_expr(AstWalk { mode: AstWalkMode.RemapClosures, base: base, emitter: none }, expr)
+    ret walk_expr(base, expr)
 }
 fun remap_block_ids(block: AstBlock, base: i64): i64 {
-    ret walk_block(AstWalk { mode: AstWalkMode.RemapClosures, base: base, emitter: none }, block)
+    ret walk_block(base, block)
 }
 fun merge_closures(out: AstProgram, ast: AstProgram): i64 {
     let base = out.closures.len
@@ -1632,13 +1632,13 @@ fun asm_check_sources(ast: AstProgram, bag: DiagBag): i64 {
     ret 0
 }
 
-fun compile_ast_to_exe(ast: AstProgram, target: str, asm_path: str, output_path: str, asm_only: i64, legacy_asm: i64): i64 {
+fun compile_ir_to_exe(ir: IrProgram, target: str, asm_path: str, output_path: str, asm_only: i64, legacy_asm: i64): i64 {
     let structured = 1
     if asm_path.len > 0 || legacy_asm == 1 {
         structured = 0
     }
     let e = make_emitter(asm_path, target, structured)
-    emit_program(e, ast)
+    emit_program(e, ir)
     if asm_only == 1 {
         ret 0
     }
@@ -1646,11 +1646,11 @@ fun compile_ast_to_exe(ast: AstProgram, target: str, asm_path: str, output_path:
     if structured == 0 {
         image = assemble_text(__str_new(e.out_buf.data, e.out_buf.len))
     }
-    dce_prune(image, e, ast)
+    dce_prune(image, e, ir)
     if target == "linux" {
         elf_write_exe(output_path, image)
     } else {
-        pe_write_exe(output_path, image, ast.externs)
+        pe_write_exe(output_path, image, ir.externs)
     }
     ret 0
 }
@@ -1880,7 +1880,7 @@ fun main(): void {
         if built.matched_count == 0 {
             die_driver("no tests matched")
         }
-        compile_ast_to_exe(built.program, options.target, options.asm_path, runner_path, 0, options.legacy_asm)
+        compile_ir_to_exe(lower_program(built.program), options.target, options.asm_path, runner_path, 0, options.legacy_asm)
         if options.emit_only == 1 {
             print(runner_path)
             print("\n")
@@ -1912,7 +1912,7 @@ fun main(): void {
     if options.mode == "run" {
         let runner = unique_tmp_base(options.target, "run")
         if options.target == "windows" { runner += ".exe" }
-        compile_ast_to_exe(ast, options.target, "", runner, 0, options.legacy_asm)
+        compile_ir_to_exe(lower_program(ast), options.target, "", runner, 0, options.legacy_asm)
         let rc = match process.run(runner, options.run_args) {
             ok(v) => v
             err(e) => -1
@@ -1921,7 +1921,7 @@ fun main(): void {
         if rc < 0 { die_driver("failed to execute program: " + runner) }
         exit(rc)
     }
-    compile_ast_to_exe(ast, options.target, options.asm_path, options.output_path, options.asm_only, options.legacy_asm)
+    compile_ir_to_exe(lower_program(ast), options.target, options.asm_path, options.output_path, options.asm_only, options.legacy_asm)
     if options.asm_only == 1 {
         print(options.asm_path)
     } else {
