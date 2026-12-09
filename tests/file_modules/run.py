@@ -175,6 +175,38 @@ def main():
         put(cache/".qi-incomplete","incomplete")
         run("check",entry,code="E0502",contains="fetch incomplete")
         print("PASS GitHub cached file submodules, collisions, explicit local, root directory, incomplete fetch")
+        # File-local closure IDs must be remapped even inside nested constructs.
+        closure_dir = r / "closure_ids"
+        first = put(closure_dir / "a.qi", '''fun first(): fun(): i64 { ret fun(): i64 { ret 111 } }
+fun main() {
+    assert(first()() == 111)
+    second()
+}
+''')
+        second = put(closure_dir / "b.qi", '''enum ReviewErr { Fail }
+fun bad(): !i64 { err ReviewErr.Fail }
+fun get(): !i64 {
+    let x = bad()? { ReviewErr.Fail => (fun(): i64 { ret 222 })() }
+    ret x
+}
+fun consume(g: fun(): i64) { assert(g() == 222) }
+fun second() {
+    defer { consume(fun(): i64 { ret 222 }) }
+    assert(f"{(fun(): i64 { ret 222 })()}" == "222")
+    match get() {
+        ok(x) => assert(x == 222)
+        err(_) => panic("unexpected error")
+    }
+    println("closure IDs OK")
+}
+''')
+        for target in ("windows", "linux"):
+            exe = r / ("closure.exe" if target == "windows" else "closure-elf")
+            run("build", "--target", target, "-o", exe, first, second)
+            if target == HOST:
+                p = subprocess.run([str(exe)], capture_output=True, text=True, timeout=5)
+                assert p.returncode == 0 and p.stdout.strip() == "closure IDs OK", p
+        print("PASS closure IDs: interpolation, defer, selective recovery across files")
     print("PASS file modules")
 
 if __name__=="__main__":

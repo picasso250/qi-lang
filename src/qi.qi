@@ -519,6 +519,16 @@ fun remap_expr_ids(expr: AstExpr, base: i64): i64 {
         }
         ExprKind.Try => {
             remap_expr_ids(expr_right(expr), base)
+            let i = 0
+            for i < expr.arms.len {
+                let arm = expr.arms.data[i]
+                if arm.is_block == 1 {
+                    remap_block_ids(arm.body, base)
+                } else {
+                    remap_expr_ids(arm.expr, base)
+                }
+                i = i + 1
+            }
             ret 0
         }
         ExprKind.Coalesce => {
@@ -606,7 +616,9 @@ fun remap_expr_ids(expr: AstExpr, base: i64): i64 {
         ExprKind.EnumTuple => {}
         ExprKind.EnumUnit => {}
         ExprKind.ErrorMethod => {}
-        ExprKind.FString => {}
+        ExprKind.FString => {
+            ret remap_expr_ids_call_group(expr, base)
+        }
         ExprKind.Float => {}
         ExprKind.FnAddr => {}
         ExprKind.IndirectCall => {}
@@ -670,7 +682,9 @@ fun remap_stmt_ids(stmt: AstStmt, base: i64): i64 {
         }
         StmtKind.Break => {}
         StmtKind.Continue => {}
-        StmtKind.Defer => {}
+        StmtKind.Defer => {
+            remap_block_ids(stmt.body, base)
+        }
         StmtKind.Empty => {}
     }
     ret 0
