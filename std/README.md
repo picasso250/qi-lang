@@ -21,6 +21,10 @@ named individual root source files are compiled as requested.
 
 An extensionless import `path/name` resolves either `path/name.qi` or a directory `path/name/`. Both present is an ambiguity error, even if the directory is empty. The same rule applies to relative imports, the std namespace, cached dependency submodules and logical paths passed to `qi doc`. A directory package owns its immediate selected source files; do not import one of those files as another module in the same compilation. Use a single entry file when importing sibling file modules.
 
+## API design: Standard Library Convergence
+
+Follow principle 8 in [`DESIGN.md`](../DESIGN.md). Common capabilities shared by mature standard libraries belong in Qi's standard library. Before designing an API, compare established names, parameter order, types and behavior; choose the most reasonable familiar convention rather than inventing a new one. If a better design is warranted, retain at least one conventional entry point and expose the improvement as an additional `pub` API, sharing implementation wherever possible. Adapt to Qi's explicit types and error model; document necessary semantic differences instead of silently inheriting unsafe behavior or changing a familiar contract. Record justified gaps rather than treating omissions as a design goal.
+
 ## `qi doc`: public API signatures
 
 Run `qi doc std/net` or `qi doc --target linux std/os` to list exported

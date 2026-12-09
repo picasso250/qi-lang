@@ -78,6 +78,8 @@ Unmatched error variants propagate automatically; wildcards are disallowed so un
 
 ## Standard Library (`std/`) & Companion Packages (`lib/`)
 
+**Standard Library Convergence:** provide capabilities common to mature standard libraries, reuse familiar names and signatures, and retain a conventional public entry point when offering an improved API. See [design principle 8](DESIGN.md#1-设计宪章north-star).
+
 Shipped under `std/` (resolved automatically next to `qi.exe`; override with `--std-root`):
 
 | Package | Highlights |
@@ -91,7 +93,7 @@ Shipped under `std/` (resolved automatically next to `qi.exe`; override with `--
 | `std/strings` | Bytewise `compare`, `lower_ascii`, `upper_ascii` |
 | `std/time` | UTC wall-clock `now_ms`, bounded RFC 3339 `parse_rfc3339` / `format_rfc3339` |
 | `std/net` | Blocking IPv4 TCP (`listen`, `connect`, `accept`, `read`, `write_some`, `write_all`, `close`), explicit `resolve_ipv4` |
-| `std/process` | Synchronous `run` and pollable child processes (`spawn`, `try_wait`, `kill`, `close`) |
+| `std/process` | Synchronous `run`, bounded portable `capture`, and pollable child processes (`spawn`, `try_wait`, `kill`, `close`) |
 | `std/flag` | Typed CLI flag parser (`.bool`, `.i64`, `.str`, `.parse`, `.parse_or_exit`) |
 | `std/sort` | In-place heapsort `by[T](xs, less)` (`bool` comparator), `i64s`, `strs` |
 | `std/encoding/{json,csv,base64}` | RFC 8259 JSON, RFC 4180 CSV, RFC 4648 Base64 |

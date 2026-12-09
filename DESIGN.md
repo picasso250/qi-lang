@@ -10,7 +10,7 @@
 
 ## 1. 设计宪章（North Star）
 
-人类设计语言追求“少敲字”；AI 写代码不怕敲字，最怕**隐式魔法、远距离上下文耦合、以及慢/模糊的错误反馈**。`qi` 严格遵守七条设计铁律：
+人类设计语言追求“少敲字”；AI 写代码不怕敲字，最怕**隐式魔法、远距离上下文耦合、以及慢/模糊的错误反馈**。`qi` 严格遵守八条设计铁律：
 
 1. **极致显式，零魔法（Explicit over Magic）**
    无隐式有损整数转换、无继承链、无宏/元编程、无隐式全局可变状态、无异常机制。**影响行为的一切，要么源码可见，要么可查且答案唯一，要么登记在案。三者之外，即为缺陷。**
@@ -29,6 +29,10 @@
 7. **确定性优先于概率性判断（Deterministic over Probabilistic）**
    对能够明确表达且具备可靠、低成本机械判定方式的规则，优先用语言与类型系统、编译器、自动化测试、运行时契约或工具链强制执行，而不是依赖 Agent 阅读和遵守提示词。优先让非法状态不可表达，其次尽早拒绝错误、验证真实行为并使运行时故障可见；仅将无法可靠机械化的决策交给 Agent 判断。工程护栏应与风险和维护成本相称，不为自动化而自动化；Qi 自身的开发同样遵守此原则。
    *Enforce mechanically checkable rules through language, compiler and tooling rather than relying on agent judgment.*
+
+8. **标准库缝合，复用预训练知识（Standard Library Convergence）**
+   如果一项通用功能已经是主流成熟语言标准库的共同能力，Qi 的 `std/` 也应提供。优先从既有标准库中选择最合理且为 AI 所熟悉的模块组织、函数命名、参数顺序与语义契约；不要为了独特性单独发明 API。若既有设计都不够合理，仍应保留至少一种常用、可识别的接口，并可通过额外的 `pub` API 提供更合理的设计，两者尽量共享实现，不以新接口取代熟悉的入口。适配 Qi 的命名风格、显式类型和错误模型，不照搬违反安全护栏的隐式行为；无法保持熟悉契约时，应明确记录差异，而非让同名函数悄悄改变含义。共同能力是默认建设目标，不要求一次实现所有语言标准库的并集；确有平台、语言原则或维护成本限制时记录原因。衡量标准是 Agent 能否利用已有知识直接正确调用，减少查文档、猜测和重复实现。
+   *Reuse pretrained knowledge through familiar standard-library capabilities, names, signatures and semantics. Preserve a conventional entry point even when offering a better public API.*
 
 ---
 
