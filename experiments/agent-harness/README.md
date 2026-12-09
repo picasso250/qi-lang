@@ -31,3 +31,16 @@ Proposed A/B/C: old Qi spec, revised Qi spec, Go. Pin compiler, std, task, model
 ## Evidence and limitations
 
 Each manifest points to metrics and tool-event timelines derived from the original transcript. Raw JSONL logs and binaries remain in their original sibling project directories, identified by paths and SHA-256; they are not published because logs contain local paths and session identifiers. Preserve those directories or privately back them up. Compiler and std hashes describe surviving files at reconstruction time, not independently verified pre-run snapshots. Archived sources are historical evidence, not verified production code. Do not execute them without review. Independent grading remains outstanding.
+
+
+## R3 — revised specification, single Qi trial (2026-12-09)
+
+[Manifest](2026-12-09-spec-r3/manifest.json) · [Metrics](2026-12-09-spec-r3/qi/metrics.json) · [Independent acceptance](2026-12-09-spec-r3/acceptance.json)
+
+Same task, compiler and std as R2; new canonical AI_SPEC at 08921de (7652 vs 9822 bytes), fresh single medium-effort DeepSeek V4.1 Flash YOLO session. R3 changes the full specification and removes the competing Go session; it is not an isolated causal test of one sentence.
+
+Provider reports success: 188.86 s wall time, 82 turns, 1,034,460 input tokens including 1,008,768 cache reads, 27,967 output tokens, 5.46 Credits. First source write at 111.84 s; first build invocation at 114.382 s and successful result at 114.590 s; no compile errors observed. Executable 112,640 bytes. Agent corrected observation key ordering after its own local tests. No FRICTION.md was delivered.
+
+Independent controller ran the unchanged executable against synthetic loopback HTTP: 11 cases passed, zero failed, one not run (file reparse point; prior symlink creation failed with WinError 1314). Source review confirms std/fs checks reparse attributes, but does not replace a runtime test. Source also accepts non-loopback HTTP endpoints (caller is assumed trusted by TASK) and reads environment variable presence using getenv; real credential behavior was not tested. The result is promising but not full security verification or evidence of general superiority to Go. No new Go run or independent Go grading occurred.
+
+Archive includes exact inputs, source, launch/notification scripts, controller test, acceptance JSON, metrics and tool timeline. Original logs and binary remain in sibling project directory, hashes recorded. Bark server accepted completion notification; user subsequently reported receipt.

@@ -4,7 +4,7 @@ Keep negative results, cancellations and incomplete runs alongside successful ex
 
 ## Agent productivity
 
-- [Tiny agent harness: pilot and A/B rounds 1–2](agent-harness/README.md) — five runs, including permission and quota failures.
+- [Tiny agent harness: pilot, A/B rounds 1–2 and spec R3](agent-harness/README.md) — six runs, including permission and quota failures and independent R3 acceptance.
 
 ## Earlier local reports
 

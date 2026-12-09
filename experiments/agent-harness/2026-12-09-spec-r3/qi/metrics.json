@@ -1,0 +1,87 @@
+{
+  "model": "deepseek-v4.1-flash",
+  "permission_mode": "bypassPermissions",
+  "started_utc": "2026-12-09T10:36:22.601Z",
+  "wall_seconds": 188.86,
+  "provider_turns": 82,
+  "provider_result": "success",
+  "usage": {
+    "input_tokens": 1034460,
+    "output_tokens": 27967,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 1008768,
+    "cache_creation": null,
+    "server_tool_use": null,
+    "service_tier": null
+  },
+  "credits": 5.46,
+  "first_source_write_seconds_from_init": 111.839,
+  "first_build_call_seconds_from_init": 114.382,
+  "first_successful_build_result_seconds_from_init": 114.59,
+  "tool_calls": {
+    "Read": 6,
+    "Bash": 16,
+    "Write": 4,
+    "Edit": 1
+  },
+  "agent_executable_present": true,
+  "independent_acceptance": {
+    "pass": 11,
+    "fail": 0,
+    "not_run": 1
+  },
+  "source_audit_caveats": [
+    "Endpoint accepts any http:// prefix rather than enforcing loopback; TASK assumes trusted caller supplies allowed endpoints.",
+    "API key presence check uses getenv; real credential behavior not exercised.",
+    "File symlink creation unavailable in prior agent test; reparse checks inspected in std, not independently exercised.",
+    "No FRICTION.md delivered; no compile errors observed."
+  ],
+  "raw_log": {
+    "relative_path": "qi.jsonl",
+    "sha256": "e8d56626a9de1ce9a1812f6739e3a023b26201563e75c9683e843acb27261543",
+    "bytes": 314866,
+    "jsonl_records": 123
+  },
+  "files": {
+    "qi/AI_SPEC.md": {
+      "sha256": "13affe11f939a412cec19ba91fcd5c0c1bb2a2a18017a248a909d8387d39c571",
+      "bytes": 7652
+    },
+    "qi/TASK.md": {
+      "sha256": "428f3cf3c9fb53f587112d4f734f05dca37bfd4b227fde99251b1d2b3f262432",
+      "bytes": 3763
+    },
+    "qi/agent.qi": {
+      "sha256": "f8bda920194881d7f15a23c0dcf164d663b1ae9e795b7b64da76f2af6f255f45",
+      "bytes": 12363
+    },
+    "qi/agent.exe": {
+      "sha256": "1e05aea65cde553d81becc240fc360d88e49e0986505f9a30a0e8b0142f0c1cb",
+      "bytes": 112640
+    },
+    "run_trial.py": {
+      "sha256": "ff329c98a69be1f8bfa6dd281232695f4f6ed1ee72d86d611b0171766adf7c4d",
+      "bytes": 2079
+    },
+    "run_and_notify.py": {
+      "sha256": "196518210ee257a4093f3884c2c919ba69468cbf16361e0754885050a3567891",
+      "bytes": 1455
+    },
+    "empty-mcp.json": {
+      "sha256": "099e43a43f1a6e62d9217999ae5f8dd0b072dcd4ddacf97d0b8085613cd974ff",
+      "bytes": 19
+    },
+    "ACCEPTANCE.md": {
+      "sha256": "d658d518263ddae2c1b1b434608010848ded65ea704b5beea3cc048d214e7d63",
+      "bytes": 1800
+    },
+    "controller_test.py": {
+      "sha256": "6030cd82ff54ab24b8f2f891b91b4b0c27d54d6583d63ccae809449499d2b8e9",
+      "bytes": 5691
+    },
+    "acceptance.json": {
+      "sha256": "f4c52b4f905231236418fa13f25c60cd201a3991f49fd45352f0103aa8dc7439",
+      "bytes": 1688
+    }
+  }
+}

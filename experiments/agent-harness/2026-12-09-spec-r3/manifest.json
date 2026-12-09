@@ -1,0 +1,32 @@
+{
+  "source_directory": "qi-mini-agent-20261209-spec-r3",
+  "configuration": {
+    "state": "finished",
+    "hypothesis": "Updated AI_SPEC leads to earlier implementation and effective compiler feedback.",
+    "comparison": "Historical AB R2 Qi is quota-interrupted, not a completed baseline. No new Go run; revised spec includes additional edits beyond the opening prompt.",
+    "model": "deepseek-v4.1-flash",
+    "effort": "medium",
+    "sessions": 1,
+    "permission_mode": "YOLO (--dangerously-skip-permissions)",
+    "max_turns": null,
+    "timeout_seconds": null,
+    "compiler_commit": "e64c91d252f3b83a7cbde52c3a6ff4d23addc1e5",
+    "compiler_sha256": "4a7fc2fcb6490f826fdb57d75d3ad15d03255844c889f260b5661ca4a8b881ff",
+    "stdlib_tree": {
+      "sha256": "793852868f11a824e0a4af1d6b9c4c619be8ffb079e8936af4e3560c6557df3b",
+      "files": 51,
+      "algorithm": "SHA256 of sorted relative POSIX paths + NUL + file SHA256 hex + LF (lexical Path ordering on Windows)"
+    },
+    "spec_commit": "08921dea9a2756b2c1a3b2a90fd8c83a24fbad22",
+    "spec_sha256": "13affe11f939a412cec19ba91fcd5c0c1bb2a2a18017a248a909d8387d39c571",
+    "spec_bytes": 7652,
+    "previous_spec_bytes": 9822,
+    "task_sha256": "428f3cf3c9fb53f587112d4f734f05dca37bfd4b227fde99251b1d2b3f262432",
+    "runner_sha256": "ff329c98a69be1f8bfa6dd281232695f4f6ed1ee72d86d611b0171766adf7c4d",
+    "acceptance": "11 pass, 0 fail, 1 not run; source caveats remain",
+    "launch": "python run_trial.py --start"
+  },
+  "runs": {
+    "qi": "qi/metrics.json"
+  }
+}

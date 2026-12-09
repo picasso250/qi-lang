@@ -1,0 +1,115 @@
+[
+  {
+    "seconds_from_init": 1.549,
+    "tool": "Read"
+  },
+  {
+    "seconds_from_init": 19.795,
+    "tool": "Bash"
+  },
+  {
+    "seconds_from_init": 21.281,
+    "tool": "Read"
+  },
+  {
+    "seconds_from_init": 23.137,
+    "tool": "Bash"
+  },
+  {
+    "seconds_from_init": 32.52,
+    "tool": "Bash"
+  },
+  {
+    "seconds_from_init": 34.011,
+    "tool": "Read"
+  },
+  {
+    "seconds_from_init": 36.014,
+    "tool": "Read"
+  },
+  {
+    "seconds_from_init": 37.725,
+    "tool": "Read"
+  },
+  {
+    "seconds_from_init": 46.383,
+    "tool": "Read"
+  },
+  {
+    "seconds_from_init": 55.908,
+    "tool": "Bash"
+  },
+  {
+    "seconds_from_init": 100.142,
+    "tool": "Bash"
+  },
+  {
+    "seconds_from_init": 111.839,
+    "tool": "Write",
+    "filename": "agent.qi"
+  },
+  {
+    "seconds_from_init": 114.382,
+    "tool": "Bash"
+  },
+  {
+    "seconds_from_init": 118.84,
+    "tool": "Bash"
+  },
+  {
+    "seconds_from_init": 123.348,
+    "tool": "Write",
+    "filename": "qi_mock.py"
+  },
+  {
+    "seconds_from_init": 125.694,
+    "tool": "Bash"
+  },
+  {
+    "seconds_from_init": 127.467,
+    "tool": "Bash"
+  },
+  {
+    "seconds_from_init": 130.296,
+    "tool": "Bash"
+  },
+  {
+    "seconds_from_init": 133.166,
+    "tool": "Bash"
+  },
+  {
+    "seconds_from_init": 137.082,
+    "tool": "Write",
+    "filename": "qi_driver.py"
+  },
+  {
+    "seconds_from_init": 139.202,
+    "tool": "Bash"
+  },
+  {
+    "seconds_from_init": 149.94,
+    "tool": "Edit",
+    "filename": "agent.qi"
+  },
+  {
+    "seconds_from_init": 151.739,
+    "tool": "Bash"
+  },
+  {
+    "seconds_from_init": 158.723,
+    "tool": "Write",
+    "filename": "qi_driver2.py"
+  },
+  {
+    "seconds_from_init": 160.268,
+    "tool": "Bash"
+  },
+  {
+    "seconds_from_init": 168.017,
+    "tool": "Bash"
+  },
+  {
+    "seconds_from_init": 175.275,
+    "tool": "Bash"
+  }
+]
