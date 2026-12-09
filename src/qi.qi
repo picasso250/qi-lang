@@ -636,8 +636,61 @@ type DriverOptions {
     inputs: str[]
     run_args: str[]
 }
+fun driver_is_command(name: str): bool {
+    ret name == "build" || name == "run" || name == "check" || name == "test" || name == "fmt" || name == "doc" || name == "lint" || name == "fetch"
+}
+fun driver_compile_help(): str {
+    ret "  --target windows|linux   Select output platform (default: host)\n" + driver_source_help()
+}
+fun driver_run_help(): str {
+    ret "  --target windows|linux   Must match the host\n" + driver_source_help()
+}
+fun driver_source_help(): str {
+    ret "  --std-root DIR           Standard library source directory\n  --pkg-cache DIR          Offline dependency cache\n  --error-format text|json  Diagnostic format (also --error-format=json)\n"
+}
+fun driver_help_text(mode: str): str {
+    if mode == "build" {
+        ret "usage: qi build [options] INPUT...\nBuild a native executable (default command).\n  INPUT is one package directory or one or more .qi files in a compilation unit.\n  -o FILE                  Output executable (default: a.exe or a.out)\n  --asm FILE               Write assembly listing\n  --asm-only               Write only assembly; requires --asm FILE\n  --legacy-asm             Use the legacy assembler path (debug)\n" + driver_compile_help() + "  -h, --help               Show this help\n"
+    }
+    if mode == "run" {
+        ret "usage: qi run [options] INPUT... [-- ARGS...]\nBuild and run a native program; pass everything after -- to it.\n  INPUT is one package directory or one or more .qi files in a compilation unit.\n" + driver_run_help() + "  -h, --help               Show this help\n"
+    }
+    if mode == "check" {
+        ret "usage: qi check [options] INPUT...\nParse and type-check one compilation unit without emitting an executable.\n  INPUT is one package directory or one or more .qi files in a compilation unit.\n" + driver_compile_help() + "  -h, --help               Show this help\n"
+    }
+    if mode == "test" {
+        ret "usage: qi test [options] INPUT...\nBuild and run test blocks; directory inputs include *_test.qi files.\n  INPUT is one package directory or one or more .qi files in a compilation unit.\n  --filter TEXT            Run tests whose names contain TEXT\n  --emit-only              Build test executable without running it\n  -o FILE                  Keep test executable at FILE\n  --asm FILE               Write assembly listing\n  --legacy-asm             Use the legacy assembler path (debug)\n" + driver_compile_help() + "  -h, --help               Show this help\n"
+    }
+    if mode == "fmt" {
+        ret "usage: qi fmt [options] INPUT...\nFormat one or more files or directories in place.\n  --check                  Check formatting without writing\n  --stdout                 Print formatted source for exactly one file\n  --error-format text|json Diagnostic format\n  -h, --help               Show this help\n"
+    }
+    if mode == "doc" {
+        ret "usage: qi doc [options] TOPIC...\nDisplay public APIs; each topic is documented independently.\n  builtin                  Predeclared identifiers and builtin operations\n  std                      Installed standard library package index\n  std/<package>            Public API of a standard library package\n  PATH                     Public API of a local file or directory module\n" + driver_compile_help() + "  -h, --help               Show this help\n"
+    }
+    if mode == "lint" {
+        ret "usage: qi lint [options] INPUT...\nReport advisory exact and near duplicate warnings.\n  INPUT is one package directory or one or more .qi files in a compilation unit.\n  --exact-only             Disable near-duplicate detection\n" + driver_compile_help() + "  -h, --help               Show this help\n"
+    }
+    if mode == "fetch" {
+        ret "usage: qi fetch [--pkg-cache DIR]\nFetch pinned dependencies from qi.json in the current project directory.\n  --pkg-cache DIR          Dependency cache directory\n  -h, --help               Show this help\n"
+    }
+    ret "usage: qi <command> [options]\n       qi [build options] INPUT...\n\nCommands:\n  build    Build a native executable (default)\n  run      Build and run a native program\n  check    Parse and type-check\n  test     Build and run tests\n  fmt      Format source\n  doc      Show public APIs and builtin identifiers\n  lint     Report duplicate-code warnings\n  fetch    Fetch pinned dependencies\n\nRun qi <command> --help for command-specific options.\n  -h, --help               Show help\n  help [command]           Show help for a command\n"
+}
+fun driver_help(mode: str): i64 {
+    print(driver_help_text(mode))
+    exit(0)
+    ret 0
+}
 fun parse_driver_options(): DriverOptions {
     let args = __os_args()
+    if args.len == 1 { driver_help("") }
+    if args.len > 1 && (args[1] == "--help" || args[1] == "-h") { driver_help("") }
+    if args.len > 1 && args[1] == "help" {
+        if args.len == 2 { driver_help("") }
+        if args.len != 3 { die_driver("usage: qi help [command]") }
+        if args[2] == "--help" || args[2] == "-h" { driver_help("") }
+        if !driver_is_command(args[2]) { die_driver("unknown command: " + args[2]) }
+        driver_help(args[2])
+    }
     let options = DriverOptions {
         mode: "build",
         error_format: "text",
@@ -659,7 +712,7 @@ fun parse_driver_options(): DriverOptions {
     let i = 1
     if args.len > 1 {
         let cmd = args.data[1]
-        if cmd == "build" || cmd == "run" || cmd == "check" || cmd == "test" || cmd == "fmt" || cmd == "doc" || cmd == "lint" || cmd == "fetch" {
+        if driver_is_command(cmd) {
             options.mode = cmd
             i = 2
         }
@@ -670,6 +723,7 @@ fun parse_driver_options(): DriverOptions {
             for j in i + 1..args.len { push(options.run_args, args[j]) }
             break
         }
+        if arg == "--help" || arg == "-h" { driver_help(options.mode) }
         if arg == "-o" {
             i = i + 1
             if i >= args.len {
@@ -734,7 +788,7 @@ fun parse_driver_options(): DriverOptions {
             options.fmt_stdout = 1
         } else {
             if arg.len > 0 && arg.data[0] == 45 {
-                die_driver("unknown option: " + arg)
+                die_driver("unknown option: " + arg + " (see qi " + options.mode + " --help)")
             }
             push(options.inputs, arg)
         }
@@ -747,7 +801,7 @@ fun parse_driver_options(): DriverOptions {
         die_driver("--asm-only requires build mode and --asm <output-path>")
     }
     if options.inputs.len == 0 && options.mode != "fetch" {
-        die_driver("usage: qi [build|run|check|test|fmt|doc|lint|fetch] [--target windows|linux] [--std-root dir] [--pkg-cache dir] <input.qi>...")
+        die_driver("missing input; usage: qi " + options.mode + " --help")
     }
     if options.mode == "fetch" && options.inputs.len != 0 {
         die_driver("usage: qi fetch [--pkg-cache dir] (run from the directory containing qi.json)")

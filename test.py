@@ -24,7 +24,7 @@ CORE_SUITES = (
 )
 STD_AND_TOOL_SUITES = (
     "stdlib", "bytes", "sha256", "sha256_asm", "process", "os_capture",
-    "deps", "file_modules", "run_cli", "dns", "docs", "doc_cli", "lint",
+    "deps", "file_modules", "run_cli", "dns", "docs", "doc_cli", "help_cli", "lint",
 )
 EXPERIMENTAL_SUITES = (
     "kv", "http", "netpoll", "coophttp", "http_coop", "mcp_probe", "mcp_shell",

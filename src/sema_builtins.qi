@@ -343,8 +343,8 @@ fun builtin_doc(): str {
     out += "!T (fallible return only); result[T, E] (legacy)\n"
     out += "\n# map[K, V]\n" + builtin_map_doc() + "\n"
     out += "\n# error\n" + builtin_error_doc() + "\n"
-    out += "\n# str\ns.len: i64; s[i]: u8; s[a..b]: str; string algorithms: qi doc std/strings\n"
-    out += "\n# list[T] and view[T]\nxs.len: i64; xs[i]: T; xs[a..b]: view[T]; view is read-only\n"
+    out += "\n# str\ns.len: i64; s[i]: u8; s[a..b]: str; str(view[u8]) copies raw bytes without UTF-8 validation; bytes(s) copies bytes; string algorithms: qi doc std/strings\n"
+    out += "\n# list[T] and view[T]\nxs.len: i64; xs[i]: T; xs[a..b]: view[T]; view is read-only; truncate only shrinks\n"
     ret out
 }
 

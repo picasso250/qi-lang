@@ -86,21 +86,23 @@ def main() -> None:
             observed.append(run.stdout)
         assert observed == ['Hello, Qi!\n', 'Hello, Qi!\n'], observed
     print('PASS showcase append-only import: idempotent fmt, both targets, identical native output')
-    # Keep the compact AI guide aligned with the actual process APIs.
+    # The compact guide gives semantic rules and discovery paths, not duplicate API tables.
     ai_spec = (ROOT / 'docs/AI_SPEC.md').read_text(encoding='utf8')
-    os_common = (ROOT / 'std/os/os.qi').read_text(encoding='utf8')
-    os_linux = (ROOT / 'std/os/os_linux.qi').read_text(encoding='utf8')
-    os_windows = (ROOT / 'std/os/os_windows.qi').read_text(encoding='utf8')
-    assert '`argv: list[str]`' not in ai_spec, 'stale implicit argv global in AI_SPEC'
-    assert 'os.args()[1..]' in ai_spec and 'there is no global `argv`' in ai_spec
-    assert 'pub fun args(): list[str]' in os_common and 'args(): list[str]' in ai_spec
-    assert 'pub type Captured {' in os_common and 'stdout: list[u8]' in os_common and 'exit_code: i64' in os_common
-    for code, name in ((os_linux, 'capture_argv'), (os_windows, 'capture_command_line')):
-        assert 'pub fun ' + name + '(' in code and 'os.' + name + '(' in ai_spec, name
-    process = (ROOT / 'std/process/process.qi').read_text(encoding='utf8')
-    assert 'pub fun capture(executable: str, args: list[str], max_bytes: i64, timeout_ms: i64): !Captured' in process
-    assert 'process.capture(exe, args, max_bytes, timeout_ms)' in ai_spec
-    print('PASS AI_SPEC: explicit args, portable capture and raw platform escape hatches')
+    assert 'Use your best guess.' in ai_spec
+    assert 'os.args()[1..]' in ai_spec and 'there is no global '+chr(96)+'argv'+chr(96) in ai_spec
+    for topic in ('qi doc builtin', 'qi doc std', 'qi doc std/<pkg>', 'qi <command> --help'):
+        assert topic in ai_spec, topic
+    def live_doc(topic, target):
+        return subprocess.check_output([str(COMPILER), 'doc', topic, '--target', target],
+                                       cwd=ROOT, encoding='utf8')
+    for target, capture in (('linux', 'capture_argv'), ('windows', 'capture_command_line')):
+        os_doc = live_doc('std/os', target)
+        assert 'pub fun args(): list[str]' in os_doc
+        assert 'pub type Captured {' in os_doc and 'stdout: list[u8]' in os_doc and 'exit_code: i64' in os_doc
+        assert 'pub fun ' + capture + '(' in os_doc
+        process_doc = live_doc('std/process', target)
+        assert 'pub fun capture(executable: str, args: list[str], max_bytes: i64, timeout_ms: i64): !Captured' in process_doc
+    print('PASS AI_SPEC: discovery paths and live process APIs on both targets')
     print('PASS Qi standard library HTML documentation')
 
 
