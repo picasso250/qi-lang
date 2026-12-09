@@ -660,3 +660,32 @@ terminator, byte-order detection or replacement characters.
 ffi.wstr adds exactly one UTF-16LE zero unit and rejects embedded NUL.
 Raw ffi.load_* / store_* are unsafe x86-64 scalar memory operations; see
 docs/UNSAFE_FFI.md for the lifetime and bounds contract.
+
+## `std/math`
+
+Binary64 `pi` and `e`, `abs`, `min`, `max`, `trunc`, `floor`, `ceil`,
+`is_nan`, `is_inf`, and `sqrt`. Min/max ignore a single NaN; min selects
+negative zero and max selects positive zero when the zero signs differ.
+Abs clears the sign bit. Rounding helpers handle extreme finite values
+without converting to i64. Sqrt uses baseline SSE2 on both x86-64 targets,
+with the default IEEE round-to-nearest-even mode, including subnormals and
+signed zeros; negative nonzero arguments return NaN.
+
+## `std/net/url`
+
+`parse(raw): !URL` splits raw URL components without decoding or resolving
+them. `authority` preserves the full authority, `userinfo` excludes the at-sign separator, `host` is the hostname (without IPv6 brackets), `port` is
+decimal text (possibly empty). `scheme`, `path`, `query`, `fragment` preserve
+the spelling, including percent escapes. Bracketed IPv6 addresses support
+compression and embedded IPv4. IPvFuture and zone IDs are not supported.
+Malformed escapes, ASCII controls/spaces, invalid scheme prefixes and
+malformed authorities are rejected. Raw non-ASCII host bytes are preserved;
+no IDNA processing or origin validation is performed.
+
+`path_escape` escapes one path segment (including slash), `path_escape_full`
+preserves slash, semicolon and comma separators; `query_escape` escapes one
+form-style query component (space becomes +). The segment and query escaping
+sets match Go's PathEscape and QueryEscape. `path_unescape` keeps literal
+plus, while `query_unescape` treats it as space. Both return arbitrary raw
+bytes and reject malformed percent escapes. This is not a URL fetcher,
+reference resolver or security policy; validate destinations independently.

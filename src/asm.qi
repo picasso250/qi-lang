@@ -1107,6 +1107,8 @@ fun asm_emit_sse(image: ExeImage, name: str, a: AsmOperand, b: AsmOperand): i64 
             opcode = 89
         } else if name == "divsd" || name == "divss" {
             opcode = 94
+        } else if name == "sqrtsd" || name == "sqrtss" {
+            opcode = 81
         } else if name == "cvtss2sd" || name == "cvtsd2ss" {
             opcode = 90
         } else if name == "ucomiss" || name == "ucomisd" {

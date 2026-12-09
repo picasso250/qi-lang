@@ -1,0 +1,156 @@
+# Binary64 numerical and special-value regressions.
+
+test "pi and e are the nearest f64 constants" {
+    assert(f64_bits(pi) == 0x400921FB54442D18)
+    assert(f64_bits(e) == 0x4005BF0A8B145769)
+    assert(pi > 3.14159 && pi < 3.14160)
+    assert(e > 2.71828 && e < 2.71829)
+}
+
+test "is_nan and is_inf classify by exponent and mantissa" {
+    let nan = f64_from_bits(0x7FF8000000000001)
+    let neg_nan = f64_from_bits(-2251799813685247)
+    let inf = 1.0 / 0.0
+    let neg_inf = -1.0 / 0.0
+
+    assert(is_nan(nan))
+    assert(is_nan(neg_nan))
+    assert(!is_inf(nan))
+    assert(is_nan(0.0 / 0.0))
+
+    assert(is_inf(inf))
+    assert(is_inf(neg_inf))
+    assert(!is_nan(inf))
+    assert(!is_nan(neg_inf))
+
+    assert(!is_nan(0.0))
+    assert(!is_nan(-0.0))
+    assert(!is_inf(1.7976931348623157e308))
+    assert(!is_nan(5e-324))
+    assert(!is_inf(5e-324))
+}
+
+test "abs clears only the sign bit" {
+    assert(abs(-3.5) == 3.5)
+    assert(abs(3.5) == 3.5)
+    assert(f64_bits(abs(-0.0)) == 0)
+    assert(f64_bits(abs(0.0)) == 0)
+    assert(is_inf(abs(-1.0 / 0.0)))
+    assert(abs(-1.0 / 0.0) > 0.0)
+
+    let negative_nan = f64_from_bits(-2251799813685247)
+    assert(is_nan(abs(negative_nan)))
+    assert(f64_bits(abs(negative_nan)) == 0x7FF8000000000001)
+}
+
+test "min and max ignore one NaN and select -0 / +0 consistently" {
+    let nan = f64_from_bits(0x7FF8000000000001)
+    let inf = 1.0 / 0.0
+
+    assert(min(nan, 2.0) == 2.0)
+    assert(max(nan, 2.0) == 2.0)
+    assert(min(2.0, nan) == 2.0)
+    assert(max(2.0, nan) == 2.0)
+    assert(is_nan(min(nan, nan)))
+    assert(is_nan(max(nan, nan)))
+
+    assert(min(-1.0, 5.0) == -1.0)
+    assert(max(-1.0, 5.0) == 5.0)
+    assert(min(inf, 1e308) == 1e308)
+    assert(max(inf, 1e308) == inf)
+    assert(min(-inf, -1e308) == -inf)
+    assert(max(-inf, -1e308) == -1e308)
+
+    assert(f64_bits(min(0.0, -0.0)) == f64_bits(-0.0))
+    assert(f64_bits(min(-0.0, 0.0)) == f64_bits(-0.0))
+    assert(f64_bits(max(0.0, -0.0)) == 0)
+    assert(f64_bits(max(-0.0, 0.0)) == 0)
+    assert(min(-0.0, -0.0) == -0.0)
+    assert(max(0.0, 0.0) == 0.0)
+}
+
+test "trunc rounds toward zero and preserves sign of sub-unit values" {
+    assert(trunc(1.9) == 1.0)
+    assert(trunc(-1.9) == -1.0)
+    assert(trunc(0.0) == 0.0)
+    assert(f64_bits(trunc(0.5)) == 0)
+    assert(f64_bits(trunc(-0.5)) == f64_bits(-0.0))
+    assert(f64_bits(trunc(-0.0)) == f64_bits(-0.0))
+    assert(f64_bits(trunc(5e-324)) == 0)
+
+    assert(trunc(4503599627370496.0) == 4503599627370496.0)
+    assert(trunc(1e300) == 1e300)
+    assert(trunc(-1e300) == -1e300)
+    assert(trunc(1.7976931348623157e308) == 1.7976931348623157e308)
+
+    assert(is_nan(trunc(0.0 / 0.0)))
+    assert(is_inf(trunc(1.0 / 0.0)))
+    assert(trunc(1.0 / 0.0) > 0.0)
+}
+
+test "floor and ceil round in the documented direction" {
+    assert(floor(1.9) == 1.0)
+    assert(floor(-1.1) == -2.0)
+    assert(ceil(1.1) == 2.0)
+    assert(ceil(-1.9) == -1.0)
+    assert(floor(2.0) == 2.0)
+    assert(ceil(2.0) == 2.0)
+
+    assert(floor(-0.5) == -1.0)
+    assert(f64_bits(ceil(-0.5)) == f64_bits(-0.0))
+    assert(f64_bits(floor(-0.0)) == f64_bits(-0.0))
+    assert(f64_bits(ceil(-0.0)) == f64_bits(-0.0))
+
+    assert(floor(1e300) == 1e300)
+    assert(ceil(-1e300) == -1e300)
+    assert(is_nan(floor(0.0 / 0.0)))
+    assert(is_nan(ceil(0.0 / 0.0)))
+    assert(is_inf(floor(-1.0 / 0.0)))
+    assert(floor(-1.0 / 0.0) < 0.0)
+    assert(is_inf(ceil(1.0 / 0.0)))
+}
+
+test "sqrt handles zeros, negatives, infinities and NaNs" {
+    assert(f64_bits(sqrt(0.0)) == 0)
+    assert(f64_bits(sqrt(-0.0)) == f64_bits(-0.0))
+    assert(is_inf(sqrt(1.0 / 0.0)))
+    assert(sqrt(1.0 / 0.0) > 0.0)
+    assert(is_nan(sqrt(-1.0)))
+    assert(is_nan(sqrt(-1e300)))
+    assert(is_nan(sqrt(0.0 / 0.0)))
+
+    let max_finite_root = sqrt(1.7976931348623157e308)
+    assert(!is_inf(max_finite_root))
+    assert(max_finite_root > 1e154 && max_finite_root < 1e155)
+    assert(sqrt(5e-324) > 0.0)
+}
+
+test "sqrt is exact on perfect squares and on known bit patterns" {
+    for i in 1..101 {
+        let n = f64(i)
+        assert(sqrt(n * n) == n)
+    }
+
+    assert(sqrt(4.0) == 2.0)
+    assert(sqrt(9.0) == 3.0)
+    assert(sqrt(0.25) == 0.5)
+    assert(sqrt(1e12) == 1000000.0)
+
+    # Reference bit patterns are the correctly rounded IEEE-754 results.
+    assert(f64_bits(sqrt(2.0)) == 0x3FF6A09E667F3BCD)
+    assert(f64_bits(sqrt(3.0)) == 0x3FFBB67AE8584CAA)
+    assert(f64_bits(sqrt(pi)) == 0x3FFC5BF891B4EF6A)
+    assert(f64_bits(sqrt(e)) == 0x3FFA61298E1E069C)
+    assert(f64_bits(sqrt(0.1)) == 0x3FD43D136248490F)
+    assert(f64_bits(sqrt(10.0)) == 0x40094C583ADA5B53)
+    assert(f64_bits(sqrt(1e300)) == 0x5F138D352E5096AF)
+    assert(f64_bits(sqrt(1e-300)) == 0x20CA2FE76A3F9475)
+    assert(f64_bits(sqrt(5e-324)) == 0x1E60000000000000)
+    assert(f64_bits(sqrt(2.2250738585072014e-308)) == 0x2000000000000000)
+}
+
+test "sqrt rounds correctly on previous near-tie failure" {
+    let near_tie = f64_from_bits(13510798882111487)
+    assert(f64_bits(sqrt(near_tie)) == 2310346608841064447)
+    assert(is_nan(sqrt(-1.0 / 0.0)))
+}

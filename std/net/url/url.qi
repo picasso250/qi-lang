@@ -1,0 +1,407 @@
+# URL parsing and byte-preserving component escaping.
+# Hierarchical and relative references; no network access or resolution.
+# Fields are raw (percent escapes preserved). authority is the entire
+# authority, userinfo excludes @, host is the hostname without brackets,
+# and port is decimal text. Empty authority/port are allowed. Raw non-ASCII
+# hostname bytes are preserved, not IDNA-normalized. No zone IDs or IPvFuture.
+# path_escape escapes a single path segment; path_escape_full preserves /.
+# query_escape is form-style. Both unescapers return arbitrary bytes.
+# This is a component parser, not an origin validator or a WHATWG parser.
+
+import "std/strings"
+import "std/net"
+
+pub enum Error {
+    InvalidEscape { offset: i64 }
+    InvalidAuthority { offset: i64 }
+    InvalidCharacter { offset: i64 }
+}
+
+pub fun (e: Error) str(): str {
+    ret match e {
+        Error.InvalidEscape { offset } => f"invalid percent escape at offset {offset}"
+        Error.InvalidAuthority { offset } => f"malformed URL authority at offset {offset}"
+        Error.InvalidCharacter { offset } => f"invalid URL character at offset {offset}"
+    }
+}
+
+# Zero-based byte offset in the original input, for every error variant.
+pub fun (e: Error) offset(): i64 {
+    ret match e {
+        Error.InvalidEscape { offset } => offset
+        Error.InvalidAuthority { offset } => offset
+        Error.InvalidCharacter { offset } => offset
+    }
+}
+
+pub type URL {
+    scheme: str
+    authority: str
+    userinfo: str
+    host: str
+    port: str
+    path: str
+    query: str
+    fragment: str
+}
+
+fun hex_value(b: u8): i64 {
+    let v = i64(b)
+    if v >= 48 && v <= 57 { ret v - 48 }
+    if v >= 65 && v <= 70 { ret v - 65 + 10 }
+    if v >= 97 && v <= 102 { ret v - 97 + 10 }
+    ret -1
+}
+
+fun is_hex(b: u8): bool {
+    ret hex_value(b) >= 0
+}
+
+fun index_byte(s: str, b: u8, start: i64): i64 {
+    let i = start
+    for i < s.len {
+        if s[i] == b { ret i }
+        i += 1
+    }
+    ret -1
+}
+
+fun last_index_byte(s: str, b: u8): i64 {
+    let i = s.len - 1
+    for i >= 0 {
+        if s[i] == b { ret i }
+        i -= 1
+    }
+    ret -1
+}
+
+# Validate every '%' in the whole input once, so all offsets are absolute.
+fun validate_pct(s: str, base: i64): !void {
+    let i = 0
+    for i < s.len {
+        if s[i] == '%' {
+            if i + 2 >= s.len || !is_hex(s[i + 1]) || !is_hex(s[i + 2]) {
+                err Error.InvalidEscape { offset: base + i }
+            }
+            i += 3
+            continue
+        }
+        i += 1
+    }
+    ret
+}
+
+fun validate_chars(s: str, base: i64): !void {
+    let i = 0
+    for i < s.len {
+        let b = s[i]
+        if b <= 32 || b == 127 {
+            err Error.InvalidCharacter { offset: base + i }
+        }
+        i += 1
+    }
+    ret
+}
+
+fun valid_scheme(s: str): bool {
+    if s.len == 0 { ret false }
+    let b = s[0]
+    if !((b >= 'A' && b <= 'Z') || (b >= 'a' && b <= 'z')) { ret false }
+    let i = 1
+    for i < s.len {
+        let c = s[i]
+        let ok = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '+' || c == '-' || c == '.'
+        if !ok { ret false }
+        i += 1
+    }
+    ret true
+}
+
+fun is_unreserved(b: u8): bool {
+    let v = i64(b)
+    if v >= 48 && v <= 57 { ret true }
+    if v >= 65 && v <= 90 { ret true }
+    if v >= 97 && v <= 122 { ret true }
+    ret b == '-' || b == '_' || b == '.' || b == '~'
+}
+
+fun is_sub_delim(b: u8): bool {
+    ret b == '!' || b == '$' || b == '&' || b == '\'' || b == '(' || b == ')' || b == '*' || b == '+' || b == ',' || b == ';' || b == '='
+}
+
+# reg-name plus raw non-ASCII bytes; IDNA is deliberately not performed.
+fun is_reg_name_byte(b: u8): bool {
+    if is_unreserved(b) { ret true }
+    if is_sub_delim(b) { ret true }
+    ret b >= 128
+}
+
+fun validate_userinfo(s: str, base: i64): !void {
+    let i = 0
+    for i < s.len {
+        let b = s[i]
+        if b == '%' {
+            i += 3
+            continue
+        }
+        if !is_unreserved(b) && !is_sub_delim(b) && b != ':' {
+            err Error.InvalidAuthority { offset: base + i }
+        }
+        i += 1
+    }
+    ret
+}
+
+fun validate_reg_name(s: str, base: i64): !void {
+    let i = 0
+    for i < s.len {
+        let b = s[i]
+        if b == '%' {
+            i += 3
+            continue
+        }
+        if !is_reg_name_byte(b) {
+            err Error.InvalidAuthority { offset: base + i }
+        }
+        i += 1
+    }
+    ret
+}
+
+fun validate_port(s: str, base: i64): !void {
+    if s.len == 0 { ret }
+    let value = 0
+    let i = 0
+    for i < s.len {
+        let b = s[i]
+        if b < '0' || b > '9' {
+            err Error.InvalidAuthority { offset: base + i }
+        }
+        value = value * 10 + i64(b) - 48
+        if value > 65535 {
+            err Error.InvalidAuthority { offset: base + i }
+        }
+        i += 1
+    }
+    ret
+}
+
+# Embedded IPv4 occupies two hextets and must be the last component.
+fun ipv6_groups(s: str, allow_ipv4: bool): i64 {
+    if s.len == 0 { ret 0 }
+    let groups = strings.split(s, ":")
+    let count = 0
+    for i in 0..groups.len {
+        let part = groups[i]
+        if strings.contains(part, ".") {
+            if !allow_ipv4 || i != groups.len - 1 { ret -1 }
+            net.parse_ipv4(part) ?? ret -1
+            count += 2
+        } else {
+            if part.len == 0 || part.len > 4 { ret -1 }
+            for b in part { if !is_hex(b) { ret -1 } }
+            count += 1
+        }
+    }
+    ret count
+}
+
+fun valid_ipv6(s: str): bool {
+    match strings.find(s, "::") {
+        none => ret ipv6_groups(s, true) == 8
+        some(at) => {
+            let left = ipv6_groups(s[..at], false)
+            let right = ipv6_groups(s[at + 2..], true)
+            ret left >= 0 && right >= 0 && left + right < 8
+        }
+    }
+}
+
+# `base` is the absolute offset of the authority in the original input.
+fun parse_authority(u: URL, base: i64): !void {
+    let authority = u.authority
+    if authority.len == 0 { ret }
+    let at = last_index_byte(authority, '@')
+    let hp = authority
+    if at >= 0 {
+        u.userinfo = authority[..at]
+        validate_userinfo(u.userinfo, base)?
+        hp = authority[at + 1..]
+    }
+    let hp_base = base + at + 1
+    if hp.len == 0 { err Error.InvalidAuthority { offset: hp_base } }
+    if hp[0] == '[' {
+        let close = index_byte(hp, ']', 1)
+        if close < 0 { err Error.InvalidAuthority { offset: hp_base } }
+        let inside = hp[1..close]
+        if !valid_ipv6(inside) { err Error.InvalidAuthority { offset: hp_base + 1 } }
+        u.host = inside
+        let tail = hp[close + 1..]
+        if tail.len > 0 {
+            if tail[0] != ':' { err Error.InvalidAuthority { offset: hp_base + close + 1 } }
+            u.port = tail[1..]
+            validate_port(u.port, hp_base + close + 2)?
+        }
+        ret
+    }
+    let colon = last_index_byte(hp, ':')
+    if colon >= 0 {
+        if last_index_byte(hp[..colon], ':') >= 0 {
+            err Error.InvalidAuthority { offset: hp_base + colon }
+        }
+        u.host = hp[..colon]
+        if u.host.len == 0 { err Error.InvalidAuthority { offset: hp_base } }
+        u.port = hp[colon + 1..]
+        validate_reg_name(u.host, hp_base)?
+        validate_port(u.port, hp_base + colon + 1)?
+        ret
+    }
+    u.host = hp
+    validate_reg_name(u.host, hp_base)?
+    ret
+}
+
+# Splits a URL string into components without resolving or decoding them.
+pub fun parse(raw: str): !URL {
+    validate_chars(raw, 0)?
+    validate_pct(raw, 0)?
+    let rest = raw
+    let rest_start = 0
+    let fragment = ""
+    let hash = index_byte(rest, '#', 0)
+    if hash >= 0 {
+        fragment = rest[hash + 1..]
+        rest = rest[..hash]
+    }
+    let query = ""
+    let mark = index_byte(rest, '?', 0)
+    if mark >= 0 {
+        query = rest[mark + 1..]
+        rest = rest[..mark]
+    }
+    let scheme = ""
+    let colon = -1
+    let i = 0
+    for i < rest.len {
+        let b = rest[i]
+        if b == ':' {
+            colon = i
+            break
+        }
+        if b == '/' { break }
+        i += 1
+    }
+    if colon >= 0 {
+        if !valid_scheme(rest[..colon]) { err Error.InvalidCharacter { offset: colon } }
+        scheme = rest[..colon]
+        rest = rest[colon + 1..]
+        rest_start += colon + 1
+    }
+    let u = URL { scheme: scheme, authority: "", userinfo: "", host: "", port: "", path: rest, query: query, fragment: fragment }
+    if rest.len >= 2 && rest[0] == '/' && rest[1] == '/' {
+        let slash = index_byte(rest, '/', 2)
+        let end = rest.len
+        if slash >= 0 { end = slash }
+        u.authority = rest[2..end]
+        parse_authority(u, rest_start + 2)?
+        u.path = rest[end..]
+    }
+    ret u
+}
+
+fun hex_digit(v: i64): u8 {
+    let digits = "0123456789ABCDEF"
+    ret digits[v]
+}
+
+fun append_pct(out: list[u8], b: u8): void {
+    let v = i64(b)
+    push(out, '%')
+    push(out, hex_digit(v >> 4))
+    push(out, hex_digit(v & 15))
+}
+
+fun is_path_segment_byte(b: u8): bool {
+    ret is_unreserved(b) || b == ':' || b == '@' || b == '$' || b == '&' || b == '+' || b == '='
+}
+
+fun escape_path(s: str, full: bool): str {
+    let out: list[u8] = []
+    let i = 0
+    for i < s.len {
+        let b = s[i]
+        if is_path_segment_byte(b) || (full && (b == '/' || b == ';' || b == ',')) {
+            push(out, b)
+        } else {
+            append_pct(out, b)
+        }
+        i += 1
+    }
+    ret str(view(out))
+}
+
+# Match the familiar Go PathEscape contract: escape one segment, including /.
+pub fun path_escape(s: str): str {
+    ret escape_path(s, false)
+}
+
+# Escape a whole path while preserving /, ; and , separators.
+pub fun path_escape_full(s: str): str {
+    ret escape_path(s, true)
+}
+
+# Form-style escaping for one query component: space becomes '+', all other
+# non-unreserved bytes become %XX with uppercase hex.
+pub fun query_escape(s: str): str {
+    let out: list[u8] = []
+    let i = 0
+    for i < s.len {
+        let b = s[i]
+        if b == ' ' {
+            push(out, '+')
+        } else if is_unreserved(b) {
+            push(out, b)
+        } else {
+            append_pct(out, b)
+        }
+        i += 1
+    }
+    ret str(view(out))
+}
+
+fun unescape(s: str, plus_is_space: bool): !str {
+    let out: list[u8] = []
+    let i = 0
+    for i < s.len {
+        let b = s[i]
+        if b == '%' {
+            if i + 2 >= s.len || !is_hex(s[i + 1]) || !is_hex(s[i + 2]) {
+                err Error.InvalidEscape { offset: i }
+            }
+            let hi = hex_value(s[i + 1])
+            let lo = hex_value(s[i + 2])
+            push(out, u8((hi << 4) | lo))
+            i += 3
+            continue
+        }
+        if b == '+' && plus_is_space {
+            push(out, ' ')
+        } else {
+            push(out, b)
+        }
+        i += 1
+    }
+    ret str(view(out))
+}
+
+# Decodes %XX escapes; '+' stays a literal plus. Raw bytes are returned as a
+# str without UTF-8 validation.
+pub fun path_unescape(s: str): !str {
+    ret unescape(s, false)
+}
+
+# Decodes %XX escapes and treats '+' as a space. Raw bytes are returned as a
+# str without UTF-8 validation.
+pub fun query_unescape(s: str): !str {
+    ret unescape(s, true)
+}

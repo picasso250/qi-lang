@@ -1,6 +1,10 @@
 """Public API end-to-end tests in an isolated temporary working directory."""
 from pathlib import Path
+import math
+import random
+import struct
 import subprocess
+import urllib.parse
 import sys
 import tempfile
 
@@ -8,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[2]
 QI = ROOT / "build" / ("qi.exe" if sys.platform == "win32" else "qi")
 with tempfile.TemporaryDirectory(prefix="qi-stdlib-extra-") as tmp:
     work = Path(tmp)
-    for name, count in [("fs", 5), ("hex", 2)]:
+    for name, count in [("fs", 5), ("hex", 2), ("math", 3), ("url", 2)]:
         src = Path(__file__).with_name(name + "_test.qi")
         p = subprocess.run([str(QI), "test", str(src)], cwd=work, capture_output=True, text=True, encoding="utf8", timeout=60)
         assert p.returncode == 0 and f"{count} passed, 0 failed" in p.stdout, (p.stdout, p.stderr)
@@ -16,4 +20,38 @@ with tempfile.TemporaryDirectory(prefix="qi-stdlib-extra-") as tmp:
         for target in ("windows", "linux"):
             p = subprocess.run([str(QI), "test", "--target", target, "--emit-only", "-o", str(work / ("test-" + target)), str(src)], cwd=work, capture_output=True, text=True, encoding="utf8", timeout=60)
             assert p.returncode == 0, (p.stdout, p.stderr)
-    print("PASS std/fs and std/encoding/hex public APIs, both target builds")
+    rng = random.Random(20261209)
+    # Positive finite binary64 bit patterns, including exponent boundaries.
+    values = [0, 1, 2, (1 << 52) - 1, 1 << 52, 0x7fefffffffffffff, 13510798882111487]
+    for exponent in range(1, 2047):
+        values.append((exponent << 52) | rng.getrandbits(52))
+    values.extend(rng.randrange(0x7ff0000000000000) for _ in range(2048))
+    def as_float(bits):
+        return struct.unpack(">d", struct.pack(">Q", bits))[0]
+    def bits(value):
+        return struct.unpack(">Q", struct.pack(">d", value))[0]
+    reference = [bits(math.sqrt(as_float(v))) for v in values]
+    raw = bytes(range(256))
+    path_ref = urllib.parse.quote_from_bytes(raw, safe="$&+:=@")
+    query_ref = urllib.parse.quote_from_bytes(raw, safe="").replace("%20", "+")
+    (work / "oracle.bin").write_bytes(b"".join(struct.pack("<QQ", v, r) for v, r in zip(values, reference)))
+    probe = work / "oracle.qi"
+    probe.write_text(
+        'import "std/math"' + chr(10) + 'import "std/net/url"' + chr(10) + 'import "std/encoding/binary"' + chr(10)
+        + 'fun main() {' + chr(10)
+        + 'let data = view(embed("oracle.bin"))' + chr(10)
+        + 'for i in 0..(data.len / 16) {' + chr(10)
+        + 'let v = binary.read_i64_le(data, i * 16) ?? panic("vector")' + chr(10)
+        + 'let expected = binary.read_i64_le(data, i * 16 + 8) ?? panic("reference")' + chr(10)
+        + 'assert(f64_bits(math.sqrt(f64_from_bits(v))) == expected)' + chr(10)
+        + '}' + chr(10)
+        + 'let raw: list[u8] = []' + chr(10)
+        + 'for i in 0..256 { push(raw, u8(i)) }' + chr(10)
+        + 'assert(url.path_escape(str(view(raw))) == "' + path_ref + '")' + chr(10)
+        + 'assert(url.query_escape(str(view(raw))) == "' + query_ref + '")' + chr(10)
+        + 'println("oracle OK")' + chr(10) + '}' + chr(10),
+        encoding="utf8")
+    result = subprocess.run([str(QI), "run", str(probe)], cwd=work, capture_output=True, text=True, encoding="utf8", timeout=60)
+    assert result.returncode == 0 and result.stdout.strip() == "oracle OK", (result.stdout, result.stderr)
+    print(f"PASS {len(values)} binary64 sqrt oracle vectors and all 256 URL escape bytes")
+    print("PASS public APIs, both target builds")

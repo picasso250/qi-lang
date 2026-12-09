@@ -1,0 +1,128 @@
+# Binary64 mathematical helpers; SSE2 square root on both x86-64 targets.
+# min/max ignore a single NaN; select negative/positive zero respectively
+# when zero signs differ. abs clears the sign bit, including for NaNs.
+# Rounding helpers preserve NaN, infinities and signed zero.
+# sqrt uses the native IEEE-754 operation with Qi's default rounding mode.
+
+# Nearest f64 to pi and Euler's number. These are single float literals:
+# package constants do not allow float arithmetic.
+pub let pi = 3.141592653589793
+pub let e = 2.718281828459045
+
+# IEEE-754 exponent and mantissa masks for binary64.
+let exp_mask = 0x7FF
+let frac_mask = 0xFFFFFFFFFFFFF
+let sign_mask = -9223372036854775808
+
+# Returns the raw binary64 bit pattern of x as a signed i64.
+fun raw(x: f64): i64 {
+    ret f64_bits(x)
+}
+
+# Returns the biased exponent (0..2047) of a raw binary64 pattern.
+fun raw_exp(bits: i64): i64 {
+    ret (bits >> 52) & exp_mask
+}
+
+# True when x is NaN (any exponent-all-ones value with a nonzero mantissa).
+pub fun is_nan(x: f64): bool {
+    let b = raw(x)
+    ret raw_exp(b) == exp_mask && (b & frac_mask) != 0
+}
+
+# True when x is positive or negative infinity.
+pub fun is_inf(x: f64): bool {
+    let b = raw(x)
+    ret raw_exp(b) == exp_mask && (b & frac_mask) == 0
+}
+
+# Absolute value by clearing only the sign bit: payloads and zeros survive.
+pub fun abs(x: f64): f64 {
+    ret f64_from_bits(raw(x) & ~sign_mask)
+}
+
+# IEEE-style minimum: NaN is ignored when the other operand is a number.
+pub fun min(a: f64, b: f64): f64 {
+    if is_nan(a) {
+        ret b
+    }
+    if is_nan(b) {
+        ret a
+    }
+    if a < b {
+        ret a
+    }
+    if b < a {
+        ret b
+    }
+    # Equal values have identical bits except for the two zeros; OR selects
+    # -0.0 when exactly one operand is negative zero.
+    ret f64_from_bits(raw(a) | raw(b))
+}
+
+# IEEE-style maximum: NaN is ignored when the other operand is a number.
+pub fun max(a: f64, b: f64): f64 {
+    if is_nan(a) {
+        ret b
+    }
+    if is_nan(b) {
+        ret a
+    }
+    if a < b {
+        ret b
+    }
+    if b < a {
+        ret a
+    }
+    # Equal values have identical bits except for the two zeros; AND selects
+    # +0.0 when exactly one operand is negative zero.
+    ret f64_from_bits(raw(a) & raw(b))
+}
+
+# Round toward zero. Clearing the low fraction bits never overflows, so this
+# also covers the largest finite f64 values without integer conversion.
+pub fun trunc(x: f64): f64 {
+    let b = raw(x)
+    let biased = raw_exp(b)
+    if biased == exp_mask {
+        ret x
+    }
+    let drop = 1075 - biased
+    if drop <= 0 {
+        ret x
+    }
+    if drop >= 53 {
+        # |x| < 1: signed zero, keeping the sign of x.
+        ret f64_from_bits((b >> 63) << 63)
+    }
+    ret f64_from_bits(b & ~((1 << drop) - 1))
+}
+
+# Round toward negative infinity. One downward step after trunc handles every
+# negative non-integral value; NaN comparisons are always false, so NaN is
+# returned unchanged.
+pub fun floor(x: f64): f64 {
+    let t = trunc(x)
+    if t > x {
+        ret t - 1.0
+    }
+    ret t
+}
+
+# Round toward positive infinity. One upward step after trunc handles every
+# positive non-integral value; NaN is returned unchanged.
+pub fun ceil(x: f64): f64 {
+    let t = trunc(x)
+    if t < x {
+        ret t + 1.0
+    }
+    ret t
+}
+
+# SSE2 is baseline on both supported x86-64 targets. The native ABI uses
+# integer registers; pass and return the unchanged binary64 representation.
+asm "./sqrt.asm" fun sqrt_bits(bits: i64): i64
+
+pub fun sqrt(x: f64): f64 {
+    ret f64_from_bits(sqrt_bits(f64_bits(x)))
+}

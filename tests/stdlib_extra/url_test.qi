@@ -1,0 +1,24 @@
+import "std/net/url"
+
+test "public URL fields and raw bytes" {
+    let u = url.parse("https://name:pass@[::ffff:192.0.2.1]:443/a%2Fb?q=a+b#f") ?? panic("parse")
+    assert(u.authority == "name:pass@[::ffff:192.0.2.1]:443")
+    assert(u.host == "::ffff:192.0.2.1" && u.port == "443" && u.userinfo == "name:pass")
+    assert(u.scheme == "https" && u.path == "/a%2Fb" && u.query == "q=a+b" && u.fragment == "f")
+    assert(url.path_escape("a/b") == "a%2Fb")
+    assert(url.path_escape_full("a/b") == "a/b")
+    assert(url.query_escape("+ /") == "%2B+%2F")
+}
+
+test "public URL rejects malformed IPv6 and invalid escapes" {
+    match url.parse("http://[::::]/") {
+        ok(_) => panic("invalid IPv6")
+        err(e: url.Error) => assert(e.offset() == 8)
+        err(e) => panic(str(e))
+    }
+    match url.query_unescape("%GG") {
+        ok(_) => panic("invalid escape")
+        err(e: url.Error) => assert(e.offset() == 0)
+        err(e) => panic(str(e))
+    }
+}
