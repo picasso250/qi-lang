@@ -775,6 +775,7 @@ fun sema_check_match(ctx: SemaCtx, expr: AstExpr, expected: str, discard: i64): 
         ret "<error>"
     }
     let covered = list_fill(total_cases, 0)
+    let typed_errors: map[str, bool] = {}
     let has_wild = 0
     let result_t = ""
     let arms_all_return = 1
@@ -835,7 +836,37 @@ fun sema_check_match(ctx: SemaCtx, expr: AstExpr, expected: str, discard: i64): 
         } else if kind == "result" {
             let ok_t = sema_result_ok(scrut_t)
             let err_t = sema_result_err(scrut_t)
-            if arm.pat_kind != "Builtin" || (arm.variant_name != "ok" && arm.variant_name != "err") {
+            if arm.pat_kind == "TypedErr" {
+                let typ = sema_resolve_type(ctx.program, ctx.current_file, arm.enum_name)
+                if err_t != "error" {
+                    let d = diag_new("E0401", arm.file, arm.line, arm.col)
+                    diag_msg(d, arm.end_col, "typed error patterns require open !T")
+                    diag_push(ctx.bag, d)
+                } else if typ == "error" || sema_type_exists(ctx.program, typ, 0) == 0 {
+                    let d = diag_new("E0401", arm.file, arm.line, arm.col)
+                    diag_msg(d, arm.end_col, "typed error pattern requires a concrete non-void error type")
+                    diag_push(ctx.bag, d)
+                } else {
+                    let hidden = sema_first_private_type(ctx.program, ctx.current_pkg, typ)
+                    if hidden.len > 0 {
+                        let d = diag_new("E0504", arm.file, arm.line, arm.col)
+                        diag_msg(d, arm.end_col, "error type '" + sema_display_name(hidden) + "' is private")
+                        diag_push(ctx.bag, d)
+                    }
+                    if covered.data[1] == 1 || (typed_errors[typ] ?? false) {
+                        let d = diag_new("E0402", arm.file, arm.line, arm.col)
+                        diag_msg(d, arm.end_col, "duplicate or unreachable typed error pattern for '" + sema_fmt_type(typ) + "'")
+                        diag_push(ctx.bag, d)
+                    }
+                    typed_errors[typ] = true
+                    arm.enum_name = typ
+                    let b = arm.bindings.data[0]
+                    b.resolved_type = typ
+                    if b.name != "_" {
+                        b.binding_id = sema_add_local(ctx, b.name, typ)
+                    }
+                }
+            } else if arm.pat_kind != "Builtin" || (arm.variant_name != "ok" && arm.variant_name != "err") {
                 let d = diag_new("E0401", arm.file, arm.line, arm.col)
                 diag_msg(d, arm.end_col, "expected 'ok(v)' or 'err(e)' pattern for " + sema_fmt_type(scrut_t))
                 diag_push(ctx.bag, d)

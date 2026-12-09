@@ -1,0 +1,84 @@
+import "lib"
+
+type LocalError {
+    code: i64
+}
+enum Marker {
+    Bad
+    Worse
+}
+fun fail_with(mode: i64): !i64 {
+    if mode == 1 { err LocalError { code: 42 } }
+    if mode == 2 { err Marker.Bad }
+    if mode == 3 { err "text" }
+    if mode == 4 { err 7 }
+    if mode == 5 { err lib.FetchError.Missing("path") }
+    if mode == 6 { err u8(255) }
+    ret 99
+}
+fun forward(mode: i64): !i64 { ret fail_with(mode)? }
+fun choose(mode: i64): str {
+    ret match forward(mode) {
+        err(e: LocalError) => itoa(e.code)
+        ok(v) => itoa(v)
+        err(e: Marker) => match e {
+            Marker.Bad => "bad"
+            Marker.Worse => "worse"
+        }
+        err(e: str) => e
+        err(_: i64) => "integer"
+        err(e: lib.FetchError) => match e {
+            lib.FetchError.Missing(path) => path
+            lib.FetchError.Forbidden => "forbidden"
+        }
+        err(e: u8) => itoa(i64(e))
+        err(e) => e.message()
+    }
+}
+fun unknown(): !i64 { err true }
+fun fallback(): str {
+    ret match unknown() {
+        ok(_) => "unexpected"
+        err(_: LocalError) => "wrong"
+        err(e) => {
+            assert(e.is(bool))
+            ret "fallback"
+        }
+    }
+}
+type Box[T] {
+    value: T
+}
+fun fail_box[T](x: T): !i64 { err Box[T] { value: x } }
+fun recover[T](x: T): T {
+    ret match fail_box[T](x) {
+        ok(_) => panic("unexpected success")
+        err(e: Box[T]) => e.value
+        err(_) => panic("wrong error")
+    }
+}
+fun main() {
+    assert(choose(0) == "99")
+    assert(choose(1) == "42")
+    assert(choose(2) == "bad")
+    assert(choose(3) == "text")
+    assert(choose(4) == "integer")
+    assert(choose(5) == "path")
+    assert(choose(6) == "255")
+    assert(fallback() == "fallback")
+    assert(recover[i64](42) == 42)
+    assert(recover[str]("hi") == "hi")
+    let calls = [0]
+    let once = fun(): !i64 {
+        calls[0] += 1
+        err LocalError { code: 9 }
+    }
+    match once() {
+        ok(_) => panic("unexpected")
+        err(_: str) => panic("wrong type")
+        err(e: LocalError) => assert(e.code == 9)
+        err(_) => panic("unexpected fallback")
+    }
+    assert(calls[0] == 1)
+    println("QI_TYPED_MATCH_OK")
+}

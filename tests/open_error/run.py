@@ -28,7 +28,8 @@ def main() -> None:
                                  (HERE / 'first_class.qi', 'QI_FIRST_CLASS_OK'),
                                  (HERE / 'error_stmt.qi', 'QI_ERR_STATEMENT_OK'),
                                  (HERE / 'selective.qi', 'QI_SELECTIVE_TRY_OK'),
-                                 (HERE / 'selective_pkg.qi', 'QI_SELECTIVE_PKG_OK')):
+                                 (HERE / 'selective_pkg.qi', 'QI_SELECTIVE_PKG_OK'),
+                                 (HERE / 'typed_match.qi', 'QI_TYPED_MATCH_OK')):
             for target in ('windows', 'linux'):
                 qi('check', '--target', target, source)
                 binary = d / (source.stem + '-' + target + ('.exe' if target == 'windows' else ''))
@@ -38,7 +39,7 @@ def main() -> None:
                     out = subprocess.run([str(binary)], cwd=ROOT, capture_output=True,
                                          text=True, timeout=15)
                     assert out.returncode == 0 and out.stdout.strip() == expected, (source, out.stdout, out.stderr)
-        print('PASS open !T: five host programs, err statement, recoverable payload, PE & ELF')
+        print('PASS open !T: six host programs, err statement, recoverable payload, PE & ELF')
 
         # A separately-named source simulates a legacy nominal result moving
         # through a modern open !T function without losing its original value.
@@ -153,6 +154,34 @@ fun main(): void {
                 errors = json.loads(qi('check', '--target', target, '--error-format=json', bad, success=False))
                 assert any(e['code'] == 'E0101' for e in errors), (source, target, errors)
         print('PASS reserved err: local, function, parameter, field, enum variant and bare expression rejected')
+
+        typed_header = 'type LocalError { code: i64 }' + chr(10) + 'fun work(): !i64 { err LocalError { code: 42 } }' + chr(10)
+        typed_negative = [
+            ('ok(_) => 0 err(e: LocalError) => e.code', 'E0401'),
+            ('ok(_) => 0 err(_: LocalError) => 1 err(_: LocalError) => 2 err(_) => 3', 'E0402'),
+            ('ok(_) => 0 err(_) => 1 err(_: LocalError) => 2', 'E0402'),
+            ('ok(_) => 0 err(_: Missing) => 1 err(_) => 2', 'E0401'),
+            ('ok(_) => 0 err(_: void) => 1 err(_) => 2', 'E0401'),
+            ('ok(_) => 0 err(_: error) => 1 err(_) => 2', 'E0401'),
+            ('ok(_) => 0 err(e: LocalError) => e.missing err(_) => 2', 'E0309'),
+        ]
+        for arms, code in typed_negative:
+            arms = arms.replace(' err(', chr(10) + ' err(')
+            bad.write_text(typed_header + 'fun main() { let n = match work() { ' + arms + ' } }', encoding='utf8')
+            errors = json.loads(qi('check', '--error-format=json', bad, success=False))
+            assert code in [x['code'] for x in errors], (arms, errors)
+        bad.write_text('fun old(): result[i64,str] { ret err("bad") }' + chr(10) + 'fun main() { match old() { ok(_) => {} err(_: str) => {} err(_) => {} } }', encoding='utf8')
+        errors = json.loads(qi('check', '--error-format=json', bad, success=False))
+        assert any(x['code'] == 'E0401' for x in errors), errors
+        private_pkg = d / 'private_error'
+        private_pkg.mkdir()
+        (private_pkg / 'private_error.qi').write_text('type Hidden { code: i64 }' + chr(10) + 'pub fun fail(): !i64 { err Hidden { code: 42 } }', encoding='utf8')
+        bad.write_text('import "private_error"' + chr(10) + 'fun main() { match private_error.fail() { ok(_) => {} err(e: private_error.Hidden) => println(itoa(e.code)) err(_) => {} } }', encoding='utf8')
+        errors = json.loads(qi('check', '--error-format=json', bad, success=False))
+        assert any(x['code'] == 'E0504' for x in errors), errors
+        formatted_typed = qi('fmt', '--stdout', HERE / 'typed_match.qi')
+        assert formatted_typed == (HERE / 'typed_match.qi').read_text(encoding='utf8')
+        print('PASS typed error arms: open exhaustiveness, duplicates, ordering, invalid types, field checking and legacy result rejection')
 
         selective_negative = [
             ('let n = read()? { _ => 0 }', '!i64', 'E0401'),

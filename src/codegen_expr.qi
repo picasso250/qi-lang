@@ -1717,16 +1717,17 @@ fun emit_match(e: EmitterState, expr: AstExpr): i64 {
             emit_inst(e, "cmp qword [rax], 1")
             emit_jmp_id(e, "jne", "L", next_id)
             emit_mov(e, "rax", "[rax+8]")
-            out_s(e, "    cmp qword [rax], ")
-            out_i(e, arm.bool_val)
-            out_nl(e)
-            emit_jmp_id(e, "jne", "L", next_id)
-            if arm.bindings.len == 1 {
-                let b = arm.bindings.data[0]
-                if b.binding_id > 0 {
-                    emit_mov(e, "rdx", "[rax+8]")
-                    emit_stack_store(e, find_local_slot_bound(e, b.name, b.binding_id), "rdx")
-                }
+            emit_mov(e, "rcx", "[rax]")
+            emit_lea_ref_id(e, "rdx", "_str_obj_", get_string_id(e, arm.enum_name))
+            emit_call_inst(e, "_str_equal")
+            emit_inst(e, "test rax, rax")
+            emit_jmp_id(e, "jz", "L", next_id)
+            let b = arm.bindings.data[0]
+            if b.binding_id > 0 {
+                emit_stack_load(e, "rax", scrut_slot)
+                emit_mov(e, "rax", "[rax+8]")
+                emit_mov(e, "rdx", "[rax+8]")
+                emit_stack_store(e, find_local_slot_bound(e, b.name, b.binding_id), "rdx")
             }
         } else if arm.pat_kind == "Enum" && eidx >= 0 {
             let en = e.enums.data[eidx]

@@ -47,7 +47,7 @@ fun walk_arm(w: AstWalk, expr: AstExpr, arm: AstMatchArm): i64 {
     match w.mode {
         AstWalkMode.RemapClosures => {}
         AstWalkMode.CollectStrings => {
-            if expr.kind == ExprKind.Try && expr.op == "selective" {
+            if arm.pat_kind == "TypedErr" || (expr.kind == ExprKind.Try && expr.op == "selective") {
                 match w.emitter {
                     some(e) => { get_string_id(e, arm.enum_name) }
                     none => { panic("missing string collector") }
