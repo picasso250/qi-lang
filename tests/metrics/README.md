@@ -18,7 +18,8 @@ python verify.py                     # native warm build + byte-identical fixed-
 python test.py                       # default Qi language regressions; no metric suite
 python test.py --stress              # full seeded Base64/JSON stress cases
 python test.py --linux-vm            # language regressions plus actual Linux QEMU
-python tests/metrics/run.py          # optional Qi metrics + backend-parity checks
+python tests/metrics/run.py          # all deterministic compiler checks
+python tests/metrics/run.py --ci     # same checks, excluding separate bootstrap steps
 python tests/metrics/measure.py      # optionally compare Go/Rust/Qi source tokens
 python tests/metrics/measure.py --max-qi-growth 0.15  # optional token growth gate
 python tests/metrics/measure.py --write-baseline       # deliberately reset baseline
@@ -31,13 +32,15 @@ name, tokenizer version, per-case source hashes, nonblank LOC, exact token
 counts, and measured ratios are written to `build/metrics/latest.json`.
 The baseline is `tests/metrics/baseline.json`, and is not changed except by an
 explicit `--write-baseline` run that successfully verifies all 45 executions.
-The optional Qi metrics runner requires only the stdlib and the built Qi executable,
-and should normally follow `python verify.py` because it checks the bootstrap
-report. It includes backend byte-parity tests, but is not a default CI gate.
-Windows and Linux GitHub Actions both run `python verify.py --cold` and
-`python test.py` as separate steps on pushes and pull requests, without
-requiring Go/Rust/QEMU or a tokenization dependency. Run `python tests/metrics/measure.py` separately for
-cross-language comparisons.
+The deterministic Qi runner requires only Python's stdlib and the built Qi
+executable. Run it after verification. Windows and Linux GitHub Actions
+run cold verification, formatting, bootstrap checks, language regressions,
+and the remaining deterministic checks via the shared runner's --ci mode.
+The exact-clone lint report must be empty for compiler sources; ordinary
+user lint and near-clone findings remain advisory. The judge self-test runs
+only checked-in reference programs, not live agents.
+No Go/Rust/QEMU or tokenizer dependency is required by this CI gate.
+Run the cross-language measurement separately.
 
 **What these numbers mean:**
 
@@ -53,7 +56,7 @@ cross-language comparisons.
   For real 10× claims, later record per-task tool calls, total input/output
   tokens, elapsed time and successful iterations in a controlled AI study.
 
-The fast Qi-only gate also includes a separate interpolation test (both PE and
+The deterministic CI gate also includes a separate interpolation test (both PE and
 ELF binaries, one-call evaluation, float formatting, invalid-input diagnostics,
 formatter roundtrip). The Linux VM integration boots the same program. These
 feature tests are **not** added to the five-task cross-language token totals.
@@ -102,11 +105,11 @@ binary, and records sizes/hashes in `build/metrics/compile-perf.json`. This
 as `qi-real-compiler-perf` for each pushed commit. Machine/OS load makes
 wall time noisier than LOC, tokens or binary size.
 
-`python build.py` reuses the verified frozen compiler chain by default, and
+`python build.py` reuses the hash-checked native compiler when available, and
 compiles Stage 2 twice, publishing Gen 2. The extra Gen 3 compilation and
 Gen 2 == Gen 3 fixed-point check are reserved for `verify.py`. `test.py` only tests the currently built
 compiler. Cached timing is recorded separately from a genuine
-cold compile (`mode: reused_frozen_bridge` versus `mode: cold`). See
+cold compile (`mode: native` versus `mode: cold`). See
 [`docs/STAGE2.md`](../../docs/STAGE2.md) for the integrity contract.
 
 ## Qi vs GCC, Go and Rust: controlled compiler throughput

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Qi token-density verifier: validate equivalent behavior BEFORE counting tokens.
 
-The core Qi-only path uses Python's stdlib and is part of test.py.
+The core Qi-only path uses Python's stdlib and runs in deterministic CI checks.
 The three-language report additionally requires installed go, rustc, and
 `tiktoken` (pinned encoding cl100k_base). No remote calls or API keys.
 """
@@ -189,7 +189,7 @@ def compare_baseline(report: dict, *, max_growth: float | None) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--qi-only', action='store_true', help='Verify Qi cases without Rust/Go/tokenizer (part of test.py)')
+    parser.add_argument('--qi-only', action='store_true', help='Verify Qi cases without Rust/Go/tokenizer')
     parser.add_argument('--write-baseline', action='store_true', help='Explicitly replace checked-in token baseline after all 3 languages pass')
     parser.add_argument('--max-qi-growth', type=float, default=None,
                         help='Optional per-task token growth gate, as fraction, e.g. 0.15')

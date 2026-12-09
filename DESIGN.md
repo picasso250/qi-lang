@@ -264,15 +264,17 @@ error[E0204] broken.qi:13:13: missing field 'label' in 'Item' literal
 
 ## 5. 编译器管线与双端 GC 运行时
 
-### 5.1 编译器管线
+### 5.1 编译器管线（2026-12-09）
 
-```text
-.qi source ─▶ lexer ─▶ parser ─▶ sema (types / exhaustiveness / non-null / pkg)
-                                  │
-                                  ├── qi check ─▶ text/json diagnostics (ms)
-                                  └── codegen ─▶ asm ─┬─▶ pe  ─▶ Windows PE32+
-                                                      └─▶ elf ─▶ Linux ELF64 (static, zero libc)
-```
+`source → lexer → parser → AST → Mono → Sema → Typed IR → Codegen → asm → PE / ELF`
+
+- Parser、Mono、Sema 使用可变 AST。类型检查可以写回类型、绑定及降低后的操作；不以 AST 不可变为目标。
+- 编译模式下，Sema 每检查完一个函数，就将其函数体和契约降低为独立的 `IrFunction`，并解除 AST 对已消费函数体的引用；闭包按原有顺序在语义分析结束时转换。测试体按筛选条件生成 IR，测试运行器直接构造 IR。`qi check` 和 `qi lint` 不生成可执行 IR。
+- `compile_ir_to_exe`、代码生成、后端遍历及 DCE 只接收独立的 IR 可执行节点。已解析声明元数据仍然共享。降低阶段穷尽处理节点类别，拒绝未解析类型、缺失必要操作数和未降低的布局查询；后端不再猜测表达式类型。
+- IR 是类型化树形表示，不是 SSA；AST 和 IR 内部仍有扁平标签及可变字段，并非所有非法状态都不可表达。
+- 选择逐函数转换而非逐节点附加 IR：共同输入的 PE/ELF 输出逐字节一致；Windows 六轮对照实验峰值工作集由 187.31 MiB 降至 167.72 MiB，Build 中位数由 844 ms 升至 894 ms。逐节点方案性能更差，未合入。详见 [实验记录](experiments/typed-ir.md)。
+
+原则：允许可变性，约束非法状态，隔离阶段职责。依据实际验证和成本选择表示形式，而非追求阶段纯洁性。
 
 ### 5.2 双端可移植自动 GC（吸收 `epic-v4` 实战设计）
 

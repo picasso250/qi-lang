@@ -23,6 +23,8 @@ jobs:
         run: python tests/metrics/test_source_bootstrap.py
       - name: Run language regression tests
         run: python test.py
+      - name: Run deterministic compiler and judge checks
+        run: python tests/metrics/run.py --ci
       - name: Publish measured bootstrap durations and executable sizes
         uses: actions/upload-artifact@v4
         with:
@@ -54,6 +56,8 @@ jobs:
         run: python tests/metrics/test_source_bootstrap.py
       - name: Run native Linux language regression tests
         run: python test.py
+      - name: Run deterministic compiler and judge checks
+        run: python tests/metrics/run.py --ci
       - name: Publish Linux bootstrap timing and ELF sizes
         uses: actions/upload-artifact@v4
         with:
