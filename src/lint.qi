@@ -17,14 +17,14 @@ fun lint_number(k: LintKey, n: i64): void {
 }
 fun lint_expr(k: LintKey, e: AstExpr): void {
     if k.valid == 0 { ret }
-    lint_part(k, e.kind)
-    if e.kind == "" { ret }
-    if e.kind == "Closure" || e.kind == "Embed" || e.arms.len > 0 {
+    lint_part(k, expr_kind_name(e.kind))
+    if e.kind == ExprKind.Empty { ret }
+    if e.kind == ExprKind.Closure || e.kind == ExprKind.Embed || e.arms.len > 0 {
         k.valid = 0
         ret
     }
     k.nodes = k.nodes + 1
-    if e.kind == "Var" && e.binding_id > 0 {
+    if e.kind == ExprKind.Var && e.binding_id > 0 {
         lint_part(k, "local")
         lint_number(k, e.binding_id)
     } else {
@@ -65,7 +65,7 @@ fun lint_block(k: LintKey, b: AstBlock): void {
     for i < b.stmts.len {
         let s = b.stmts.data[i]
         k.nodes = k.nodes + 1
-        lint_part(k, s.kind)
+        lint_part(k, stmt_kind_name(s.kind))
         lint_part(k, s.op)
         lint_part(k, s.type_name)
         lint_part(k, s.type_name2)

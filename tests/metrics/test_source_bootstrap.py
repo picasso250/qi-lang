@@ -49,6 +49,31 @@ def main():
             assert diagnostics and all(d["severity"] == severity for d in diagnostics), diagnostics
             assert diagnostics == json.loads(payload), (native.stdout, seed.stdout)
         print("PASS native and seed diagnostic parity: errors and advisory warnings")
+        # A new node kind must require an explicit decision in every total pass.
+        # Mutate only the isolated checkout, and restore the sources afterwards.
+        guardrails = (
+            ("lexer.qi", "TokenKind", {"lexer.qi"}),
+            ("codegen_core.qi", "TypeKind", {"codegen_core.qi"}),
+            ("parser.qi", "StmtKind", {"parser.qi", "sema.qi", "codegen.qi", "codegen_core.qi", "qi.qi"}),
+            ("parser.qi", "ExprKind", {"parser.qi", "sema_expr.qi", "codegen_expr.qi", "codegen_core.qi", "qi.qi"}),
+        )
+        for filename, enum, expected_files in guardrails:
+            source = dest / "src" / filename
+            original_source = source.read_bytes()
+            marker = ("enum " + enum + " {" + chr(10)).encode()
+            assert original_source.count(marker) == 1
+            source.write_bytes(original_source.replace(marker, marker + ("    FutureVariant" + chr(10)).encode(), 1))
+            try:
+                result = subprocess.run([str(compiler), "check", "--error-format=json", str(dest / "src")],
+                                        cwd=dest, env=env, capture_output=True, timeout=60)
+                assert result.returncode != 0, result
+                diagnostics = json.loads(result.stdout)
+                rejected = {Path(d["file"]).name for d in diagnostics
+                            if d["code"] == "E0401" and enum + ".FutureVariant" in d["message"]}
+                assert expected_files <= rejected, (enum, rejected, diagnostics)
+            finally:
+                source.write_bytes(original_source)
+        print("PASS all four kind enums require exhaustive handling across compiler passes")
         original = report["stages"]["stage2_final"]["sha256"]
         # Edit a string that is embedded in the native executable.
         source = dest/"src/qi.qi"

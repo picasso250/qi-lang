@@ -43,7 +43,7 @@ fun sema_assign_rhs(ctx: SemaCtx, stmt: AstStmt, typ: str): str {
     ret sema_check_expr_expect(ctx, stmt.value_expr, typ)
 }
 fun expr_has_break(expr: AstExpr): i64 {
-    if expr.kind == "" || expr.kind == "Closure" {
+    if expr.kind == ExprKind.Empty || expr.kind == ExprKind.Closure {
         ret 0
     }
     if expr_has_break(expr_left(expr)) == 1 || expr_has_break(expr_right(expr)) == 1 {
@@ -81,19 +81,19 @@ fun expr_has_break(expr: AstExpr): i64 {
     ret 0
 }
 fun stmt_has_break(stmt: AstStmt): i64 {
-    if stmt.kind == "Break" {
+    if stmt.kind == StmtKind.Break {
         ret 1
     }
-    if stmt.kind == "While" || stmt.kind == "ForRange" || stmt.kind == "ForIn" || stmt.kind == "ForMap" {
+    if stmt.kind == StmtKind.While || stmt.kind == StmtKind.ForRange || stmt.kind == StmtKind.ForIn || stmt.kind == StmtKind.ForMap {
         if expr_has_break(stmt.expr) == 1 {
             ret 1
         }
-        if stmt.kind == "ForRange" && expr_has_break(stmt.value_expr) == 1 {
+        if stmt.kind == StmtKind.ForRange && expr_has_break(stmt.value_expr) == 1 {
             ret 1
         }
         ret 0
     }
-    if stmt.kind == "If" {
+    if stmt.kind == StmtKind.If {
         if expr_has_break(stmt.expr) == 1 || block_has_break(stmt.then_block) == 1 || block_has_break(stmt.else_block) == 1 {
             ret 1
         }
@@ -124,7 +124,7 @@ fun block_has_break(block: AstBlock): i64 {
 # they execute *inside* the function's return path. A future general unwind
 # stack may lift this restriction. Nested match arms could also return.
 fun defer_has_early_exit(expr: AstExpr): i64 {
-    if expr.kind == "Try" || expr.kind == "Match" { ret 1 }
+    if expr.kind == ExprKind.Try || expr.kind == ExprKind.Match { ret 1 }
     for child in expr.kids {
         if defer_has_early_exit(child) == 1 { ret 1 }
     }
@@ -137,378 +137,385 @@ fun defer_has_early_exit(expr: AstExpr): i64 {
     ret 0
 }
 fun sema_check_stmt(ctx: SemaCtx, stmt: AstStmt): i64 {
-    if stmt.kind == "Defer" {
-        if ctx.depth != 1 || ctx.loop_depth != 0 {
-            let d = sema_err_stmt(ctx, "E0418", stmt, "defer must be in the outer function/test body")
-            diag_detail(d, "top-level function statement", "nested scope", "move defer immediately after acquiring the resource")
-        }
-        if stmt.body.stmts.len != 1 || stmt.body.stmts.data[0].kind != "ExprStmt" {
-            let d = sema_err_stmt(ctx, "E0419", stmt, "defer block must contain exactly one expression statement")
-            diag_detail(d, "defer { cleanup() }", "multiple statements or control flow", "wrap multi-step cleanup in a helper function")
-            ret 0
-        }
-        let deferred = stmt.body.stmts.data[0].expr
-        if defer_has_early_exit(deferred) == 1 {
-            let d = sema_err_stmt(ctx, "E0420", stmt, "defer cleanup cannot contain ? or match")
-            diag_detail(d, "non-returning cleanup expression", "early return", "handle errors with ?? or a helper; cleanup cannot re-enter return")
-            ret 0
-        }
-        sema_check_discarded_expr(ctx, deferred, "")
-        ret 0
-    }
-    if stmt.kind == "Let" {
-        let ann_t = sema_resolve_type(ctx.program, ctx.current_file, stmt.type_name)
-        if ann_t.len > 0 && sema_type_exists(ctx.program, ann_t, 0) == 0 {
-            let d = sema_err_stmt(ctx, "E0203", stmt, "unknown type '" + stmt.type_name + "' in let declaration")
-            diag_detail(d, "known type", stmt.type_name, "")
-            ann_t = "<error>"
-        } else if ann_t.len > 0 {
-            let priv_t = sema_first_private_type(ctx.program, ctx.current_pkg, ann_t)
-            if priv_t.len > 0 {
-                let d = sema_err_stmt(ctx, "E0504", stmt, "type '" + sema_display_name(priv_t) + "' is private")
-                diag_detail(d, "pub type", sema_display_name(priv_t), "mark the type with 'pub' to export it")
-                ann_t = "<error>"
-            } else {
-                let bad_k = sema_first_bad_map_key(ctx.program, ann_t)
-                if bad_k.len > 0 {
-                    let d = sema_err_stmt(ctx, "E0316", stmt, "type '" + sema_fmt_type(bad_k) + "' cannot be used as map key")
-                    sema_report_bad_map_key(d, bad_k)
-                    ann_t = "<error>"
-                }
+    match stmt.kind {
+        StmtKind.Defer => {
+            if ctx.depth != 1 || ctx.loop_depth != 0 {
+                let d = sema_err_stmt(ctx, "E0418", stmt, "defer must be in the outer function/test body")
+                diag_detail(d, "top-level function statement", "nested scope", "move defer immediately after acquiring the resource")
             }
-        }
-        let init_t = "i64"
-        if ann_t.len > 0 {
-            init_t = ann_t
-        }
-        if stmt.has_init == 1 {
-            if stmt.value_expr.kind == "" {
-                init_t = "<error>"
-            } else {
-                let vt = sema_check_expr_expect(ctx, stmt.value_expr, ann_t)
-                if vt == "void" {
-                    let d = sema_err_stmt(ctx, "E0314", stmt, "cannot bind void expression to variable '" + stmt.name + "'")
-                    diag_detail(d, "non-void value", "void", "")
-                    init_t = "<error>"
-                } else if ann_t.len > 0 {
-                    if sema_types_compat(ann_t, vt) == 0 {
-                        let d = sema_err_stmt(ctx, "E0304", stmt, "type mismatch in let '" + stmt.name + "'")
-                        diag_detail(d, sema_fmt_type(ann_t), sema_fmt_type(vt), "")
-                    }
-                    init_t = ann_t
-                } else {
-                    init_t = vt
-                }
-            }
-        }
-        if sema_has_local_in_depth(ctx, stmt.name, ctx.depth) == 1 {
-            let d = sema_err_stmt(ctx, "E0307", stmt, "duplicate variable '" + stmt.name + "' in the same scope")
-            diag_detail(d, "unique variable name", stmt.name, "rename the variable or assign without 'let'")
-        } else {
-            stmt.binding_id = sema_add_local(ctx, stmt.name, init_t)
-        }
-        ret 0
-    }
-    if stmt.kind == "Break" || stmt.kind == "Continue" {
-        ret 1
-    }
-    if stmt.kind == "Assign" {
-        let lidx = sema_resolve_var(ctx, stmt.name)
-        if lidx < 0 {
-            sema_check_expr(ctx, stmt.value_expr)
-            if sema_find_global(ctx.program, sema_qualify_name(ctx.current_pkg, stmt.name)) >= 0 {
-                sema_err_stmt(ctx, "E0318", stmt, "cannot rebind global let '" + stmt.name + "'")
+            if stmt.body.stmts.len != 1 || stmt.body.stmts.data[0].kind != StmtKind.ExprStmt {
+                let d = sema_err_stmt(ctx, "E0419", stmt, "defer block must contain exactly one expression statement")
+                diag_detail(d, "defer { cleanup() }", "multiple statements or control flow", "wrap multi-step cleanup in a helper function")
                 ret 0
             }
-            let d = sema_err_stmt(ctx, "E0308", stmt, "assignment to undefined variable '" + stmt.name + "'")
-            diag_detail(d, "declared variable", stmt.name, "declare it first with 'let " + stmt.name + " = ...'")
-            ret 0
-        }
-        let loc = ctx.locals.data[lidx]
-        stmt.binding_id = loc.binding_id
-        if loc.is_capture == 1 {
-            let d = sema_err_stmt(ctx, "E0317", stmt, "cannot assign to captured variable '" + stmt.name + "'")
-            diag_detail(d, "read-only capture", "assignment", "capture is a snapshot; bind a new local with 'let'")
-            sema_check_expr(ctx, stmt.value_expr)
-            ret 0
-        }
-        let target_t = loc.typ
-        let vt = sema_assign_rhs(ctx, stmt, target_t)
-        if vt == "void" {
-            let d = sema_err_stmt(ctx, "E0314", stmt, "cannot assign void expression to '" + stmt.name + "'")
-            diag_detail(d, sema_fmt_type(target_t), "void", "")
-            ret 0
-        }
-        if sema_types_compat(target_t, vt) == 0 {
-            let d = sema_err_stmt(ctx, "E0304", stmt, "type mismatch in assignment to '" + stmt.name + "'")
-            diag_detail(d, sema_fmt_type(target_t), sema_fmt_type(vt), "")
-        }
-        ret 0
-    }
-    if stmt.kind == "FieldSet" {
-        let ot = sema_check_expr(ctx, stmt.object)
-        if sema_is_err(ot) == 0 && sema_is_map(ot) == 1 && stmt.name == "len" {
-            let d = sema_err_stmt(ctx, "E0317", stmt, "cannot assign to 'len' of " + sema_fmt_type(ot))
-            diag_detail(d, "read-only map length", "assignment", "map.len changes only through set and del")
-        }
-        if ot == "str" && (stmt.name == "len" || stmt.name == "data") {
-            let d = sema_err_stmt(ctx, "E0317", stmt, "cannot assign to '" + stmt.name + "' of str")
-            diag_detail(d, "read-only str field", "assignment", "strings are immutable; build a new string instead")
-            sema_check_expr(ctx, stmt.value_expr)
-            ret 0
-        }
-        if sema_is_slice(ot) == 1 {
-            let d = sema_err_stmt(ctx, "E0317", stmt, "cannot assign to '" + stmt.name + "' of view")
-            diag_detail(d, "read-only view", "assignment", "view[T] does not grant write access")
-            sema_check_expr(ctx, stmt.value_expr)
-            ret 0
-        }
-        let ft = sema_lookup_field(ctx, ot, stmt.name, stmt.object)
-        let vt = sema_assign_rhs(ctx, stmt, ft)
-        if sema_is_err(ft) == 0 && sema_is_err(vt) == 0 && sema_types_compat(ft, vt) == 0 {
-            let d = sema_err_stmt(ctx, "E0304", stmt, "type mismatch assigning field '" + stmt.name + "'")
-            diag_detail(d, sema_fmt_type(ft), sema_fmt_type(vt), "")
-        }
-        ret 0
-    }
-    if stmt.kind == "SubscriptAssign" {
-        let bt = sema_check_expr(ctx, stmt.base)
-        if sema_is_map(bt) == 1 {
-            let kt = sema_map_key(bt)
-            let vt = sema_map_val(bt)
-            let it = sema_check_expr_expect(ctx, stmt.index, kt)
-            if sema_is_err(it) == 0 && sema_types_compat(kt, it) == 0 {
-                let d = sema_err_stmt(ctx, "E0310", stmt, "map assignment key type mismatch")
-                diag_detail(d, sema_fmt_type(kt), sema_fmt_type(it), "")
+            let deferred = stmt.body.stmts.data[0].expr
+            if defer_has_early_exit(deferred) == 1 {
+                let d = sema_err_stmt(ctx, "E0420", stmt, "defer cleanup cannot contain ? or match")
+                diag_detail(d, "non-returning cleanup expression", "early return", "handle errors with ?? or a helper; cleanup cannot re-enter return")
+                ret 0
             }
-            if stmt.op != "=" {
-                let d = sema_err_stmt(ctx, "E0317", stmt, "map indexing does not support compound assignment")
-                diag_detail(d, "m[k] = value", stmt.op, "use m[k] = (m[k] ?? default) + value explicitly")
+            sema_check_discarded_expr(ctx, deferred, "")
+            ret 0
+        }
+        StmtKind.Let => {
+            let ann_t = sema_resolve_type(ctx.program, ctx.current_file, stmt.type_name)
+            if ann_t.len > 0 && sema_type_exists(ctx.program, ann_t, 0) == 0 {
+                let d = sema_err_stmt(ctx, "E0203", stmt, "unknown type '" + stmt.type_name + "' in let declaration")
+                diag_detail(d, "known type", stmt.type_name, "")
+                ann_t = "<error>"
+            } else if ann_t.len > 0 {
+                let priv_t = sema_first_private_type(ctx.program, ctx.current_pkg, ann_t)
+                if priv_t.len > 0 {
+                    let d = sema_err_stmt(ctx, "E0504", stmt, "type '" + sema_display_name(priv_t) + "' is private")
+                    diag_detail(d, "pub type", sema_display_name(priv_t), "mark the type with 'pub' to export it")
+                    ann_t = "<error>"
+                } else {
+                    let bad_k = sema_first_bad_map_key(ctx.program, ann_t)
+                    if bad_k.len > 0 {
+                        let d = sema_err_stmt(ctx, "E0316", stmt, "type '" + sema_fmt_type(bad_k) + "' cannot be used as map key")
+                        sema_report_bad_map_key(d, bad_k)
+                        ann_t = "<error>"
+                    }
+                }
             }
-            let actual = sema_check_expr_expect(ctx, stmt.value_expr, vt)
-            if sema_is_err(actual) == 0 && sema_types_compat(vt, actual) == 0 {
-                let d = sema_err_stmt(ctx, "E0304", stmt, "map assignment value type mismatch")
-                diag_detail(d, sema_fmt_type(vt), sema_fmt_type(actual), "")
+            let init_t = "i64"
+            if ann_t.len > 0 {
+                init_t = ann_t
             }
-            ret 0
-        }
-        let it = sema_check_expr(ctx, stmt.index)
-        if sema_is_err(it) == 0 && sema_is_int(it) == 0 {
-            let d = sema_err_expr(ctx, "E0310", stmt.index, "subscript index must be an integer")
-            diag_detail(d, "i64", sema_fmt_type(it), "")
-        }
-        let elem = "<error>"
-        if bt == "str" {
-            let d = sema_err_stmt(ctx, "E0317", stmt, "cannot assign into immutable str")
-            diag_detail(d, "immutable str", stmt.op, "strings are immutable; build a new string with list[u8] and str(view(buf))")
-            sema_check_expr(ctx, stmt.value_expr)
-            ret 0
-        } else if sema_is_cptr(bt) == 1 {
-            let d = sema_err_stmt(ctx, "E0317", stmt, "cannot write through read-only pointer")
-            diag_detail(d, "writable list or ptr", sema_fmt_type(bt), "str.data is read-only")
-            sema_check_expr(ctx, stmt.value_expr)
-            ret 0
-        } else if sema_is_slice(bt) == 1 {
-            let d = sema_err_stmt(ctx, "E0317", stmt, "cannot assign through read-only view")
-            diag_detail(d, "writable list[T]", sema_fmt_type(bt), "view[T] is read-only; write the backing list instead")
-            sema_check_expr(ctx, stmt.value_expr)
-            ret 0
-        } else if sema_is_array(bt) == 1 {
-            elem = sema_array_elem(bt)
-        } else if sema_is_ptr(bt) == 1 {
-            elem = sema_ptr_elem(bt)
-        } else if sema_is_err(bt) == 0 {
-            let d = sema_err_stmt(ctx, "E0310", stmt, "cannot index-assign type '" + sema_fmt_type(bt) + "'")
-            diag_detail(d, "list[T] | ptr", sema_fmt_type(bt), "")
-        }
-        let vt = sema_assign_rhs(ctx, stmt, elem)
-        if sema_is_err(elem) == 0 && sema_is_err(vt) == 0 && sema_types_compat(elem, vt) == 0 {
-            let d = sema_err_stmt(ctx, "E0304", stmt, "element type mismatch in subscript assignment")
-            diag_detail(d, sema_fmt_type(elem), sema_fmt_type(vt), "")
-        }
-        ret 0
-    }
-    if stmt.kind == "If" {
-        let ct = sema_check_expr_expect(ctx, stmt.expr, "bool")
-        if sema_is_err(ct) == 0 && ct != "bool" {
-            let d = sema_err_expr(ctx, "E0301", stmt.expr, "if condition must be bool")
-            diag_detail(d, "bool", sema_fmt_type(ct), "use an explicit comparison such as 'x != 0'")
-        }
-        let then_ret = sema_check_block(ctx, stmt.then_block)
-        let else_ret = 0
-        if stmt.else_block.present == 1 {
-            else_ret = sema_check_block(ctx, stmt.else_block)
-        }
-        if then_ret == 1 && else_ret == 1 {
-            ret 1
-        }
-        ret 0
-    }
-    if stmt.kind == "While" {
-        let ct = sema_check_expr_expect(ctx, stmt.expr, "bool")
-        if sema_is_err(ct) == 0 && ct != "bool" {
-            let d = sema_err_expr(ctx, "E0301", stmt.expr, "for condition must be bool")
-            diag_detail(d, "bool", sema_fmt_type(ct), "use an explicit comparison such as 'x != 0'")
-        }
-        ctx.loop_depth = ctx.loop_depth + 1
-        sema_check_block(ctx, stmt.body)
-        ctx.loop_depth = ctx.loop_depth - 1
-        if stmt.expr.kind == "Bool" && stmt.expr.value == "1" && block_has_break(stmt.body) == 0 {
-            ret 1
-        }
-        ret 0
-    }
-    if stmt.kind == "ForRange" {
-        let st = sema_check_expr_expect(ctx, stmt.expr, "i64")
-        if sema_is_err(st) == 0 && sema_is_int(st) == 0 {
-            let d = sema_err_expr(ctx, "E0310", stmt.expr, "for range start must be an integer")
-            diag_detail(d, "i64 | u8 | u16 | u32", sema_fmt_type(st), "write the bound as an integer expression")
-        }
-        let et = sema_check_expr_expect(ctx, stmt.value_expr, "i64")
-        if sema_is_err(et) == 0 && sema_is_int(et) == 0 {
-            let d = sema_err_expr(ctx, "E0304", stmt.value_expr, "for range end must be an integer")
-            diag_detail(d, "i64 | u8 | u16 | u32", sema_fmt_type(et), "write the bound as an integer expression")
-        }
-        let mark = ctx.locals.len
-        ctx.depth = ctx.depth + 1
-        stmt.binding_id = sema_add_local(ctx, stmt.name, "i64")
-        stmt.type_name = "i64"
-        ctx.loop_depth = ctx.loop_depth + 1
-        sema_check_block(ctx, stmt.body)
-        ctx.loop_depth = ctx.loop_depth - 1
-        ctx.depth = ctx.depth - 1
-        ctx.locals.len = mark
-        ret 0
-    }
-    if stmt.kind == "ForMap" {
-        let ct = sema_check_expr(ctx, stmt.expr)
-        let kt = "<error>"
-        let vt = "<error>"
-        if sema_is_err(ct) == 0 {
-            if sema_is_map(ct) == 1 {
-                kt = sema_map_key(ct)
-                vt = sema_map_val(ct)
+            if stmt.has_init == 1 {
+                if stmt.value_expr.kind == ExprKind.Empty {
+                    init_t = "<error>"
+                } else {
+                    let vt = sema_check_expr_expect(ctx, stmt.value_expr, ann_t)
+                    if vt == "void" {
+                        let d = sema_err_stmt(ctx, "E0314", stmt, "cannot bind void expression to variable '" + stmt.name + "'")
+                        diag_detail(d, "non-void value", "void", "")
+                        init_t = "<error>"
+                    } else if ann_t.len > 0 {
+                        if sema_types_compat(ann_t, vt) == 0 {
+                            let d = sema_err_stmt(ctx, "E0304", stmt, "type mismatch in let '" + stmt.name + "'")
+                            diag_detail(d, sema_fmt_type(ann_t), sema_fmt_type(vt), "")
+                        }
+                        init_t = ann_t
+                    } else {
+                        init_t = vt
+                    }
+                }
+            }
+            if sema_has_local_in_depth(ctx, stmt.name, ctx.depth) == 1 {
+                let d = sema_err_stmt(ctx, "E0307", stmt, "duplicate variable '" + stmt.name + "' in the same scope")
+                diag_detail(d, "unique variable name", stmt.name, "rename the variable or assign without 'let'")
             } else {
-                let d = sema_err_expr(ctx, "E0310", stmt.expr, "key/value iteration requires map[K, V]")
-                diag_detail(d, "map[K, V]", sema_fmt_type(ct), "use 'for x in xs' for lists, slices and strings")
+                stmt.binding_id = sema_add_local(ctx, stmt.name, init_t)
             }
+            ret 0
         }
-        let mark = ctx.locals.len
-        ctx.depth = ctx.depth + 1
-        if stmt.name == stmt.name2 {
-            let d = sema_err_stmt(ctx, "E0307", stmt, "duplicate map iteration binding '" + stmt.name + "'")
-            diag_detail(d, "distinct key and value names", stmt.name, "use different names, e.g. 'for k, v in m'")
-        }
-        stmt.binding_id = sema_add_local(ctx, stmt.name, kt)
-        stmt.type_name = kt
-        stmt.binding_id2 = sema_add_local(ctx, stmt.name2, vt)
-        stmt.type_name2 = vt
-        ctx.loop_depth = ctx.loop_depth + 1
-        sema_check_block(ctx, stmt.body)
-        ctx.loop_depth = ctx.loop_depth - 1
-        ctx.depth = ctx.depth - 1
-        ctx.locals.len = mark
-        ret 0
-    }
-    if stmt.kind == "ForIn" {
-        let ct = sema_check_expr(ctx, stmt.expr)
-        let elem_t = "<error>"
-        if sema_is_err(ct) == 0 {
-            if sema_is_array(ct) == 1 {
-                elem_t = sema_array_elem(ct)
-            } else if sema_is_slice(ct) == 1 {
-                elem_t = sema_slice_elem(ct)
-            } else if ct == "str" {
-                elem_t = "u8"
-            } else {
-                let d = sema_err_expr(ctx, "E0310", stmt.expr, "cannot iterate over type '" + sema_fmt_type(ct) + "'")
-                diag_detail(d, "list[T] | view[T] | str", sema_fmt_type(ct), "iterate a list, a view or a str")
-            }
-        }
-        let mark = ctx.locals.len
-        ctx.depth = ctx.depth + 1
-        stmt.binding_id = sema_add_local(ctx, stmt.name, elem_t)
-        stmt.type_name = elem_t
-        ctx.loop_depth = ctx.loop_depth + 1
-        sema_check_block(ctx, stmt.body)
-        ctx.loop_depth = ctx.loop_depth - 1
-        ctx.depth = ctx.depth - 1
-        ctx.locals.len = mark
-        ret 0
-    }
-    if stmt.kind == "Return" {
-        if stmt.op == "error_syntax" {
-            let err_t = sema_check_expr(ctx, stmt.expr)
-            if sema_is_result(ctx.current_ret_type) == 0 || sema_result_err(ctx.current_ret_type) != "error" {
-                let d = sema_err_stmt(ctx, "E0405", stmt, "'err value' requires a !T function")
-                diag_detail(d, "!T return type", sema_fmt_type(ctx.current_ret_type), "change the return type to !T or handle the failure locally")
-            }
-            if err_t == "void" {
-                let d = sema_err_stmt(ctx, "E0314", stmt, "cannot return void as an error")
-                diag_detail(d, "non-void error value", "void", "")
-            }
-            stmt.op = "effect_fail"
-            stmt.type_name = err_t
+        StmtKind.Break => {
             ret 1
         }
-        if sema_is_result(ctx.current_ret_type) == 1 && sema_result_err(ctx.current_ret_type) == "error" {
-            let ok_type = sema_result_ok(ctx.current_ret_type)
-            if stmt.expr.kind == "" {
-                if ok_type != "void" {
-                    let d = sema_err_stmt(ctx, "E0315", stmt, "missing value in !T return")
-                    diag_detail(d, sema_fmt_type(ok_type), "void", "use 'ret value'")
+        StmtKind.Continue => {
+            ret 1
+        }
+        StmtKind.Assign => {
+            let lidx = sema_resolve_var(ctx, stmt.name)
+            if lidx < 0 {
+                sema_check_expr(ctx, stmt.value_expr)
+                if sema_find_global(ctx.program, sema_qualify_name(ctx.current_pkg, stmt.name)) >= 0 {
+                    sema_err_stmt(ctx, "E0318", stmt, "cannot rebind global let '" + stmt.name + "'")
+                    ret 0
+                }
+                let d = sema_err_stmt(ctx, "E0308", stmt, "assignment to undefined variable '" + stmt.name + "'")
+                diag_detail(d, "declared variable", stmt.name, "declare it first with 'let " + stmt.name + " = ...'")
+                ret 0
+            }
+            let loc = ctx.locals.data[lidx]
+            stmt.binding_id = loc.binding_id
+            if loc.is_capture == 1 {
+                let d = sema_err_stmt(ctx, "E0317", stmt, "cannot assign to captured variable '" + stmt.name + "'")
+                diag_detail(d, "read-only capture", "assignment", "capture is a snapshot; bind a new local with 'let'")
+                sema_check_expr(ctx, stmt.value_expr)
+                ret 0
+            }
+            let target_t = loc.typ
+            let vt = sema_assign_rhs(ctx, stmt, target_t)
+            if vt == "void" {
+                let d = sema_err_stmt(ctx, "E0314", stmt, "cannot assign void expression to '" + stmt.name + "'")
+                diag_detail(d, sema_fmt_type(target_t), "void", "")
+                ret 0
+            }
+            if sema_types_compat(target_t, vt) == 0 {
+                let d = sema_err_stmt(ctx, "E0304", stmt, "type mismatch in assignment to '" + stmt.name + "'")
+                diag_detail(d, sema_fmt_type(target_t), sema_fmt_type(vt), "")
+            }
+            ret 0
+        }
+        StmtKind.FieldSet => {
+            let ot = sema_check_expr(ctx, stmt.object)
+            if sema_is_err(ot) == 0 && sema_is_map(ot) == 1 && stmt.name == "len" {
+                let d = sema_err_stmt(ctx, "E0317", stmt, "cannot assign to 'len' of " + sema_fmt_type(ot))
+                diag_detail(d, "read-only map length", "assignment", "map.len changes only through set and del")
+            }
+            if ot == "str" && (stmt.name == "len" || stmt.name == "data") {
+                let d = sema_err_stmt(ctx, "E0317", stmt, "cannot assign to '" + stmt.name + "' of str")
+                diag_detail(d, "read-only str field", "assignment", "strings are immutable; build a new string instead")
+                sema_check_expr(ctx, stmt.value_expr)
+                ret 0
+            }
+            if sema_is_slice(ot) == 1 {
+                let d = sema_err_stmt(ctx, "E0317", stmt, "cannot assign to '" + stmt.name + "' of view")
+                diag_detail(d, "read-only view", "assignment", "view[T] does not grant write access")
+                sema_check_expr(ctx, stmt.value_expr)
+                ret 0
+            }
+            let ft = sema_lookup_field(ctx, ot, stmt.name, stmt.object)
+            let vt = sema_assign_rhs(ctx, stmt, ft)
+            if sema_is_err(ft) == 0 && sema_is_err(vt) == 0 && sema_types_compat(ft, vt) == 0 {
+                let d = sema_err_stmt(ctx, "E0304", stmt, "type mismatch assigning field '" + stmt.name + "'")
+                diag_detail(d, sema_fmt_type(ft), sema_fmt_type(vt), "")
+            }
+            ret 0
+        }
+        StmtKind.SubscriptAssign => {
+            let bt = sema_check_expr(ctx, stmt.base)
+            if sema_is_map(bt) == 1 {
+                let kt = sema_map_key(bt)
+                let vt = sema_map_val(bt)
+                let it = sema_check_expr_expect(ctx, stmt.index, kt)
+                if sema_is_err(it) == 0 && sema_types_compat(kt, it) == 0 {
+                    let d = sema_err_stmt(ctx, "E0310", stmt, "map assignment key type mismatch")
+                    diag_detail(d, sema_fmt_type(kt), sema_fmt_type(it), "")
+                }
+                if stmt.op != "=" {
+                    let d = sema_err_stmt(ctx, "E0317", stmt, "map indexing does not support compound assignment")
+                    diag_detail(d, "m[k] = value", stmt.op, "use m[k] = (m[k] ?? default) + value explicitly")
+                }
+                let actual = sema_check_expr_expect(ctx, stmt.value_expr, vt)
+                if sema_is_err(actual) == 0 && sema_types_compat(vt, actual) == 0 {
+                    let d = sema_err_stmt(ctx, "E0304", stmt, "map assignment value type mismatch")
+                    diag_detail(d, sema_fmt_type(vt), sema_fmt_type(actual), "")
+                }
+                ret 0
+            }
+            let it = sema_check_expr(ctx, stmt.index)
+            if sema_is_err(it) == 0 && sema_is_int(it) == 0 {
+                let d = sema_err_expr(ctx, "E0310", stmt.index, "subscript index must be an integer")
+                diag_detail(d, "i64", sema_fmt_type(it), "")
+            }
+            let elem = "<error>"
+            if bt == "str" {
+                let d = sema_err_stmt(ctx, "E0317", stmt, "cannot assign into immutable str")
+                diag_detail(d, "immutable str", stmt.op, "strings are immutable; build a new string with list[u8] and str(view(buf))")
+                sema_check_expr(ctx, stmt.value_expr)
+                ret 0
+            } else if sema_is_cptr(bt) == 1 {
+                let d = sema_err_stmt(ctx, "E0317", stmt, "cannot write through read-only pointer")
+                diag_detail(d, "writable list or ptr", sema_fmt_type(bt), "str.data is read-only")
+                sema_check_expr(ctx, stmt.value_expr)
+                ret 0
+            } else if sema_is_slice(bt) == 1 {
+                let d = sema_err_stmt(ctx, "E0317", stmt, "cannot assign through read-only view")
+                diag_detail(d, "writable list[T]", sema_fmt_type(bt), "view[T] is read-only; write the backing list instead")
+                sema_check_expr(ctx, stmt.value_expr)
+                ret 0
+            } else if sema_is_array(bt) == 1 {
+                elem = sema_array_elem(bt)
+            } else if sema_is_ptr(bt) == 1 {
+                elem = sema_ptr_elem(bt)
+            } else if sema_is_err(bt) == 0 {
+                let d = sema_err_stmt(ctx, "E0310", stmt, "cannot index-assign type '" + sema_fmt_type(bt) + "'")
+                diag_detail(d, "list[T] | ptr", sema_fmt_type(bt), "")
+            }
+            let vt = sema_assign_rhs(ctx, stmt, elem)
+            if sema_is_err(elem) == 0 && sema_is_err(vt) == 0 && sema_types_compat(elem, vt) == 0 {
+                let d = sema_err_stmt(ctx, "E0304", stmt, "element type mismatch in subscript assignment")
+                diag_detail(d, sema_fmt_type(elem), sema_fmt_type(vt), "")
+            }
+            ret 0
+        }
+        StmtKind.If => {
+            let ct = sema_check_expr_expect(ctx, stmt.expr, "bool")
+            if sema_is_err(ct) == 0 && ct != "bool" {
+                let d = sema_err_expr(ctx, "E0301", stmt.expr, "if condition must be bool")
+                diag_detail(d, "bool", sema_fmt_type(ct), "use an explicit comparison such as 'x != 0'")
+            }
+            let then_ret = sema_check_block(ctx, stmt.then_block)
+            let else_ret = 0
+            if stmt.else_block.present == 1 {
+                else_ret = sema_check_block(ctx, stmt.else_block)
+            }
+            if then_ret == 1 && else_ret == 1 {
+                ret 1
+            }
+            ret 0
+        }
+        StmtKind.While => {
+            let ct = sema_check_expr_expect(ctx, stmt.expr, "bool")
+            if sema_is_err(ct) == 0 && ct != "bool" {
+                let d = sema_err_expr(ctx, "E0301", stmt.expr, "for condition must be bool")
+                diag_detail(d, "bool", sema_fmt_type(ct), "use an explicit comparison such as 'x != 0'")
+            }
+            ctx.loop_depth = ctx.loop_depth + 1
+            sema_check_block(ctx, stmt.body)
+            ctx.loop_depth = ctx.loop_depth - 1
+            if stmt.expr.kind == ExprKind.Bool && stmt.expr.value == "1" && block_has_break(stmt.body) == 0 {
+                ret 1
+            }
+            ret 0
+        }
+        StmtKind.ForRange => {
+            let st = sema_check_expr_expect(ctx, stmt.expr, "i64")
+            if sema_is_err(st) == 0 && sema_is_int(st) == 0 {
+                let d = sema_err_expr(ctx, "E0310", stmt.expr, "for range start must be an integer")
+                diag_detail(d, "i64 | u8 | u16 | u32", sema_fmt_type(st), "write the bound as an integer expression")
+            }
+            let et = sema_check_expr_expect(ctx, stmt.value_expr, "i64")
+            if sema_is_err(et) == 0 && sema_is_int(et) == 0 {
+                let d = sema_err_expr(ctx, "E0304", stmt.value_expr, "for range end must be an integer")
+                diag_detail(d, "i64 | u8 | u16 | u32", sema_fmt_type(et), "write the bound as an integer expression")
+            }
+            let mark = ctx.locals.len
+            ctx.depth = ctx.depth + 1
+            stmt.binding_id = sema_add_local(ctx, stmt.name, "i64")
+            stmt.type_name = "i64"
+            ctx.loop_depth = ctx.loop_depth + 1
+            sema_check_block(ctx, stmt.body)
+            ctx.loop_depth = ctx.loop_depth - 1
+            ctx.depth = ctx.depth - 1
+            ctx.locals.len = mark
+            ret 0
+        }
+        StmtKind.ForMap => {
+            let ct = sema_check_expr(ctx, stmt.expr)
+            let kt = "<error>"
+            let vt = "<error>"
+            if sema_is_err(ct) == 0 {
+                if sema_is_map(ct) == 1 {
+                    kt = sema_map_key(ct)
+                    vt = sema_map_val(ct)
+                } else {
+                    let d = sema_err_expr(ctx, "E0310", stmt.expr, "key/value iteration requires map[K, V]")
+                    diag_detail(d, "map[K, V]", sema_fmt_type(ct), "use 'for x in xs' for lists, slices and strings")
+                }
+            }
+            let mark = ctx.locals.len
+            ctx.depth = ctx.depth + 1
+            if stmt.name == stmt.name2 {
+                let d = sema_err_stmt(ctx, "E0307", stmt, "duplicate map iteration binding '" + stmt.name + "'")
+                diag_detail(d, "distinct key and value names", stmt.name, "use different names, e.g. 'for k, v in m'")
+            }
+            stmt.binding_id = sema_add_local(ctx, stmt.name, kt)
+            stmt.type_name = kt
+            stmt.binding_id2 = sema_add_local(ctx, stmt.name2, vt)
+            stmt.type_name2 = vt
+            ctx.loop_depth = ctx.loop_depth + 1
+            sema_check_block(ctx, stmt.body)
+            ctx.loop_depth = ctx.loop_depth - 1
+            ctx.depth = ctx.depth - 1
+            ctx.locals.len = mark
+            ret 0
+        }
+        StmtKind.ForIn => {
+            let ct = sema_check_expr(ctx, stmt.expr)
+            let elem_t = "<error>"
+            if sema_is_err(ct) == 0 {
+                if sema_is_array(ct) == 1 {
+                    elem_t = sema_array_elem(ct)
+                } else if sema_is_slice(ct) == 1 {
+                    elem_t = sema_slice_elem(ct)
+                } else if ct == "str" {
+                    elem_t = "u8"
+                } else {
+                    let d = sema_err_expr(ctx, "E0310", stmt.expr, "cannot iterate over type '" + sema_fmt_type(ct) + "'")
+                    diag_detail(d, "list[T] | view[T] | str", sema_fmt_type(ct), "iterate a list, a view or a str")
+                }
+            }
+            let mark = ctx.locals.len
+            ctx.depth = ctx.depth + 1
+            stmt.binding_id = sema_add_local(ctx, stmt.name, elem_t)
+            stmt.type_name = elem_t
+            ctx.loop_depth = ctx.loop_depth + 1
+            sema_check_block(ctx, stmt.body)
+            ctx.loop_depth = ctx.loop_depth - 1
+            ctx.depth = ctx.depth - 1
+            ctx.locals.len = mark
+            ret 0
+        }
+        StmtKind.Return => {
+            if stmt.op == "error_syntax" {
+                let err_t = sema_check_expr(ctx, stmt.expr)
+                if sema_is_result(ctx.current_ret_type) == 0 || sema_result_err(ctx.current_ret_type) != "error" {
+                    let d = sema_err_stmt(ctx, "E0405", stmt, "'err value' requires a !T function")
+                    diag_detail(d, "!T return type", sema_fmt_type(ctx.current_ret_type), "change the return type to !T or handle the failure locally")
+                }
+                if err_t == "void" {
+                    let d = sema_err_stmt(ctx, "E0314", stmt, "cannot return void as an error")
+                    diag_detail(d, "non-void error value", "void", "")
+                }
+                stmt.op = "effect_fail"
+                stmt.type_name = err_t
+                ret 1
+            }
+            if sema_is_result(ctx.current_ret_type) == 1 && sema_result_err(ctx.current_ret_type) == "error" {
+                let ok_type = sema_result_ok(ctx.current_ret_type)
+                if stmt.expr.kind == ExprKind.Empty {
+                    if ok_type != "void" {
+                        let d = sema_err_stmt(ctx, "E0315", stmt, "missing value in !T return")
+                        diag_detail(d, sema_fmt_type(ok_type), "void", "use 'ret value'")
+                    }
+                    stmt.op = "effect_ok"
+                    ret 1
+                }
+                if stmt.expr.kind == ExprKind.Call && stmt.expr.name == "fail" && sema_find_func(ctx.program, sema_qualify_name(ctx.current_pkg, "fail")) < 0 {
+                    let d = sema_err_stmt(ctx, "E0114", stmt, "obsolete pseudo-call 'ret fail(...)'")
+                    diag_detail(d, "err error_value", "ret fail(...) ", "use 'err value' to return a failure")
+                    ret 1
+                }
+                let actual = sema_check_consumed_expr(ctx, stmt.expr, ok_type)
+                if actual == ctx.current_ret_type {
+                    stmt.op = "effect_passthrough"
+                    ret 1
+                }
+                if sema_types_compat(ok_type, actual) == 0 {
+                    let d = sema_err_stmt(ctx, "E0305", stmt, "!T success return type mismatch")
+                    diag_detail(d, sema_fmt_type(ok_type), sema_fmt_type(actual), "")
                 }
                 stmt.op = "effect_ok"
                 ret 1
             }
-            if stmt.expr.kind == "Call" && stmt.expr.name == "fail" && sema_find_func(ctx.program, sema_qualify_name(ctx.current_pkg, "fail")) < 0 {
-                let d = sema_err_stmt(ctx, "E0114", stmt, "obsolete pseudo-call 'ret fail(...)'")
-                diag_detail(d, "err error_value", "ret fail(...) ", "use 'err value' to return a failure")
+            if stmt.expr.kind == ExprKind.Empty {
+                if ctx.current_ret_type != "void" && sema_is_err(ctx.current_ret_type) == 0 {
+                    let d = sema_err_stmt(ctx, "E0315", stmt, "missing return value in function '" + ctx.current_fn_name + "'")
+                    diag_detail(d, sema_fmt_type(ctx.current_ret_type), "void", "")
+                    diag_def(d, ctx.current_fn_def)
+                }
                 ret 1
             }
-            let actual = sema_check_consumed_expr(ctx, stmt.expr, ok_type)
-            if actual == ctx.current_ret_type {
-                stmt.op = "effect_passthrough"
+            let rt = sema_check_expr_expect(ctx, stmt.expr, ctx.current_ret_type)
+            if ctx.current_ret_type == "void" {
+                let d = sema_err_stmt(ctx, "E0315", stmt, "cannot return a value from void function '" + ctx.current_fn_name + "'")
+                diag_detail(d, "void", sema_fmt_type(rt), "use bare 'ret' or remove the return value")
+                diag_def(d, ctx.current_fn_def)
                 ret 1
             }
-            if sema_types_compat(ok_type, actual) == 0 {
-                let d = sema_err_stmt(ctx, "E0305", stmt, "!T success return type mismatch")
-                diag_detail(d, sema_fmt_type(ok_type), sema_fmt_type(actual), "")
-            }
-            stmt.op = "effect_ok"
-            ret 1
-        }
-        if stmt.expr.kind == "" {
-            if ctx.current_ret_type != "void" && sema_is_err(ctx.current_ret_type) == 0 {
-                let d = sema_err_stmt(ctx, "E0315", stmt, "missing return value in function '" + ctx.current_fn_name + "'")
-                diag_detail(d, sema_fmt_type(ctx.current_ret_type), "void", "")
+            if sema_types_compat(ctx.current_ret_type, rt) == 0 {
+                let d = sema_err_stmt(ctx, "E0305", stmt, "return type mismatch in function '" + ctx.current_fn_name + "'")
+                diag_detail(d, sema_fmt_type(ctx.current_ret_type), sema_fmt_type(rt), "")
                 diag_def(d, ctx.current_fn_def)
             }
             ret 1
         }
-        let rt = sema_check_expr_expect(ctx, stmt.expr, ctx.current_ret_type)
-        if ctx.current_ret_type == "void" {
-            let d = sema_err_stmt(ctx, "E0315", stmt, "cannot return a value from void function '" + ctx.current_fn_name + "'")
-            diag_detail(d, "void", sema_fmt_type(rt), "use bare 'ret' or remove the return value")
-            diag_def(d, ctx.current_fn_def)
-            ret 1
+        StmtKind.ExprStmt => {
+            if stmt.expr.kind == ExprKind.Match {
+                sema_set_type(stmt.expr, sema_check_match(ctx, stmt.expr, "", 1))
+            } else {
+                sema_check_discarded_expr(ctx, stmt.expr, "")
+            }
+            ret 0
         }
-        if sema_types_compat(ctx.current_ret_type, rt) == 0 {
-            let d = sema_err_stmt(ctx, "E0305", stmt, "return type mismatch in function '" + ctx.current_fn_name + "'")
-            diag_detail(d, sema_fmt_type(ctx.current_ret_type), sema_fmt_type(rt), "")
-            diag_def(d, ctx.current_fn_def)
+        StmtKind.Empty => {
+            ret 0
         }
-        ret 1
     }
-    if stmt.kind == "ExprStmt" {
-        if stmt.expr.kind == "Match" {
-            sema_set_type(stmt.expr, sema_check_match(ctx, stmt.expr, "", 1))
-        } else {
-            sema_check_discarded_expr(ctx, stmt.expr, "")
-        }
-        ret 0
-    }
-    ret 0
 }
 fun sema_check_block(ctx: SemaCtx, block: AstBlock): i64 {
     if block.present == 0 {

@@ -94,12 +94,12 @@ fun mono_name(raw: str, params: str[], args: str[]): str {
     ret mono_subst(raw, params, args)
 }
 fun mono_clone_expr(node: AstExpr, params: str[], args: str[]): AstExpr {
-    if node.kind.len == 0 { ret ast_expr_empty() }
+    if node.kind == ExprKind.Empty { ret ast_expr_empty() }
     let out = ast_expr(node.kind)
     out.name = mono_name(node.name, params, args)
     out.type_name = mono_subst(node.type_name, params, args)
     out.op = node.op
-    if node.kind == "Closure" { out.op = "__mono_closure_unsupported" }
+    if node.kind == ExprKind.Closure { out.op = "__mono_closure_unsupported" }
     out.value = node.value
     out.file = node.file
     out.line = node.line
@@ -400,28 +400,28 @@ fun mono_valid_type_args(state: MonoState, file: str, args: str[], line: i64, co
     ret 1
 }
 fun mono_scan_expr(state: MonoState, expr: AstExpr): i64 {
-    if expr.kind.len == 0 { ret 0 }
-    if expr.kind == "Closure" && expr.op == "__mono_closure_unsupported" {
+    if expr.kind == ExprKind.Empty { ret 0 }
+    if expr.kind == ExprKind.Closure && expr.op == "__mono_closure_unsupported" {
         ret mono_diagnostic(state, expr.file, expr.line, expr.col, "generic function bodies with closures are not yet supported")
     }
     mono_visit_type(state, expr.file, expr.type_name, expr.line, expr.col)
-    if expr.kind == "StructLit" {
+    if expr.kind == ExprKind.StructLit {
         mono_visit_type(state, expr.file, expr.name, expr.line, expr.col)
     }
-    if expr.kind == "EnumStructLit" && mono_bracket(expr.name) >= 0 {
+    if expr.kind == ExprKind.EnumStructLit && mono_bracket(expr.name) >= 0 {
         let pkg = sema_find_import_pkg(state.program, expr.file, expr.type_name)
         if pkg.len > 0 {
             mono_visit_type(state, expr.file, expr.type_name + "." + expr.name, expr.line, expr.col)
         }
     }
-    if expr.kind == "Call" && mono_bracket(expr.name) >= 0 {
+    if expr.kind == ExprKind.Call && mono_bracket(expr.name) >= 0 {
         let full = sema_qualify_name(sema_file_pkg(state.program, expr.file), mono_head(expr.name))
         let args = mono_concrete_args(state, expr.file, expr.name)
         if mono_valid_type_args(state, expr.file, args, expr.line, expr.col) == 1 {
             mono_instantiate_fn(state, full, args, expr.file, expr.line, expr.col)
         }
     }
-    if expr.kind == "MethodCall" && mono_bracket(expr.name) >= 0 && expr_object(expr).kind == "Var" {
+    if expr.kind == ExprKind.MethodCall && mono_bracket(expr.name) >= 0 && expr_object(expr).kind == ExprKind.Var {
         let pkg = sema_find_import_pkg(state.program, expr.file, expr_object(expr).name)
         if pkg.len > 0 {
             let full = sema_qualify_name(pkg, mono_head(expr.name))

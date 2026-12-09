@@ -33,9 +33,94 @@ type AstMatchArm {
     col: i64
     end_col: i64
 }
+enum ExprKind {
+    Binary
+    Bool
+    Call
+    Closure
+    Coalesce
+    Embed
+    Empty
+    EmptyList
+    EmptyMap
+    EnumStructLit
+    EnumTuple
+    EnumUnit
+    ErrorMethod
+    FString
+    FieldAccess
+    Float
+    FnAddr
+    IfExpr
+    IndirectCall
+    LayoutQuery
+    ListLit
+    Literal
+    MapLit
+    MapMethod
+    Match
+    MethodCall
+    OptNone
+    OptSome
+    RawPtrAddr
+    ResErr
+    ResOk
+    Slice
+    StrMethod
+    String
+    StructLit
+    Subscript
+    Try
+    Unary
+    Var
+}
+fun expr_kind_name(kind: ExprKind): str {
+    let text = match kind {
+        ExprKind.Binary => "Binary"
+        ExprKind.Bool => "Bool"
+        ExprKind.Call => "Call"
+        ExprKind.Closure => "Closure"
+        ExprKind.Coalesce => "Coalesce"
+        ExprKind.Embed => "Embed"
+        ExprKind.Empty => ""
+        ExprKind.EmptyList => "EmptyList"
+        ExprKind.EmptyMap => "EmptyMap"
+        ExprKind.EnumStructLit => "EnumStructLit"
+        ExprKind.EnumTuple => "EnumTuple"
+        ExprKind.EnumUnit => "EnumUnit"
+        ExprKind.ErrorMethod => "ErrorMethod"
+        ExprKind.FString => "FString"
+        ExprKind.FieldAccess => "FieldAccess"
+        ExprKind.Float => "Float"
+        ExprKind.FnAddr => "FnAddr"
+        ExprKind.IfExpr => "IfExpr"
+        ExprKind.IndirectCall => "IndirectCall"
+        ExprKind.LayoutQuery => "LayoutQuery"
+        ExprKind.ListLit => "ListLit"
+        ExprKind.Literal => "Literal"
+        ExprKind.MapLit => "MapLit"
+        ExprKind.MapMethod => "MapMethod"
+        ExprKind.Match => "Match"
+        ExprKind.MethodCall => "MethodCall"
+        ExprKind.OptNone => "OptNone"
+        ExprKind.OptSome => "OptSome"
+        ExprKind.RawPtrAddr => "RawPtrAddr"
+        ExprKind.ResErr => "ResErr"
+        ExprKind.ResOk => "ResOk"
+        ExprKind.Slice => "Slice"
+        ExprKind.StrMethod => "StrMethod"
+        ExprKind.String => "String"
+        ExprKind.StructLit => "StructLit"
+        ExprKind.Subscript => "Subscript"
+        ExprKind.Try => "Try"
+        ExprKind.Unary => "Unary"
+        ExprKind.Var => "Var"
+    }
+    ret text
+}
 type AstExpr {
     diverges: i64
-    kind: str
+    kind: ExprKind
     name: str
     type_name: str
     op: str
@@ -51,9 +136,46 @@ type AstExpr {
     col: i64
     end_col: i64
 }
+enum StmtKind {
+    Assign
+    Break
+    Continue
+    Defer
+    Empty
+    ExprStmt
+    FieldSet
+    ForIn
+    ForMap
+    ForRange
+    If
+    Let
+    Return
+    SubscriptAssign
+    While
+}
+fun stmt_kind_name(kind: StmtKind): str {
+    let text = match kind {
+        StmtKind.Assign => "Assign"
+        StmtKind.Break => "Break"
+        StmtKind.Continue => "Continue"
+        StmtKind.Defer => "Defer"
+        StmtKind.Empty => ""
+        StmtKind.ExprStmt => "ExprStmt"
+        StmtKind.FieldSet => "FieldSet"
+        StmtKind.ForIn => "ForIn"
+        StmtKind.ForMap => "ForMap"
+        StmtKind.ForRange => "ForRange"
+        StmtKind.If => "If"
+        StmtKind.Let => "Let"
+        StmtKind.Return => "Return"
+        StmtKind.SubscriptAssign => "SubscriptAssign"
+        StmtKind.While => "While"
+    }
+    ret text
+}
 type AstStmt {
     op: str
-    kind: str
+    kind: StmtKind
     name: str
     name2: str
     type_name: str
@@ -253,7 +375,7 @@ type Parser {
 fun ast_expr_empty(): AstExpr {
     ret AstExpr {
         diverges: 0,
-        kind: "",
+        kind: ExprKind.Empty,
         name: "",
         type_name: "",
         op: "",
@@ -270,7 +392,7 @@ fun ast_expr_empty(): AstExpr {
         end_col: 0,
     }
 }
-fun ast_expr(kind: str): AstExpr {
+fun ast_expr(kind: ExprKind): AstExpr {
     ret AstExpr {
         diverges: 0,
         kind: kind,
@@ -340,7 +462,7 @@ fun set_expr_span(n: AstExpr, file: str, tok: Token): i64 {
     n.end_col = tok.end_col
     ret 0
 }
-fun ast_stmt(kind: str): AstStmt {
+fun ast_stmt(kind: StmtKind): AstStmt {
     ret AstStmt {
         op: "",
         kind: kind,
@@ -393,7 +515,7 @@ fun ast_program(): AstProgram {
     }
 }
 fun make_parser_diags(tokens: Token[], source_path: str, bag: DiagBag): Parser {
-    let eof = Token { kind: "EOF", text: "", line: 1, col: 1, end_col: 1 }
+    let eof = Token { kind: TokenKind.EOF, text: "", line: 1, col: 1, end_col: 1 }
     if tokens.len > 0 {
         let last = tokens.data[tokens.len - 1]
         eof.line = last.line
@@ -425,7 +547,7 @@ fun peek(p: Parser): Token {
     }
     ret p.eof
 }
-fun peek_kind(p: Parser, kind: str): i64 {
+fun peek_kind(p: Parser, kind: TokenKind): i64 {
     let t = peek(p)
     if t.kind == kind {
         ret 1
@@ -448,20 +570,20 @@ fun parser_err_tok(p: Parser, code: str, tok: Token, msg: str): Diagnostic {
     p.had_stmt_err = 1
     ret d
 }
-fun expect(p: Parser, kind: str): Token {
+fun expect(p: Parser, kind: TokenKind): Token {
     let t = peek(p)
     if t.kind == kind {
         ret advance(p)
     }
-    let msg = "expected " + kind + ", got " + t.kind
-    if t.text.len > 0 && t.kind != "NEWLINE" {
+    let msg = "expected " + token_kind_name(kind) + ", got " + token_kind_name(t.kind)
+    if t.text.len > 0 && t.kind != TokenKind.NEWLINE {
         msg = msg + " ('" + t.text + "')"
     }
     let d = parser_err_tok(p, "E0101", t, msg)
-    diag_detail(d, kind, t.kind, "")
+    diag_detail(d, token_kind_name(kind), token_kind_name(t.kind), "")
     ret t
 }
-fun check(p: Parser, kind: str): i64 {
+fun check(p: Parser, kind: TokenKind): i64 {
     if peek_kind(p, kind) == 1 {
         advance(p)
         ret 1
@@ -469,26 +591,26 @@ fun check(p: Parser, kind: str): i64 {
     ret 0
 }
 fun skip_newlines(p: Parser): i64 {
-    for peek_kind(p, "NEWLINE") == 1 {
+    for peek_kind(p, TokenKind.NEWLINE) == 1 {
         advance(p)
     }
     ret 0
 }
-fun is_top_level_start(kind: str): i64 {
-    if kind == "FUN" || kind == "TYPE" || kind == "ENUM" || kind == "EXTERN" || kind == "ASM" || kind == "TEST" || kind == "IMPORT" || kind == "PUB" || kind == "EOF" {
+fun is_top_level_start(kind: TokenKind): i64 {
+    if kind == TokenKind.FUN || kind == TokenKind.TYPE || kind == TokenKind.ENUM || kind == TokenKind.EXTERN || kind == TokenKind.ASM || kind == TokenKind.TEST || kind == TokenKind.IMPORT || kind == TokenKind.PUB || kind == TokenKind.EOF {
         ret 1
     }
     ret 0
 }
 fun sync_stmt(p: Parser): i64 {
-    for peek_kind(p, "EOF") == 0 && peek_kind(p, "NEWLINE") == 0 && peek_kind(p, "RBRACE") == 0 && is_top_level_start(peek(p).kind) == 0 {
+    for peek_kind(p, TokenKind.EOF) == 0 && peek_kind(p, TokenKind.NEWLINE) == 0 && peek_kind(p, TokenKind.RBRACE) == 0 && is_top_level_start(peek(p).kind) == 0 {
         advance(p)
     }
     skip_newlines(p)
     ret 0
 }
 fun sync_top_level(p: Parser): i64 {
-    if peek_kind(p, "EOF") == 0 {
+    if peek_kind(p, TokenKind.EOF) == 0 {
         advance(p)
     }
     for is_top_level_start(peek(p).kind) == 0 {
@@ -497,11 +619,11 @@ fun sync_top_level(p: Parser): i64 {
     ret 0
 }
 fun expect_stmt_end(p: Parser): i64 {
-    if check(p, "NEWLINE") == 1 {
+    if check(p, TokenKind.NEWLINE) == 1 {
         skip_newlines(p)
         ret 0
     }
-    if peek_kind(p, "RBRACE") == 1 || peek_kind(p, "EOF") == 1 {
+    if peek_kind(p, TokenKind.RBRACE) == 1 || peek_kind(p, TokenKind.EOF) == 1 {
         ret 0
     }
     let t = peek(p)
@@ -510,25 +632,25 @@ fun expect_stmt_end(p: Parser): i64 {
     ret 1
 }
 fun parse_fn_type(p: Parser): str {
-    expect(p, "FUN")
-    expect(p, "LPAREN")
+    expect(p, TokenKind.FUN)
+    expect(p, TokenKind.LPAREN)
     let parts: list[str] = []
-    if peek_kind(p, "RPAREN") == 0 {
+    if peek_kind(p, TokenKind.RPAREN) == 0 {
         push(parts, parse_type(p))
-        for check(p, "COMMA") == 1 {
+        for check(p, TokenKind.COMMA) == 1 {
             push(parts, parse_type(p))
         }
     }
-    expect(p, "RPAREN")
-    expect(p, "COLON")
+    expect(p, TokenKind.RPAREN)
+    expect(p, TokenKind.COLON)
     let ret_t = parse_return_type(p)
     ret sema_fn_join(parts, ret_t)
 }
 fun parse_closure(p: Parser): AstExpr {
-    let kw = expect(p, "FUN")
-    expect(p, "LPAREN")
+    let kw = expect(p, TokenKind.FUN)
+    expect(p, TokenKind.LPAREN)
     let params = parse_params(p, 0)
-    expect(p, "RPAREN")
+    expect(p, TokenKind.RPAREN)
     let ret_type = parse_body_return_type(p)
     let saved_loop = p.loop_depth
     p.loop_depth = 0
@@ -551,7 +673,7 @@ fun parse_closure(p: Parser): AstExpr {
         end_col: kw.end_col,
     }
     push(p.closures, cl)
-    let n = ast_expr("Closure")
+    let n = ast_expr(ExprKind.Closure)
     set_expr_span(n, p.source_path, kw)
     n.binding_id = cl.id
     n.name = cl.symbol
@@ -560,20 +682,20 @@ fun parse_closure(p: Parser): AstExpr {
 # User-defined generic applications reuse the built-in name[Args...] syntax.
 # No inference, bounds or extra keywords in tier 2.
 fun parse_generic_args(p: Parser): str {
-    expect(p, "LBRACKET")
+    expect(p, TokenKind.LBRACKET)
     let text = "["
     let count = 0
-    for peek_kind(p, "RBRACKET") == 0 && peek_kind(p, "EOF") == 0 {
+    for peek_kind(p, TokenKind.RBRACKET) == 0 && peek_kind(p, TokenKind.EOF) == 0 {
         if count > 0 {
             text = text + ","
         }
         text = text + parse_type(p)
         count = count + 1
-        if check(p, "COMMA") == 0 {
+        if check(p, TokenKind.COMMA) == 0 {
             break
         }
     }
-    expect(p, "RBRACKET")
+    expect(p, TokenKind.RBRACKET)
     if count == 0 {
         parser_err_tok(p, "E0103", peek(p), "generic application needs at least one type")
     }
@@ -581,11 +703,11 @@ fun parse_generic_args(p: Parser): str {
 }
 fun parse_type_params(p: Parser): str[] {
     let out: list[str] = []
-    if check(p, "LBRACKET") == 0 {
+    if check(p, TokenKind.LBRACKET) == 0 {
         ret out
     }
-    for peek_kind(p, "RBRACKET") == 0 && peek_kind(p, "EOF") == 0 {
-        let t = expect(p, "ID")
+    for peek_kind(p, TokenKind.RBRACKET) == 0 && peek_kind(p, TokenKind.EOF) == 0 {
+        let t = expect(p, TokenKind.ID)
         if t.text == "list" || t.text == "map" || t.text == "result" || t.text == "option" || t.text == "view" || t.text == "void" || sema_is_int(t.text) == 1 || t.text == "str" || t.text == "bool" || t.text == "f32" || t.text == "f64" || t.text == "error" {
             parser_err_tok(p, "E0118", t, "reserved type name cannot be a generic parameter")
         }
@@ -597,9 +719,9 @@ fun parse_type_params(p: Parser): str[] {
             i = i + 1
         }
         push(out, t.text)
-        if check(p, "COMMA") == 0 { break }
+        if check(p, TokenKind.COMMA) == 0 { break }
     }
-    expect(p, "RBRACKET")
+    expect(p, TokenKind.RBRACKET)
     if out.len == 0 {
         parser_err_tok(p, "E0103", peek(p), "generic declaration requires a type parameter")
     }
@@ -608,99 +730,99 @@ fun parse_type_params(p: Parser): str[] {
 # Expression brackets are type args only if the matching ] is followed by
 # a constructor { or call (. Ordinary xs[i] remains a subscript.
 fun is_generic_expr_suffix(p: Parser): i64 {
-    if peek_kind(p, "LBRACKET") == 0 { ret 0 }
+    if peek_kind(p, TokenKind.LBRACKET) == 0 { ret 0 }
     # A literal or computed index such as xs[0](x) or xs["x"] { ... }
     # cannot be a type argument. Keep ordinary indexing untouched.
     if p.pos + 1 >= p.tokens.len { ret 0 }
     let first = p.tokens.data[p.pos + 1].kind
-    if first != "ID" && first != "FUN" && first != "BANG" { ret 0 }
+    if first != TokenKind.ID && first != TokenKind.FUN && first != TokenKind.BANG { ret 0 }
     let depth = 0
     let i = p.pos
     for i < p.tokens.len {
         let k = p.tokens.data[i].kind
-        if k == "LBRACKET" { depth = depth + 1 }
-        if k == "RBRACKET" {
+        if k == TokenKind.LBRACKET { depth = depth + 1 }
+        if k == TokenKind.RBRACKET {
             depth = depth - 1
             if depth == 0 {
                 if i + 1 < p.tokens.len {
-                    if p.tokens.data[i + 1].kind == "LPAREN" { ret 1 }
-                    if p.allow_struct_lit == 1 && p.tokens.data[i + 1].kind == "LBRACE" { ret 1 }
+                    if p.tokens.data[i + 1].kind == TokenKind.LPAREN { ret 1 }
+                    if p.allow_struct_lit == 1 && p.tokens.data[i + 1].kind == TokenKind.LBRACE { ret 1 }
                 }
                 ret 0
             }
         }
-        if k == "NEWLINE" || k == "EOF" { ret 0 }
+        if k == TokenKind.NEWLINE || k == TokenKind.EOF { ret 0 }
         i = i + 1
     }
     ret 0
 }
 fun parse_body_return_type(p: Parser): str {
-    if check(p, "COLON") == 1 { ret parse_return_type(p) }
+    if check(p, TokenKind.COLON) == 1 { ret parse_return_type(p) }
     ret "void"
 }
 fun parse_return_type(p: Parser): str {
-    if check(p, "BANG") == 1 {
+    if check(p, TokenKind.BANG) == 1 {
         ret "result[" + parse_type(p) + ",error]"
     }
     ret parse_type(p)
 }
 fun parse_type(p: Parser): str {
-    if peek_kind(p, "BANG") == 1 {
+    if peek_kind(p, TokenKind.BANG) == 1 {
         let bang = advance(p)
         parser_err_tok(p, "E0122", bang, "!T is only allowed as a function return contract")
         ret "result[" + parse_type(p) + ",error]"
     }
     let t = peek(p)
-    if t.kind == "FUN" {
+    if t.kind == TokenKind.FUN {
         ret parse_fn_type(p)
     }
-    if t.kind != "ID" {
+    if t.kind != TokenKind.ID {
         parser_err_tok(p, "E0103", t, "expected type name")
-        if t.kind != "EOF" && t.kind != "NEWLINE" && t.kind != "RPAREN" && t.kind != "LBRACE" {
+        if t.kind != TokenKind.EOF && t.kind != TokenKind.NEWLINE && t.kind != TokenKind.RPAREN && t.kind != TokenKind.LBRACE {
             advance(p)
         }
         ret "<error>"
     }
     advance(p)
     let typ = t.text
-    if typ == "list" && check(p, "LBRACKET") == 1 {
+    if typ == "list" && check(p, TokenKind.LBRACKET) == 1 {
         let elem = parse_type(p)
-        expect(p, "RBRACKET")
+        expect(p, TokenKind.RBRACKET)
         typ = sema_list_type(elem)
-    } else if typ == "option" && check(p, "LBRACKET") == 1 {
+    } else if typ == "option" && check(p, TokenKind.LBRACKET) == 1 {
         let inner = parse_type(p)
-        expect(p, "RBRACKET")
+        expect(p, TokenKind.RBRACKET)
         typ = "option[" + inner + "]"
-    } else if typ == "result" && check(p, "LBRACKET") == 1 {
+    } else if typ == "result" && check(p, TokenKind.LBRACKET) == 1 {
         let ok_t = parse_type(p)
-        expect(p, "COMMA")
+        expect(p, TokenKind.COMMA)
         let err_t = parse_type(p)
-        expect(p, "RBRACKET")
+        expect(p, TokenKind.RBRACKET)
         if err_t == "error" {
             parser_err_tok(p, "E0122", t, "use !T only as a function return contract; store error separately")
         }
         typ = "result[" + ok_t + "," + err_t + "]"
-    } else if typ == "map" && check(p, "LBRACKET") == 1 {
+    } else if typ == "map" && check(p, TokenKind.LBRACKET) == 1 {
         let key_t = parse_type(p)
-        expect(p, "COMMA")
+        expect(p, TokenKind.COMMA)
         let val_t = parse_type(p)
-        expect(p, "RBRACKET")
+        expect(p, TokenKind.RBRACKET)
         typ = "map[" + key_t + "," + val_t + "]"
-    } else if typ == "view" && check(p, "LBRACKET") == 1 {
+    } else if typ == "view" && check(p, TokenKind.LBRACKET) == 1 {
         let elem = parse_type(p)
-        expect(p, "RBRACKET")
+        expect(p, TokenKind.RBRACKET)
         typ = "view[" + elem + "]"
-    } else if check(p, "DOT") == 1 {
-        let sub = expect(p, "ID")
+    } else if check(p, TokenKind.DOT) == 1 {
+        let sub = expect(p, TokenKind.ID)
         typ = typ + "." + sub.text
     }
     # A nonempty bracket group is a generic application, not the legacy []
     # array suffix. Built-in generic types above keep their original rules.
-    if peek_kind(p, "LBRACKET") == 1 && p.pos + 1 < p.tokens.len && p.tokens.data[p.pos + 1].kind != "RBRACKET" {
+    if peek_kind(p, TokenKind.LBRACKET) == 1 && p.pos + 1 < p.tokens.len && p.tokens.data[p.pos + 1].kind != TokenKind.RBRACKET {
         typ = typ + parse_generic_args(p)
     }
-    for check(p, "LBRACKET") == 1 {
-        expect(p, "RBRACKET")
+    for check(p, TokenKind.LBRACKET) == 1 {
+        expect(p, TokenKind.RBRACKET)
         typ = sema_list_type(typ)
     }
     ret typ
@@ -708,13 +830,13 @@ fun parse_type(p: Parser): str {
 fun parse_params(p: Parser, max_params: i64): AstParam[] {
     let params: list[AstParam] = []
     skip_newlines(p)
-    if peek_kind(p, "ID") == 0 {
+    if peek_kind(p, TokenKind.ID) == 0 {
         ret params
     }
     let done = 0
     for done == 0 {
-        let pname = expect(p, "ID")
-        expect(p, "COLON")
+        let pname = expect(p, TokenKind.ID)
+        expect(p, TokenKind.COLON)
         let ptype = parse_type(p)
         let param = AstParam {
             name: pname.text,
@@ -730,7 +852,7 @@ fun parse_params(p: Parser, max_params: i64): AstParam[] {
             parser_err_tok(p, "E0104", pname, "too many parameters")
         }
         skip_newlines(p)
-        if check(p, "COMMA") == 0 {
+        if check(p, TokenKind.COMMA) == 0 {
             done = 1
         } else {
             skip_newlines(p)
@@ -739,8 +861,8 @@ fun parse_params(p: Parser, max_params: i64): AstParam[] {
     ret params
 }
 fun parse_struct_def(p: Parser): AstStructDef {
-    expect(p, "TYPE")
-    let name = expect(p, "ID")
+    expect(p, TokenKind.TYPE)
+    let name = expect(p, TokenKind.ID)
     let type_params = parse_type_params(p)
     let node = AstStructDef {
         name: name.text,
@@ -753,11 +875,11 @@ fun parse_struct_def(p: Parser): AstStructDef {
         col: name.col,
         end_col: name.end_col,
     }
-    expect(p, "LBRACE")
+    expect(p, TokenKind.LBRACE)
     skip_newlines(p)
-    for peek_kind(p, "RBRACE") == 0 && peek_kind(p, "EOF") == 0 {
-        let fname = expect(p, "ID")
-        expect(p, "COLON")
+    for peek_kind(p, TokenKind.RBRACE) == 0 && peek_kind(p, TokenKind.EOF) == 0 {
+        let fname = expect(p, TokenKind.ID)
+        expect(p, TokenKind.COLON)
         let ftype = parse_type(p)
         expect_stmt_end(p)
         let field = AstStructField {
@@ -770,12 +892,12 @@ fun parse_struct_def(p: Parser): AstStructDef {
         }
         push(node.fields, field)
     }
-    expect(p, "RBRACE")
+    expect(p, TokenKind.RBRACE)
     ret node
 }
 fun parse_enum_def(p: Parser): AstEnumDef {
-    expect(p, "ENUM")
-    let name = expect(p, "ID")
+    expect(p, TokenKind.ENUM)
+    let name = expect(p, TokenKind.ID)
     let node = AstEnumDef {
         name: name.text,
         pkg: "",
@@ -786,11 +908,11 @@ fun parse_enum_def(p: Parser): AstEnumDef {
         col: name.col,
         end_col: name.end_col,
     }
-    expect(p, "LBRACE")
+    expect(p, TokenKind.LBRACE)
     skip_newlines(p)
     let tag_idx = 0
-    for peek_kind(p, "RBRACE") == 0 && peek_kind(p, "EOF") == 0 {
-        let vname = expect(p, "ID")
+    for peek_kind(p, TokenKind.RBRACE) == 0 && peek_kind(p, TokenKind.EOF) == 0 {
+        let vname = expect(p, TokenKind.ID)
         let v = AstEnumVariant {
             name: vname.text,
             kind: "Unit",
@@ -802,17 +924,17 @@ fun parse_enum_def(p: Parser): AstEnumDef {
             col: vname.col,
             end_col: vname.end_col,
         }
-        if check(p, "LPAREN") == 1 {
+        if check(p, TokenKind.LPAREN) == 1 {
             v.kind = "Tuple"
             v.payload_type = parse_type(p)
-            expect(p, "RPAREN")
-        } else if check(p, "LBRACE") == 1 {
+            expect(p, TokenKind.RPAREN)
+        } else if check(p, TokenKind.LBRACE) == 1 {
             v.kind = "Struct"
             skip_newlines(p)
             let done_f = 0
-            for done_f == 0 && peek_kind(p, "RBRACE") == 0 && peek_kind(p, "EOF") == 0 {
-                let fname = expect(p, "ID")
-                expect(p, "COLON")
+            for done_f == 0 && peek_kind(p, TokenKind.RBRACE) == 0 && peek_kind(p, TokenKind.EOF) == 0 {
+                let fname = expect(p, TokenKind.ID)
+                expect(p, TokenKind.COLON)
                 let ftype = parse_type(p)
                 let field = AstStructField {
                     name: fname.text,
@@ -823,21 +945,21 @@ fun parse_enum_def(p: Parser): AstEnumDef {
                     end_col: fname.end_col,
                 }
                 push(v.fields, field)
-                if check(p, "COMMA") == 1 {
+                if check(p, TokenKind.COMMA) == 1 {
                     skip_newlines(p)
-                } else if check(p, "NEWLINE") == 1 {
+                } else if check(p, TokenKind.NEWLINE) == 1 {
                     skip_newlines(p)
                 } else {
                     done_f = 1
                 }
             }
-            expect(p, "RBRACE")
+            expect(p, TokenKind.RBRACE)
         }
         expect_stmt_end(p)
         push(node.variants, v)
         tag_idx = tag_idx + 1
     }
-    expect(p, "RBRACE")
+    expect(p, TokenKind.RBRACE)
     ret node
 }
 # M9.2+ D: both pre and post are contextual identifiers in the header.
@@ -846,7 +968,7 @@ fun parse_contracts(p: Parser, node: AstFunDef): i64 {
     skip_newlines(p)
     let done = 0
     for done == 0 {
-        if peek_kind(p, "ID") == 1 {
+        if peek_kind(p, TokenKind.ID) == 1 {
             let kw = peek(p)
             let label = kw.text
             if label == "pre" || label == "post" || label == "requires" || label == "ensures" {
@@ -864,7 +986,7 @@ fun parse_contracts(p: Parser, node: AstFunDef): i64 {
                 let expr = parse_expr(p)
                 p.allow_struct_lit = saved
                 let last = p.pos - 1
-                for last >= 0 && p.tokens[last].kind == "NEWLINE" {
+                for last >= 0 && p.tokens[last].kind == TokenKind.NEWLINE {
                     last -= 1
                 }
                 if last >= 0 {
@@ -875,7 +997,7 @@ fun parse_contracts(p: Parser, node: AstFunDef): i64 {
                 } else {
                     push(node.post_exprs, expr)
                 }
-                if peek_kind(p, "LBRACE") == 0 {
+                if peek_kind(p, TokenKind.LBRACE) == 0 {
                     expect_stmt_end(p)
                 }
                 skip_newlines(p)
@@ -889,22 +1011,22 @@ fun parse_contracts(p: Parser, node: AstFunDef): i64 {
     ret 0
 }
 fun parse_fn_def(p: Parser): AstFunDef {
-    expect(p, "FUN")
+    expect(p, TokenKind.FUN)
     let recv_name = ""
     let recv_type = ""
-    if check(p, "LPAREN") == 1 {
-        let rn = expect(p, "ID")
-        expect(p, "COLON")
+    if check(p, TokenKind.LPAREN) == 1 {
+        let rn = expect(p, TokenKind.ID)
+        expect(p, TokenKind.COLON)
         recv_name = rn.text
         recv_type = parse_type(p)
-        expect(p, "RPAREN")
+        expect(p, TokenKind.RPAREN)
     }
-    let name = expect(p, "ID")
+    let name = expect(p, TokenKind.ID)
     let type_params = parse_type_params(p)
-    expect(p, "LPAREN")
+    expect(p, TokenKind.LPAREN)
     let params = parse_params(p, 0)
     skip_newlines(p)
-    expect(p, "RPAREN")
+    expect(p, TokenKind.RPAREN)
     let ret_type = parse_body_return_type(p)
     # Root functions must not alias runtime labels, DLL exports or ASM entries.
     # main is an internal entry marker; the emitted label is _start.
@@ -941,8 +1063,8 @@ fun parse_fn_def(p: Parser): AstFunDef {
     ret node
 }
 fun parse_test_def(p: Parser): AstTestDef {
-    let kw = expect(p, "TEST")
-    let name = expect(p, "STRING")
+    let kw = expect(p, TokenKind.TEST)
+    let name = expect(p, TokenKind.STRING)
     let body = parse_block(p)
     ret AstTestDef {
         name: name.text,
@@ -955,17 +1077,17 @@ fun parse_test_def(p: Parser): AstTestDef {
     }
 }
 fun parse_extern_def(p: Parser): AstExternDef {
-    let is_asm = peek_kind(p, "ASM") == 1
+    let is_asm = peek_kind(p, TokenKind.ASM) == 1
     let keyword = advance(p)
-    let library = expect(p, "STRING")
+    let library = expect(p, TokenKind.STRING)
     if is_asm { skip_newlines(p) }
-    expect(p, "FUN")
-    let name = expect(p, "ID")
-    expect(p, "LPAREN")
+    expect(p, TokenKind.FUN)
+    let name = expect(p, TokenKind.ID)
+    expect(p, TokenKind.LPAREN)
     let params = parse_params(p, 64)
     skip_newlines(p)
-    expect(p, "RPAREN")
-    expect(p, "COLON")
+    expect(p, TokenKind.RPAREN)
+    expect(p, TokenKind.COLON)
     let ret_type = parse_return_type(p)
     expect_stmt_end(p)
     if library.text.len == 0 {
@@ -1008,13 +1130,13 @@ fun default_import_alias(path: str): str {
     ret __str_new(path.data + start, end - start)
 }
 fun parse_import_def(p: Parser): AstImport {
-    let kw = expect(p, "IMPORT")
-    let path_tok = expect(p, "STRING")
+    let kw = expect(p, TokenKind.IMPORT)
+    let path_tok = expect(p, TokenKind.STRING)
     let alias = default_import_alias(path_tok.text)
     let end_col = path_tok.end_col
-    if peek_kind(p, "ID") == 1 && peek(p).text == "as" {
+    if peek_kind(p, TokenKind.ID) == 1 && peek(p).text == "as" {
         advance(p)
-        let atok = expect(p, "ID")
+        let atok = expect(p, TokenKind.ID)
         alias = atok.text
         end_col = atok.end_col
     }
@@ -1036,17 +1158,17 @@ fun parse_import_def(p: Parser): AstImport {
 # A feature-selected native assembly family shares one typed Qi signature.
 # Bare asm "file" fun name(...): T remains the existing unconditional form.
 fun parse_asm_choices(p: Parser): AstAsmChoice[] {
-    expect(p, "ASM")
+    expect(p, TokenKind.ASM)
     let choices: list[AstAsmChoice] = []
-    let path = expect(p, "STRING")
+    let path = expect(p, TokenKind.STRING)
     let done = false
     for !done {
         let feature = ""
-        if peek_kind(p, "ID") == 1 && peek(p).text == "requires" {
+        if peek_kind(p, TokenKind.ID) == 1 && peek(p).text == "requires" {
             let kw = advance(p)
-            expect(p, "LPAREN")
-            let feat = expect(p, "STRING")
-            expect(p, "RPAREN")
+            expect(p, TokenKind.LPAREN)
+            let feat = expect(p, TokenKind.STRING)
+            expect(p, TokenKind.RPAREN)
             feature = feat.text
             if feature != "sha" && feature != "avx2" && feature != "aes" && feature != "pclmul" && feature != "aesgcm" {
                 parser_err_tok(p, "E0107", kw, "unsupported CPU feature '" + feature + "' (expected sha, avx2, aes, pclmul or aesgcm)")
@@ -1060,7 +1182,7 @@ fun parse_asm_choices(p: Parser): AstAsmChoice[] {
             file: p.source_path, line: path.line,
         })
         skip_newlines(p)
-        if peek_kind(p, "STRING") == 1 {
+        if peek_kind(p, TokenKind.STRING) == 1 {
             path = advance(p)
         } else {
             done = true
@@ -1119,41 +1241,41 @@ fun parse_asm_declaration(p: Parser, node: AstProgram, is_pub: i64): i64 {
 fun parse_program(p: Parser): AstProgram {
     let node = ast_program()
     skip_newlines(p)
-    for peek_kind(p, "EOF") == 0 {
-        if peek_kind(p, "IMPORT") == 1 {
+    for peek_kind(p, TokenKind.EOF) == 0 {
+        if peek_kind(p, TokenKind.IMPORT) == 1 {
             push(node.imports, parse_import_def(p))
         } else {
             let is_pub = 0
             let pub_tok = peek(p)
-            if check(p, "PUB") == 1 {
+            if check(p, TokenKind.PUB) == 1 {
                 is_pub = 1
             }
-            if peek_kind(p, "FUN") == 1 {
+            if peek_kind(p, TokenKind.FUN) == 1 {
                 let fn = parse_fn_def(p)
                 fn.pkg = ""
                 fn.is_pub = is_pub
                 push(node.funcs, fn)
-            } else if peek_kind(p, "LET") == 1 {
+            } else if peek_kind(p, TokenKind.LET) == 1 {
                 let decl = parse_let_stmt(p)
                 push(node.globals, AstGlobalLet { name: decl.name, pkg: "", is_pub: is_pub, decl: decl, state: 0, typ: "" })
-            } else if peek_kind(p, "ASM") == 1 {
+            } else if peek_kind(p, TokenKind.ASM) == 1 {
                 parse_asm_declaration(p, node, is_pub)
-            } else if peek_kind(p, "EXTERN") == 1 {
+            } else if peek_kind(p, TokenKind.EXTERN) == 1 {
                 let ex = parse_extern_def(p)
                 ex.pkg = ""
                 ex.is_pub = is_pub
                 push(node.externs, ex)
-            } else if peek_kind(p, "TYPE") == 1 {
+            } else if peek_kind(p, TokenKind.TYPE) == 1 {
                 let st = parse_struct_def(p)
                 st.pkg = ""
                 st.is_pub = is_pub
                 push(node.structs, st)
-            } else if peek_kind(p, "ENUM") == 1 {
+            } else if peek_kind(p, TokenKind.ENUM) == 1 {
                 let en = parse_enum_def(p)
                 en.pkg = ""
                 en.is_pub = is_pub
                 push(node.enums, en)
-            } else if peek_kind(p, "TEST") == 1 {
+            } else if peek_kind(p, TokenKind.TEST) == 1 {
                 if is_pub == 1 {
                     parser_err_tok(p, "E0118", pub_tok, "'pub' cannot be applied to test blocks")
                 }
@@ -1164,7 +1286,7 @@ fun parse_program(p: Parser): AstProgram {
                 let t = peek(p)
                 if is_pub == 1 {
                     parser_err_tok(p, "E0118", pub_tok, "'pub' must precede fun, type, enum, extern, or let")
-                } else if t.kind == "ID" && (t.text == "pre" || t.text == "post" || t.text == "requires" || t.text == "ensures") {
+                } else if t.kind == TokenKind.ID && (t.text == "pre" || t.text == "post" || t.text == "requires" || t.text == "ensures") {
                     let d = parser_err_tok(p, "E0114", t, "contract clause must appear before the function body '{'")
                     diag_detail(d, "pre / post before '{'", t.text, "keep both contract clauses together with the function header")
                 } else {
@@ -1179,14 +1301,14 @@ fun parse_program(p: Parser): AstProgram {
     ret node
 }
 fun is_closure_expr_start(p: Parser): i64 {
-    if peek_kind(p, "FUN") == 0 {
+    if peek_kind(p, TokenKind.FUN) == 0 {
         ret 0
     }
-    if p.pos + 1 >= p.tokens.len || p.tokens.data[p.pos + 1].kind != "LPAREN" {
+    if p.pos + 1 >= p.tokens.len || p.tokens.data[p.pos + 1].kind != TokenKind.LPAREN {
         ret 0
     }
-    let after = skip_lhs_group(p, p.pos + 1, "RPAREN")
-    if after < p.tokens.len && (p.tokens.data[after].kind == "COLON" || p.tokens.data[after].kind == "LBRACE") {
+    let after = skip_lhs_group(p, p.pos + 1, TokenKind.RPAREN)
+    if after < p.tokens.len && (p.tokens.data[after].kind == TokenKind.COLON || p.tokens.data[after].kind == TokenKind.LBRACE) {
         ret 1
     }
     ret 0
@@ -1194,10 +1316,10 @@ fun is_closure_expr_start(p: Parser): i64 {
 fun parse_block(p: Parser): AstBlock {
     let errors = p.bag.error_count
     let node = ast_block()
-    expect(p, "LBRACE")
+    expect(p, TokenKind.LBRACE)
     skip_newlines(p)
-    for peek_kind(p, "RBRACE") == 0 {
-        if peek_kind(p, "EOF") == 1 {
+    for peek_kind(p, TokenKind.RBRACE) == 0 {
+        if peek_kind(p, TokenKind.EOF) == 1 {
             let t = peek(p)
             parser_err_tok(p, "E0109", t, "unexpected end of file in block")
             node.parse_errors = 1
@@ -1212,19 +1334,19 @@ fun parse_block(p: Parser): AstBlock {
         let start_pos = p.pos
         p.had_stmt_err = 0
         let stmt = parse_stmt(p)
-        if stmt.kind.len > 0 {
+        if stmt.kind != StmtKind.Empty {
             push(node.stmts, stmt)
         }
-        if p.pos == start_pos && peek_kind(p, "EOF") == 0 && peek_kind(p, "RBRACE") == 0 && (is_top_level_start(peek(p).kind) == 0 || is_closure_expr_start(p) == 1) {
+        if p.pos == start_pos && peek_kind(p, TokenKind.EOF) == 0 && peek_kind(p, TokenKind.RBRACE) == 0 && (is_top_level_start(peek(p).kind) == 0 || is_closure_expr_start(p) == 1) {
             advance(p)
         }
         skip_newlines(p)
     }
-    expect(p, "RBRACE")
+    expect(p, TokenKind.RBRACE)
     node.parse_errors = p.bag.error_count - errors
     ret node
 }
-fun skip_lhs_group(p: Parser, i: i64, close: str): i64 {
+fun skip_lhs_group(p: Parser, i: i64, close: TokenKind): i64 {
     let open = p.tokens.data[i].kind
     let depth = 1
     i = i + 1
@@ -1239,37 +1361,37 @@ fun skip_lhs_group(p: Parser, i: i64, close: str): i64 {
     }
     ret i
 }
-fun is_assign_kind(kind: str): i64 {
-    if kind == "ASSIGN" || kind == "PLUS_ASSIGN" || kind == "MINUS_ASSIGN" {
+fun is_assign_kind(kind: TokenKind): i64 {
+    if kind == TokenKind.ASSIGN || kind == TokenKind.PLUS_ASSIGN || kind == TokenKind.MINUS_ASSIGN {
         ret 1
     }
-    if kind == "STAR_ASSIGN" || kind == "SLASH_ASSIGN" || kind == "PERCENT_ASSIGN" {
+    if kind == TokenKind.STAR_ASSIGN || kind == TokenKind.SLASH_ASSIGN || kind == TokenKind.PERCENT_ASSIGN {
         ret 1
     }
-    if kind == "AMPERSAND_ASSIGN" || kind == "BIT_OR_ASSIGN" || kind == "CARET_ASSIGN" {
+    if kind == TokenKind.AMPERSAND_ASSIGN || kind == TokenKind.BIT_OR_ASSIGN || kind == TokenKind.CARET_ASSIGN {
         ret 1
     }
-    if kind == "SHL_ASSIGN" || kind == "SHR_ASSIGN" {
+    if kind == TokenKind.SHL_ASSIGN || kind == TokenKind.SHR_ASSIGN {
         ret 1
     }
     ret 0
 }
 fun is_assignment(p: Parser): i64 {
-    if peek_kind(p, "ID") == 0 {
+    if peek_kind(p, TokenKind.ID) == 0 {
         ret 0
     }
     let i = p.pos + 1
     for i < p.tokens.len {
         let kind = p.tokens.data[i].kind
-        if kind == "DOT" {
-            if i + 1 >= p.tokens.len || p.tokens.data[i + 1].kind != "ID" {
+        if kind == TokenKind.DOT {
+            if i + 1 >= p.tokens.len || p.tokens.data[i + 1].kind != TokenKind.ID {
                 ret 0
             }
             i = i + 2
-        } else if kind == "LBRACKET" {
-            i = skip_lhs_group(p, i, "RBRACKET")
-        } else if kind == "LPAREN" {
-            i = skip_lhs_group(p, i, "RPAREN")
+        } else if kind == TokenKind.LBRACKET {
+            i = skip_lhs_group(p, i, TokenKind.RBRACKET)
+        } else if kind == TokenKind.LPAREN {
+            i = skip_lhs_group(p, i, TokenKind.RPAREN)
         } else {
             if is_assign_kind(kind) == 1 {
                 ret 1
@@ -1280,11 +1402,11 @@ fun is_assignment(p: Parser): i64 {
     ret 0
 }
 fun parse_return_stmt(p: Parser): AstStmt {
-    let kw = expect(p, "RETURN")
-    let node = ast_stmt("Return")
+    let kw = expect(p, TokenKind.RETURN)
+    let node = ast_stmt(StmtKind.Return)
     set_stmt_span(node, p.source_path, kw)
     node.expr = ast_expr_empty()
-    if peek_kind(p, "NEWLINE") == 0 && peek_kind(p, "RBRACE") == 0 && peek_kind(p, "EOF") == 0 && peek_kind(p, "COMMA") == 0 {
+    if peek_kind(p, TokenKind.NEWLINE) == 0 && peek_kind(p, TokenKind.RBRACE) == 0 && peek_kind(p, TokenKind.EOF) == 0 && peek_kind(p, TokenKind.COMMA) == 0 {
         node.expr = parse_expr(p)
     }
     ret node
@@ -1292,23 +1414,23 @@ fun parse_return_stmt(p: Parser): AstStmt {
 # Reserved 'err value' is a terminating failure statement.
 # Keep err(...) available as a legacy result constructor and match pattern.
 fun is_error_stmt(p: Parser): i64 {
-    if peek_kind(p, "ERR") == 0 {
+    if peek_kind(p, TokenKind.ERR) == 0 {
         ret 0
     }
     if p.pos + 1 < p.tokens.len {
         let next = p.tokens.data[p.pos + 1].kind
-        if next == "LPAREN" {
+        if next == TokenKind.LPAREN {
             ret 0
         }
     }
     ret 1
 }
 fun parse_error_stmt(p: Parser): AstStmt {
-    let kw = expect(p, "ERR")
-    let node = ast_stmt("Return")
+    let kw = expect(p, TokenKind.ERR)
+    let node = ast_stmt(StmtKind.Return)
     set_stmt_span(node, p.source_path, kw)
     node.op = "error_syntax"
-    if peek_kind(p, "NEWLINE") == 1 || peek_kind(p, "RBRACE") == 1 || peek_kind(p, "EOF") == 1 {
+    if peek_kind(p, TokenKind.NEWLINE) == 1 || peek_kind(p, TokenKind.RBRACE) == 1 || peek_kind(p, TokenKind.EOF) == 1 {
         parser_err_tok(p, "E0118", peek(p), "'err' requires an error value")
         ret node
     }
@@ -1316,18 +1438,18 @@ fun parse_error_stmt(p: Parser): AstStmt {
     ret node
 }
 fun parse_let_stmt(p: Parser): AstStmt {
-    let kw = expect(p, "LET")
-    let name = expect(p, "ID")
-    let node = ast_stmt("Let")
+    let kw = expect(p, TokenKind.LET)
+    let name = expect(p, TokenKind.ID)
+    let node = ast_stmt(StmtKind.Let)
     set_stmt_span(node, p.source_path, name)
     node.name = name.text
     node.type_name = ""
     node.value_expr = ast_expr_empty()
     node.has_init = 0
-    if check(p, "COLON") == 1 {
+    if check(p, TokenKind.COLON) == 1 {
         node.type_name = parse_type(p)
     }
-    if check(p, "ASSIGN") == 1 {
+    if check(p, TokenKind.ASSIGN) == 1 {
         node.has_init = 1
         node.value_expr = parse_expr(p)
     }
@@ -1339,16 +1461,16 @@ fun parse_assign_stmt(p: Parser): AstStmt {
     let lhs = parse_primary(p)
     let op = advance(p)
     let value = parse_expr(p)
-    if lhs.kind == "Var" {
-        let node = ast_stmt("Assign")
+    if lhs.kind == ExprKind.Var {
+        let node = ast_stmt(StmtKind.Assign)
         set_stmt_span(node, p.source_path, name)
         node.name = lhs.name
         node.op = op.text
         node.value_expr = value
         ret node
     }
-    if lhs.kind == "FieldAccess" {
-        let node = ast_stmt("FieldSet")
+    if lhs.kind == ExprKind.FieldAccess {
+        let node = ast_stmt(StmtKind.FieldSet)
         set_stmt_span(node, p.source_path, name)
         node.object = expr_object(lhs)
         node.name = lhs.name
@@ -1356,8 +1478,8 @@ fun parse_assign_stmt(p: Parser): AstStmt {
         node.value_expr = value
         ret node
     }
-    if lhs.kind == "Subscript" {
-        let node = ast_stmt("SubscriptAssign")
+    if lhs.kind == ExprKind.Subscript {
+        let node = ast_stmt(StmtKind.SubscriptAssign)
         set_stmt_span(node, p.source_path, name)
         node.base = expr_base(lhs)
         node.index = expr_index(lhs)
@@ -1366,7 +1488,7 @@ fun parse_assign_stmt(p: Parser): AstStmt {
         ret node
     }
     parser_err_tok(p, "E0111", name, "invalid assignment target")
-    ret ast_stmt("")
+    ret ast_stmt(StmtKind.Empty)
 }
 fun parse_expr_no_struct_lit(p: Parser): AstExpr {
     let saved = p.allow_struct_lit
@@ -1376,16 +1498,16 @@ fun parse_expr_no_struct_lit(p: Parser): AstExpr {
     ret expr
 }
 fun parse_if_stmt(p: Parser): AstStmt {
-    let kw = expect(p, "IF")
-    let node = ast_stmt("If")
+    let kw = expect(p, TokenKind.IF)
+    let node = ast_stmt(StmtKind.If)
     set_stmt_span(node, p.source_path, kw)
     node.else_block = ast_block_empty()
     node.expr = parse_expr_no_struct_lit(p)
     node.then_block = parse_block(p)
     skip_newlines(p)
-    if check(p, "ELSE") == 1 {
+    if check(p, TokenKind.ELSE) == 1 {
         skip_newlines(p)
-        if peek_kind(p, "IF") == 1 {
+        if peek_kind(p, TokenKind.IF) == 1 {
             let block = ast_block()
             push(block.stmts, parse_if_stmt(p))
             node.else_block = block
@@ -1404,16 +1526,16 @@ fun peek_at(p: Parser, offset: i64): Token {
 }
 # `in` stays contextual, including `for k, v in m` for map pairs.
 fun for_in_ahead(p: Parser): i64 {
-    if peek_at(p, 0).kind != "ID" {
+    if peek_at(p, 0).kind != TokenKind.ID {
         ret 0
     }
     let second = peek_at(p, 1)
-    if second.kind == "ID" && second.text == "in" {
+    if second.kind == TokenKind.ID && second.text == "in" {
         ret 1
     }
-    if second.kind == "COMMA" && peek_at(p, 2).kind == "ID" {
+    if second.kind == TokenKind.COMMA && peek_at(p, 2).kind == TokenKind.ID {
         let fourth = peek_at(p, 3)
-        if fourth.kind == "ID" && fourth.text == "in" {
+        if fourth.kind == TokenKind.ID && fourth.text == "in" {
             ret 1
         }
     }
@@ -1421,10 +1543,10 @@ fun for_in_ahead(p: Parser): i64 {
 }
 fun parse_for_in(p: Parser, kw: Token): AstStmt {
     let name_tok = advance(p)
-    if check(p, "COMMA") == 1 {
-        let value_tok = expect(p, "ID")
+    if check(p, TokenKind.COMMA) == 1 {
+        let value_tok = expect(p, TokenKind.ID)
         advance(p)  # contextual `in`
-        let node = ast_stmt("ForMap")
+        let node = ast_stmt(StmtKind.ForMap)
         set_stmt_span(node, p.source_path, kw)
         node.name = name_tok.text
         node.name2 = value_tok.text
@@ -1436,8 +1558,8 @@ fun parse_for_in(p: Parser, kw: Token): AstStmt {
     }
     advance(p)  # contextual `in`
     let first = parse_expr_no_struct_lit(p)
-    if check(p, "DOTDOT") == 1 {
-        let node = ast_stmt("ForRange")
+    if check(p, TokenKind.DOTDOT) == 1 {
+        let node = ast_stmt(StmtKind.ForRange)
         set_stmt_span(node, p.source_path, kw)
         node.name = name_tok.text
         node.expr = first
@@ -1447,7 +1569,7 @@ fun parse_for_in(p: Parser, kw: Token): AstStmt {
         p.loop_depth = p.loop_depth - 1
         ret node
     }
-    let node = ast_stmt("ForIn")
+    let node = ast_stmt(StmtKind.ForIn)
     set_stmt_span(node, p.source_path, kw)
     node.name = name_tok.text
     node.expr = first
@@ -1457,11 +1579,11 @@ fun parse_for_in(p: Parser, kw: Token): AstStmt {
     ret node
 }
 fun parse_while_stmt(p: Parser): AstStmt {
-    let kw = expect(p, "WHILE")
+    let kw = expect(p, TokenKind.WHILE)
     if for_in_ahead(p) == 1 {
         ret parse_for_in(p, kw)
     }
-    let node = ast_stmt("While")
+    let node = ast_stmt(StmtKind.While)
     set_stmt_span(node, p.source_path, kw)
     node.expr = parse_expr_no_struct_lit(p)
     p.loop_depth = p.loop_depth + 1
@@ -1470,45 +1592,45 @@ fun parse_while_stmt(p: Parser): AstStmt {
     ret node
 }
 fun parse_break_stmt(p: Parser): AstStmt {
-    let t = expect(p, "BREAK")
+    let t = expect(p, TokenKind.BREAK)
     if p.loop_depth == 0 {
         parser_err_tok(p, "E0112", t, "break outside loop")
     }
-    let node = ast_stmt("Break")
+    let node = ast_stmt(StmtKind.Break)
     set_stmt_span(node, p.source_path, t)
     ret node
 }
 fun parse_continue_stmt(p: Parser): AstStmt {
-    let t = expect(p, "CONTINUE")
+    let t = expect(p, TokenKind.CONTINUE)
     if p.loop_depth == 0 {
         parser_err_tok(p, "E0113", t, "continue outside loop")
     }
-    let node = ast_stmt("Continue")
+    let node = ast_stmt(StmtKind.Continue)
     set_stmt_span(node, p.source_path, t)
     ret node
 }
 fun parse_expr_stmt(p: Parser): AstStmt {
     let t = peek(p)
-    let node = ast_stmt("ExprStmt")
+    let node = ast_stmt(StmtKind.ExprStmt)
     set_stmt_span(node, p.source_path, t)
     node.expr = parse_expr(p)
     expect_stmt_end(p)
     ret node
 }
-fun is_expr_first(kind: str): i64 {
-    if kind == "NUMBER" || kind == "FLOAT" || kind == "CHAR" || kind == "STRING" {
+fun is_expr_first(kind: TokenKind): i64 {
+    if kind == TokenKind.NUMBER || kind == TokenKind.FLOAT || kind == TokenKind.CHAR || kind == TokenKind.STRING {
         ret 1
     }
-    if kind == "TRUE" || kind == "FALSE" || kind == "BANG" || kind == "TILDE" || kind == "MINUS" {
+    if kind == TokenKind.TRUE || kind == TokenKind.FALSE || kind == TokenKind.BANG || kind == TokenKind.TILDE || kind == TokenKind.MINUS {
         ret 1
     }
-    if kind == "ID" || kind == "ERR" || kind == "LPAREN" || kind == "LBRACKET" || kind == "MATCH" || kind == "FUN" {
+    if kind == TokenKind.ID || kind == TokenKind.ERR || kind == TokenKind.LPAREN || kind == TokenKind.LBRACKET || kind == TokenKind.MATCH || kind == TokenKind.FUN {
         ret 1
     }
     ret 0
 }
-fun is_transfer(kind: str): i64 {
-    if kind == "RETURN" || kind == "BREAK" || kind == "CONTINUE" {
+fun is_transfer(kind: TokenKind): i64 {
+    if kind == TokenKind.RETURN || kind == TokenKind.BREAK || kind == TokenKind.CONTINUE {
         ret 1
     }
     ret 0
@@ -1517,13 +1639,13 @@ fun parse_arm_stmt(p: Parser): AstStmt {
     if is_error_stmt(p) == 1 {
         ret parse_error_stmt(p)
     }
-    if peek_kind(p, "RETURN") == 1 {
+    if peek_kind(p, TokenKind.RETURN) == 1 {
         ret parse_return_stmt(p)
     }
-    if peek_kind(p, "BREAK") == 1 {
+    if peek_kind(p, TokenKind.BREAK) == 1 {
         ret parse_break_stmt(p)
     }
-    if peek_kind(p, "CONTINUE") == 1 {
+    if peek_kind(p, TokenKind.CONTINUE) == 1 {
         ret parse_continue_stmt(p)
     }
     ret parse_assign_stmt(p)
@@ -1531,15 +1653,15 @@ fun parse_arm_stmt(p: Parser): AstStmt {
 # Deferred cleanup statement.
 # A block keeps cleanup visibly distinct from immediate calls.
 fun parse_defer_stmt(p: Parser): AstStmt {
-    let keyword = expect(p, "DEFER")
-    let node = ast_stmt("Defer")
+    let keyword = expect(p, TokenKind.DEFER)
+    let node = ast_stmt(StmtKind.Defer)
     set_stmt_span(node, p.source_path, keyword)
     node.body = parse_block(p)
     ret node
 }
 fun parse_stmt(p: Parser): AstStmt {
     let t = peek(p)
-    if t.kind == "DEFER" {
+    if t.kind == TokenKind.DEFER {
         ret parse_defer_stmt(p)
     }
     if is_transfer(t.kind) == 1 || is_error_stmt(p) == 1 || is_assignment(p) == 1 {
@@ -1547,19 +1669,19 @@ fun parse_stmt(p: Parser): AstStmt {
         expect_stmt_end(p)
         ret node
     }
-    if t.kind == "LET" {
+    if t.kind == TokenKind.LET {
         ret parse_let_stmt(p)
     }
-    if t.kind == "IF" {
+    if t.kind == TokenKind.IF {
         ret parse_if_stmt(p)
     }
-    if t.kind == "WHILE" {
+    if t.kind == TokenKind.WHILE {
         ret parse_while_stmt(p)
     }
     if is_expr_first(t.kind) == 1 {
         ret parse_expr_stmt(p)
     }
-    if t.kind == "REMOVED_KEYWORD" {
+    if t.kind == TokenKind.REMOVED_KEYWORD {
         let msg = "removed keyword '" + t.text + "'"
         let exp = "ret or for"
         let hint = "use 'ret' or 'for' instead"
@@ -1573,61 +1695,61 @@ fun parse_stmt(p: Parser): AstStmt {
         parser_err_tok(p, "E0115", t, "unexpected token in statement")
     }
     sync_stmt(p)
-    ret ast_stmt("")
+    ret ast_stmt(StmtKind.Empty)
 }
-fun op_text(kind: str): str {
-    if kind == "PLUS" {
+fun op_text(kind: TokenKind): str {
+    if kind == TokenKind.PLUS {
         ret "+"
     }
-    if kind == "MINUS" {
+    if kind == TokenKind.MINUS {
         ret "-"
     }
-    if kind == "STAR" {
+    if kind == TokenKind.STAR {
         ret "*"
     }
-    if kind == "SLASH" {
+    if kind == TokenKind.SLASH {
         ret "/"
     }
-    if kind == "PERCENT" {
+    if kind == TokenKind.PERCENT {
         ret "%"
     }
-    if kind == "EQEQ" {
+    if kind == TokenKind.EQEQ {
         ret "=="
     }
-    if kind == "NEQ" {
+    if kind == TokenKind.NEQ {
         ret "!="
     }
-    if kind == "LT" {
+    if kind == TokenKind.LT {
         ret "<"
     }
-    if kind == "GT" {
+    if kind == TokenKind.GT {
         ret ">"
     }
-    if kind == "LTE" {
+    if kind == TokenKind.LTE {
         ret "<="
     }
-    if kind == "GTE" {
+    if kind == TokenKind.GTE {
         ret ">="
     }
-    if kind == "AND" {
+    if kind == TokenKind.AND {
         ret "&&"
     }
-    if kind == "OR" {
+    if kind == TokenKind.OR {
         ret "||"
     }
-    if kind == "BIT_OR" {
+    if kind == TokenKind.BIT_OR {
         ret "|"
     }
-    if kind == "CARET" {
+    if kind == TokenKind.CARET {
         ret "^"
     }
-    if kind == "AMPERSAND" {
+    if kind == TokenKind.AMPERSAND {
         ret "&"
     }
-    if kind == "SHL" {
+    if kind == TokenKind.SHL {
         ret "<<"
     }
-    if kind == "SHR" {
+    if kind == TokenKind.SHR {
         ret ">>"
     }
     ret ""
@@ -1636,10 +1758,10 @@ fun parse_args(p: Parser): AstExpr[] {
     let args: list[AstExpr] = []
     let saved = p.allow_struct_lit
     p.allow_struct_lit = 1
-    if peek_kind(p, "RPAREN") == 0 {
+    if peek_kind(p, TokenKind.RPAREN) == 0 {
         push(args, parse_expr(p))
-        for check(p, "COMMA") == 1 {
-            if peek_kind(p, "RPAREN") == 1 {
+        for check(p, TokenKind.COMMA) == 1 {
+            if peek_kind(p, TokenKind.RPAREN) == 1 {
                 break
             }
             push(args, parse_expr(p))
@@ -1652,12 +1774,12 @@ fun parse_field_inits(p: Parser): AstFieldInit[] {
     let inits: list[AstFieldInit] = []
     let saved = p.allow_struct_lit
     p.allow_struct_lit = 1
-    expect(p, "LBRACE")
+    expect(p, TokenKind.LBRACE)
     skip_newlines(p)
     let done = 0
-    for done == 0 && peek_kind(p, "RBRACE") == 0 && peek_kind(p, "EOF") == 0 {
-        let fname = expect(p, "ID")
-        expect(p, "COLON")
+    for done == 0 && peek_kind(p, TokenKind.RBRACE) == 0 && peek_kind(p, TokenKind.EOF) == 0 {
+        let fname = expect(p, TokenKind.ID)
+        expect(p, TokenKind.COLON)
         let val = parse_expr(p)
         let init = AstFieldInit {
             name: fname.text,
@@ -1668,15 +1790,15 @@ fun parse_field_inits(p: Parser): AstFieldInit[] {
             end_col: fname.end_col,
         }
         push(inits, init)
-        if check(p, "COMMA") == 1 {
+        if check(p, TokenKind.COMMA) == 1 {
             skip_newlines(p)
-        } else if check(p, "NEWLINE") == 1 {
+        } else if check(p, TokenKind.NEWLINE) == 1 {
             skip_newlines(p)
         } else {
             done = 1
         }
     }
-    expect(p, "RBRACE")
+    expect(p, TokenKind.RBRACE)
     p.allow_struct_lit = saved
     ret inits
 }
@@ -1710,26 +1832,26 @@ fun ast_arm(p: Parser, t: Token): AstMatchArm {
 }
 fun brace_starts_map(p: Parser): i64 {
     let i = p.pos + 1
-    for i < p.tokens.len && p.tokens.data[i].kind == "NEWLINE" {
+    for i < p.tokens.len && p.tokens.data[i].kind == TokenKind.NEWLINE {
         i = i + 1
     }
-    if i < p.tokens.len && p.tokens.data[i].kind == "RBRACE" {
+    if i < p.tokens.len && p.tokens.data[i].kind == TokenKind.RBRACE {
         ret 1
     }
     let depth = 0
     for i < p.tokens.len {
         let k = p.tokens.data[i].kind
         if depth == 0 {
-            if k == "COLON" {
+            if k == TokenKind.COLON {
                 ret 1
             }
-            if k == "NEWLINE" || k == "LET" || is_transfer(k) == 1 || k == "WHILE" || k == "FUN" {
+            if k == TokenKind.NEWLINE || k == TokenKind.LET || is_transfer(k) == 1 || k == TokenKind.WHILE || k == TokenKind.FUN {
                 ret 0
             }
         }
-        if k == "LPAREN" || k == "LBRACKET" || k == "LBRACE" {
+        if k == TokenKind.LPAREN || k == TokenKind.LBRACKET || k == TokenKind.LBRACE {
             depth = depth + 1
-        } else if k == "RPAREN" || k == "RBRACKET" || k == "RBRACE" {
+        } else if k == TokenKind.RPAREN || k == TokenKind.RBRACKET || k == TokenKind.RBRACE {
             if depth == 0 {
                 ret 0
             }
@@ -1742,13 +1864,13 @@ fun brace_starts_map(p: Parser): i64 {
 fun parse_match_arm(p: Parser): AstMatchArm {
     let t = peek(p)
     let arm = ast_arm(p, t)
-    if check(p, "TRUE") == 1 {
+    if check(p, TokenKind.TRUE) == 1 {
         arm.pat_kind = "Bool"
         arm.bool_val = 1
-    } else if check(p, "FALSE") == 1 {
+    } else if check(p, TokenKind.FALSE) == 1 {
         arm.pat_kind = "Bool"
         arm.bool_val = 0
-    } else if peek_kind(p, "ID") == 1 || peek_kind(p, "ERR") == 1 {
+    } else if peek_kind(p, TokenKind.ID) == 1 || peek_kind(p, TokenKind.ERR) == 1 {
         let id = advance(p)
         if id.text == "_" {
             arm.pat_kind = "Wild"
@@ -1758,55 +1880,55 @@ fun parse_match_arm(p: Parser): AstMatchArm {
         } else if id.text == "some" || id.text == "ok" || id.text == "err" {
             arm.pat_kind = "Builtin"
             arm.variant_name = id.text
-            expect(p, "LPAREN")
-            let btok = expect(p, "ID")
+            expect(p, TokenKind.LPAREN)
+            let btok = expect(p, TokenKind.ID)
             push(arm.bindings, parse_match_binding(p, "", btok))
-            if id.text == "err" && check(p, "COLON") == 1 {
+            if id.text == "err" && check(p, TokenKind.COLON) == 1 {
                 arm.pat_kind = "TypedErr"
                 arm.enum_name = parse_type(p)
             }
-            expect(p, "RPAREN")
+            expect(p, TokenKind.RPAREN)
         } else {
             arm.pat_kind = "Enum"
             arm.enum_name = id.text
-            expect(p, "DOT")
-            let vtok = expect(p, "ID")
-            if check(p, "DOT") == 1 {
+            expect(p, TokenKind.DOT)
+            let vtok = expect(p, TokenKind.ID)
+            if check(p, TokenKind.DOT) == 1 {
                 arm.enum_name = id.text + "." + vtok.text
-                vtok = expect(p, "ID")
+                vtok = expect(p, TokenKind.ID)
             }
             arm.variant_name = vtok.text
             arm.end_col = vtok.end_col
-            if check(p, "LPAREN") == 1 {
-                let btok = expect(p, "ID")
+            if check(p, TokenKind.LPAREN) == 1 {
+                let btok = expect(p, TokenKind.ID)
                 push(arm.bindings, parse_match_binding(p, "", btok))
-                expect(p, "RPAREN")
-            } else if check(p, "LBRACE") == 1 {
+                expect(p, TokenKind.RPAREN)
+            } else if check(p, TokenKind.LBRACE) == 1 {
                 skip_newlines(p)
                 let done_b = 0
-                for done_b == 0 && peek_kind(p, "RBRACE") == 0 && peek_kind(p, "EOF") == 0 {
-                    let ftok = expect(p, "ID")
+                for done_b == 0 && peek_kind(p, TokenKind.RBRACE) == 0 && peek_kind(p, TokenKind.EOF) == 0 {
+                    let ftok = expect(p, TokenKind.ID)
                     let btok = ftok
-                    if check(p, "COLON") == 1 {
-                        btok = expect(p, "ID")
+                    if check(p, TokenKind.COLON) == 1 {
+                        btok = expect(p, TokenKind.ID)
                     }
                     push(arm.bindings, parse_match_binding(p, ftok.text, btok))
-                    if check(p, "COMMA") == 1 {
+                    if check(p, TokenKind.COMMA) == 1 {
                         skip_newlines(p)
-                    } else if check(p, "NEWLINE") == 1 {
+                    } else if check(p, TokenKind.NEWLINE) == 1 {
                         skip_newlines(p)
                     } else {
                         done_b = 1
                     }
                 }
-                expect(p, "RBRACE")
+                expect(p, TokenKind.RBRACE)
             }
         }
     } else {
         parser_err_tok(p, "E0119", t, "expected match pattern")
         ret arm
     }
-    expect(p, "FAT_ARROW")
+    expect(p, TokenKind.FAT_ARROW)
     if p.had_stmt_err == 1 {
         ret arm
     }
@@ -1816,7 +1938,7 @@ fun parse_match_arm(p: Parser): AstMatchArm {
         arm.is_block = 1
         arm.body = ast_block()
         push(arm.body.stmts, parse_arm_stmt(p))
-    } else if peek_kind(p, "LBRACE") == 1 && brace_starts_map(p) == 0 {
+    } else if peek_kind(p, TokenKind.LBRACE) == 1 && brace_starts_map(p) == 0 {
         arm.is_block = 1
         arm.body = parse_block(p)
     } else {
@@ -1832,13 +1954,13 @@ fun sync_arm(p: Parser, start: i64): i64 {
     for i < p.tokens.len {
         let k = p.tokens.data[i].kind
         if i >= p.pos && depth == 0 {
-            if k == "NEWLINE" || k == "RBRACE" || (i > start && p.tokens.data[i - 1].kind == "NEWLINE") {
+            if k == TokenKind.NEWLINE || k == TokenKind.RBRACE || (i > start && p.tokens.data[i - 1].kind == TokenKind.NEWLINE) {
                 break
             }
         }
-        if k == "LBRACE" {
+        if k == TokenKind.LBRACE {
             depth = depth + 1
-        } else if k == "RBRACE" && depth > 0 {
+        } else if k == TokenKind.RBRACE && depth > 0 {
             depth = depth - 1
         }
         i = i + 1
@@ -1847,14 +1969,14 @@ fun sync_arm(p: Parser, start: i64): i64 {
     ret 0
 }
 fun parse_match_expr(p: Parser): AstExpr {
-    let kw = expect(p, "MATCH")
-    let n = ast_expr("Match")
+    let kw = expect(p, TokenKind.MATCH)
+    let n = ast_expr(ExprKind.Match)
     set_expr_span(n, p.source_path, kw)
     expr_set_left(n, parse_expr_no_struct_lit(p))
     n.arms = []
-    expect(p, "LBRACE")
+    expect(p, TokenKind.LBRACE)
     skip_newlines(p)
-    for peek_kind(p, "RBRACE") == 0 && peek_kind(p, "EOF") == 0 {
+    for peek_kind(p, TokenKind.RBRACE) == 0 && peek_kind(p, TokenKind.EOF) == 0 {
         let start_pos = p.pos
         let errors = p.bag.error_count
         p.had_stmt_err = 0
@@ -1865,83 +1987,83 @@ fun parse_match_expr(p: Parser): AstExpr {
             n.op = "invalid_arm"
             sync_arm(p, start_pos)
         } else {
-            check(p, "COMMA")
+            check(p, TokenKind.COMMA)
             push(n.arms, arm)
         }
-        if p.pos == start_pos && peek_kind(p, "RBRACE") == 0 && peek_kind(p, "EOF") == 0 {
+        if p.pos == start_pos && peek_kind(p, TokenKind.RBRACE) == 0 && peek_kind(p, TokenKind.EOF) == 0 {
             advance(p)
         }
         skip_newlines(p)
     }
-    expect(p, "RBRACE")
+    expect(p, TokenKind.RBRACE)
     ret n
 }
 fun parse_postfix(p: Parser, node: AstExpr): AstExpr {
     let current = node
     let done = 0
     for done == 0 {
-        if check(p, "DOT") == 1 {
-            let field = expect(p, "ID")
+        if check(p, TokenKind.DOT) == 1 {
+            let field = expect(p, TokenKind.ID)
             let field_name = field.text
             # Qualified generic applications may be calls or struct literals.
             # A bracket in ordinary indexing remains a subscript.
             if is_generic_expr_suffix(p) == 1 {
                 field_name = field_name + parse_generic_args(p)
             }
-            if check(p, "LPAREN") == 1 {
-                let n = ast_expr("MethodCall")
+            if check(p, TokenKind.LPAREN) == 1 {
+                let n = ast_expr(ExprKind.MethodCall)
                 set_expr_span(n, p.source_path, field)
                 expr_set_object(n, current)
                 n.name = field_name
                 n.args = parse_args(p)
-                expect(p, "RPAREN")
+                expect(p, TokenKind.RPAREN)
                 current = n
-            } else if p.allow_struct_lit == 1 && current.kind == "Var" && peek_kind(p, "LBRACE") == 1 {
-                let n = ast_expr("EnumStructLit")
+            } else if p.allow_struct_lit == 1 && current.kind == ExprKind.Var && peek_kind(p, TokenKind.LBRACE) == 1 {
+                let n = ast_expr(ExprKind.EnumStructLit)
                 set_expr_span(n, p.source_path, field)
                 n.type_name = current.name
                 n.name = field_name
                 n.field_inits = parse_field_inits(p)
                 current = n
-            } else if p.allow_struct_lit == 1 && current.kind == "FieldAccess" && expr_object(current).kind == "Var" && peek_kind(p, "LBRACE") == 1 {
-                let n = ast_expr("EnumStructLit")
+            } else if p.allow_struct_lit == 1 && current.kind == ExprKind.FieldAccess && expr_object(current).kind == ExprKind.Var && peek_kind(p, TokenKind.LBRACE) == 1 {
+                let n = ast_expr(ExprKind.EnumStructLit)
                 set_expr_span(n, p.source_path, field)
                 n.type_name = expr_object(current).name + "." + current.name
                 n.name = field_name
                 n.field_inits = parse_field_inits(p)
                 current = n
             } else {
-                let n = ast_expr("FieldAccess")
+                let n = ast_expr(ExprKind.FieldAccess)
                 set_expr_span(n, p.source_path, field)
                 expr_set_object(n, current)
                 n.name = field_name
                 current = n
             }
-        } else if peek_kind(p, "LBRACKET") == 1 {
+        } else if peek_kind(p, TokenKind.LBRACKET) == 1 {
             let lbr = advance(p)
             let saved = p.allow_struct_lit
             p.allow_struct_lit = 1
             let is_slice = 0
             let start_e = ast_expr_empty()
             let end_e = ast_expr_empty()
-            if check(p, "DOTDOT") == 1 {
+            if check(p, TokenKind.DOTDOT) == 1 {
                 is_slice = 1
-                if peek_kind(p, "RBRACKET") == 0 {
+                if peek_kind(p, TokenKind.RBRACKET) == 0 {
                     end_e = parse_expr(p)
                 }
             } else {
                 start_e = parse_expr(p)
-                if check(p, "DOTDOT") == 1 {
+                if check(p, TokenKind.DOTDOT) == 1 {
                     is_slice = 1
-                    if peek_kind(p, "RBRACKET") == 0 {
+                    if peek_kind(p, TokenKind.RBRACKET) == 0 {
                         end_e = parse_expr(p)
                     }
                 }
             }
             p.allow_struct_lit = saved
-            let rb = expect(p, "RBRACKET")
+            let rb = expect(p, TokenKind.RBRACKET)
             if is_slice == 1 {
-                let n = ast_expr("Slice")
+                let n = ast_expr(ExprKind.Slice)
                 set_expr_span(n, p.source_path, lbr)
                 n.end_col = rb.end_col
                 expr_set_base(n, current)
@@ -1949,22 +2071,22 @@ fun parse_postfix(p: Parser, node: AstExpr): AstExpr {
                 expr_set_right(n, end_e)
                 current = n
             } else {
-                let n = ast_expr("Subscript")
+                let n = ast_expr(ExprKind.Subscript)
                 set_expr_span(n, p.source_path, lbr)
                 n.end_col = rb.end_col
                 expr_set_base(n, current)
                 expr_set_index(n, start_e)
                 current = n
             }
-        } else if peek_kind(p, "QUESTION") == 1 {
+        } else if peek_kind(p, TokenKind.QUESTION) == 1 {
             let qt = advance(p)
-            let n = ast_expr("Try")
+            let n = ast_expr(ExprKind.Try)
             set_expr_span(n, p.source_path, qt)
             expr_set_right(n, current)
-            if check(p, "LBRACE") == 1 {
+            if check(p, TokenKind.LBRACE) == 1 {
                 n.op = "selective"
                 skip_newlines(p)
-                for peek_kind(p, "RBRACE") == 0 && peek_kind(p, "EOF") == 0 {
+                for peek_kind(p, TokenKind.RBRACE) == 0 && peek_kind(p, TokenKind.EOF) == 0 {
                     let begin = p.pos
                     let errors = p.bag.error_count
                     p.had_stmt_err = 0
@@ -1975,28 +2097,28 @@ fun parse_postfix(p: Parser, node: AstExpr): AstExpr {
                         n.op = "invalid_arm"
                         sync_arm(p, begin)
                     } else {
-                        check(p, "COMMA")
+                        check(p, TokenKind.COMMA)
                         push(n.arms, arm)
                     }
-                    if p.pos == begin && peek_kind(p, "RBRACE") == 0 && peek_kind(p, "EOF") == 0 {
+                    if p.pos == begin && peek_kind(p, TokenKind.RBRACE) == 0 && peek_kind(p, TokenKind.EOF) == 0 {
                         advance(p)
                     }
                     skip_newlines(p)
                 }
-                expect(p, "RBRACE")
+                expect(p, TokenKind.RBRACE)
                 if n.arms.len == 0 {
                     parser_err_tok(p, "E0119", qt, "selective '?' requires at least one error pattern")
                 }
             }
             current = n
-        } else if peek_kind(p, "LPAREN") == 1 {
+        } else if peek_kind(p, TokenKind.LPAREN) == 1 {
             let lp = advance(p)
-            let n = ast_expr("Call")
+            let n = ast_expr(ExprKind.Call)
             set_expr_span(n, p.source_path, lp)
             n.name = ""
             expr_set_object(n, current)
             n.args = parse_args(p)
-            let rp = expect(p, "RPAREN")
+            let rp = expect(p, TokenKind.RPAREN)
             n.end_col = rp.end_col
             current = n
         } else {
@@ -2045,7 +2167,7 @@ fun read_embed(p: Parser, path_tok: Token): str {
 fun parse_if_branch(p: Parser, arm: AstMatchArm): i64 {
     let start = p.pos
     let errors = p.bag.error_count
-    expect(p, "LBRACE")
+    expect(p, TokenKind.LBRACE)
     if p.pos == start {
         ret 0
     }
@@ -2059,7 +2181,7 @@ fun parse_if_branch(p: Parser, arm: AstMatchArm): i64 {
     }
     skip_newlines(p)
     if p.bag.error_count == errors {
-        expect(p, "RBRACE")
+        expect(p, TokenKind.RBRACE)
     }
     if p.bag.error_count > errors {
         recover_container(p, start)
@@ -2068,7 +2190,7 @@ fun parse_if_branch(p: Parser, arm: AstMatchArm): i64 {
 }
 fun parse_if_expr(p: Parser): AstExpr {
     let kw = advance(p)
-    let node = ast_expr("IfExpr")
+    let node = ast_expr(ExprKind.IfExpr)
     set_expr_span(node, p.source_path, kw)
     expr_set_left(node, parse_expr_no_struct_lit(p))
     let saved = p.allow_struct_lit
@@ -2080,7 +2202,7 @@ fun parse_if_expr(p: Parser): AstExpr {
     push(node.arms, yes)
     let end = p.pos
     skip_newlines(p)
-    if check(p, "ELSE") == 0 {
+    if check(p, TokenKind.ELSE) == 0 {
         p.pos = end
         parser_err_tok(p, "E0101", peek(p), "if expression requires 'else'")
         p.allow_struct_lit = saved
@@ -2089,7 +2211,7 @@ fun parse_if_expr(p: Parser): AstExpr {
     skip_newlines(p)
     let no = ast_arm(p, peek(p))
     no.pat_kind = "Bool"
-    if peek_kind(p, "IF") == 1 {
+    if peek_kind(p, TokenKind.IF) == 1 {
         no.expr = parse_if_expr(p)
     } else {
         parse_if_branch(p, no)
@@ -2098,29 +2220,29 @@ fun parse_if_expr(p: Parser): AstExpr {
     p.allow_struct_lit = saved
     ret node
 }
-fun closing_token(kind: str): str {
-    if kind == "LBRACE" {
-        ret "RBRACE"
+fun closing_token(kind: TokenKind): TokenKind {
+    if kind == TokenKind.LBRACE {
+        ret TokenKind.RBRACE
     }
-    if kind == "LPAREN" {
-        ret "RPAREN"
+    if kind == TokenKind.LPAREN {
+        ret TokenKind.RPAREN
     }
-    if kind == "LBRACKET" {
-        ret "RBRACKET"
+    if kind == TokenKind.LBRACKET {
+        ret TokenKind.RBRACKET
     }
-    ret ""
+    ret TokenKind.EOF
 }
 fun recover_container(p: Parser, start: i64): i64 {
     # Rescan only the damaged literal, including any nested delimiters.
-    let ends: list[str] = []
+    let ends: list[TokenKind] = []
     let i = start
     for i < p.tokens.len {
         let k = p.tokens.data[i].kind
         let end = closing_token(k)
-        if end.len > 0 {
+        if end != TokenKind.EOF {
             push(ends, end)
-        } else if k == "RBRACE" || k == "RBRACKET" || k == "RPAREN" {
-            if k != ends.data[ends.len - 1] && (k == "RPAREN" || p.tokens.data[i - 1].kind == "NEWLINE") {
+        } else if k == TokenKind.RBRACE || k == TokenKind.RBRACKET || k == TokenKind.RPAREN {
+            if k != ends.data[ends.len - 1] && (k == TokenKind.RPAREN || p.tokens.data[i - 1].kind == TokenKind.NEWLINE) {
                 p.pos = i
                 ret 0
             }
@@ -2129,21 +2251,21 @@ fun recover_container(p: Parser, start: i64): i64 {
                 p.pos = i + 1
                 ret 0
             }
-        } else if k == "NEWLINE" {
+        } else if k == TokenKind.NEWLINE {
             let j = i + 1
-            for j < p.tokens.len && p.tokens.data[j].kind == "NEWLINE" {
+            for j < p.tokens.len && p.tokens.data[j].kind == TokenKind.NEWLINE {
                 j = j + 1
             }
             if j >= p.tokens.len {
                 break
             }
             let next = p.tokens.data[j].kind
-            if next == "LET" || is_transfer(next) == 1 || next == "WHILE" || is_top_level_start(next) == 1 {
+            if next == TokenKind.LET || is_transfer(next) == 1 || next == TokenKind.WHILE || is_top_level_start(next) == 1 {
                 break
             }
-            if j + 1 < p.tokens.len && next == "ID" && p.tokens.data[i - 1].kind != "COMMA" && p.tokens.data[i - 1].kind != "COLON" {
+            if j + 1 < p.tokens.len && next == TokenKind.ID && p.tokens.data[i - 1].kind != TokenKind.COMMA && p.tokens.data[i - 1].kind != TokenKind.COLON {
                 let after = p.tokens.data[j + 1].kind
-                if after == "LPAREN" || is_assign_kind(after) == 1 || after == "FAT_ARROW" {
+                if after == TokenKind.LPAREN || is_assign_kind(after) == 1 || after == TokenKind.FAT_ARROW {
                     break
                 }
             }
@@ -2156,11 +2278,11 @@ fun recover_container(p: Parser, start: i64): i64 {
 fun parse_container(p: Parser): AstExpr {
     let start = p.pos
     let lb = advance(p)
-    let node = ast_expr("ListLit")
-    let close = "RBRACKET"
-    if lb.kind == "LBRACE" {
-        node.kind = "MapLit"
-        close = "RBRACE"
+    let node = ast_expr(ExprKind.ListLit)
+    let close = TokenKind.RBRACKET
+    if lb.kind == TokenKind.LBRACE {
+        node.kind = ExprKind.MapLit
+        close = TokenKind.RBRACE
     }
     set_expr_span(node, p.source_path, lb)
     let saved = p.allow_struct_lit
@@ -2168,8 +2290,8 @@ fun parse_container(p: Parser): AstExpr {
     skip_newlines(p)
     for peek_kind(p, close) == 0 {
         push(node.args, parse_expr(p))
-        if node.kind == "MapLit" && p.had_stmt_err == 0 {
-            expect(p, "COLON")
+        if node.kind == ExprKind.MapLit && p.had_stmt_err == 0 {
+            expect(p, TokenKind.COLON)
             if p.had_stmt_err == 0 {
                 skip_newlines(p)
                 push(node.args, parse_expr(p))
@@ -2179,7 +2301,7 @@ fun parse_container(p: Parser): AstExpr {
             break
         }
         skip_newlines(p)
-        if check(p, "COMMA") == 0 {
+        if check(p, TokenKind.COMMA) == 0 {
             break
         }
         skip_newlines(p)
@@ -2189,12 +2311,12 @@ fun parse_container(p: Parser): AstExpr {
     }
     if p.had_stmt_err == 1 {
         recover_container(p, start)
-        node.kind = ""
+        node.kind = ExprKind.Empty
     } else if node.args.len == 0 {
-        if node.kind == "ListLit" {
-            node.kind = "EmptyList"
+        if node.kind == ExprKind.ListLit {
+            node.kind = ExprKind.EmptyList
         } else {
-            node.kind = "EmptyMap"
+            node.kind = ExprKind.EmptyMap
         }
     }
     p.allow_struct_lit = saved
@@ -2204,7 +2326,7 @@ fun parse_container(p: Parser): AstExpr {
 # used for ordinary expressions; neither string splitting nor string eval.
 fun parse_fstring(p: Parser): AstExpr {
     let tok = advance(p)
-    let node = ast_expr("FString")
+    let node = ast_expr(ExprKind.FString)
     set_expr_span(node, p.source_path, tok)
     let raw = tok.text
     let buf: list[u8] = []
@@ -2239,7 +2361,7 @@ fun parse_fstring(p: Parser): AstExpr {
             i = i + 2
         } else if c == 123 {
             if buf.len > 0 {
-                let piece = ast_expr("String")
+                let piece = ast_expr(ExprKind.String)
                 set_expr_span(piece, p.source_path, tok)
                 piece.value = __str_new(buf.data, buf.len)
                 push(node.args, piece)
@@ -2308,7 +2430,7 @@ fun parse_fstring(p: Parser): AstExpr {
         }
     }
     if buf.len > 0 || node.args.len == 0 {
-        let piece = ast_expr("String")
+        let piece = ast_expr(ExprKind.String)
         set_expr_span(piece, p.source_path, tok)
         piece.value = __str_new(buf.data, buf.len)
         push(node.args, piece)
@@ -2316,19 +2438,19 @@ fun parse_fstring(p: Parser): AstExpr {
     ret node
 }
 fun parse_primary(p: Parser): AstExpr {
-    if peek_kind(p, "FUN") == 1 {
+    if peek_kind(p, TokenKind.FUN) == 1 {
         ret parse_postfix(p, parse_closure(p))
     }
-    if peek_kind(p, "MATCH") == 1 {
+    if peek_kind(p, TokenKind.MATCH) == 1 {
         ret parse_match_expr(p)
     }
-    if peek_kind(p, "IF") == 1 {
+    if peek_kind(p, TokenKind.IF) == 1 {
         ret parse_postfix(p, parse_if_expr(p))
     }
-    if peek_kind(p, "LBRACKET") == 1 || peek_kind(p, "LBRACE") == 1 {
+    if peek_kind(p, TokenKind.LBRACKET) == 1 || peek_kind(p, TokenKind.LBRACE) == 1 {
         ret parse_postfix(p, parse_container(p))
     }
-    if peek_kind(p, "REMOVED_KEYWORD") == 1 {
+    if peek_kind(p, TokenKind.REMOVED_KEYWORD) == 1 {
         let kw = advance(p)
         let msg = "removed keyword '" + kw.text + "'"
         let exp = "valid expression"
@@ -2339,120 +2461,120 @@ fun parse_primary(p: Parser): AstExpr {
         }
         let d = parser_err_tok(p, "E0114", kw, msg)
         diag_detail(d, exp, kw.text, hint)
-        for peek_kind(p, "NEWLINE") == 0 && peek_kind(p, "RBRACE") == 0 && peek_kind(p, "RPAREN") == 0 && peek_kind(p, "COMMA") == 0 && peek_kind(p, "EOF") == 0 {
+        for peek_kind(p, TokenKind.NEWLINE) == 0 && peek_kind(p, TokenKind.RBRACE) == 0 && peek_kind(p, TokenKind.RPAREN) == 0 && peek_kind(p, TokenKind.COMMA) == 0 && peek_kind(p, TokenKind.EOF) == 0 {
             advance(p)
         }
         ret ast_expr_empty()
     }
-    if peek_kind(p, "TRUE") == 1 {
+    if peek_kind(p, TokenKind.TRUE) == 1 {
         let t = advance(p)
-        let n = ast_expr("Bool")
+        let n = ast_expr(ExprKind.Bool)
         set_expr_span(n, p.source_path, t)
         n.value = "1"
         ret parse_postfix(p, n)
     }
-    if peek_kind(p, "FALSE") == 1 {
+    if peek_kind(p, TokenKind.FALSE) == 1 {
         let t = advance(p)
-        let n = ast_expr("Bool")
+        let n = ast_expr(ExprKind.Bool)
         set_expr_span(n, p.source_path, t)
         n.value = "0"
         ret parse_postfix(p, n)
     }
-    if peek_kind(p, "NUMBER") == 1 || peek_kind(p, "FLOAT") == 1 {
+    if peek_kind(p, TokenKind.NUMBER) == 1 || peek_kind(p, TokenKind.FLOAT) == 1 {
         let t = advance(p)
-        let n = ast_expr("Literal")
-        if t.kind == "FLOAT" {
-            n.kind = "Float"
+        let n = ast_expr(ExprKind.Literal)
+        if t.kind == TokenKind.FLOAT {
+            n.kind = ExprKind.Float
         }
         set_expr_span(n, p.source_path, t)
         n.value = t.text
         ret parse_postfix(p, n)
     }
-    if peek_kind(p, "CHAR") == 1 {
+    if peek_kind(p, TokenKind.CHAR) == 1 {
         let t = advance(p)
-        let n = ast_expr("Literal")
+        let n = ast_expr(ExprKind.Literal)
         set_expr_span(n, p.source_path, t)
         n.value = t.text
         ret parse_postfix(p, n)
     }
-    if peek_kind(p, "FSTRING") == 1 {
+    if peek_kind(p, TokenKind.FSTRING) == 1 {
         ret parse_postfix(p, parse_fstring(p))
     }
-    if peek_kind(p, "STRING") == 1 {
+    if peek_kind(p, TokenKind.STRING) == 1 {
         let t = advance(p)
-        let n = ast_expr("String")
+        let n = ast_expr(ExprKind.String)
         set_expr_span(n, p.source_path, t)
         n.value = t.text
         ret parse_postfix(p, n)
     }
-    if peek_kind(p, "ERR") == 1 {
+    if peek_kind(p, TokenKind.ERR) == 1 {
         let t = advance(p)
-        let node = ast_expr("Call")
+        let node = ast_expr(ExprKind.Call)
         set_expr_span(node, p.source_path, t)
         node.name = "err"
-        expect(p, "LPAREN")
+        expect(p, TokenKind.LPAREN)
         node.args = parse_args(p)
-        expect(p, "RPAREN")
+        expect(p, TokenKind.RPAREN)
         ret parse_postfix(p, node)
     }
-    if peek_kind(p, "ID") == 1 {
+    if peek_kind(p, TokenKind.ID) == 1 {
         let t = advance(p)
         let name = t.text
         if is_generic_expr_suffix(p) == 1 {
             name = name + parse_generic_args(p)
         }
-        if p.allow_struct_lit == 1 && peek_kind(p, "LBRACE") == 1 {
-            let node = ast_expr("StructLit")
+        if p.allow_struct_lit == 1 && peek_kind(p, TokenKind.LBRACE) == 1 {
+            let node = ast_expr(ExprKind.StructLit)
             set_expr_span(node, p.source_path, t)
             node.name = name
             node.field_inits = parse_field_inits(p)
             ret parse_postfix(p, node)
         }
-        let node = ast_expr("Var")
+        let node = ast_expr(ExprKind.Var)
         set_expr_span(node, p.source_path, t)
         node.name = name
-        if check(p, "LPAREN") == 1 {
+        if check(p, TokenKind.LPAREN) == 1 {
             if t.text == "sizeof" || t.text == "alignof" || t.text == "offsetof" {
-                node.kind = "LayoutQuery"
+                node.kind = ExprKind.LayoutQuery
                 skip_newlines(p)
                 node.type_name = parse_type(p)
                 skip_newlines(p)
                 if t.text == "offsetof" {
-                    expect(p, "COMMA")
+                    expect(p, TokenKind.COMMA)
                     skip_newlines(p)
-                    let field = expect(p, "ID")
+                    let field = expect(p, TokenKind.ID)
                     node.value = field.text
                     skip_newlines(p)
                 }
-                expect(p, "RPAREN")
+                expect(p, TokenKind.RPAREN)
                 ret parse_postfix(p, node)
             }
             if t.text == "embed" {
-                let path = expect(p, "STRING")
-                expect(p, "RPAREN")
-                node.kind = "Embed"
+                let path = expect(p, TokenKind.STRING)
+                expect(p, TokenKind.RPAREN)
+                node.kind = ExprKind.Embed
                 node.value = read_embed(p, path)
                 ret parse_postfix(p, node)
             }
-            node.kind = "Call"
+            node.kind = ExprKind.Call
             node.type_name = ""
             node.args = parse_args(p)
-            expect(p, "RPAREN")
+            expect(p, TokenKind.RPAREN)
             ret parse_postfix(p, node)
         }
         ret parse_postfix(p, node)
     }
-    if check(p, "LPAREN") == 1 {
+    if check(p, TokenKind.LPAREN) == 1 {
         let saved = p.allow_struct_lit
         p.allow_struct_lit = 1
         let expr = parse_expr(p)
         p.allow_struct_lit = saved
-        expect(p, "RPAREN")
+        expect(p, TokenKind.RPAREN)
         ret parse_postfix(p, expr)
     }
     let t = peek(p)
     parser_err_tok(p, "E0118", t, "unexpected token in expression")
-    if t.kind != "EOF" && t.kind != "NEWLINE" && t.kind != "RBRACE" && t.kind != "RPAREN" {
+    if t.kind != TokenKind.EOF && t.kind != TokenKind.NEWLINE && t.kind != TokenKind.RBRACE && t.kind != TokenKind.RPAREN {
         advance(p)
     }
     ret ast_expr_empty()
@@ -2464,27 +2586,27 @@ fun number_token_is_hex(text: str): i64 {
     ret 0
 }
 fun parse_unary(p: Parser): AstExpr {
-    if peek_kind(p, "BANG") == 1 {
+    if peek_kind(p, TokenKind.BANG) == 1 {
         let t = advance(p)
-        let n = ast_expr("Unary")
+        let n = ast_expr(ExprKind.Unary)
         set_expr_span(n, p.source_path, t)
         n.op = "!"
         expr_set_right(n, parse_unary(p))
         ret n
     }
-    if peek_kind(p, "TILDE") == 1 {
+    if peek_kind(p, TokenKind.TILDE) == 1 {
         let t = advance(p)
-        let n = ast_expr("Unary")
+        let n = ast_expr(ExprKind.Unary)
         set_expr_span(n, p.source_path, t)
         n.op = "~"
         expr_set_right(n, parse_unary(p))
         ret n
     }
-    if peek_kind(p, "MINUS") == 1 {
+    if peek_kind(p, TokenKind.MINUS) == 1 {
         let t = advance(p)
-        if peek_kind(p, "NUMBER") == 1 && is_i64_min_magnitude(peek(p).text, number_token_is_hex(peek(p).text)) == 1 {
+        if peek_kind(p, TokenKind.NUMBER) == 1 && is_i64_min_magnitude(peek(p).text, number_token_is_hex(peek(p).text)) == 1 {
             let next = advance(p)
-            let n = ast_expr("Literal")
+            let n = ast_expr(ExprKind.Literal)
             n.file = p.source_path
             n.line = t.line
             n.col = t.col
@@ -2492,7 +2614,7 @@ fun parse_unary(p: Parser): AstExpr {
             n.value = "-9223372036854775808"
             ret parse_postfix(p, n)
         }
-        let n = ast_expr("Unary")
+        let n = ast_expr(ExprKind.Unary)
         set_expr_span(n, p.source_path, t)
         n.op = "-"
         expr_set_right(n, parse_unary(p))
@@ -2501,7 +2623,7 @@ fun parse_unary(p: Parser): AstExpr {
     ret parse_primary(p)
 }
 fun bin_node(op_tok: Token, left: AstExpr, right: AstExpr): AstExpr {
-    let n = ast_expr("Binary")
+    let n = ast_expr(ExprKind.Binary)
     n.file = left.file
     n.line = op_tok.line
     n.col = op_tok.col
@@ -2513,7 +2635,7 @@ fun bin_node(op_tok: Token, left: AstExpr, right: AstExpr): AstExpr {
 }
 fun parse_factor(p: Parser): AstExpr {
     let left = parse_unary(p)
-    for peek_kind(p, "STAR") == 1 || peek_kind(p, "SLASH") == 1 || peek_kind(p, "PERCENT") == 1 {
+    for peek_kind(p, TokenKind.STAR) == 1 || peek_kind(p, TokenKind.SLASH) == 1 || peek_kind(p, TokenKind.PERCENT) == 1 {
         let op = advance(p)
         left = bin_node(op, left, parse_unary(p))
     }
@@ -2521,7 +2643,7 @@ fun parse_factor(p: Parser): AstExpr {
 }
 fun parse_term(p: Parser): AstExpr {
     let left = parse_factor(p)
-    for peek_kind(p, "PLUS") == 1 || peek_kind(p, "MINUS") == 1 {
+    for peek_kind(p, TokenKind.PLUS) == 1 || peek_kind(p, TokenKind.MINUS) == 1 {
         let op = advance(p)
         left = bin_node(op, left, parse_factor(p))
     }
@@ -2529,7 +2651,7 @@ fun parse_term(p: Parser): AstExpr {
 }
 fun parse_shift(p: Parser): AstExpr {
     let left = parse_term(p)
-    for peek_kind(p, "SHL") == 1 || peek_kind(p, "SHR") == 1 {
+    for peek_kind(p, TokenKind.SHL) == 1 || peek_kind(p, TokenKind.SHR) == 1 {
         let op = advance(p)
         left = bin_node(op, left, parse_term(p))
     }
@@ -2537,7 +2659,7 @@ fun parse_shift(p: Parser): AstExpr {
 }
 fun parse_comparison(p: Parser): AstExpr {
     let left = parse_shift(p)
-    for peek_kind(p, "LT") == 1 || peek_kind(p, "GT") == 1 || peek_kind(p, "LTE") == 1 || peek_kind(p, "GTE") == 1 {
+    for peek_kind(p, TokenKind.LT) == 1 || peek_kind(p, TokenKind.GT) == 1 || peek_kind(p, TokenKind.LTE) == 1 || peek_kind(p, TokenKind.GTE) == 1 {
         let op = advance(p)
         left = bin_node(op, left, parse_shift(p))
     }
@@ -2545,7 +2667,7 @@ fun parse_comparison(p: Parser): AstExpr {
 }
 fun parse_equality(p: Parser): AstExpr {
     let left = parse_comparison(p)
-    for peek_kind(p, "EQEQ") == 1 || peek_kind(p, "NEQ") == 1 {
+    for peek_kind(p, TokenKind.EQEQ) == 1 || peek_kind(p, TokenKind.NEQ) == 1 {
         let op = advance(p)
         left = bin_node(op, left, parse_comparison(p))
     }
@@ -2553,7 +2675,7 @@ fun parse_equality(p: Parser): AstExpr {
 }
 fun parse_bit_and(p: Parser): AstExpr {
     let left = parse_equality(p)
-    for peek_kind(p, "AMPERSAND") == 1 {
+    for peek_kind(p, TokenKind.AMPERSAND) == 1 {
         let op = advance(p)
         left = bin_node(op, left, parse_equality(p))
     }
@@ -2561,7 +2683,7 @@ fun parse_bit_and(p: Parser): AstExpr {
 }
 fun parse_bit_xor(p: Parser): AstExpr {
     let left = parse_bit_and(p)
-    for peek_kind(p, "CARET") == 1 {
+    for peek_kind(p, TokenKind.CARET) == 1 {
         let op = advance(p)
         left = bin_node(op, left, parse_bit_and(p))
     }
@@ -2569,7 +2691,7 @@ fun parse_bit_xor(p: Parser): AstExpr {
 }
 fun parse_bit_or(p: Parser): AstExpr {
     let left = parse_bit_xor(p)
-    for peek_kind(p, "BIT_OR") == 1 {
+    for peek_kind(p, TokenKind.BIT_OR) == 1 {
         let op = advance(p)
         left = bin_node(op, left, parse_bit_xor(p))
     }
@@ -2577,7 +2699,7 @@ fun parse_bit_or(p: Parser): AstExpr {
 }
 fun parse_logic_and(p: Parser): AstExpr {
     let left = parse_bit_or(p)
-    for peek_kind(p, "AND") == 1 {
+    for peek_kind(p, TokenKind.AND) == 1 {
         let op = advance(p)
         left = bin_node(op, left, parse_bit_or(p))
     }
@@ -2585,7 +2707,7 @@ fun parse_logic_and(p: Parser): AstExpr {
 }
 fun parse_logic_or(p: Parser): AstExpr {
     let left = parse_logic_and(p)
-    for peek_kind(p, "OR") == 1 {
+    for peek_kind(p, TokenKind.OR) == 1 {
         let op = advance(p)
         left = bin_node(op, left, parse_logic_and(p))
     }
@@ -2593,9 +2715,9 @@ fun parse_logic_or(p: Parser): AstExpr {
 }
 fun parse_expr(p: Parser): AstExpr {
     let left = parse_logic_or(p)
-    if peek_kind(p, "QMARK_QMARK") == 1 {
+    if peek_kind(p, TokenKind.QMARK_QMARK) == 1 {
         let op = advance(p)
-        let node = ast_expr("Coalesce")
+        let node = ast_expr(ExprKind.Coalesce)
         set_expr_span(node, p.source_path, op)
         expr_set_left(node, left)
         if is_transfer(peek(p).kind) == 1 || is_error_stmt(p) == 1 {

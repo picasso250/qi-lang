@@ -729,7 +729,7 @@ fun sema_bind_extern_call(ctx: SemaCtx, expr: AstExpr, pkg: str): str {
         }
         i = i + 1
     }
-    expr.kind = "Call"
+    expr.kind = ExprKind.Call
     expr.name = ext.name
     ret ext.type_name
 }
@@ -1296,7 +1296,7 @@ fun sema_layout_query(ctx: SemaCtx, expr: AstExpr): str {
         sema_err_expr(ctx, "E0312", expr, "layout query requires an ordinary struct type or scalar (offsetof requires a struct)")
         ret "<error>"
     }
-    expr.kind = "Literal"
+    expr.kind = ExprKind.Literal
     expr.value = itoa(value)
     expr.type_name = ""
     ret "i64"

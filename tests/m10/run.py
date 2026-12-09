@@ -88,6 +88,8 @@ def main() -> None:
 
         error_case(work, 'deep', 'fun main(): void {\nlet x = ' + '(' * 4000 + '1' + ')' * 4000 + '\n}\n',
                    'E0120', 'nesting exceeds 256 levels', 2)
+        error_case(work, 'deep_brackets', 'fun main(): void {' + chr(10) + 'let x = ' + '[' * 300 + '1' + ']' * 300 + chr(10) + '}' + chr(10),
+                   'E0120', 'nesting exceeds 256 levels', 2)
         error_case(work, 'long', 'fun main(): void {\nlet x = ' + '1+' * 50000 + '1\n}\n',
                    'E0120', 'exceeds 4096 tokens', 2)
         error_case(work, 'brace', 'type S {\n    x: i64\n\nfun main(): void {\n    println("hi")\n}\n',

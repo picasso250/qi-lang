@@ -89,7 +89,7 @@ fun emit_return(e: EmitterState, stmt: AstStmt): i64 {
             emit_jmp_id(e, "jmp", "L", e.current_ep_id)
             ret 0
         }
-        if stmt.expr.kind == "" {
+        if stmt.expr.kind == ExprKind.Empty {
             emit_post(e)
             emit_mov(e, "ecx", "0")
         } else {
@@ -102,7 +102,7 @@ fun emit_return(e: EmitterState, stmt: AstStmt): i64 {
         }
         emit_call_inst(e, "_rt_exit")
     } else {
-        if stmt.expr.kind != "" {
+        if stmt.expr.kind != ExprKind.Empty {
             emit_expr(e, stmt.expr)
             if type_is_u8(e.current_ret_type) == 1 {
                 emit_inst(e, "movzx eax, al")
@@ -113,7 +113,7 @@ fun emit_return(e: EmitterState, stmt: AstStmt): i64 {
     ret 0
 }
 fun emit_let(e: EmitterState, stmt: AstStmt): i64 {
-    if stmt.value_expr.kind == "" {
+    if stmt.value_expr.kind == ExprKind.Empty {
         ret 0
     }
     ret emit_assign(e, stmt)
@@ -122,13 +122,13 @@ fun emit_let(e: EmitterState, stmt: AstStmt): i64 {
 fun emit_compound_value(e: EmitterState, stmt: AstStmt, typ: TypeInfo): i64 {
     let old = temp_save_rax(e)
     emit_expr(e, stmt.value_expr)
-    if is_float_type(typ.kind) == 1 {
+    if is_float_type(type_kind_name(typ.kind)) == 1 {
         emit_mov(e, "rcx", "rax")
         emit_stack_load(e, "rax", old)
-        ret emit_float_binary(e, typ.kind, stmt.op)
+        ret emit_float_binary(e, type_kind_name(typ.kind), stmt.op)
     }
     emit_stack_load(e, "rcx", old)
-    if typ.kind == "str" {
+    if typ.kind == TypeKind.Str {
         let rhs = temp_save_rax(e)
         emit_stack_load(e, "rdx", rhs)
         emit_call_inst(e, "_str_cat")
@@ -208,7 +208,7 @@ fun emit_list_length_store(e: EmitterState, at: AstExpr): i64 {
     ret 0
 }
 fun emit_compound_assign(e: EmitterState, stmt: AstStmt): i64 {
-    if stmt.kind == "Assign" {
+    if stmt.kind == StmtKind.Assign {
         let slot = find_local_slot_bound(e, stmt.name, stmt.binding_id)
         let typ = find_local_type_bound(e, stmt.name, stmt.binding_id)
         if type_is_u8(typ) == 1 {
@@ -219,13 +219,13 @@ fun emit_compound_assign(e: EmitterState, stmt: AstStmt): i64 {
             emit_stack_load(e, "rax", slot)
         }
         emit_compound_value(e, stmt, typ)
-        emit_narrow_rax(e, typ.kind)
+        emit_narrow_rax(e, type_kind_name(typ.kind))
         if type_is_u8(typ) == 1 {
             emit_stack_store(e, slot, "al")
         } else {
             emit_stack_store(e, slot, "rax")
         }
-    } else if stmt.kind == "FieldSet" {
+    } else if stmt.kind == StmtKind.FieldSet {
         let obj_type = expr_type(e, stmt.object)
         let field = find_field_on_type(e, obj_type, stmt.name)
         emit_expr(e, stmt.object)
@@ -233,7 +233,7 @@ fun emit_compound_assign(e: EmitterState, stmt: AstStmt): i64 {
         emit_field_load(e, field, "rax", "eax", "rax")
         emit_compound_value(e, stmt, field.typ)
         emit_stack_load(e, "rcx", obj)
-        if obj_type.kind == "array" && stmt.name == "len" {
+        if obj_type.kind == TypeKind.Array && stmt.name == "len" {
             ret emit_list_length_store(e, stmt.object)
         }
         emit_field_store(e, field, "rcx", "rax", "eax", "al")
@@ -245,14 +245,14 @@ fun emit_compound_assign(e: EmitterState, stmt: AstStmt): i64 {
         emit_expr(e, stmt.index)
         let index = temp_save_rax(e)
         emit_stack_load(e, "rcx", base)
-        if bt.kind == "array" {
+        if bt.kind == TypeKind.Array {
             emit_list_bounds_and_data(e, stmt.index)
         }
         emit_element_load(e, type_str_repr(typ), "rcx", "rax")
         emit_compound_value(e, stmt, typ)
         emit_stack_load(e, "rcx", base)
         emit_stack_load(e, "rdx", index)
-        if bt.kind == "array" {
+        if bt.kind == TypeKind.Array {
             # RHS can resize the list; check the saved index against the new
             # length and reload its current backing pointer before the store.
             let ok_id = fresh_label(e)
@@ -297,7 +297,7 @@ fun emit_subscript_assign(e: EmitterState, stmt: AstStmt): i64 {
     let base_slot = temp_save_rax(e)
     emit_expr(e, stmt.index)
     emit_stack_load(e, "rcx", base_slot)
-    if base_type.kind == "array" {
+    if base_type.kind == TypeKind.Array {
         emit_list_bounds_and_data(e, stmt.index)
     }
     emit_inst(e, "lea rcx, [rcx+rax*" + itoa(list_element_width(type_str_repr(elem_type))) + "]")
@@ -311,7 +311,7 @@ fun emit_field_set(e: EmitterState, stmt: AstStmt): i64 {
     emit_expr(e, stmt.value_expr)
     let val_slot = temp_save_rax(e)
     emit_expr(e, stmt.object)
-    if obj_type.kind == "array" && stmt.name == "len" {
+    if obj_type.kind == TypeKind.Array && stmt.name == "len" {
         emit_mov(e, "rcx", "rax")
         emit_stack_load(e, "rax", val_slot)
         ret emit_list_length_store(e, stmt.object)
@@ -402,7 +402,7 @@ fun emit_for_in(e: EmitterState, stmt: AstStmt): i64 {
     emit_stack_load(e, "rcx", len_slot)
     emit_inst(e, "cmp rax, rcx")
     emit_jmp_id(e, "jge", "L", end_id)
-    if coll_type.kind == "slice" {
+    if coll_type.kind == TypeKind.Slice {
         emit_stack_load(e, "rcx", coll_slot)
         emit_stack_load(e, "rax", idx_slot)
         emit_view_index(e, stmt.expr)
@@ -527,52 +527,55 @@ fun emit_stmt(e: EmitterState, stmt: AstStmt): i64 {
     if is_compound_assign_op(stmt.op) == 1 {
         ret emit_compound_assign(e, stmt)
     }
-    if stmt.kind == "Return" {
-        ret emit_return(e, stmt)
+    match stmt.kind {
+        StmtKind.Return => {
+            ret emit_return(e, stmt)
+        }
+        StmtKind.Defer => {
+            emit_mov(e, "rax", "1")
+            emit_stack_store(e, stmt.binding_id, "rax")
+            ret 0
+        }
+        StmtKind.ExprStmt => {
+            ret emit_expr(e, stmt.expr)
+        }
+        StmtKind.Let => {
+            ret emit_let(e, stmt)
+        }
+        StmtKind.Assign => {
+            ret emit_assign(e, stmt)
+        }
+        StmtKind.SubscriptAssign => {
+            ret emit_subscript_assign(e, stmt)
+        }
+        StmtKind.FieldSet => {
+            ret emit_field_set(e, stmt)
+        }
+        StmtKind.If => {
+            ret emit_if(e, stmt)
+        }
+        StmtKind.While => {
+            ret emit_while(e, stmt)
+        }
+        StmtKind.ForRange => {
+            ret emit_for_range(e, stmt)
+        }
+        StmtKind.ForIn => {
+            ret emit_for_in(e, stmt)
+        }
+        StmtKind.ForMap => {
+            ret emit_for_map(e, stmt)
+        }
+        StmtKind.Break => {
+            ret emit_break(e, stmt)
+        }
+        StmtKind.Continue => {
+            ret emit_continue(e, stmt)
+        }
+        StmtKind.Empty => {
+            ret die("unsupported stmt")
+        }
     }
-    if stmt.kind == "Defer" {
-        emit_mov(e, "rax", "1")
-        emit_stack_store(e, stmt.binding_id, "rax")
-        ret 0
-    }
-    if stmt.kind == "ExprStmt" {
-        ret emit_expr(e, stmt.expr)
-    }
-    if stmt.kind == "Let" {
-        ret emit_let(e, stmt)
-    }
-    if stmt.kind == "Assign" {
-        ret emit_assign(e, stmt)
-    }
-    if stmt.kind == "SubscriptAssign" {
-        ret emit_subscript_assign(e, stmt)
-    }
-    if stmt.kind == "FieldSet" {
-        ret emit_field_set(e, stmt)
-    }
-    if stmt.kind == "If" {
-        ret emit_if(e, stmt)
-    }
-    if stmt.kind == "While" {
-        ret emit_while(e, stmt)
-    }
-    if stmt.kind == "ForRange" {
-        ret emit_for_range(e, stmt)
-    }
-    if stmt.kind == "ForIn" {
-        ret emit_for_in(e, stmt)
-    }
-    if stmt.kind == "ForMap" {
-        ret emit_for_map(e, stmt)
-    }
-    if stmt.kind == "Break" {
-        ret emit_break(e, stmt)
-    }
-    if stmt.kind == "Continue" {
-        ret emit_continue(e, stmt)
-    }
-    die("unsupported stmt")
-    ret 0
 }
 fun emit_block(e: EmitterState, block: AstBlock): i64 {
     if block.present == 0 {

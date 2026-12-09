@@ -1,15 +1,168 @@
 #
 # Qi self-hosted lexer with span tracking and error recovery.
 #
+enum TokenKind {
+    AMPERSAND
+    AMPERSAND_ASSIGN
+    AND
+    ASM
+    ASSIGN
+    BANG
+    BIT_OR
+    BIT_OR_ASSIGN
+    BREAK
+    CARET
+    CARET_ASSIGN
+    CHAR
+    COLON
+    COMMA
+    CONTINUE
+    DEFER
+    DOT
+    DOTDOT
+    ELSE
+    ENUM
+    EOF
+    EQEQ
+    ERR
+    EXTERN
+    FALSE
+    FAT_ARROW
+    FLOAT
+    FSTRING
+    FUN
+    GT
+    GTE
+    ID
+    IF
+    IMPORT
+    LBRACE
+    LBRACKET
+    LET
+    LPAREN
+    LT
+    LTE
+    MATCH
+    MINUS
+    MINUS_ASSIGN
+    NEQ
+    NEWLINE
+    NUMBER
+    OR
+    PERCENT
+    PERCENT_ASSIGN
+    PLUS
+    PLUS_ASSIGN
+    PUB
+    QMARK_QMARK
+    QUESTION
+    RBRACE
+    RBRACKET
+    REMOVED_KEYWORD
+    RETURN
+    RPAREN
+    SHL
+    SHL_ASSIGN
+    SHR
+    SHR_ASSIGN
+    SLASH
+    SLASH_ASSIGN
+    STAR
+    STAR_ASSIGN
+    STRING
+    TEST
+    TILDE
+    TRUE
+    TYPE
+    WHILE
+}
+fun token_kind_name(kind: TokenKind): str {
+    let text = match kind {
+        TokenKind.AMPERSAND => "AMPERSAND"
+        TokenKind.AMPERSAND_ASSIGN => "AMPERSAND_ASSIGN"
+        TokenKind.AND => "AND"
+        TokenKind.ASM => "ASM"
+        TokenKind.ASSIGN => "ASSIGN"
+        TokenKind.BANG => "BANG"
+        TokenKind.BIT_OR => "BIT_OR"
+        TokenKind.BIT_OR_ASSIGN => "BIT_OR_ASSIGN"
+        TokenKind.BREAK => "BREAK"
+        TokenKind.CARET => "CARET"
+        TokenKind.CARET_ASSIGN => "CARET_ASSIGN"
+        TokenKind.CHAR => "CHAR"
+        TokenKind.COLON => "COLON"
+        TokenKind.COMMA => "COMMA"
+        TokenKind.CONTINUE => "CONTINUE"
+        TokenKind.DEFER => "DEFER"
+        TokenKind.DOT => "DOT"
+        TokenKind.DOTDOT => "DOTDOT"
+        TokenKind.ELSE => "ELSE"
+        TokenKind.ENUM => "ENUM"
+        TokenKind.EOF => "EOF"
+        TokenKind.EQEQ => "EQEQ"
+        TokenKind.ERR => "ERR"
+        TokenKind.EXTERN => "EXTERN"
+        TokenKind.FALSE => "FALSE"
+        TokenKind.FAT_ARROW => "FAT_ARROW"
+        TokenKind.FLOAT => "FLOAT"
+        TokenKind.FSTRING => "FSTRING"
+        TokenKind.FUN => "FUN"
+        TokenKind.GT => "GT"
+        TokenKind.GTE => "GTE"
+        TokenKind.ID => "ID"
+        TokenKind.IF => "IF"
+        TokenKind.IMPORT => "IMPORT"
+        TokenKind.LBRACE => "LBRACE"
+        TokenKind.LBRACKET => "LBRACKET"
+        TokenKind.LET => "LET"
+        TokenKind.LPAREN => "LPAREN"
+        TokenKind.LT => "LT"
+        TokenKind.LTE => "LTE"
+        TokenKind.MATCH => "MATCH"
+        TokenKind.MINUS => "MINUS"
+        TokenKind.MINUS_ASSIGN => "MINUS_ASSIGN"
+        TokenKind.NEQ => "NEQ"
+        TokenKind.NEWLINE => "NEWLINE"
+        TokenKind.NUMBER => "NUMBER"
+        TokenKind.OR => "OR"
+        TokenKind.PERCENT => "PERCENT"
+        TokenKind.PERCENT_ASSIGN => "PERCENT_ASSIGN"
+        TokenKind.PLUS => "PLUS"
+        TokenKind.PLUS_ASSIGN => "PLUS_ASSIGN"
+        TokenKind.PUB => "PUB"
+        TokenKind.QMARK_QMARK => "QMARK_QMARK"
+        TokenKind.QUESTION => "QUESTION"
+        TokenKind.RBRACE => "RBRACE"
+        TokenKind.RBRACKET => "RBRACKET"
+        TokenKind.REMOVED_KEYWORD => "REMOVED_KEYWORD"
+        TokenKind.RETURN => "RETURN"
+        TokenKind.RPAREN => "RPAREN"
+        TokenKind.SHL => "SHL"
+        TokenKind.SHL_ASSIGN => "SHL_ASSIGN"
+        TokenKind.SHR => "SHR"
+        TokenKind.SHR_ASSIGN => "SHR_ASSIGN"
+        TokenKind.SLASH => "SLASH"
+        TokenKind.SLASH_ASSIGN => "SLASH_ASSIGN"
+        TokenKind.STAR => "STAR"
+        TokenKind.STAR_ASSIGN => "STAR_ASSIGN"
+        TokenKind.STRING => "STRING"
+        TokenKind.TEST => "TEST"
+        TokenKind.TILDE => "TILDE"
+        TokenKind.TRUE => "TRUE"
+        TokenKind.TYPE => "TYPE"
+        TokenKind.WHILE => "WHILE"
+    }
+    ret text
+}
 type Token {
-    kind: str
+    kind: TokenKind
     text: str
     line: i64
     col: i64
     end_col: i64
 }
 # ── Token ───────────────────────────────────────────────────────────────
-fun push_token_span(tokens: Token[], kind: str, text: str, line: i64): Token {
+fun push_token_span(tokens: Token[], kind: TokenKind, text: str, line: i64): Token {
     let t = Token { kind: kind, text: text, line: line, col: 1, end_col: 1 }
     push(tokens, t)
     ret t
@@ -142,7 +295,7 @@ fun lex_with_diags(src: str, file: str, bag: DiagBag): Token[] {
         }
         if consumed == 0 && ch == 10 {
             let col = pos - line_start + 1
-            let tok = push_token_span(tokens, "NEWLINE", "\n", line)
+            let tok = push_token_span(tokens, TokenKind.NEWLINE, "\n", line)
             emit_tok(tokens, tok, col, col)
             pos = pos + 1
             line = line + 1
@@ -219,7 +372,7 @@ fun lex_with_diags(src: str, file: str, bag: DiagBag): Token[] {
             if finished == 1 {
                 pos = pos + 1
             }
-            let tok = push_token_span(tokens, "FSTRING", raw, start_line)
+            let tok = push_token_span(tokens, TokenKind.FSTRING, raw, start_line)
             emit_tok(tokens, tok, start_col, pos - line_start)
             consumed = 1
         }
@@ -291,7 +444,7 @@ fun lex_with_diags(src: str, file: str, bag: DiagBag): Token[] {
                 pos = pos + 1
             }
             let text = __str_new(buf.data, buf.len)
-            let tok = push_token_span(tokens, "STRING", text, start_line)
+            let tok = push_token_span(tokens, TokenKind.STRING, text, start_line)
             emit_tok(tokens, tok, start_col, pos - line_start)
             consumed = 1
         }
@@ -355,7 +508,7 @@ fun lex_with_diags(src: str, file: str, bag: DiagBag): Token[] {
                     pos = pos + 1
                 }
             }
-            let tok = push_token_span(tokens, "CHAR", itoa(ch_val), start_line)
+            let tok = push_token_span(tokens, TokenKind.CHAR, itoa(ch_val), start_line)
             emit_tok(tokens, tok, start_col, pos - line_start)
             consumed = 1
         }
@@ -365,7 +518,7 @@ fun lex_with_diags(src: str, file: str, bag: DiagBag): Token[] {
             let start = pos
             let start_col = pos - line_start + 1
             let hex = 0
-            let kind = "NUMBER"
+            let kind = TokenKind.NUMBER
             if ch == 48 && pos + 1 < n && (p[pos + 1] == 120 || p[pos + 1] == 88) {
                 hex = 1
                 pos = pos + 2
@@ -386,7 +539,7 @@ fun lex_with_diags(src: str, file: str, bag: DiagBag): Token[] {
             if hex == 0 {
                 let end = decimal_suffix_end(src, pos)
                 if end > pos {
-                    kind = "FLOAT"
+                    kind = TokenKind.FLOAT
                     pos = end
                     if ascii_digit(p[pos - 1]) == 0 || (pos < n && ascii_ident_start(p[pos]) == 1) {
                         for pos < n && ascii_ident_continue(p[pos]) == 1 {
@@ -399,7 +552,7 @@ fun lex_with_diags(src: str, file: str, bag: DiagBag): Token[] {
                 }
             }
             let text = __str_new(p + start, pos - start)
-            if kind == "NUMBER" && (hex == 0 || text.len > 2) {
+            if kind == TokenKind.NUMBER && (hex == 0 || text.len > 2) {
                 if check_literal_range(text, hex) == 0 && is_i64_min_magnitude(text, hex) == 0 {
                     let d = lex_err(bag, "E0005", file, start_line)
                     d.col = start_col
@@ -419,75 +572,75 @@ fun lex_with_diags(src: str, file: str, bag: DiagBag): Token[] {
                 pos = pos + 1
             }
             let text = __str_new(p + start, pos - start)
-            let kind = "ID"
+            let kind = TokenKind.ID
             if text == "fun" {
-                kind = "FUN"
+                kind = TokenKind.FUN
             }
             if text == "extern" {
-                kind = "EXTERN"
+                kind = TokenKind.EXTERN
             }
             if text == "asm" {
-                kind = "ASM"
+                kind = TokenKind.ASM
             }
             if text == "ret" {
-                kind = "RETURN"
+                kind = TokenKind.RETURN
             }
             if text == "err" {
-                kind = "ERR"
+                kind = TokenKind.ERR
             }
             if text == "return" {
-                kind = "REMOVED_KEYWORD"
+                kind = TokenKind.REMOVED_KEYWORD
             }
             if text == "if" {
-                kind = "IF"
+                kind = TokenKind.IF
             }
             if text == "else" {
-                kind = "ELSE"
+                kind = TokenKind.ELSE
             }
             if text == "for" {
-                kind = "WHILE"
+                kind = TokenKind.WHILE
             }
             if text == "while" {
-                kind = "REMOVED_KEYWORD"
+                kind = TokenKind.REMOVED_KEYWORD
             }
             if text == "break" {
-                kind = "BREAK"
+                kind = TokenKind.BREAK
             }
             if text == "continue" {
-                kind = "CONTINUE"
+                kind = TokenKind.CONTINUE
             }
             if text == "defer" {
-                kind = "DEFER"
+                kind = TokenKind.DEFER
             }
             if text == "type" {
-                kind = "TYPE"
+                kind = TokenKind.TYPE
             }
             if text == "new" {
-                kind = "REMOVED_KEYWORD"
+                kind = TokenKind.REMOVED_KEYWORD
             }
             if text == "let" {
-                kind = "LET"
+                kind = TokenKind.LET
             }
             if text == "true" {
-                kind = "TRUE"
+                kind = TokenKind.TRUE
             }
             if text == "false" {
-                kind = "FALSE"
+                kind = TokenKind.FALSE
             }
             if text == "test" {
-                kind = "TEST"
+                kind = TokenKind.TEST
             }
             if text == "enum" {
-                kind = "ENUM"
+                kind = TokenKind.ENUM
             }
             if text == "match" {
-                kind = "MATCH"
+                kind = TokenKind.MATCH
             }
             if text == "import" {
-                kind = "IMPORT"
+                kind = TokenKind.IMPORT
             }
             if text == "pub" {
-                kind = "PUB"
+                kind = TokenKind.PUB
             }
             let tok = push_token_span(tokens, kind, text, start_line)
             emit_tok(tokens, tok, start_col, pos - line_start)
@@ -497,15 +650,15 @@ fun lex_with_diags(src: str, file: str, bag: DiagBag): Token[] {
         if consumed == 0 && ch == 61 {
             let col = pos - line_start + 1
             if pos + 1 < n && p[pos + 1] == 61 {
-                let tok = push_token_span(tokens, "EQEQ", "==", line)
+                let tok = push_token_span(tokens, TokenKind.EQEQ, "==", line)
                 emit_tok(tokens, tok, col, col + 1)
                 pos = pos + 2
             } else if pos + 1 < n && p[pos + 1] == 62 {
-                let tok = push_token_span(tokens, "FAT_ARROW", "=>", line)
+                let tok = push_token_span(tokens, TokenKind.FAT_ARROW, "=>", line)
                 emit_tok(tokens, tok, col, col + 1)
                 pos = pos + 2
             } else {
-                let tok = push_token_span(tokens, "ASSIGN", "=", line)
+                let tok = push_token_span(tokens, TokenKind.ASSIGN, "=", line)
                 emit_tok(tokens, tok, col, col)
                 pos = pos + 1
             }
@@ -514,11 +667,11 @@ fun lex_with_diags(src: str, file: str, bag: DiagBag): Token[] {
         if consumed == 0 && ch == 33 {
             let col = pos - line_start + 1
             if pos + 1 < n && p[pos + 1] == 61 {
-                let tok = push_token_span(tokens, "NEQ", "!=", line)
+                let tok = push_token_span(tokens, TokenKind.NEQ, "!=", line)
                 emit_tok(tokens, tok, col, col + 1)
                 pos = pos + 2
             } else {
-                let tok = push_token_span(tokens, "BANG", "!", line)
+                let tok = push_token_span(tokens, TokenKind.BANG, "!", line)
                 emit_tok(tokens, tok, col, col)
                 pos = pos + 1
             }
@@ -527,19 +680,19 @@ fun lex_with_diags(src: str, file: str, bag: DiagBag): Token[] {
         if consumed == 0 && ch == 60 {
             let col = pos - line_start + 1
             if pos + 2 < n && p[pos + 1] == 60 && p[pos + 2] == 61 {
-                let tok = push_token_span(tokens, "SHL_ASSIGN", "<<=", line)
+                let tok = push_token_span(tokens, TokenKind.SHL_ASSIGN, "<<=", line)
                 emit_tok(tokens, tok, col, col + 2)
                 pos = pos + 3
             } else if pos + 1 < n && p[pos + 1] == 60 {
-                let tok = push_token_span(tokens, "SHL", "<<", line)
+                let tok = push_token_span(tokens, TokenKind.SHL, "<<", line)
                 emit_tok(tokens, tok, col, col + 1)
                 pos = pos + 2
             } else if pos + 1 < n && p[pos + 1] == 61 {
-                let tok = push_token_span(tokens, "LTE", "<=", line)
+                let tok = push_token_span(tokens, TokenKind.LTE, "<=", line)
                 emit_tok(tokens, tok, col, col + 1)
                 pos = pos + 2
             } else {
-                let tok = push_token_span(tokens, "LT", "<", line)
+                let tok = push_token_span(tokens, TokenKind.LT, "<", line)
                 emit_tok(tokens, tok, col, col)
                 pos = pos + 1
             }
@@ -548,19 +701,19 @@ fun lex_with_diags(src: str, file: str, bag: DiagBag): Token[] {
         if consumed == 0 && ch == 62 {
             let col = pos - line_start + 1
             if pos + 2 < n && p[pos + 1] == 62 && p[pos + 2] == 61 {
-                let tok = push_token_span(tokens, "SHR_ASSIGN", ">>=", line)
+                let tok = push_token_span(tokens, TokenKind.SHR_ASSIGN, ">>=", line)
                 emit_tok(tokens, tok, col, col + 2)
                 pos = pos + 3
             } else if pos + 1 < n && p[pos + 1] == 62 {
-                let tok = push_token_span(tokens, "SHR", ">>", line)
+                let tok = push_token_span(tokens, TokenKind.SHR, ">>", line)
                 emit_tok(tokens, tok, col, col + 1)
                 pos = pos + 2
             } else if pos + 1 < n && p[pos + 1] == 61 {
-                let tok = push_token_span(tokens, "GTE", ">=", line)
+                let tok = push_token_span(tokens, TokenKind.GTE, ">=", line)
                 emit_tok(tokens, tok, col, col + 1)
                 pos = pos + 2
             } else {
-                let tok = push_token_span(tokens, "GT", ">", line)
+                let tok = push_token_span(tokens, TokenKind.GT, ">", line)
                 emit_tok(tokens, tok, col, col)
                 pos = pos + 1
             }
@@ -569,15 +722,15 @@ fun lex_with_diags(src: str, file: str, bag: DiagBag): Token[] {
         if consumed == 0 && ch == 38 {
             let col = pos - line_start + 1
             if pos + 1 < n && p[pos + 1] == 38 {
-                let tok = push_token_span(tokens, "AND", "&&", line)
+                let tok = push_token_span(tokens, TokenKind.AND, "&&", line)
                 emit_tok(tokens, tok, col, col + 1)
                 pos = pos + 2
             } else if pos + 1 < n && p[pos + 1] == 61 {
-                let tok = push_token_span(tokens, "AMPERSAND_ASSIGN", "&=", line)
+                let tok = push_token_span(tokens, TokenKind.AMPERSAND_ASSIGN, "&=", line)
                 emit_tok(tokens, tok, col, col + 1)
                 pos = pos + 2
             } else {
-                let tok = push_token_span(tokens, "AMPERSAND", "&", line)
+                let tok = push_token_span(tokens, TokenKind.AMPERSAND, "&", line)
                 emit_tok(tokens, tok, col, col)
                 pos = pos + 1
             }
@@ -586,15 +739,15 @@ fun lex_with_diags(src: str, file: str, bag: DiagBag): Token[] {
         if consumed == 0 && ch == 124 {
             let col = pos - line_start + 1
             if pos + 1 < n && p[pos + 1] == 124 {
-                let tok = push_token_span(tokens, "OR", "||", line)
+                let tok = push_token_span(tokens, TokenKind.OR, "||", line)
                 emit_tok(tokens, tok, col, col + 1)
                 pos = pos + 2
             } else if pos + 1 < n && p[pos + 1] == 61 {
-                let tok = push_token_span(tokens, "BIT_OR_ASSIGN", "|=", line)
+                let tok = push_token_span(tokens, TokenKind.BIT_OR_ASSIGN, "|=", line)
                 emit_tok(tokens, tok, col, col + 1)
                 pos = pos + 2
             } else {
-                let tok = push_token_span(tokens, "BIT_OR", "|", line)
+                let tok = push_token_span(tokens, TokenKind.BIT_OR, "|", line)
                 emit_tok(tokens, tok, col, col)
                 pos = pos + 1
             }
@@ -602,15 +755,15 @@ fun lex_with_diags(src: str, file: str, bag: DiagBag): Token[] {
         }
         if consumed == 0 && (ch == 43 || ch == 45) {
             let col = pos - line_start + 1
-            let kind = "PLUS"
+            let kind = TokenKind.PLUS
             let op = "+"
             if ch == 45 {
-                kind = "MINUS"
+                kind = TokenKind.MINUS
                 op = "-"
             }
             pos = pos + 1
             if pos < n && p[pos] == 61 {
-                kind = kind + "_ASSIGN"
+                if kind == TokenKind.PLUS { kind = TokenKind.PLUS_ASSIGN } else { kind = TokenKind.MINUS_ASSIGN }
                 op = op + "="
                 pos = pos + 1
             }
@@ -621,11 +774,11 @@ fun lex_with_diags(src: str, file: str, bag: DiagBag): Token[] {
         if consumed == 0 && ch == 42 {
             let col = pos - line_start + 1
             if pos + 1 < n && p[pos + 1] == 61 {
-                let tok = push_token_span(tokens, "STAR_ASSIGN", "*=", line)
+                let tok = push_token_span(tokens, TokenKind.STAR_ASSIGN, "*=", line)
                 emit_tok(tokens, tok, col, col + 1)
                 pos = pos + 2
             } else {
-                let tok = push_token_span(tokens, "STAR", "*", line)
+                let tok = push_token_span(tokens, TokenKind.STAR, "*", line)
                 emit_tok(tokens, tok, col, col)
                 pos = pos + 1
             }
@@ -634,11 +787,11 @@ fun lex_with_diags(src: str, file: str, bag: DiagBag): Token[] {
         if consumed == 0 && ch == 47 {
             let col = pos - line_start + 1
             if pos + 1 < n && p[pos + 1] == 61 {
-                let tok = push_token_span(tokens, "SLASH_ASSIGN", "/=", line)
+                let tok = push_token_span(tokens, TokenKind.SLASH_ASSIGN, "/=", line)
                 emit_tok(tokens, tok, col, col + 1)
                 pos = pos + 2
             } else {
-                let tok = push_token_span(tokens, "SLASH", "/", line)
+                let tok = push_token_span(tokens, TokenKind.SLASH, "/", line)
                 emit_tok(tokens, tok, col, col)
                 pos = pos + 1
             }
@@ -647,11 +800,11 @@ fun lex_with_diags(src: str, file: str, bag: DiagBag): Token[] {
         if consumed == 0 && ch == 37 {
             let col = pos - line_start + 1
             if pos + 1 < n && p[pos + 1] == 61 {
-                let tok = push_token_span(tokens, "PERCENT_ASSIGN", "%=", line)
+                let tok = push_token_span(tokens, TokenKind.PERCENT_ASSIGN, "%=", line)
                 emit_tok(tokens, tok, col, col + 1)
                 pos = pos + 2
             } else {
-                let tok = push_token_span(tokens, "PERCENT", "%", line)
+                let tok = push_token_span(tokens, TokenKind.PERCENT, "%", line)
                 emit_tok(tokens, tok, col, col)
                 pos = pos + 1
             }
@@ -660,11 +813,11 @@ fun lex_with_diags(src: str, file: str, bag: DiagBag): Token[] {
         if consumed == 0 && ch == 94 {
             let col = pos - line_start + 1
             if pos + 1 < n && p[pos + 1] == 61 {
-                let tok = push_token_span(tokens, "CARET_ASSIGN", "^=", line)
+                let tok = push_token_span(tokens, TokenKind.CARET_ASSIGN, "^=", line)
                 emit_tok(tokens, tok, col, col + 1)
                 pos = pos + 2
             } else {
-                let tok = push_token_span(tokens, "CARET", "^", line)
+                let tok = push_token_span(tokens, TokenKind.CARET, "^", line)
                 emit_tok(tokens, tok, col, col)
                 pos = pos + 1
             }
@@ -672,7 +825,7 @@ fun lex_with_diags(src: str, file: str, bag: DiagBag): Token[] {
         }
         if consumed == 0 && ch == 126 {
             let col = pos - line_start + 1
-            let tok = push_token_span(tokens, "TILDE", "~", line)
+            let tok = push_token_span(tokens, TokenKind.TILDE, "~", line)
             emit_tok(tokens, tok, col, col)
             pos = pos + 1
             consumed = 1
@@ -680,11 +833,11 @@ fun lex_with_diags(src: str, file: str, bag: DiagBag): Token[] {
         if consumed == 0 && ch == 46 {
             let col = pos - line_start + 1
             if pos + 1 < n && p[pos + 1] == 46 {
-                let tok = push_token_span(tokens, "DOTDOT", "..", line)
+                let tok = push_token_span(tokens, TokenKind.DOTDOT, "..", line)
                 emit_tok(tokens, tok, col, col + 1)
                 pos = pos + 2
             } else {
-                let tok = push_token_span(tokens, "DOT", ".", line)
+                let tok = push_token_span(tokens, TokenKind.DOT, ".", line)
                 emit_tok(tokens, tok, col, col)
                 pos = pos + 1
             }
@@ -692,42 +845,42 @@ fun lex_with_diags(src: str, file: str, bag: DiagBag): Token[] {
         }
         if consumed == 0 && ch == 91 {
             let col = pos - line_start + 1
-            let tok = push_token_span(tokens, "LBRACKET", "[", line)
+            let tok = push_token_span(tokens, TokenKind.LBRACKET, "[", line)
             emit_tok(tokens, tok, col, col)
             pos = pos + 1
             consumed = 1
         }
         if consumed == 0 && ch == 93 {
             let col = pos - line_start + 1
-            let tok = push_token_span(tokens, "RBRACKET", "]", line)
+            let tok = push_token_span(tokens, TokenKind.RBRACKET, "]", line)
             emit_tok(tokens, tok, col, col)
             pos = pos + 1
             consumed = 1
         }
         if consumed == 0 && ch == 40 {
             let col = pos - line_start + 1
-            let tok = push_token_span(tokens, "LPAREN", "(", line)
+            let tok = push_token_span(tokens, TokenKind.LPAREN, "(", line)
             emit_tok(tokens, tok, col, col)
             pos = pos + 1
             consumed = 1
         }
         if consumed == 0 && ch == 41 {
             let col = pos - line_start + 1
-            let tok = push_token_span(tokens, "RPAREN", ")", line)
+            let tok = push_token_span(tokens, TokenKind.RPAREN, ")", line)
             emit_tok(tokens, tok, col, col)
             pos = pos + 1
             consumed = 1
         }
         if consumed == 0 && ch == 123 {
             let col = pos - line_start + 1
-            let tok = push_token_span(tokens, "LBRACE", "{", line)
+            let tok = push_token_span(tokens, TokenKind.LBRACE, "{", line)
             emit_tok(tokens, tok, col, col)
             pos = pos + 1
             consumed = 1
         }
         if consumed == 0 && ch == 125 {
             let col = pos - line_start + 1
-            let tok = push_token_span(tokens, "RBRACE", "}", line)
+            let tok = push_token_span(tokens, TokenKind.RBRACE, "}", line)
             emit_tok(tokens, tok, col, col)
             pos = pos + 1
             consumed = 1
@@ -743,14 +896,14 @@ fun lex_with_diags(src: str, file: str, bag: DiagBag): Token[] {
         }
         if consumed == 0 && ch == 44 {
             let col = pos - line_start + 1
-            let tok = push_token_span(tokens, "COMMA", ",", line)
+            let tok = push_token_span(tokens, TokenKind.COMMA, ",", line)
             emit_tok(tokens, tok, col, col)
             pos = pos + 1
             consumed = 1
         }
         if consumed == 0 && ch == 58 {
             let col = pos - line_start + 1
-            let tok = push_token_span(tokens, "COLON", ":", line)
+            let tok = push_token_span(tokens, TokenKind.COLON, ":", line)
             emit_tok(tokens, tok, col, col)
             pos = pos + 1
             consumed = 1
@@ -758,11 +911,11 @@ fun lex_with_diags(src: str, file: str, bag: DiagBag): Token[] {
         if consumed == 0 && ch == 63 {
             let col = pos - line_start + 1
             if pos + 1 < n && p[pos + 1] == 63 {
-                let tok = push_token_span(tokens, "QMARK_QMARK", "??", line)
+                let tok = push_token_span(tokens, TokenKind.QMARK_QMARK, "??", line)
                 emit_tok(tokens, tok, col, col + 1)
                 pos = pos + 2
             } else {
-                let tok = push_token_span(tokens, "QUESTION", "?", line)
+                let tok = push_token_span(tokens, TokenKind.QUESTION, "?", line)
                 emit_tok(tokens, tok, col, col)
                 pos = pos + 1
             }

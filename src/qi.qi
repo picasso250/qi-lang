@@ -348,9 +348,9 @@ fun preflight_tokens(tokens: list[Token], file: str, bag: DiagBag): i64 {
     let i = 0
     for i < tokens.len {
         let t = tokens.data[i]
-        if t.kind == "NEWLINE" {
+        if t.kind == TokenKind.NEWLINE {
             line_tokens = 0
-        } else if t.kind != "EOF" {
+        } else if t.kind != TokenKind.EOF {
             line_tokens = line_tokens + 1
             if line_tokens > 4096 {
                 let d = diag_new("E0120", file, t.line, t.col)
@@ -359,7 +359,7 @@ fun preflight_tokens(tokens: list[Token], file: str, bag: DiagBag): i64 {
                 ret 1
             }
         }
-        if t.kind == "LPAREN" || t.kind == "LBRACK" || t.kind == "LBRACE" {
+        if t.kind == TokenKind.LPAREN || t.kind == TokenKind.LBRACKET || t.kind == TokenKind.LBRACE {
             push(openings, t)
             if openings.len > 256 {
                 let d = diag_new("E0120", file, t.line, t.col)
@@ -367,10 +367,10 @@ fun preflight_tokens(tokens: list[Token], file: str, bag: DiagBag): i64 {
                 diag_push(bag, d)
                 ret 1
             }
-        } else if t.kind == "RPAREN" || t.kind == "RBRACK" || t.kind == "RBRACE" {
+        } else if t.kind == TokenKind.RPAREN || t.kind == TokenKind.RBRACKET || t.kind == TokenKind.RBRACE {
             if openings.len > 0 {
                 let top = openings.data[openings.len - 1]
-                let matching = (top.kind == "LPAREN" && t.kind == "RPAREN") || (top.kind == "LBRACK" && t.kind == "RBRACK") || (top.kind == "LBRACE" && t.kind == "RBRACE")
+                let matching = (top.kind == TokenKind.LPAREN && t.kind == TokenKind.RPAREN) || (top.kind == TokenKind.LBRACKET && t.kind == TokenKind.RBRACKET) || (top.kind == TokenKind.LBRACE && t.kind == TokenKind.RBRACE)
                 if matching {
                     openings.len = openings.len - 1
                 } else {
@@ -384,10 +384,10 @@ fun preflight_tokens(tokens: list[Token], file: str, bag: DiagBag): i64 {
     if openings.len > 0 {
         let top = openings.data[openings.len - 1]
         let closer = ")"
-        if top.kind == "LBRACK" {
+        if top.kind == TokenKind.LBRACKET {
             closer = "]"
         }
-        if top.kind == "LBRACE" {
+        if top.kind == TokenKind.LBRACE {
             closer = "}"
         }
         let d = diag_new("E0121", file, top.line, top.col)
@@ -478,116 +478,200 @@ fun check_duplicate_func(out: AstProgram, f: AstFunDef, bag: DiagBag): i64 {
     }
     ret 0
 }
-fun remap_expr_ids(expr: AstExpr, base: i64): i64 {
-    if expr.kind == "" {
-        ret 0
+fun remap_expr_ids_call_group(expr: AstExpr, base: i64): i64 {
+    if expr.kind == ExprKind.Call && expr.name.len == 0 {
+        remap_expr_ids(expr_object(expr), base)
     }
-    if expr.kind == "Closure" {
-        expr.binding_id = expr.binding_id + base
-        ret 0
+    let i = 0
+    for i < expr.args.len {
+        remap_expr_ids(expr.args.data[i], base)
+        i = i + 1
     }
-    if expr.kind == "Unary" || expr.kind == "Try" {
-        remap_expr_ids(expr_right(expr), base)
-        ret 0
-    }
-    if expr.kind == "Coalesce" {
-        remap_expr_ids(expr_left(expr), base)
-        if expr.arms.len == 1 {
-            remap_block_ids(expr.arms.data[0].body, base)
+    ret 0
+}
+
+fun remap_expr_ids_match_group(expr: AstExpr, base: i64): i64 {
+    remap_expr_ids(expr_left(expr), base)
+    let i = 0
+    for i < expr.arms.len {
+        let arm = expr.arms.data[i]
+        if arm.is_block == 1 {
+            remap_block_ids(arm.body, base)
         } else {
+            remap_expr_ids(arm.expr, base)
+        }
+        i = i + 1
+    }
+    ret 0
+}
+fun remap_expr_ids(expr: AstExpr, base: i64): i64 {
+    match expr.kind {
+        ExprKind.Empty => {
+            ret 0
+        }
+        ExprKind.Closure => {
+            expr.binding_id = expr.binding_id + base
+            ret 0
+        }
+        ExprKind.Unary => {
             remap_expr_ids(expr_right(expr), base)
+            ret 0
         }
-        ret 0
-    }
-    if expr.kind == "Binary" {
-        remap_expr_ids(expr_left(expr), base)
-        remap_expr_ids(expr_right(expr), base)
-        ret 0
-    }
-    if expr.kind == "Call" || expr.kind == "ListLit" || expr.kind == "MapLit" {
-        if expr.kind == "Call" && expr.name.len == 0 {
-            remap_expr_ids(expr_object(expr), base)
+        ExprKind.Try => {
+            remap_expr_ids(expr_right(expr), base)
+            ret 0
         }
-        let i = 0
-        for i < expr.args.len {
-            remap_expr_ids(expr.args.data[i], base)
-            i = i + 1
-        }
-        ret 0
-    }
-    if expr.kind == "MethodCall" || expr.kind == "StrMethod" {
-        remap_expr_ids(expr_object(expr), base)
-        let i = 0
-        for i < expr.args.len {
-            remap_expr_ids(expr.args.data[i], base)
-            i = i + 1
-        }
-        ret 0
-    }
-    if expr.kind == "StructLit" || expr.kind == "EnumStructLit" {
-        let i = 0
-        for i < expr.field_inits.len {
-            remap_expr_ids(expr.field_inits.data[i].value, base)
-            i = i + 1
-        }
-        ret 0
-    }
-    if expr.kind == "FieldAccess" {
-        remap_expr_ids(expr_object(expr), base)
-        ret 0
-    }
-    if expr.kind == "Subscript" {
-        remap_expr_ids(expr_base(expr), base)
-        remap_expr_ids(expr_index(expr), base)
-        ret 0
-    }
-    if expr.kind == "Slice" {
-        remap_expr_ids(expr_base(expr), base)
-        remap_expr_ids(expr_index(expr), base)
-        remap_expr_ids(expr_right(expr), base)
-        ret 0
-    }
-    if expr.kind == "Match" || expr.kind == "IfExpr" {
-        remap_expr_ids(expr_left(expr), base)
-        let i = 0
-        for i < expr.arms.len {
-            let arm = expr.arms.data[i]
-            if arm.is_block == 1 {
-                remap_block_ids(arm.body, base)
+        ExprKind.Coalesce => {
+            remap_expr_ids(expr_left(expr), base)
+            if expr.arms.len == 1 {
+                remap_block_ids(expr.arms.data[0].body, base)
             } else {
-                remap_expr_ids(arm.expr, base)
+                remap_expr_ids(expr_right(expr), base)
             }
-            i = i + 1
+            ret 0
         }
+        ExprKind.Binary => {
+            remap_expr_ids(expr_left(expr), base)
+            remap_expr_ids(expr_right(expr), base)
+            ret 0
+        }
+        ExprKind.Call => {
+            ret remap_expr_ids_call_group(expr, base)
+        }
+        ExprKind.ListLit => {
+            ret remap_expr_ids_call_group(expr, base)
+        }
+        ExprKind.MapLit => {
+            ret remap_expr_ids_call_group(expr, base)
+        }
+        ExprKind.MethodCall => {
+            remap_expr_ids(expr_object(expr), base)
+            let i = 0
+            for i < expr.args.len {
+                remap_expr_ids(expr.args.data[i], base)
+                i = i + 1
+            }
+            ret 0
+        }
+        ExprKind.StrMethod => {
+            remap_expr_ids(expr_object(expr), base)
+            let i = 0
+            for i < expr.args.len {
+                remap_expr_ids(expr.args.data[i], base)
+                i = i + 1
+            }
+            ret 0
+        }
+        ExprKind.StructLit => {
+            let i = 0
+            for i < expr.field_inits.len {
+                remap_expr_ids(expr.field_inits.data[i].value, base)
+                i = i + 1
+            }
+            ret 0
+        }
+        ExprKind.EnumStructLit => {
+            let i = 0
+            for i < expr.field_inits.len {
+                remap_expr_ids(expr.field_inits.data[i].value, base)
+                i = i + 1
+            }
+            ret 0
+        }
+        ExprKind.FieldAccess => {
+            remap_expr_ids(expr_object(expr), base)
+            ret 0
+        }
+        ExprKind.Subscript => {
+            remap_expr_ids(expr_base(expr), base)
+            remap_expr_ids(expr_index(expr), base)
+            ret 0
+        }
+        ExprKind.Slice => {
+            remap_expr_ids(expr_base(expr), base)
+            remap_expr_ids(expr_index(expr), base)
+            remap_expr_ids(expr_right(expr), base)
+            ret 0
+        }
+        ExprKind.Match => {
+            ret remap_expr_ids_match_group(expr, base)
+        }
+        ExprKind.IfExpr => {
+            ret remap_expr_ids_match_group(expr, base)
+        }
+        ExprKind.Bool => {}
+        ExprKind.Embed => {}
+        ExprKind.EmptyList => {}
+        ExprKind.EmptyMap => {}
+        ExprKind.EnumTuple => {}
+        ExprKind.EnumUnit => {}
+        ExprKind.ErrorMethod => {}
+        ExprKind.FString => {}
+        ExprKind.Float => {}
+        ExprKind.FnAddr => {}
+        ExprKind.IndirectCall => {}
+        ExprKind.LayoutQuery => {}
+        ExprKind.Literal => {}
+        ExprKind.MapMethod => {}
+        ExprKind.OptNone => {}
+        ExprKind.OptSome => {}
+        ExprKind.RawPtrAddr => {}
+        ExprKind.ResErr => {}
+        ExprKind.ResOk => {}
+        ExprKind.String => {}
+        ExprKind.Var => {}
     }
     ret 0
 }
 fun remap_stmt_ids(stmt: AstStmt, base: i64): i64 {
-    if stmt.kind == "Let" || stmt.kind == "Assign" {
-        remap_expr_ids(stmt.value_expr, base)
-    } else if stmt.kind == "Return" || stmt.kind == "ExprStmt" {
-        remap_expr_ids(stmt.expr, base)
-    } else if stmt.kind == "FieldSet" {
-        remap_expr_ids(stmt.object, base)
-        remap_expr_ids(stmt.value_expr, base)
-    } else if stmt.kind == "SubscriptAssign" {
-        remap_expr_ids(stmt.base, base)
-        remap_expr_ids(stmt.index, base)
-        remap_expr_ids(stmt.value_expr, base)
-    } else if stmt.kind == "If" {
-        remap_expr_ids(stmt.expr, base)
-        remap_block_ids(stmt.then_block, base)
-        remap_block_ids(stmt.else_block, base)
-    } else if stmt.kind == "While" {
-        remap_expr_ids(stmt.expr, base)
-        remap_block_ids(stmt.body, base)
-    } else if stmt.kind == "ForRange" {
-        remap_expr_ids(stmt.expr, base)
-        remap_expr_ids(stmt.value_expr, base)
-        remap_block_ids(stmt.body, base)
-    } else if stmt.kind == "ForIn" || stmt.kind == "ForMap" {
-        remap_expr_ids(stmt.expr, base)
-        remap_block_ids(stmt.body, base)
+    match stmt.kind {
+        StmtKind.Let => {
+            remap_expr_ids(stmt.value_expr, base)
+        }
+        StmtKind.Assign => {
+            remap_expr_ids(stmt.value_expr, base)
+        }
+        StmtKind.Return => {
+            remap_expr_ids(stmt.expr, base)
+        }
+        StmtKind.ExprStmt => {
+            remap_expr_ids(stmt.expr, base)
+        }
+        StmtKind.FieldSet => {
+            remap_expr_ids(stmt.object, base)
+            remap_expr_ids(stmt.value_expr, base)
+        }
+        StmtKind.SubscriptAssign => {
+            remap_expr_ids(stmt.base, base)
+            remap_expr_ids(stmt.index, base)
+            remap_expr_ids(stmt.value_expr, base)
+        }
+        StmtKind.If => {
+            remap_expr_ids(stmt.expr, base)
+            remap_block_ids(stmt.then_block, base)
+            remap_block_ids(stmt.else_block, base)
+        }
+        StmtKind.While => {
+            remap_expr_ids(stmt.expr, base)
+            remap_block_ids(stmt.body, base)
+        }
+        StmtKind.ForRange => {
+            remap_expr_ids(stmt.expr, base)
+            remap_expr_ids(stmt.value_expr, base)
+            remap_block_ids(stmt.body, base)
+        }
+        StmtKind.ForIn => {
+            remap_expr_ids(stmt.expr, base)
+            remap_block_ids(stmt.body, base)
+        }
+        StmtKind.ForMap => {
+            remap_expr_ids(stmt.expr, base)
+            remap_block_ids(stmt.body, base)
+        }
+        StmtKind.Break => {}
+        StmtKind.Continue => {}
+        StmtKind.Defer => {}
+        StmtKind.Empty => {}
     }
     ret 0
 }
@@ -1450,46 +1534,46 @@ fun print_diags_and_exit(bag: DiagBag, fmt: str): i64 {
     ret 0
 }
 fun make_print_stmt(text: str): AstStmt {
-    let s = ast_expr("String")
+    let s = ast_expr(ExprKind.String)
     s.value = text
     s.resolved_type = "str"
-    let call = ast_expr("Call")
+    let call = ast_expr(ExprKind.Call)
     call.name = "print"
     call.args = []
     call.resolved_type = "void"
     push(call.args, s)
-    let st = ast_stmt("ExprStmt")
+    let st = ast_stmt(StmtKind.ExprStmt)
     st.expr = call
     ret st
 }
 fun make_void_call_stmt(name: str): AstStmt {
-    let call = ast_expr("Call")
+    let call = ast_expr(ExprKind.Call)
     call.name = name
     call.args = []
     call.resolved_type = "void"
-    let st = ast_stmt("ExprStmt")
+    let st = ast_stmt(StmtKind.ExprStmt)
     st.expr = call
     ret st
 }
 fun make_write_status_stmt(status_path: str, token: str): AstStmt {
-    let p_expr = ast_expr("String")
+    let p_expr = ast_expr(ExprKind.String)
     p_expr.value = status_path
     p_expr.resolved_type = "str"
-    let t_expr = ast_expr("String")
+    let t_expr = ast_expr(ExprKind.String)
     t_expr.value = token
     t_expr.resolved_type = "str"
-    let b_call = ast_expr("Call")
+    let b_call = ast_expr(ExprKind.Call)
     b_call.name = "bytes"
     b_call.args = []
     b_call.resolved_type = "u8[]"
     push(b_call.args, t_expr)
-    let w_call = ast_expr("Call")
+    let w_call = ast_expr(ExprKind.Call)
     w_call.name = "__fs_write_file"
     w_call.args = []
     w_call.resolved_type = "i64"
     push(w_call.args, p_expr)
     push(w_call.args, b_call)
-    let st = ast_stmt("ExprStmt")
+    let st = ast_stmt(StmtKind.ExprStmt)
     st.expr = w_call
     ret st
 }
