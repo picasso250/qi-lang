@@ -212,3 +212,29 @@ test "error text is stable and carries the byte offset" {
     assert(str(failure(raw([u8(244), u8(144), u8(128), u8(128)]), 0)) == "UTF-8 value beyond U+10FFFF at byte 0")
     assert(str(encode_failure(55296)) == "invalid Unicode scalar value: 55296")
 }
+
+test "invalid offsets preserve full i64 values and width is zero" {
+    for offset in [-9223372036854775808, -1, 1, 9223372036854775807] {
+        match failure("A", offset) {
+            Error.OutOfBounds { offset: actual } => assert(actual == offset)
+            _ => panic("wrong error")
+        }
+        assert(sequence_width("A", offset) == 0)
+    }
+}
+
+test "continuation errors preserve absolute byte offsets" {
+    let text = raw([u8(65), u8(66), u8(240), u8(159), u8(128), u8(65)])
+    match failure(text, 2) {
+        Error.InvalidContinuation { offset } => assert(offset == 5)
+        _ => panic("wrong error")
+    }
+    assert(count_failure(text).offset() == 5)
+    assert(sequence_width(text, 2) == 0)
+    # Existing error precedence: insufficient bytes win over bad continuation.
+    let short = raw([u8(65), u8(240), u8(65)])
+    match failure(short, 1) {
+        Error.Truncated { offset } => assert(offset == 1)
+        _ => panic("wrong error")
+    }
+}

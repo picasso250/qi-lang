@@ -66,16 +66,20 @@ pub fun (e: Error) offset(): i64 {
     }
 }
 
+# Internal result: positive (scalar << 3) | width, or a negative status.
+# -1..-5 are sequence-level errors; -6..-9 are bad continuation bytes
+# at offsets 0..3 from the sequence start. No heap allocations or !T boxes.
+# Keep the absolute offset separate, including arbitrary out-of-bounds i64s.
 # Decode exactly one Unicode scalar at byte `offset`.
 #
 # `offset` must be a valid byte index that points at the first byte of a
 # sequence. A stray continuation byte, a malformed/truncated sequence, an
 # overlong form, a surrogate or a value above U+10FFFF is an error; no
 # replacement character is produced.
-fun decode_packed(text: str, offset: i64): !i64 {
+fun decode_core(text: str, offset: i64): i64 {
     let n = text.len
     if offset < 0 || offset >= n {
-        err Error.OutOfBounds { offset: offset }
+        ret -1
     }
     let b0 = i64(text[offset])
 
@@ -87,12 +91,12 @@ fun decode_packed(text: str, offset: i64): !i64 {
     # Two bytes: 110xxxxx 10xxxxxx. The lead-byte range 0xC2..0xDF already
     # excludes overlong forms (the minimum decoded value is 0x80).
     if b0 >= 194 && b0 <= 223 {
-        if offset + 1 >= n {
-            err Error.Truncated { offset: offset }
+        if n - offset < 2 {
+            ret -2
         }
         let b1 = i64(text[offset + 1])
         if b1 < 128 || b1 > 191 {
-            err Error.InvalidContinuation { offset: offset + 1 }
+            ret -7
         }
         ret ((((b0 & 31) << 6) | (b1 & 63)) << 3) | 2
     }
@@ -100,23 +104,23 @@ fun decode_packed(text: str, offset: i64): !i64 {
     # Three bytes: 1110xxxx 10xxxxxx 10xxxxxx. Overlongs and surrogates are
     # checked on the assembled value so the rejected range is exact.
     if b0 >= 224 && b0 <= 239 {
-        if offset + 2 >= n {
-            err Error.Truncated { offset: offset }
+        if n - offset < 3 {
+            ret -2
         }
         let b1 = i64(text[offset + 1])
         let b2 = i64(text[offset + 2])
         if b1 < 128 || b1 > 191 {
-            err Error.InvalidContinuation { offset: offset + 1 }
+            ret -7
         }
         if b2 < 128 || b2 > 191 {
-            err Error.InvalidContinuation { offset: offset + 2 }
+            ret -8
         }
         let cp = ((b0 & 15) << 12) | ((b1 & 63) << 6) | (b2 & 63)
         if cp < 2048 {
-            err Error.Overlong { offset: offset }
+            ret -3
         }
         if cp >= 55296 && cp <= 57343 {
-            err Error.Surrogate { offset: offset }
+            ret -4
         }
         ret ((cp) << 3) | 3
     }
@@ -124,27 +128,27 @@ fun decode_packed(text: str, offset: i64): !i64 {
     # Four bytes: 11110xxx 10xxxxxx 10xxxxxx 10xxxxxx. Values above U+10FFFF
     # (including those reachable from 0xF4) are checked on the assembled value.
     if b0 >= 240 && b0 <= 244 {
-        if offset + 3 >= n {
-            err Error.Truncated { offset: offset }
+        if n - offset < 4 {
+            ret -2
         }
         let b1 = i64(text[offset + 1])
         let b2 = i64(text[offset + 2])
         let b3 = i64(text[offset + 3])
         if b1 < 128 || b1 > 191 {
-            err Error.InvalidContinuation { offset: offset + 1 }
+            ret -7
         }
         if b2 < 128 || b2 > 191 {
-            err Error.InvalidContinuation { offset: offset + 2 }
+            ret -8
         }
         if b3 < 128 || b3 > 191 {
-            err Error.InvalidContinuation { offset: offset + 3 }
+            ret -9
         }
         let cp = ((b0 & 7) << 18) | ((b1 & 63) << 12) | ((b2 & 63) << 6) | (b3 & 63)
         if cp < 65536 {
-            err Error.Overlong { offset: offset }
+            ret -3
         }
         if cp > 1114111 {
-            err Error.OutOfRange { offset: offset }
+            ret -5
         }
         ret ((cp) << 3) | 4
     }
@@ -152,24 +156,36 @@ fun decode_packed(text: str, offset: i64): !i64 {
     # Anything left is an illegal lead byte: a stray continuation (0x80..0xBF),
     # an overlong two-byte lead (0xC0/0xC1), or an out-of-range lead (0xF5..0xFF).
     if b0 <= 191 {
-        err Error.InvalidContinuation { offset: offset }
+        ret -6
     }
     if b0 <= 193 {
-        err Error.Overlong { offset: offset }
+        ret -3
     }
-    err Error.OutOfRange { offset: offset }
+    ret -5
+}
+
+# Build a typed error only at a public fallible API boundary.
+fun decode_error(status: i64, offset: i64): Error {
+    if status == -1 { ret Error.OutOfBounds { offset: offset } }
+    if status == -2 { ret Error.Truncated { offset: offset } }
+    if status == -3 { ret Error.Overlong { offset: offset } }
+    if status == -4 { ret Error.Surrogate { offset: offset } }
+    if status == -5 { ret Error.OutOfRange { offset: offset } }
+    ret Error.InvalidContinuation { offset: offset + (-6 - status) }
 }
 
 # Public decoded scalar and byte width.
 pub fun decode(text: str, offset: i64): !Rune {
-    let packed = decode_packed(text, offset)?
+    let packed = decode_core(text, offset)
+    if packed < 0 { err decode_error(packed, offset) }
     ret Rune { value: packed >> 3, width: packed & 7 }
 }
 
 # Width of one valid sequence, or 0 for any malformed sequence or offset.
-# Useful for validating and copying bytes without allocating a Rune.
+# No allocation on either success or failure.
 pub fun sequence_width(text: str, offset: i64): i64 {
-    let packed = decode_packed(text, offset) ?? ret 0
+    let packed = decode_core(text, offset)
+    if packed < 0 { ret 0 }
     ret packed & 7
 }
 
@@ -226,7 +242,8 @@ pub fun count(text: str): !i64 {
     let n = 0
     let i = 0
     for i < text.len {
-        let packed = decode_packed(text, i)?
+        let packed = decode_core(text, i)
+        if packed < 0 { err decode_error(packed, i) }
         i += packed & 7
         n += 1
     }
