@@ -54,8 +54,8 @@ def main():
         guardrails = (
             ("lexer.qi", "TokenKind", {"lexer.qi"}),
             ("codegen_core.qi", "TypeKind", {"codegen_core.qi"}),
-            ("parser.qi", "StmtKind", {"parser.qi", "sema.qi", "codegen.qi", "codegen_core.qi", "qi.qi"}),
-            ("parser.qi", "ExprKind", {"parser.qi", "sema_expr.qi", "codegen_expr.qi", "codegen_core.qi", "qi.qi"}),
+            ("parser.qi", "StmtKind", {"parser.qi", "sema.qi", "codegen.qi", "ast_walk.qi"}),
+            ("parser.qi", "ExprKind", {"parser.qi", "sema_expr.qi", "codegen_expr.qi", "ast_walk.qi"}),
         )
         for filename, enum, expected_files in guardrails:
             source = dest / "src" / filename

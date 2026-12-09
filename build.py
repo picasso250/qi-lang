@@ -23,6 +23,7 @@ STAGE2_SOURCE_FILES = (
     "lexer.qi",
     "decimal.qi",
     "parser.qi",
+    "ast_walk.qi",
     "sema_types.qi",
     "sema_builtins.qi",
     "sema_expr.qi",

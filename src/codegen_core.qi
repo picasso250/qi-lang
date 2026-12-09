@@ -648,22 +648,7 @@ fun collect_error_type_strings(e: EmitterState, typ: str): i64 {
     }
     ret 0
 }
-fun collect_expr_strings_match_group(e: EmitterState, node: AstExpr): i64 {
-    collect_expr_strings(e, expr_left(node))
-    let i = 0
-    for i < node.arms.len {
-        let arm = node.arms.data[i]
-        if arm.is_block == 1 {
-            collect_block_strings(e, arm.body)
-        } else {
-            collect_expr_strings(e, arm.expr)
-        }
-        i = i + 1
-    }
-    ret 0
-}
-
-fun collect_expr_strings_call_group(e: EmitterState, node: AstExpr): i64 {
+fun collect_call_strings_here(e: EmitterState, node: AstExpr): i64 {
     if node.name == "str" || node.name == "__net_tcp_send" || (node.name == "extend" && node.args.len == 2 && sema_is_slice(node.args.data[1].resolved_type) == 1) {
         get_string_id(e, runtime_error_expr("RUNTIME ERROR: view range out of bounds", node))
     }
@@ -682,209 +667,79 @@ fun collect_expr_strings_call_group(e: EmitterState, node: AstExpr): i64 {
     if node.name == "println" || node.name == "eprintln" {
         get_string_id(e, "\n")
     }
-    let i = 0
-    for i < node.args.len {
-        collect_expr_strings(e, node.args.data[i])
-        i = i + 1
-    }
     ret 0
 }
-fun collect_expr_strings(e: EmitterState, node: AstExpr): i64 {
-    if node.kind == ExprKind.Empty {
-        ret 0
-    }
+fun collect_expr_strings_here(e: EmitterState, node: AstExpr): i64 {
     if node.kind == ExprKind.ErrorMethod && (node.name == "as" || node.name == "is") {
         get_string_id(e, node.type_name)
     }
     if node.kind == ExprKind.Try && sema_is_result(expr_right(node).resolved_type) == 1 {
         let err_t = sema_result_err(expr_right(node).resolved_type)
-        if err_t != "error" {
-            collect_error_type_strings(e, err_t)
-        }
+        if err_t != "error" { collect_error_type_strings(e, err_t) }
     }
-    if node.kind == ExprKind.Try && node.op == "selective" {
-        let i = 0
-        for i < node.arms.len {
-            let arm = node.arms.data[i]
-            get_string_id(e, arm.enum_name)
-            if arm.is_block == 1 {
-                collect_block_strings(e, arm.body)
-            } else {
-                collect_expr_strings(e, arm.expr)
-            }
-            i = i + 1
+    if node.kind == ExprKind.Call {
+        collect_call_strings_here(e, node)
+        if node.name == "i64" && node.args.len == 1 && is_float_type(node.args.data[0].resolved_type) == 1 {
+            get_string_id(e, runtime_error_expr("RUNTIME ERROR: float outside i64 range", node))
         }
-    }
-    if node.kind == ExprKind.Call && node.name == "i64" && node.args.len == 1 && is_float_type(node.args.data[0].resolved_type) == 1 {
-        get_string_id(e, runtime_error_expr("RUNTIME ERROR: float outside i64 range", node))
     }
     if node.kind == ExprKind.Binary && (node.op == "/" || node.op == "%") && node.resolved_type == "i64" {
         get_string_id(e, runtime_error_expr("RUNTIME ERROR: integer division by zero", node))
         get_string_id(e, runtime_error_expr("RUNTIME ERROR: integer division overflow", node))
     }
-    match node.kind {
-        ExprKind.FString => {
-            get_string_id(e, "")
-            get_string_id(e, "true")
-            get_string_id(e, "false")
-            let i = 0
-            for i < node.args.len {
-                collect_expr_strings(e, node.args.data[i])
-                i = i + 1
-            }
+    if node.kind == ExprKind.FString {
+        get_string_id(e, "")
+        get_string_id(e, "true")
+        get_string_id(e, "false")
+    }
+    if node.kind == ExprKind.String || node.kind == ExprKind.Embed {
+        get_string_id(e, node.value)
+    }
+    if node.kind == ExprKind.FieldAccess && node.name == "data" && sema_is_slice(expr_object(node).resolved_type) == 1 {
+        get_string_id(e, runtime_error_expr("RUNTIME ERROR: view range out of bounds", node))
+    }
+    if node.kind == ExprKind.Subscript && sema_is_map(expr_base(node).resolved_type) == 0 {
+        if expr_base(node).resolved_type == "str" {
+            get_string_id(e, runtime_error_expr("RUNTIME ERROR: str index out of bounds", node))
+        } else if sema_is_slice(expr_base(node).resolved_type) == 1 {
+            get_string_id(e, runtime_error_expr("RUNTIME ERROR: view index out of bounds", node))
+        } else {
+            get_string_id(e, runtime_error_expr("RUNTIME ERROR: list index out of bounds", node))
         }
-        ExprKind.String | ExprKind.Embed => {
-            get_string_id(e, node.value)
+    }
+    if node.kind == ExprKind.Slice {
+        if sema_is_array(expr_base(node).resolved_type) == 1 {
+            get_string_id(e, runtime_error_expr("RUNTIME ERROR: list slice out of bounds", node))
+        } else if sema_is_slice(expr_base(node).resolved_type) == 1 {
+            get_string_id(e, runtime_error_expr("RUNTIME ERROR: view range out of bounds", node))
         }
-        ExprKind.Unary | ExprKind.OptSome | ExprKind.ResOk | ExprKind.ResErr | ExprKind.EnumTuple | ExprKind.Try | ExprKind.RawPtrAddr => {
-            collect_expr_strings(e, expr_right(node))
-        }
-        ExprKind.Coalesce => {
-            collect_expr_strings(e, expr_left(node))
-            if node.arms.len == 1 {
-                collect_block_strings(e, node.arms.data[0].body)
-            } else {
-                collect_expr_strings(e, expr_right(node))
-            }
-        }
-        ExprKind.Binary => {
-            collect_expr_strings(e, expr_left(node))
-            collect_expr_strings(e, expr_right(node))
-        }
-        ExprKind.StructLit | ExprKind.EnumStructLit => {
-            let i = 0
-            for i < node.field_inits.len {
-                collect_expr_strings(e, node.field_inits.data[i].value)
-                i = i + 1
-            }
-        }
-        ExprKind.MethodCall | ExprKind.MapMethod | ExprKind.StrMethod | ExprKind.ErrorMethod | ExprKind.IndirectCall => {
-            collect_expr_strings(e, expr_object(node))
-            let i = 0
-            for i < node.args.len {
-                collect_expr_strings(e, node.args.data[i])
-                i = i + 1
-            }
-        }
-        ExprKind.Match | ExprKind.IfExpr => {
-            ret collect_expr_strings_match_group(e, node)
-        }
-        ExprKind.Closure => {
-            let ci = 0
-            for ci < e.closures.len {
-                if e.closures.data[ci].id == node.binding_id && e.closures.data[ci].mode == "body" {
-                    collect_block_strings(e, e.closures.data[ci].body)
-                }
-                ci = ci + 1
-            }
-        }
-        ExprKind.Call | ExprKind.ListLit | ExprKind.MapLit => {
-            ret collect_expr_strings_call_group(e, node)
-        }
-        ExprKind.FieldAccess => {
-            if node.name == "data" && sema_is_slice(expr_object(node).resolved_type) == 1 {
-                get_string_id(e, runtime_error_expr("RUNTIME ERROR: view range out of bounds", node))
-            }
-            collect_expr_strings(e, expr_object(node))
-        }
-        ExprKind.Subscript => {
-            if sema_is_map(expr_base(node).resolved_type) == 1 {
-                collect_expr_strings(e, expr_base(node))
-                collect_expr_strings(e, expr_index(node))
-                ret 0
-            }
-            if expr_base(node).resolved_type == "str" {
-                get_string_id(e, runtime_error_expr("RUNTIME ERROR: str index out of bounds", node))
-            } else if sema_is_slice(expr_base(node).resolved_type) == 1 {
-                get_string_id(e, runtime_error_expr("RUNTIME ERROR: view index out of bounds", node))
-            } else {
-                get_string_id(e, runtime_error_expr("RUNTIME ERROR: list index out of bounds", node))
-            }
-            collect_expr_strings(e, expr_base(node))
-            collect_expr_strings(e, expr_index(node))
-        }
-        ExprKind.Slice => {
-            if sema_is_array(expr_base(node).resolved_type) == 1 {
-                get_string_id(e, runtime_error_expr("RUNTIME ERROR: list slice out of bounds", node))
-            } else if sema_is_slice(expr_base(node).resolved_type) == 1 {
-                get_string_id(e, runtime_error_expr("RUNTIME ERROR: view range out of bounds", node))
-            }
-            collect_expr_strings(e, expr_base(node))
-            collect_expr_strings(e, expr_index(node))
-            collect_expr_strings(e, expr_right(node))
-        }
-        ExprKind.Bool | ExprKind.Empty | ExprKind.EmptyList | ExprKind.EmptyMap | ExprKind.EnumUnit | ExprKind.Float | ExprKind.FnAddr | ExprKind.LayoutQuery | ExprKind.Literal | ExprKind.OptNone | ExprKind.Var => {}
     }
     ret 0
 }
-fun collect_stmt_strings(e: EmitterState, node: AstStmt): i64 {
+fun collect_stmt_strings_here(e: EmitterState, node: AstStmt): i64 {
     if node.op == "/=" || node.op == "%=" {
         get_string_id(e, runtime_error_expr("RUNTIME ERROR: integer division by zero", node.value_expr))
         get_string_id(e, runtime_error_expr("RUNTIME ERROR: integer division overflow", node.value_expr))
     }
-    match node.kind {
-        StmtKind.Return | StmtKind.ExprStmt => {
-            if node.op == "effect_fail" && node.type_name != "error" {
-                collect_error_type_strings(e, node.type_name)
-            }
-            collect_expr_strings(e, node.expr)
-        }
-        StmtKind.Let | StmtKind.Assign => {
-            collect_expr_strings(e, node.value_expr)
-        }
-        StmtKind.FieldSet => {
-            if sema_is_array(node.object.resolved_type) == 1 && node.name == "len" {
-                get_string_id(e, runtime_error_expr("RUNTIME ERROR: list length outside capacity", node.object))
-            }
-            collect_expr_strings(e, node.object)
-            collect_expr_strings(e, node.value_expr)
-        }
-        StmtKind.SubscriptAssign => {
-            if sema_is_map(node.base.resolved_type) == 0 {
-                get_string_id(e, runtime_error_expr("RUNTIME ERROR: list index out of bounds", node.index))
-            }
-            collect_expr_strings(e, node.base)
-            collect_expr_strings(e, node.index)
-            collect_expr_strings(e, node.value_expr)
-        }
-        StmtKind.If => {
-            collect_expr_strings(e, node.expr)
-            collect_block_strings(e, node.then_block)
-            collect_block_strings(e, node.else_block)
-        }
-        StmtKind.Defer => {
-            collect_block_strings(e, node.body)
-        }
-        StmtKind.While => {
-            collect_expr_strings(e, node.expr)
-            collect_block_strings(e, node.body)
-        }
-        StmtKind.ForRange => {
-            collect_expr_strings(e, node.expr)
-            collect_expr_strings(e, node.value_expr)
-            collect_block_strings(e, node.body)
-        }
-        StmtKind.ForIn | StmtKind.ForMap => {
-            if sema_is_slice(node.expr.resolved_type) == 1 {
-                get_string_id(e, runtime_error_expr("RUNTIME ERROR: view index out of bounds", node.expr))
-            }
-            collect_expr_strings(e, node.expr)
-            collect_block_strings(e, node.body)
-        }
-        StmtKind.Break | StmtKind.Continue | StmtKind.Empty => {}
+    if (node.kind == StmtKind.Return || node.kind == StmtKind.ExprStmt) && node.op == "effect_fail" && node.type_name != "error" {
+        collect_error_type_strings(e, node.type_name)
+    }
+    if node.kind == StmtKind.FieldSet && sema_is_array(node.object.resolved_type) == 1 && node.name == "len" {
+        get_string_id(e, runtime_error_expr("RUNTIME ERROR: list length outside capacity", node.object))
+    }
+    if node.kind == StmtKind.SubscriptAssign && sema_is_map(node.base.resolved_type) == 0 {
+        get_string_id(e, runtime_error_expr("RUNTIME ERROR: list index out of bounds", node.index))
+    }
+    if (node.kind == StmtKind.ForIn || node.kind == StmtKind.ForMap) && sema_is_slice(node.expr.resolved_type) == 1 {
+        get_string_id(e, runtime_error_expr("RUNTIME ERROR: view index out of bounds", node.expr))
     }
     ret 0
 }
+fun collect_expr_strings(e: EmitterState, node: AstExpr): i64 {
+    ret walk_expr(AstWalk { mode: AstWalkMode.CollectStrings, base: 0, emitter: some(e) }, node)
+}
 fun collect_block_strings(e: EmitterState, block: AstBlock): i64 {
-    if block.present == 0 {
-        ret 0
-    }
-    let i = 0
-    for i < block.stmts.len {
-        collect_stmt_strings(e, block.stmts.data[i])
-        i = i + 1
-    }
-    ret 0
+    ret walk_block(AstWalk { mode: AstWalkMode.CollectStrings, base: 0, emitter: some(e) }, block)
 }
 fun contract_fn_label(fn: AstFunDef): str {
     if fn.recv_type.len > 0 {
@@ -1334,203 +1189,36 @@ fun infer_let_type(e: EmitterState, value: AstExpr): TypeInfo {
     }
     ret expr_type(e, value)
 }
-fun pre_scan_expr_unary_group(e: EmitterState, expr: AstExpr): i64 {
-    pre_scan_expr(e, expr_right(expr))
-    if expr.kind == ExprKind.Try && expr.op == "selective" {
-        let i = 0
-        for i < expr.arms.len {
-            let arm = expr.arms.data[i]
-            let bi = 0
-            for bi < arm.bindings.len {
-                let b = arm.bindings.data[bi]
-                if b.binding_id > 0 {
-                    add_local_bound(e, b.name, user_type(b.resolved_type), b.binding_id)
-                }
-                bi = bi + 1
-            }
-            if arm.is_block == 1 {
-                pre_scan_block(e, arm.body)
-            } else {
-                pre_scan_expr(e, arm.expr)
-            }
-            i = i + 1
+fun pre_scan_stmt_here(e: EmitterState, stmt: AstStmt): i64 {
+    if stmt.kind == StmtKind.Let {
+        let lt = infer_let_type(e, stmt.value_expr)
+        if stmt.type_name.len > 0 && stmt.type_name != "<error>" {
+            lt = user_type(stmt.type_name)
         }
+        add_local_bound(e, stmt.name, lt, stmt.binding_id)
+    }
+    if stmt.kind == StmtKind.Defer {
+        stmt.binding_id = add_local(e, "$defer_" + itoa(e.defer_stmts.len), type_i64())
+        push(e.defer_stmts, stmt)
     }
     ret 0
 }
-
-fun pre_scan_expr_call_group(e: EmitterState, expr: AstExpr): i64 {
-    if expr.kind == ExprKind.Call && expr.name.len == 0 {
-        pre_scan_expr(e, expr_object(expr))
-    }
-    let i = 0
-    for i < expr.args.len {
-        pre_scan_expr(e, expr.args.data[i])
-        i = i + 1
-    }
-    ret 0
-}
-
-fun pre_scan_expr_match_group(e: EmitterState, expr: AstExpr): i64 {
-    pre_scan_expr(e, expr_left(expr))
-    let i = 0
-    for i < expr.arms.len {
-        let arm = expr.arms.data[i]
-        let j = 0
-        for j < arm.bindings.len {
-            let b = arm.bindings.data[j]
-            if b.binding_id > 0 {
-                add_local_bound(e, b.name, user_type(b.resolved_type), b.binding_id)
-            }
-            j = j + 1
+fun pre_scan_loop_bindings(e: EmitterState, stmt: AstStmt): i64 {
+    if stmt.kind == StmtKind.ForRange {
+        add_local_bound(e, stmt.name, type_i64(), stmt.binding_id)
+    } else {
+        add_local_bound(e, stmt.name, user_type(stmt.type_name), stmt.binding_id)
+        if stmt.kind == StmtKind.ForMap {
+            add_local_bound(e, stmt.name2, user_type(stmt.type_name2), stmt.binding_id2)
         }
-        if arm.is_block == 1 {
-            pre_scan_block(e, arm.body)
-        } else {
-            pre_scan_expr(e, arm.expr)
-        }
-        i = i + 1
     }
     ret 0
 }
 fun pre_scan_expr(e: EmitterState, expr: AstExpr): i64 {
-    match expr.kind {
-        ExprKind.Empty | ExprKind.Closure => {
-            ret 0
-        }
-        ExprKind.Unary | ExprKind.OptSome | ExprKind.ResOk | ExprKind.ResErr | ExprKind.EnumTuple | ExprKind.Try | ExprKind.RawPtrAddr => {
-            ret pre_scan_expr_unary_group(e, expr)
-        }
-        ExprKind.Binary => {
-            pre_scan_expr(e, expr_left(expr))
-            pre_scan_expr(e, expr_right(expr))
-            ret 0
-        }
-        ExprKind.IndirectCall | ExprKind.MethodCall | ExprKind.MapMethod | ExprKind.StrMethod | ExprKind.ErrorMethod => {
-            pre_scan_expr(e, expr_object(expr))
-            let i = 0
-            for i < expr.args.len {
-                pre_scan_expr(e, expr.args.data[i])
-                i = i + 1
-            }
-            ret 0
-        }
-        ExprKind.FString => {
-            let i = 0
-            for i < expr.args.len {
-                pre_scan_expr(e, expr.args.data[i])
-                i = i + 1
-            }
-            ret 0
-        }
-        ExprKind.Call | ExprKind.ListLit | ExprKind.MapLit => {
-            ret pre_scan_expr_call_group(e, expr)
-        }
-        ExprKind.StructLit | ExprKind.EnumStructLit => {
-            let i = 0
-            for i < expr.field_inits.len {
-                pre_scan_expr(e, expr.field_inits.data[i].value)
-                i = i + 1
-            }
-            ret 0
-        }
-        ExprKind.FieldAccess => {
-            pre_scan_expr(e, expr_object(expr))
-            ret 0
-        }
-        ExprKind.Subscript => {
-            pre_scan_expr(e, expr_base(expr))
-            pre_scan_expr(e, expr_index(expr))
-            ret 0
-        }
-        ExprKind.Slice => {
-            pre_scan_expr(e, expr_base(expr))
-            pre_scan_expr(e, expr_index(expr))
-            pre_scan_expr(e, expr_right(expr))
-            ret 0
-        }
-        ExprKind.Coalesce => {
-            pre_scan_expr(e, expr_left(expr))
-            if expr.arms.len == 1 {
-                pre_scan_block(e, expr.arms.data[0].body)
-            } else {
-                pre_scan_expr(e, expr_right(expr))
-            }
-            ret 0
-        }
-        ExprKind.Match | ExprKind.IfExpr => {
-            ret pre_scan_expr_match_group(e, expr)
-        }
-        ExprKind.Bool | ExprKind.Embed | ExprKind.EmptyList | ExprKind.EmptyMap | ExprKind.EnumUnit | ExprKind.Float | ExprKind.FnAddr | ExprKind.LayoutQuery | ExprKind.Literal | ExprKind.OptNone | ExprKind.String | ExprKind.Var => {}
-    }
-    ret 0
+    ret walk_expr(AstWalk { mode: AstWalkMode.ScanLocals, base: 0, emitter: some(e) }, expr)
 }
 fun pre_scan_block(e: EmitterState, block: AstBlock): i64 {
-    if block.present == 0 {
-        ret 0
-    }
-    let i = 0
-    for i < block.stmts.len {
-        let stmt = block.stmts.data[i]
-        match stmt.kind {
-            StmtKind.Let => {
-                let lt = infer_let_type(e, stmt.value_expr)
-                if stmt.type_name.len > 0 && stmt.type_name != "<error>" {
-                    lt = user_type(stmt.type_name)
-                }
-                add_local_bound(e, stmt.name, lt, stmt.binding_id)
-                pre_scan_expr(e, stmt.value_expr)
-            }
-            StmtKind.Assign => {
-                pre_scan_expr(e, stmt.value_expr)
-            }
-            StmtKind.FieldSet => {
-                pre_scan_expr(e, stmt.object)
-                pre_scan_expr(e, stmt.value_expr)
-            }
-            StmtKind.SubscriptAssign => {
-                pre_scan_expr(e, stmt.base)
-                pre_scan_expr(e, stmt.index)
-                pre_scan_expr(e, stmt.value_expr)
-            }
-            StmtKind.Defer => {
-                # The semantic checker restricts defers to the outer function block.
-                # Each registration gets one zero-initialized stack flag.
-                stmt.binding_id = add_local(e, "$defer_" + itoa(e.defer_stmts.len), type_i64())
-                push(e.defer_stmts, stmt)
-                pre_scan_block(e, stmt.body)
-            }
-            StmtKind.Return | StmtKind.ExprStmt => {
-                pre_scan_expr(e, stmt.expr)
-            }
-            StmtKind.If => {
-                pre_scan_expr(e, stmt.expr)
-                pre_scan_block(e, stmt.then_block)
-                pre_scan_block(e, stmt.else_block)
-            }
-            StmtKind.While => {
-                pre_scan_expr(e, stmt.expr)
-                pre_scan_block(e, stmt.body)
-            }
-            StmtKind.ForRange => {
-                pre_scan_expr(e, stmt.expr)
-                pre_scan_expr(e, stmt.value_expr)
-                add_local_bound(e, stmt.name, type_i64(), stmt.binding_id)
-                pre_scan_block(e, stmt.body)
-            }
-            StmtKind.ForIn | StmtKind.ForMap => {
-                pre_scan_expr(e, stmt.expr)
-                add_local_bound(e, stmt.name, user_type(stmt.type_name), stmt.binding_id)
-                if stmt.kind == StmtKind.ForMap {
-                    add_local_bound(e, stmt.name2, user_type(stmt.type_name2), stmt.binding_id2)
-                }
-                pre_scan_block(e, stmt.body)
-            }
-            StmtKind.Break | StmtKind.Continue | StmtKind.Empty => {}
-        }
-        i = i + 1
-    }
-    ret 0
+    ret walk_block(AstWalk { mode: AstWalkMode.ScanLocals, base: 0, emitter: some(e) }, block)
 }
 fun temp_reset(e: EmitterState): i64 {
     e.temp_count = 0
