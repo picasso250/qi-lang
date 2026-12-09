@@ -451,8 +451,23 @@ fun emit_call_expr(e: EmitterState, expr: AstExpr): i64 {
         ret 0
     }
     if name == "str" {
+        let typ = expr.args.data[0].resolved_type
         let mark = e.temp_count
         emit_expr(e, expr.args.data[0])
+        if typ == "str" { ret 0 }
+        if typ == "bool" {
+            let false_id = fresh_label(e)
+            let done_id = fresh_label(e)
+            emit_inst(e, "test rax, rax")
+            emit_jmp_id(e, "jz", "L", false_id)
+            emit_lea_ref_id(e, "rax", "_str_obj_", get_string_id(e, "true"))
+            emit_jmp_id(e, "jmp", "L", done_id)
+            emit_label_id(e, "L", false_id)
+            emit_lea_ref_id(e, "rax", "_str_obj_", get_string_id(e, "false"))
+            emit_label_id(e, "L", done_id)
+            e.temp_count = mark
+            ret 0
+        }
         let slot = temp_save_rax(e)
         emit_view_data(e, expr, "u8")
         emit_mov(e, "rcx", "rax")
@@ -1006,17 +1021,6 @@ fun emit_fstring(e: EmitterState, expr: AstExpr): i64 {
     for i < expr.args.len {
         let part = expr.args.data[i]
         emit_expr(e, part)
-        if part.resolved_type == "bool" {
-            let false_id = fresh_label(e)
-            let done_id = fresh_label(e)
-            emit_inst(e, "test rax, rax")
-            emit_jmp_id(e, "jz", "L", false_id)
-            emit_lea_ref_id(e, "rax", "_str_obj_", get_string_id(e, "true"))
-            emit_jmp_id(e, "jmp", "L", done_id)
-            emit_label_id(e, "L", false_id)
-            emit_lea_ref_id(e, "rax", "_str_obj_", get_string_id(e, "false"))
-            emit_label_id(e, "L", done_id)
-        }
         let part_slot = temp_save_rax(e)
         emit_stack_load(e, "rcx", out_slot)
         emit_stack_load(e, "rdx", part_slot)
@@ -1397,12 +1401,14 @@ fun emit_enum_struct_lit(e: EmitterState, expr: AstExpr): i64 {
 # Open error carrier: [type_name, raw_payload, fallback_message, formatter].
 # The formatter is a raw receiver-only method address, or zero.
 fun error_formatter(e: EmitterState, typ: str): str {
+    let legacy = ""
     for f in e.funcs {
-        if f.recv_type == typ && f.method_name == "message" && f.params.len == 0 && f.ret_type.kind == TypeKind.Str {
-            ret f.name
+        if f.recv_type == typ && f.params.len == 0 && f.ret_type.kind == TypeKind.Str {
+            if f.method_name == "str" { ret f.name }
+            if f.method_name == "message" { legacy = f.name }
         }
     }
-    ret ""
+    ret legacy
 }
 # An already-open error is passed through; no rebox per '?' hop.
 # The enclosing !T result remains the ordinary [tag, payload] pair.

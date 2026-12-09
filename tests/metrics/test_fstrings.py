@@ -48,6 +48,9 @@ def main() -> None:
         print('PASS f-strings: fmt preserves nested quotes and escapes, reaches fixed point and recompiles')
 
         broken_cases = [
+            ('let s = str([1])', 'E0304'),
+            ('let s = str()', 'E0312'),
+            ('let s = str(1, 2)', 'E0312'),
             ('let s = f"{}"', 'E0101'),
             ('let s = f"bad }"', 'E0101'),
             ('let s = f"{1"', 'E0001'),
@@ -61,6 +64,25 @@ def main() -> None:
             result = run('check', '--error-format=json', file, good=False)
             codes = [d['code'] for d in json.loads(result.stdout)]
             assert expected in codes, (body, expected, codes)
+        for signature, code in (
+            ('fun (p: P) str(): i64 { ret 1 }', 'E0304'),
+            ('fun (p: P) str(n: i64): str { ret "x" }', 'E0304'),
+        ):
+            file = work / 'bad_method.qi'
+            file.write_text('type P { n: i64 }' + chr(10) + signature + chr(10)
+                            + 'fun main() { println(str(P { n: 1 })) }', encoding='utf8')
+            errors = json.loads(run('check', '--error-format=json', file, good=False).stdout)
+            assert code in [d['code'] for d in errors], errors
+        pkg = work / 'private_fmt'
+        pkg.mkdir()
+        (pkg / 'private_fmt.qi').write_text('pub type P { n: i64 }' + chr(10)
+            + 'fun (p: P) str(): str { ret "private" }', encoding='utf8')
+        file = work / 'private.qi'
+        file.write_text('import "private_fmt"' + chr(10)
+            + 'fun main() { println(str(private_fmt.P { n: 1 })) }', encoding='utf8')
+        errors = json.loads(run('check', '--error-format=json', file, good=False).stdout)
+        assert 'E0504' in [d['code'] for d in errors], errors
+        print('PASS str conversion: rejects wrong method signatures and private cross-package methods')
         print('PASS f-strings: rejects empty/unterminated/bad-escape/trailing-token/unsupported-value holes')
 
 

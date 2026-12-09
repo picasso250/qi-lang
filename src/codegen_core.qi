@@ -649,8 +649,12 @@ fun collect_error_type_strings(e: EmitterState, typ: str): i64 {
     ret 0
 }
 fun collect_call_strings_here(e: EmitterState, node: AstExpr): i64 {
-    if node.name == "str" || node.name == "__net_tcp_send" || (node.name == "extend" && node.args.len == 2 && sema_is_slice(node.args.data[1].resolved_type) == 1) {
+    if (node.name == "str" && node.args.len == 1 && node.args.data[0].resolved_type == "view[u8]") || node.name == "__net_tcp_send" || (node.name == "extend" && node.args.len == 2 && sema_is_slice(node.args.data[1].resolved_type) == 1) {
         get_string_id(e, runtime_error_expr("RUNTIME ERROR: view range out of bounds", node))
+    }
+    if node.name == "str" && node.args.len == 1 && node.args.data[0].resolved_type == "bool" {
+        get_string_id(e, "true")
+        get_string_id(e, "false")
     }
     if node.name == "truncate" {
         get_string_id(e, runtime_error_expr("RUNTIME ERROR: invalid list truncation", node))
@@ -689,8 +693,6 @@ fun collect_expr_strings_here(e: EmitterState, node: AstExpr): i64 {
     }
     if node.kind == ExprKind.FString {
         get_string_id(e, "")
-        get_string_id(e, "true")
-        get_string_id(e, "false")
     }
     if node.kind == ExprKind.String || node.kind == ExprKind.Embed {
         get_string_id(e, node.value)

@@ -32,13 +32,17 @@ pub type Error {
     column: i64
 }
 
-pub fun (e: Error) message(): str {
+pub fun (e: Error) str(): str {
     let reason = match e.kind {
         ErrorKind.BareQuote => "bare quote in unquoted field"
         ErrorKind.ExtraneousQuote => "extraneous quote after quoted field"
         ErrorKind.UnterminatedQuote => "unterminated quoted field"
     }
     ret f"{reason} at line {e.line}, column {e.column}"
+}
+
+pub fun (e: Error) message(): str {
+    ret str(e)
 }
 
 type Cursor {

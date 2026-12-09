@@ -219,6 +219,58 @@ fun sema_native_callback_param(program: AstProgram, typ: str): i64 {
     ret 1
 }
 
+# Preserve contextual byte-list typing for str(view([65, ...])) without
+# imposing a view type on arbitrary expressions such as match or if.
+fun sema_check_str_operand(ctx: SemaCtx, value: AstExpr): str {
+    if value.kind == ExprKind.Call && value.name == "view" && sema_resolve_var(ctx, "view") < 0 {
+        ret sema_check_expr_expect(ctx, value, "view[u8]")
+    }
+    ret sema_check_expr(ctx, value)
+}
+# Both explicit str(x) and interpolation lower through this rule. The operand
+# is already checked: never resolve it again after semantic rewriting.
+fun sema_lower_str(ctx: SemaCtx, expr: AstExpr, value: AstExpr, typ: str): str {
+    if sema_is_err(typ) == 1 { ret "<error>" }
+    if typ == "str" || typ == "bool" || typ == "view[u8]" {
+        ret "str"
+    }
+    if sema_is_int(typ) == 1 {
+        expr.name = "itoa"
+        ret "str"
+    }
+    if is_float_type(typ) == 1 {
+        expr.name = "$float$format_" + typ
+        ctx.program.uses_float_text = 1
+        ret "str"
+    }
+    if typ == "error" {
+        expr.kind = ExprKind.ErrorMethod
+        expr.name = "message"
+        expr_set_object(expr, value)
+        expr.args = []
+        ret "str"
+    }
+    let midx = sema_find_method(ctx.program, typ, "str")
+    if midx >= 0 {
+        let fn = ctx.program.funcs.data[midx]
+        if fn.params.len == 0 && fn.type_name == "str" {
+            if fn.pkg != ctx.current_pkg && fn.is_pub == 0 {
+                let d = sema_err_expr(ctx, "E0504", value, "str conversion method is private to its package")
+                diag_def(d, sema_fmt_func_def(fn))
+                ret "<error>"
+            }
+            expr.kind = ExprKind.MethodCall
+            expr.name = "str"
+            expr.type_name = fn.symbol_name
+            expr_set_object(expr, value)
+            expr.args = []
+            ret "str"
+        }
+    }
+    let d = sema_err_expr(ctx, "E0304", value, "type '" + sema_fmt_type(typ) + "' has no str conversion")
+    diag_detail(d, "str | integer | bool | float | view[u8] | error | str(): str method", sema_fmt_type(typ), "define a zero-argument str(): str method or convert explicitly")
+    ret "<error>"
+}
 fun sema_check_builtin_call(ctx: SemaCtx, expr: AstExpr, expected: str): str {
     let name = expr.name
     let argc = expr.args.len
@@ -575,15 +627,12 @@ fun sema_check_builtin_call(ctx: SemaCtx, expr: AstExpr, expected: str): str {
     }
     if name == "str" {
         if argc != 1 {
-            sema_err_expr(ctx, "E0312", expr, "str expects one view[u8]")
-            ret "str"
+            sema_err_expr(ctx, "E0312", expr, "str expects exactly one argument")
+            ret "<error>"
         }
-        let t = sema_check_expr_expect(ctx, expr.args.data[0], "view[u8]")
-        if sema_is_err(t) == 0 && t != "view[u8]" {
-            let d = sema_err_expr(ctx, "E0312", expr, "str requires a byte view")
-            diag_detail(d, "view[u8]", sema_fmt_type(t), "use view(bytes)")
-        }
-        ret "str"
+        let value = expr.args.data[0]
+        let typ = sema_check_str_operand(ctx, value)
+        ret sema_lower_str(ctx, expr, value, typ)
     }
     if name == "__str_new" {
         if argc != 2 {

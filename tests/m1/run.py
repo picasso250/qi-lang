@@ -181,7 +181,7 @@ fun widen(e: error): bool {
 fun bad_checks(): void {
     let a = noop() == noop()
     Sleep(true)
-    let s = str(123)
+    let s = str([123])
     main()
 }
 
@@ -370,8 +370,8 @@ def main() -> int:
             print("  FAIL  type_safety.qi unexpectedly passed check")
             return 1
         ts_codes = [d["code"] for d in json.loads(res.stdout)]
-        if ts_codes != ["E0305", "E0313", "E0311", "E0312", "E0311"]:
-            print(f"  FAIL  type_safety expected [E0305, E0313, E0311, E0312, E0311], got {ts_codes}\n{res.stdout}")
+        if ts_codes != ["E0305", "E0313", "E0311", "E0304", "E0311"]:
+            print(f"  FAIL  type_safety expected [E0305, E0313, E0311, E0304, E0311], got {ts_codes}\n{res.stdout}")
             return 1
         print("  PASS  user 'type error', void==void, extern/str types, and main() calls all caught")
 

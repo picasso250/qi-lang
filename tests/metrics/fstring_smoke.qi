@@ -1,8 +1,39 @@
+import "std/encoding/csv"
+
 fun bump(xs: list[i64]): i64 {
     xs[0] += 1
     ret xs[0]
 }
 
+type Point {
+    x: i64
+    y: i64
+}
+fun (p: Point) str(): str {
+    ret f"({p.x}, {p.y})"
+}
+enum Marker {
+    Bad
+    Good
+}
+fun (m: Marker) str(): str {
+    ret match m {
+        Marker.Bad => "bad"
+        Marker.Good => "good"
+    }
+}
+type Counted {
+    calls: list[i64]
+}
+fun (e: Counted) str(): str {
+    e.calls[0] += 1
+    ret "formatted"
+}
+fun (e: Counted) message(): str { ret "legacy" }
+fun fail(c: Counted): !void { err c }
+fun forward(c: Counted): !void { ret fail(c)? }
+fun old_error(): !void { err "old" }
+fun marker_error(): !void { err Marker.Bad }
 fun main(): void {
     let a = 12
     let b = 34
@@ -12,7 +43,7 @@ fun main(): void {
     assert(f"{{}}" == "{}")
     assert(f"x={a+1}; b={b-2}" == "x=13; b=32")
     assert(f"t={true};f={false}" == "t=true;f=false")
-    let m: map[str, i64] = {"red": 4}
+    let m: map[str, i64] = { "red": 4 }
     assert(f"{m["red"] ?? 0},{m["blue"] ?? 0}" == "4,0")
     assert(f"escape:\n{a}" == "escape:\n12")
     let small = u8(255)
@@ -26,5 +57,53 @@ fun main(): void {
     assert(xs[0] == 2)
     assert(f"{f"{a}"}" == "12")
     assert(f"only literals" == "only literals")
+    assert(str("same") == "same")
+    assert(str(-9223372036854775808) == "-9223372036854775808")
+    assert(str(u8(255)) == "255")
+    assert(str(u16(65535)) == "65535")
+    assert(str(u32(4294967295)) == "4294967295")
+    assert(str(true) == "true" && str(false) == "false")
+    assert(str(f32(1.5)) == "1.5" && str(f64(1.5)) == "1.5")
+    assert(str(view([65, 66])) == "AB")
+    assert(str(view([])) == "")
+    assert(str(if true { 42 } else { 0 }) == "42")
+    let p = Point { x: 10, y: 20 }
+    assert(str(p) == "(10, 20)")
+    assert(f"{p}" == str(p))
+    assert(str(Marker.Bad) == "bad")
+    assert(f"{Marker.Good}" == "good")
+    assert(f"{view([65, 66])}" == "AB")
+    let calls = [0]
+    let c = Counted { calls: calls }
+    match forward(c) {
+        ok(_) => panic("expected error")
+        err(e) => {
+            assert(calls[0] == 0)
+            assert(str(e) == "formatted")
+            assert(calls[0] == 1)
+            assert(f"{e}" == "formatted")
+            assert(calls[0] == 2)
+            assert(e.message() == "formatted")
+            assert(calls[0] == 3)
+        }
+    }
+    assert(str(c) == "formatted")
+    assert(calls[0] == 4)
+    match old_error() {
+        ok(_) => panic("expected error")
+        err(e) => assert(str(e) == "old")
+    }
+    match marker_error() {
+        ok(_) => panic("expected error")
+        err(e) => assert(str(e) == "bad")
+    }
+    match csv.parse("\"abc") {
+        ok(_) => panic("expected CSV error")
+        err(e: csv.Error) => {
+            assert(str(e) == "unterminated quoted field at line 1, column 1")
+            assert(f"{e}" == str(e))
+        }
+        err(_) => panic("wrong error")
+    }
     println("FSTR_OK")
 }

@@ -31,7 +31,9 @@ fun error_of(text: str): csv.Error {
         err(e) => match e.as (csv.Error) {
             some(x) => {
                 assert(e.is(csv.Error))
-                assert(e.message() == x.message())
+                assert(str(e) == str(x))
+                assert(e.message() == str(e))
+                assert(x.message() == str(x))
                 ret x
             }
             none => panic("error is not csv.Error: " + e.message())

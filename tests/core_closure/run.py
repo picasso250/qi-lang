@@ -28,7 +28,8 @@ def main():
         for expr in ['let x = str(xs)','let x = str(bs)','let x = str(view(xs))','let x = str()','let x = pop(v)','let x = pop()','truncate(v,0)','truncate(xs,true)','truncate(xs)']:
             src.write_text(prefix+expr+"\n}\n",encoding="utf8")
             r=qi("check",src,success=False)
-            assert b"E0312" in r.stdout+r.stderr,(expr,r.stdout,r.stderr)
+            code = b"E0304" if expr in ("let x = str(xs)", "let x = str(bs)", "let x = str(view(xs))") else b"E0312"
+            assert code in r.stdout+r.stderr,(expr,r.stdout,r.stderr)
         for expr,msg in [('truncate(bs,1)\n let x = str(v)',b"view range out of bounds"),
                          ('pop(bs)\n let x = str(v)',b"view range out of bounds"),
                          ('truncate(xs,-1)',b"invalid list truncation"),

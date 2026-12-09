@@ -245,8 +245,8 @@ Rules worth remembering:
   with `Error.DuplicateFlag`; every `parse` call restarts from the defaults.
 - Getter misuse (unknown name or wrong type) is a programming error and panics
   with the flag name and both types, instead of returning an option.
-- `e.message()` on the open error yields only `Type.Variant`; call
-  `e.as(flag.Error)` first for the readable text (as `parse_or_exit` does).
+- `str(e)` on the open error lazily returns the readable error text; use
+  `e.as(flag.Error)` when the concrete payload is needed.
 
 Not supported on purpose: subcommands, environment variables, config files,
 `-abc` grouping, `-n5` gluing, repeated-flag lists and a built-in `-h`.
@@ -283,7 +283,7 @@ Rules worth remembering:
 - `csv.Error` is a struct with `kind: ErrorKind` (`BareQuote`, `ExtraneousQuote`,
   `UnterminatedQuote`) and 1-based `line` / `column` fields, where the column
   counts UTF-8 characters. The open error retains the struct via
-  `e.as(csv.Error)`, and `e.message()` formats it lazily.
+  `e.as(csv.Error)`, and `str(e)` formats it lazily via the struct's `str()` method.
   To recover a particular kind, inspect `kind` after extracting the struct.
 - A record with zero fields has no CSV spelling, so `stringify` panics with the
   row index instead of emitting something ambiguous.
@@ -327,8 +327,7 @@ Rules worth remembering:
   is an empty list.
 - `base64.Error` has four variants (`InvalidCharacter`, `InvalidLength`,
   `InvalidPadding`, `NonZeroTrailingBits`) with 0-based `offset()` (`-1` for a
-  length error). `e.message()` is the readable text; the open error's own
-  `message()` is only `Type.Variant`.
+  length error). `str(e)` on the open error lazily returns the readable text.
 
 Not supported on purpose: the URL-safe alphabet, unpadded input, streaming,
 files, and automatic whitespace skipping.
@@ -378,8 +377,8 @@ Rules worth remembering:
 - `json.Error` has twelve parse variants with 0-based `offset()`, 1-based
   `line()` and `column()` (counted in code points), plus three printing
   variants (`InvalidNumberText`, `InvalidStringText`) whose position methods
-  return `-1` / `0`. `e.message()` on the open error is only `Type.Variant`;
-  call `e.as(json.Error)` first for the readable sentence.
+  return `-1` / `0`. `str(e)` on the open error lazily returns the readable sentence;
+  use `e.as(json.Error)` to access its position.
 - `stringify_indented(value, 2)` is the same printer with one name per line;
   `indent` outside 0-8 is a programming error and panics.
 
