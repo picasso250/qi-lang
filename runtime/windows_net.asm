@@ -110,7 +110,7 @@ _net_tcp_listen:
     cmp eax, -1
     je _net_tcp_listen_cleanup
     mov rcx, [rbp-24]
-    mov edx, 16              ; backlog
+    mov edx, 128             ; backlog
     call listen
     cmp eax, -1
     je _net_tcp_listen_cleanup

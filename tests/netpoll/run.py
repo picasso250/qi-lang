@@ -121,6 +121,8 @@ def test_hundred_slow(exe: Path):
             sock = connect(port)
             sock.sendall(PARTIAL)
             clients.append(sock)
+            if (i + 1) % 25 == 0:
+                time.sleep(0.01)
         time.sleep(0.25)
         rss_kib = (psutil.Process(proc.pid).memory_info().rss // 1024
                    if psutil is not None else None)

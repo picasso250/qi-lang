@@ -55,9 +55,9 @@ _net_tcp_listen:
     syscall
     test rax, rax
     jl _net_tcp_listen_cleanup
-    mov eax, 50             ; listen(fd, 16)
+    mov eax, 50             ; listen(fd, 128)
     mov rdi, [rbp-24]
-    mov esi, 16
+    mov esi, 128
     syscall
     test rax, rax
     jl _net_tcp_listen_cleanup
