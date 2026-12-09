@@ -1,0 +1,17 @@
+# Windows. QueryPerformanceCounter and QueryPerformanceFrequency from
+# kernel32.dll, with BOOL failure checks. Both APIs write a native LARGE_INTEGER
+# (little-endian i64) into a caller-owned 8-byte buffer.
+
+extern "kernel32.dll" fun QueryPerformanceCounter(counter: i64): i64
+extern "kernel32.dll" fun QueryPerformanceFrequency(freq: i64): i64
+extern "kernel32.dll" fun GetLastError(): i64
+
+fun platform_monotonic_ns(): !i64 {
+    let freq_buffer = list_fill(8, u8(0))
+    if QueryPerformanceFrequency(freq_buffer.data) == 0 { err Error.Os(GetLastError()) }
+    let counter_buffer = list_fill(8, u8(0))
+    if QueryPerformanceCounter(counter_buffer.data) == 0 { err Error.Os(GetLastError()) }
+    let frequency = clock_i64(freq_buffer, 0)
+    let ticks = clock_i64(counter_buffer, 0)
+    ret ticks_to_ns(ticks, frequency)
+}

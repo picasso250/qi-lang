@@ -1,12 +1,21 @@
-# UTC Unix milliseconds and an intentionally bounded RFC3339 profile.
+# UTC Unix milliseconds, an intentionally bounded RFC3339 profile, and a
+# separate monotonic clock for elapsed-time measurement.
 
 # Proleptic Gregorian years 0001..9999; no leap seconds, named zones or DST.
 # Parse numeric offsets to UTC; discard sub-millisecond fractional precision.
+
+# Package-wide exact-integer limits used by the monotonic conversions.
+let max_i64 = 9223372036854775807
+let ns_per_second = 1000000000
 
 pub enum Error {
     InvalidTimestamp
     OutOfRange
     Os(i64)
+    InvalidTimespec { sec: i64, nsec: i64 }
+    InvalidCounter(i64)
+    InvalidFrequency(i64)
+    Overflow
 }
 
 pub fun (e: Error) str(): str {
@@ -14,7 +23,93 @@ pub fun (e: Error) str(): str {
         Error.InvalidTimestamp => "invalid RFC3339 timestamp"
         Error.OutOfRange => "timestamp outside supported Gregorian years 0001..9999"
         Error.Os(code) => "OS clock error " + str(code)
+        Error.InvalidTimespec { sec, nsec } => "invalid monotonic timespec: " + str(sec) + "s " + str(nsec) + "ns"
+        Error.InvalidCounter(ticks) => "invalid monotonic counter value: " + str(ticks)
+        Error.InvalidFrequency(freq) => "invalid monotonic counter frequency: " + str(freq)
+        Error.Overflow => "monotonic nanoseconds are not representable as i64"
     }
+}
+
+# Nanoseconds from a monotonic clock, for measuring elapsed time only.
+#
+# The origin is unspecified: the value depends on the platform and on when
+# the clock source started. Only differences between two readings from the
+# same machine and boot are meaningful. This is not a wall clock and cannot
+# be compared with now_ms() or formatted as RFC3339.
+#
+# Readings are monotonic nondecreasing under normal operation: a later read
+# never returns a smaller value, though consecutive reads may be equal.
+# Suspend behavior is platform-specific: Linux CLOCK_MONOTONIC stops while
+# the system is suspended, whereas Windows QPC continues across sleep and
+# hibernate on supported systems. Neither behavior is a wall-clock promise.
+#
+# Nanoseconds are the unit of the result, not a claim about resolution. The
+# real granularity is set by the OS clock source (Linux) or by the
+# performance-counter frequency (Windows) and may be much coarser.
+#
+# OS failures, invalid clock values and results outside the i64 range are
+# reported as Error.
+pub fun monotonic_ns(): !i64 {
+    ret platform_monotonic_ns()
+}
+
+# Exact seconds * 1e9 + nanos with malformed and unrepresentable inputs
+# rejected. Pure helper: the boundary cases are tested independently.
+fun timespec_to_ns(seconds: i64, nanos: i64): !i64 {
+    if seconds < 0 || nanos < 0 || nanos >= ns_per_second {
+        err Error.InvalidTimespec { sec: seconds, nsec: nanos }
+    }
+    if seconds > max_i64 / ns_per_second { err Error.Overflow }
+    let base = seconds * ns_per_second
+    if nanos > max_i64 - base { err Error.Overflow }
+    ret base + nanos
+}
+
+# Exact floor(ticks * 1e9 / frequency) using integer arithmetic only.
+# The whole-seconds part is separated first; the fractional part is computed
+# with restoring division driven by the bits of 1e9, so no product overflows
+# and no floating point is involved. The fallback frequency bound keeps the division
+# remainder below i64. Pure helper: boundary cases are tested independently.
+fun ticks_to_ns(ticks: i64, frequency: i64): !i64 {
+    if ticks < 0 { err Error.InvalidCounter(ticks) }
+    # 3 * frequency bounds the intermediate remainder during division.
+    if frequency <= 0 || frequency > max_i64 / 3 { err Error.InvalidFrequency(frequency) }
+    let whole = ticks / frequency
+    let part = ticks % frequency
+    if whole > max_i64 / ns_per_second { err Error.Overflow }
+    let base = whole * ns_per_second
+    # Common QPC frequencies need no restoring division.
+    if part <= max_i64 / ns_per_second {
+        let fraction = part * ns_per_second / frequency
+        if fraction > max_i64 - base { err Error.Overflow }
+        ret base + fraction
+    }
+    let remainder = 0
+    let fraction = 0
+    for i in 0..30 {
+        let shift = 29 - i
+        remainder *= 2
+        if ((ns_per_second >> shift) & 1) != 0 { remainder += part }
+        fraction *= 2
+        # 2 * remainder + part < 3 * frequency, so up to two subtractions
+        # are needed to bring the remainder back below the frequency.
+        if remainder >= frequency {
+            remainder -= frequency
+            fraction += 1
+        }
+        if remainder >= frequency {
+            remainder -= frequency
+            fraction += 1
+        }
+    }
+    if fraction > max_i64 - base { err Error.Overflow }
+    ret base + fraction
+}
+
+fun clock_i64(buffer: list[u8], offset: i64): i64 {
+    let value = 0
+    for i in 0..8 { value = value | (i64(buffer[offset + i]) << (8 * i)) }
+    ret value
 }
 
 # Milliseconds since the Unix epoch (UTC wall clock, not monotonic).

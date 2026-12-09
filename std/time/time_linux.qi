@@ -1,0 +1,12 @@
+# Linux x86-64. clock_gettime(CLOCK_MONOTONIC) via raw syscall 228; no libc,
+# no vDSO and no fallback. The 16-byte timespec buffer is owned by this call
+# and read as two native little-endian i64 fields.
+
+fun platform_monotonic_ns(): !i64 {
+    let spec = list_fill(16, u8(0))
+    let rc = syscall(228, 1, spec.data)  # clock_gettime(1, &spec), 1 = CLOCK_MONOTONIC
+    if rc < 0 { err Error.Os(rc) }
+    let seconds = clock_i64(spec, 0)
+    let nanos = clock_i64(spec, 8)
+    ret timespec_to_ns(seconds, nanos)
+}

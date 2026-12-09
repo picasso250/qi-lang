@@ -33,6 +33,8 @@
 #     is not valid UTF-8 comes back as an `Error`, so untrusted values are safe
 #     to serialise. A bad `indent` argument is a programming error and panics.
 
+import "std/encoding/utf8"
+
 pub enum Error {
     UnexpectedEnd { offset: i64, line: i64, column: i64 }
     UnexpectedChar { offset: i64, line: i64, column: i64, byte: i64 }
@@ -355,57 +357,8 @@ fun text_of(buf: list[u8]): str {
 # there are not a well-formed, non-overlong, non-surrogate, in-range sequence.
 # This is the single validator behind both parsing and printing.
 fun utf8_len(s: str, at: i64): i64 {
-    let b0 = i64(s[at])
-    if b0 < 128 {
-        ret 1
-    }
-    if b0 >= 194 && b0 <= 223 {
-        if continuation(s, at, 1) < 0 {
-            ret 0
-        }
-        ret 2
-    }
-    if b0 >= 224 && b0 <= 239 {
-        let b1 = continuation(s, at, 1)
-        let b2 = continuation(s, at, 2)
-        if b1 < 0 || b2 < 0 {
-            ret 0
-        }
-        if b0 == 224 && b1 < 160 {
-            ret 0
-        }
-        if b0 == 237 && b1 > 159 {
-            ret 0
-        }
-        ret 3
-    }
-    if b0 >= 240 && b0 <= 244 {
-        let b1 = continuation(s, at, 1)
-        let b2 = continuation(s, at, 2)
-        let b3 = continuation(s, at, 3)
-        if b1 < 0 || b2 < 0 || b3 < 0 {
-            ret 0
-        }
-        if b0 == 240 && b1 < 144 {
-            ret 0
-        }
-        if b0 == 244 && b1 > 143 {
-            ret 0
-        }
-        ret 4
-    }
-    ret 0
-}
-
-fun continuation(s: str, at: i64, step: i64): i64 {
-    if at + step >= s.len {
-        ret -1
-    }
-    let b = i64(s[at + step])
-    if b < 128 || b > 191 {
-        ret -1
-    }
-    ret b
+    if s[at] < 128 { ret 1 }
+    ret utf8.sequence_width(s, at)
 }
 
 fun utf8_put(dst: list[u8], s: str, at: i64, n: i64): void {
@@ -597,21 +550,7 @@ fun hex_value(b: u8): i64 {
 # Appends the UTF-8 encoding of a code point that is already known to be a
 # scalar value (no surrogate, at most 0x10FFFF).
 fun put_code_point(buf: list[u8], cp: i64): void {
-    if cp < 128 {
-        push(buf, u8(cp))
-    } else if cp < 2048 {
-        push(buf, u8(192 | (cp >> 6)))
-        push(buf, u8(128 | (cp & 63)))
-    } else if cp < 65536 {
-        push(buf, u8(224 | (cp >> 12)))
-        push(buf, u8(128 | ((cp >> 6) & 63)))
-        push(buf, u8(128 | (cp & 63)))
-    } else {
-        push(buf, u8(240 | (cp >> 18)))
-        push(buf, u8(128 | ((cp >> 12) & 63)))
-        push(buf, u8(128 | ((cp >> 6) & 63)))
-        push(buf, u8(128 | (cp & 63)))
-    }
+    utf8.append(buf, cp) ?? panic("invalid decoded JSON scalar")
 }
 
 # Consumes one escape sequence (the backslash is at `c.pos`) into `buf`.

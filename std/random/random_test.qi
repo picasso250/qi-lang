@@ -1,0 +1,176 @@
+# End-to-end coverage for std/random through its public API. Reference values
+# are the published Park-Miller sequence computed independently (not produced
+# by this implementation).
+
+fun sample(g: Generator, n: i64): i64 {
+    ret g.intn(n) ?? panic("intn rejected a valid bound")
+}
+
+fun bound_error(n: i64): Error {
+    let g = new(1)
+    match g.intn(n) {
+        ok(v) => panic("intn accepted invalid bound " + str(n))
+        err(e) => ret (e.as (Error) ?? panic("wrong error type"))
+    }
+}
+
+fun check_seed(seed: i64, state: i64, first: i64): void {
+    let g = new(seed)
+    assert(g.state == state)
+    assert(g.next_i64() == first)
+}
+
+test "seed 1 follows the published Park-Miller reference sequence" {
+    let g = new(1)
+    let reference = [16807, 282475249, 1622650073, 984943658, 1144108930,
+        470211272, 101027544, 1457850878, 1458777923, 2007237709]
+    for i in 0..reference.len {
+        assert(g.next_i64() == reference[i])
+    }
+}
+
+test "seed 42 follows an independent reference sequence" {
+    let g = new(42)
+    let reference = [705894, 1126542223, 1579310009, 565444343, 807934826,
+        421520601, 2095673201, 1100194760, 1139130650, 552121545]
+    for i in 0..reference.len {
+        assert(g.next_i64() == reference[i])
+    }
+}
+
+test "seed normalization covers zero, negatives and i64 extremes" {
+    check_seed(0, 1, 16807)
+    check_seed(1, 1, 16807)
+    check_seed(2, 2, 33614)
+    check_seed(2147483646, 1, 16807)
+    check_seed(2147483647, 1, 16807)
+    check_seed(-2147483646, 1, 16807)
+    check_seed(-2147483647, 2147483645, 2147450033)
+    check_seed(-1, 2147483645, 2147450033)
+    check_seed(-2, 2147483644, 2147433226)
+    check_seed(-9223372036854775808, 2147483638, 2147332384)
+    check_seed(9223372036854775807, 7, 117649)
+}
+
+test "next_i64 stays inside [1, range_size] and matches the recurrence" {
+    let g = new(1)
+    for i in 0..20000 {
+        let v = g.next_i64()
+        assert(v >= 1 && v <= range_size)
+        assert(v == g.state)
+        # State is nonzero, so the recurrence never produces zero.
+        assert(v != 0)
+    }
+    assert(modulus == 2147483647 && multiplier == 16807)
+}
+
+test "intn rejects invalid bounds with the offending value" {
+    assert(bound_error(0) == Error.InvalidBound(0))
+    assert(bound_error(-1) == Error.InvalidBound(-1))
+    assert(bound_error(-9223372036854775808) == Error.InvalidBound(-9223372036854775808))
+    assert(bound_error(2147483647) == Error.InvalidBound(2147483647))
+    assert(bound_error(9223372036854775807) == Error.InvalidBound(9223372036854775807))
+    assert(str(bound_error(2147483647)) == "random: invalid bound 2147483647")
+}
+
+test "intn stays in [0, n) including the maximum supported n" {
+    let bounds = [1, 2, 3, 4, 7, 1000, 2147483645, 2147483646]
+    for i in 0..bounds.len {
+        let n = bounds[i]
+        let g = new(12345)
+        for k in 0..500 {
+            let v = sample(g, n)
+            assert(v >= 0 && v < n)
+        }
+    }
+    let one = new(1)
+    for k in 0..100 {
+        assert(sample(one, 1) == 0)
+    }
+}
+
+test "intn matches independently computed reference values" {
+    let a = new(1)
+    assert(sample(a, 10) == 6)
+    assert(a.state == 16807)
+
+    let b = new(42)
+    assert(sample(b, 1000) == 893)
+    assert(b.state == 705894)
+
+    let c = new(1)
+    assert(sample(c, range_size) == 16806)
+}
+
+test "intn rejects the biased tail with rejection sampling" {
+    # State 739806647 advances to 2147483646, whose v = 2147483645 is above
+    # limit(4) = 2147483644. intn(4) must discard it and use the next draw.
+    let g = new(739806647)
+    assert(sample(g, 4) == 3)
+    assert(g.state == 2147466840)
+
+    # 3 divides range_size exactly, so the same v is accepted without a
+    # second draw.
+    let h = new(739806647)
+    assert(sample(h, 3) == 2)
+    assert(h.state == 2147483646)
+
+    # No rejection at all when n divides the range: intn and next_i64 advance
+    # in lockstep.
+    let a = new(1)
+    let b = new(1)
+    for i in 0..1000 {
+        let v = sample(a, 3)
+        assert(v >= 0 && v < 3)
+        let state = b.next_i64()
+        assert(a.state == state)
+    }
+}
+
+test "intn distributes uniformly over a large sample" {
+    let g = new(99)
+    let counts = list_fill(7, 0)
+    let total = 70000
+    for i in 0..total {
+        let v = sample(g, 7)
+        counts[v] += 1
+    }
+    for i in 0..7 {
+        assert(counts[i] > 9300 && counts[i] < 10700)
+    }
+}
+
+test "float64 is in [0,1) with exact reference bit patterns" {
+    let g = new(1)
+    let bits = [0x3ee069800041a600, 0x3fc0d63af04358ec, 0x3fe82deb3660b7ad,
+        0x3fdd5a8614f56a18, 0x3fe10c6de08431b8]
+    for i in 0..bits.len {
+        let x = g.float64()
+        assert(f64_bits(x) == bits[i])
+        assert(x >= 0.0 && x < 1.0)
+    }
+    assert(g.state == 1144108930)
+
+    let h = new(1)
+    for i in 0..20000 {
+        let x = h.float64()
+        assert(x >= 0.0 && x < 1.0)
+        assert(!(x == 1.0))
+    }
+}
+
+test "generators are independent unless aliased" {
+    let a = new(1)
+    let b = new(1)
+    for i in 0..100 {
+        assert(a.next_i64() == b.next_i64())
+    }
+    let c = new(42)
+    assert(c.next_i64() == 705894)
+
+    let alias = a
+    let x = a.next_i64()
+    let y = alias.next_i64()
+    assert(x != y)
+    assert(a.state == alias.state)
+}

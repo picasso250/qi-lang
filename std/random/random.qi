@@ -1,0 +1,102 @@
+# Deterministic, explicitly seeded, noncryptographic PRNG for simulations and
+# reproducible tests. Never use it for security or anything an adversary can
+# influence: the sequence is fully predictable from one observed state.
+#
+# Algorithm: Park-Miller minimal standard generator. The state is one i64 in
+# [1, 2147483646] and advances by
+#
+#     state = state * 16807 mod 2147483647
+#
+# All arithmetic is exact signed i64: the largest product is
+# 16807 * 2147483646 = 36092757638322, far below 2^63, so there is no
+# unsigned overflow, no wrap-around trick and no arithmetic right shift.
+# 16807 is a primitive root modulo the prime 2147483647, so a nonzero state is
+# never zero and its cycle length is exactly 2147483646.
+#
+# Seed normalization: `new(seed)` folds the seed into [1, 2147483646] with
+# `seed % 2147483646`, adds that base back for a negative remainder and maps
+# zero to 1. Qi's integer division truncates toward zero, but the adjustment works under
+# either sign convention. Taking the remainder first means i64 minimum (and
+# every other negative seed) is handled without ever negating it, so no
+# overflow is possible. 0 and 2147483646 both normalize to 1.
+#
+# Output ranges:
+#   next_i64() returns the raw state in [1, 2147483646].
+#   intn(n)    returns [0, n) for 1 <= n <= 2147483646, else Error.InvalidBound.
+#   float64()  returns [0, 1).
+# intn and float64 both start from v = state - 1, one of exactly 2147483646
+# equally likely values in [0, 2147483645].
+#
+# intn uses rejection sampling: it accepts `v % n` only while
+# v < 2147483646 - 2147483646 % n. This removes modulo bias. The acceptance
+# region is at least half of the range. The full-period generator eventually
+# reaches it.
+#
+# There is no global state. Every `new` call creates a separate Generator
+# object; Qi object aliasing means assigning one generator to another shares
+# the same state, while two `new` calls are independent.
+
+# Park-Miller multiplier and prime modulus.
+pub let multiplier = 16807
+pub let modulus = 2147483647
+
+# Number of distinct states/outputs; also the largest n accepted by intn.
+pub let range_size = 2147483646
+
+pub enum Error {
+    InvalidBound(i64)
+}
+
+pub fun (e: Error) str(): str {
+    match e {
+        Error.InvalidBound(n) => ret "random: invalid bound " + str(n)
+    }
+}
+
+# Stateful generator. `state` is exposed for inspection but must be treated as
+# read-only: writing it directly can leave the generator outside its valid
+# range and break the guarantees above.
+pub type Generator {
+    state: i64
+}
+
+# Creates a fresh generator from any i64 seed, including 0, negatives and
+# i64 minimum. See the seed normalization notes above.
+pub fun new(seed: i64): Generator {
+    let s = seed % range_size
+    if s < 0 {
+        s += range_size
+    }
+    if s == 0 {
+        s = 1
+    }
+    ret Generator { state: s }
+}
+
+# Advances the generator one step and returns the new state in
+# [1, 2147483646].
+pub fun (g: Generator) next_i64(): i64 {
+    g.state = g.state * multiplier % modulus
+    ret g.state
+}
+
+# Returns an unbiased value in [0, n). Rejects n < 1 or n > range_size.
+pub fun (g: Generator) intn(n: i64): !i64 {
+    if n < 1 || n > range_size {
+        err Error.InvalidBound(n)
+    }
+    let limit = range_size - range_size % n
+    for true {
+        let v = g.next_i64() - 1
+        if v < limit {
+            ret v % n
+        }
+    }
+}
+
+# Returns the next value scaled to [0, 1). The integer-to-float conversions are exact because
+# 2147483646 fits in a binary64 mantissa.
+pub fun (g: Generator) float64(): f64 {
+    let v = g.next_i64() - 1
+    ret f64(v) / f64(range_size)
+}

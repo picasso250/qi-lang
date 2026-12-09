@@ -2,6 +2,8 @@
 import "std/crypto/rand"
 import "std/fs"
 import "std/ffi"
+import "std/time"
+import "std/os"
 
 fun permission_bits(path: str): i64 {
     let name = ffi.cstr(path) ?? panic("cstr")
@@ -43,5 +45,17 @@ fun main() {
         if buf[i] != u8(165) { changed = true }
     }
     assert(changed)
+    let before = time.monotonic_ns() ?? panic("clock")
+    let last = before
+    for i in 0..1000 {
+        let now = time.monotonic_ns() ?? panic("clock")
+        assert(now >= last)
+        last = now
+    }
+    os.sleep_ms(20) ?? panic("sleep")
+    let after = time.monotonic_ns() ?? panic("clock")
+    assert(after - last >= 1000000)
+    assert(after - before < 30000000000)
     println("RAND_FS_LINUX_OK")
+    println("MONOTONIC_LINUX_OK")
 }

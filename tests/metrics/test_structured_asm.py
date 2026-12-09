@@ -21,7 +21,11 @@ SMALL = (
 
 
 def build(target: str, files: tuple[Path, ...], output: Path, legacy: bool) -> None:
-    cmd = [str(QI), 'build', '--target', target, '-o', str(output), *(path.relative_to(ROOT).as_posix() for path in files)]
+    # Match bootstrap's explicit relative std-root: source-located runtime
+    # diagnostics embed the path spelling, so a default absolute std-root
+    # is a different build input even when it resolves to the same files.
+    cmd = [str(QI), 'build', '--target', target, '--std-root', 'std',
+           '-o', str(output), *(path.relative_to(ROOT).as_posix() for path in files)]
     if legacy:
         cmd.insert(2, '--legacy-asm')
     result = subprocess.run(cmd, cwd=ROOT, capture_output=True, timeout=40)

@@ -1,0 +1,39 @@
+import "std/encoding/utf8"
+import "std/encoding/utf16"
+import "std/encoding/json"
+
+test "invalid UTF8 append does not modify existing output" {
+    let out: list[u8] = [u8(65)]
+    match utf8.append(out, 55296) {
+        ok(_) => panic("accepted surrogate")
+        err(e: utf8.Error) => assert(e.offset() == -1)
+        err(e) => panic(str(e))
+    }
+    assert(str(view(out)) == "A")
+    utf8.append(out, 128512) ?? panic("append")
+    assert(str(view(out)) == "A😀")
+}
+
+test "UTF16 retains the bad continuation offset" {
+    let text = str(view([u8(65), u8(226), u8(130), u8(65)]))
+    match utf16.encode_le(text) {
+        ok(_) => panic("accepted invalid UTF8")
+        err(e: utf16.Error) => assert(e == utf16.Error.InvalidUtf8(3))
+        err(e) => panic(str(e))
+    }
+    let truncated = str(view([u8(65), u8(226), u8(65)]))
+    match utf16.encode_be(truncated) {
+        ok(_) => panic("accepted truncated UTF8")
+        err(e: utf16.Error) => assert(e == utf16.Error.InvalidUtf8(1))
+        err(e) => panic(str(e))
+    }
+}
+
+test "JSON retains the malformed sequence start offset" {
+    let text = str(view([u8(34), u8(65), u8(226), u8(130), u8(65), u8(34)]))
+    match json.parse(text) {
+        ok(_) => panic("accepted invalid UTF8")
+        err(e: json.Error) => assert(e.offset() == 2)
+        err(e) => panic(str(e))
+    }
+}

@@ -21,5 +21,5 @@ with tempfile.TemporaryDirectory(prefix="qi-rand-fs-vm-") as d:
     vm.build_elf(QI, init, supervisor)
     code, log = vm.boot_case("rand-fs", Path(__file__).with_name("rand_fs_linux.qi"), QI, supervisor,
                              token, vm.qemu_path(None), vm.kernel_path(None), 100, work)
-    assert code == 0 and b"RAND_FS_LINUX_OK" in log, (code, log[-3000:])
-    print("PASS Linux QEMU: 40 MiB getrandom, mode 0600/0700, exclusive creation, nonrecursive removal")
+    assert code == 0 and b"RAND_FS_LINUX_OK" in log and b"MONOTONIC_LINUX_OK" in log, (code, log[-3000:])
+    print("PASS Linux QEMU: 40 MiB getrandom, mode 0600/0700, exclusive creation, nonrecursive removal, monotonic clock")

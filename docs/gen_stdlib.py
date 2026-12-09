@@ -27,7 +27,8 @@ GROUPS = [
     ("数据与工具", [
         ("std/bytes", "bytes", "纯 Qi 可增长字节缓冲区", "轻量 growable Buffer，支持 append(view[u8])、append_byte、to_text、snapshot、clear。"),
         ("std/strings", "strings", "字节字符串搜索、拆分与 ASCII 大小写", "普通 Qi 函数：compare、contains、starts_with、ends_with、find、trim、split、join、replace_all、repeat、lower_ascii、upper_ascii；find 返回 option[i64]，空分隔符与空替换模式均按字节边界处理。"),
-        ("std/time", "time", "UTC 毫秒时钟与 RFC 3339", "唯一规范墙上时钟 now_ms()，以及有界公元 0001..9999 年 RFC 3339 解析与格式化。"),
+        ("std/time", "time", "UTC 毫秒时钟、单调纳秒时钟与 RFC 3339", "墙上时钟 now_ms()、单调计时 monotonic_ns()，以及有界公元 0001..9999 年 RFC 3339 解析与格式化。"),
+        ("std/random", "random", "显式种子的非密码学伪随机数", "Park-Miller 算法，状态独立、序列可复现，intn 使用拒绝采样，不适合安全用途。"),
         ("std/math", "math", "Binary64 数学基础函数", "pi、e、abs、min、max、trunc、floor、ceil、is_nan、is_inf、sqrt；sqrt 使用 x86-64 基线 SSE2 指令。"),
         ("std/sort", "sort", "原地堆排序（泛型 + 常用特化）", "O(n log n) 最坏复杂度、O(1) 额外空间、零递归：by[T](xs, less)（bool 比较器）、i64s 与 strs。"),
         ("std/flag", "flag", "无全局状态命令行参数解析", "先注册 .bool / .i64 / .str，再 .parse(os.args()[1..]) 或 .parse_or_exit，无反射与隐藏全局状态。"),
@@ -41,6 +42,7 @@ GROUPS = [
         ("std/encoding/csv", "csv", "RFC 4180 CSV 读写", "严格引号转义与行/列错误定位，支持 parse 与 stringify。"),
         ("std/encoding/base64", "base64", "RFC 4648 严格 Base64", "标准与 URL-safe 字母表，分别支持 padded/raw；拒绝混用字母表、非法填充和非规范尾位。"),
         ("std/encoding/hex", "hex", "严格十六进制编解码", "encode 输出小写，decode 接受大小写、拒绝奇数长度及非法字符；decode_text 保留原始字节。"),
+        ("std/encoding/utf8", "utf8", "严格 UTF-8 标量编解码", "保留字节索引，支持 valid、decode、encode、count、sequence_width、append；JSON 与 UTF-16 复用。"),
         ("std/encoding/utf16", "utf16", "严格 UTF-8 与 UTF-16 字节转换", "显式 LE/BE，验证代理对与 Unicode 标量，不隐式处理 BOM 或 NUL。"),
         ("std/encoding/binary", "binary", "显式大小端定长整数编解码", "显式 _le / _be 读写 u16 / u32 / i64，所有读取接收 view[u8] 并做边界检查。"),
         ("std/crypto/rand", "rand", "操作系统安全随机数", "Linux getrandom，Windows BCryptGenRandom；fill 不改变长度，random_bytes 分配指定长度，无可预测回退。"),

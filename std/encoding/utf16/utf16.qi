@@ -1,6 +1,8 @@
 # Strict UTF-8 <-> UTF-16 bytes, explicit endianness.
 
 # No implicit BOM or NUL handling. Errors report byte offsets in the input.
+import "std/encoding/utf8"
+
 pub enum Error {
     InvalidUtf8(i64)
     InvalidUtf16(i64)
@@ -30,32 +32,15 @@ fun encode(text: str, big: bool): !list[u8] {
         let b = i64(text[i])
         let cp = b
         let n = 1
-        let minimum = 0
         if b >= 128 {
-            if b >= 194 && b <= 223 {
-                n = 2
-                cp = b & 31
-                minimum = 128
-            } else if b >= 224 && b <= 239 {
-                n = 3
-                cp = b & 15
-                minimum = 2048
-            } else if b >= 240 && b <= 244 {
-                n = 4
-                cp = b & 7
-                minimum = 65536
-            } else {
-                err Error.InvalidUtf8(i)
+            match utf8.decode(text, i) {
+                ok(r) => {
+                    cp = r.value
+                    n = r.width
+                }
+                err(e: utf8.Error) => err Error.InvalidUtf8(e.offset())
+                err(_) => err Error.InvalidUtf8(i)
             }
-            if n > text.len - i { err Error.InvalidUtf8(i) }
-            for j in 1..n {
-                let c = i64(text[i + j])
-                if c < 128 || c > 191 { err Error.InvalidUtf8(i + j) }
-                cp = (cp << 6) | (c & 63)
-            }
-        }
-        if cp < minimum || cp > 1114111 || (cp >= 55296 && cp <= 57343) {
-            err Error.InvalidUtf8(i)
         }
         if cp < 65536 {
             append_unit(out, cp, big)
@@ -76,24 +61,6 @@ fun unit(data: view[u8], i: i64, big: bool): i64 {
     ret a | (b << 8)
 }
 
-fun append_utf8(out: list[u8], cp: i64): void {
-    if cp < 128 {
-        push(out, u8(cp))
-    } else if cp < 2048 {
-        push(out, u8(192 | (cp >> 6)))
-        push(out, u8(128 | (cp & 63)))
-    } else if cp < 65536 {
-        push(out, u8(224 | (cp >> 12)))
-        push(out, u8(128 | ((cp >> 6) & 63)))
-        push(out, u8(128 | (cp & 63)))
-    } else {
-        push(out, u8(240 | (cp >> 18)))
-        push(out, u8(128 | ((cp >> 12) & 63)))
-        push(out, u8(128 | ((cp >> 6) & 63)))
-        push(out, u8(128 | (cp & 63)))
-    }
-}
-
 fun decode(data: view[u8], big: bool): !str {
     if data.len % 2 != 0 { err Error.InvalidUtf16(data.len - 1) }
     let out: list[u8] = []
@@ -109,7 +76,7 @@ fun decode(data: view[u8], big: bool): !str {
         } else if cp >= 56320 && cp <= 57343 {
             err Error.InvalidUtf16(i)
         }
-        append_utf8(out, cp)
+        utf8.append(out, cp) ?? panic("invalid decoded UTF-16 scalar")
         i += 2
     }
     ret str(out[..])

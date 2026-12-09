@@ -1,0 +1,234 @@
+# Strict, byte-oriented UTF-8 for Qi.
+#
+# Scope: inspect and validate text that is already a Qi `str` (immutable,
+# byte-indexed, UTF-8-shaped bytes). No files, no streaming, no normalisation,
+# no locale, no grapheme clusters. A `Rune` is one Unicode scalar value plus the
+# number of bytes it occupied in the input, so callers can walk a string by
+# adding `width` to an offset.
+#
+# Decisions:
+#   * `decode` reads only the bytes of the one sequence starting at `offset`
+#     using byte indexing (`text[i]`). It never slices the remaining input and
+#     never allocates a copy of it.
+#   * Strict RFC 3629 / Unicode scalar values: overlong forms, surrogate code
+#     points (U+D800..U+DFFF) and anything above U+10FFFF are errors. NUL,
+#     U+FEFF, noncharacters and a genuine U+FFFD are ordinary scalar values and
+#     are accepted unchanged. No replacement characters are ever produced.
+#   * Errors carry the 0-based byte offset of the offending byte (the start of
+#     the sequence for sequence-level errors, the exact byte for a bad
+#     continuation). `encode` has no source text, so `InvalidValue` carries the
+#     rejected code point and `offset()` returns -1.
+#   * `count` is a scalar count, not a grapheme count, and stops at the first
+#     malformed sequence with that sequence's byte offset. Traversal is linear:
+#     each sequence is decoded once.
+
+# One decoded Unicode scalar value and its encoded width in bytes (1..4).
+pub type Rune {
+    value: i64
+    width: i64
+}
+
+# Strict UTF-8 failure. Every variant except `InvalidValue` reports a byte offset
+# (possibly outside the input for OutOfBounds).
+pub enum Error {
+    OutOfBounds { offset: i64 }
+    Truncated { offset: i64 }
+    InvalidContinuation { offset: i64 }
+    Overlong { offset: i64 }
+    Surrogate { offset: i64 }
+    OutOfRange { offset: i64 }
+    InvalidValue { value: i64 }
+}
+
+# One-line English description of the failure.
+pub fun (e: Error) str(): str {
+    ret match e {
+        Error.OutOfBounds { offset } => "UTF-8 offset out of bounds: " + str(offset)
+        Error.Truncated { offset } => "truncated UTF-8 sequence at byte " + str(offset)
+        Error.InvalidContinuation { offset } => "invalid UTF-8 continuation byte at byte " + str(offset)
+        Error.Overlong { offset } => "overlong UTF-8 encoding at byte " + str(offset)
+        Error.Surrogate { offset } => "UTF-8 surrogate code point at byte " + str(offset)
+        Error.OutOfRange { offset } => "UTF-8 value beyond U+10FFFF at byte " + str(offset)
+        Error.InvalidValue { value } => "invalid Unicode scalar value: " + str(value)
+    }
+}
+
+# 0-based byte offset of the offending byte, or -1 for a value-level error.
+pub fun (e: Error) offset(): i64 {
+    ret match e {
+        Error.OutOfBounds { offset } => offset
+        Error.Truncated { offset } => offset
+        Error.InvalidContinuation { offset } => offset
+        Error.Overlong { offset } => offset
+        Error.Surrogate { offset } => offset
+        Error.OutOfRange { offset } => offset
+        Error.InvalidValue { value } => -1
+    }
+}
+
+# Decode exactly one Unicode scalar at byte `offset`.
+#
+# `offset` must be a valid byte index that points at the first byte of a
+# sequence. A stray continuation byte, a malformed/truncated sequence, an
+# overlong form, a surrogate or a value above U+10FFFF is an error; no
+# replacement character is produced.
+fun decode_packed(text: str, offset: i64): !i64 {
+    let n = text.len
+    if offset < 0 || offset >= n {
+        err Error.OutOfBounds { offset: offset }
+    }
+    let b0 = i64(text[offset])
+
+    # ASCII: one byte, including NUL.
+    if b0 < 128 {
+        ret ((b0) << 3) | 1
+    }
+
+    # Two bytes: 110xxxxx 10xxxxxx. The lead-byte range 0xC2..0xDF already
+    # excludes overlong forms (the minimum decoded value is 0x80).
+    if b0 >= 194 && b0 <= 223 {
+        if offset + 1 >= n {
+            err Error.Truncated { offset: offset }
+        }
+        let b1 = i64(text[offset + 1])
+        if b1 < 128 || b1 > 191 {
+            err Error.InvalidContinuation { offset: offset + 1 }
+        }
+        ret ((((b0 & 31) << 6) | (b1 & 63)) << 3) | 2
+    }
+
+    # Three bytes: 1110xxxx 10xxxxxx 10xxxxxx. Overlongs and surrogates are
+    # checked on the assembled value so the rejected range is exact.
+    if b0 >= 224 && b0 <= 239 {
+        if offset + 2 >= n {
+            err Error.Truncated { offset: offset }
+        }
+        let b1 = i64(text[offset + 1])
+        let b2 = i64(text[offset + 2])
+        if b1 < 128 || b1 > 191 {
+            err Error.InvalidContinuation { offset: offset + 1 }
+        }
+        if b2 < 128 || b2 > 191 {
+            err Error.InvalidContinuation { offset: offset + 2 }
+        }
+        let cp = ((b0 & 15) << 12) | ((b1 & 63) << 6) | (b2 & 63)
+        if cp < 2048 {
+            err Error.Overlong { offset: offset }
+        }
+        if cp >= 55296 && cp <= 57343 {
+            err Error.Surrogate { offset: offset }
+        }
+        ret ((cp) << 3) | 3
+    }
+
+    # Four bytes: 11110xxx 10xxxxxx 10xxxxxx 10xxxxxx. Values above U+10FFFF
+    # (including those reachable from 0xF4) are checked on the assembled value.
+    if b0 >= 240 && b0 <= 244 {
+        if offset + 3 >= n {
+            err Error.Truncated { offset: offset }
+        }
+        let b1 = i64(text[offset + 1])
+        let b2 = i64(text[offset + 2])
+        let b3 = i64(text[offset + 3])
+        if b1 < 128 || b1 > 191 {
+            err Error.InvalidContinuation { offset: offset + 1 }
+        }
+        if b2 < 128 || b2 > 191 {
+            err Error.InvalidContinuation { offset: offset + 2 }
+        }
+        if b3 < 128 || b3 > 191 {
+            err Error.InvalidContinuation { offset: offset + 3 }
+        }
+        let cp = ((b0 & 7) << 18) | ((b1 & 63) << 12) | ((b2 & 63) << 6) | (b3 & 63)
+        if cp < 65536 {
+            err Error.Overlong { offset: offset }
+        }
+        if cp > 1114111 {
+            err Error.OutOfRange { offset: offset }
+        }
+        ret ((cp) << 3) | 4
+    }
+
+    # Anything left is an illegal lead byte: a stray continuation (0x80..0xBF),
+    # an overlong two-byte lead (0xC0/0xC1), or an out-of-range lead (0xF5..0xFF).
+    if b0 <= 191 {
+        err Error.InvalidContinuation { offset: offset }
+    }
+    if b0 <= 193 {
+        err Error.Overlong { offset: offset }
+    }
+    err Error.OutOfRange { offset: offset }
+}
+
+# Public decoded scalar and byte width.
+pub fun decode(text: str, offset: i64): !Rune {
+    let packed = decode_packed(text, offset)?
+    ret Rune { value: packed >> 3, width: packed & 7 }
+}
+
+# Width of one valid sequence, or 0 for any malformed sequence or offset.
+# Useful for validating and copying bytes without allocating a Rune.
+pub fun sequence_width(text: str, offset: i64): i64 {
+    let packed = decode_packed(text, offset) ?? ret 0
+    ret packed & 7
+}
+
+# Encode one Unicode scalar value as UTF-8. Surrogates, values below zero and
+# values above U+10FFFF are rejected; there is no replacement fallback.
+pub fun append(out: list[u8], value: i64): !void {
+    if value < 0 || value > 1114111 {
+        err Error.InvalidValue { value: value }
+    }
+    if value >= 55296 && value <= 57343 {
+        err Error.InvalidValue { value: value }
+    }
+    if value < 128 {
+        push(out, u8(value))
+    } else if value < 2048 {
+        push(out, u8(192 | (value >> 6)))
+        push(out, u8(128 | (value & 63)))
+    } else if value < 65536 {
+        push(out, u8(224 | (value >> 12)))
+        push(out, u8(128 | ((value >> 6) & 63)))
+        push(out, u8(128 | (value & 63)))
+    } else {
+        push(out, u8(240 | (value >> 18)))
+        push(out, u8(128 | ((value >> 12) & 63)))
+        push(out, u8(128 | ((value >> 6) & 63)))
+        push(out, u8(128 | (value & 63)))
+    }
+    ret
+}
+
+# Encode one Unicode scalar into a new string.
+pub fun encode(value: i64): !str {
+    let out: list[u8] = []
+    append(out, value)?
+    ret str(view(out))
+}
+
+# True when every byte of `text` belongs to exactly one well-formed Unicode
+# scalar. Traversal is linear and stops at the first malformed sequence.
+pub fun valid(text: str): bool {
+    let i = 0
+    for i < text.len {
+        let width = sequence_width(text, i)
+        if width == 0 { ret false }
+        i += width
+    }
+    ret true
+}
+
+# Number of Unicode scalars in `text`, not grapheme clusters. Strict: the first
+# malformed sequence is reported as an error with its byte offset, never as a
+# replacement character.
+pub fun count(text: str): !i64 {
+    let n = 0
+    let i = 0
+    for i < text.len {
+        let packed = decode_packed(text, i)?
+        i += packed & 7
+        n += 1
+    }
+    ret n
+}

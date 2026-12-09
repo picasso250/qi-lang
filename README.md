@@ -93,15 +93,17 @@ Shipped under `std/` (resolved automatically next to `qi.exe`; override with `--
 | `std/gc` | Explicit GC control (`collect`, `set_auto(bool): bool`, `stats`) |
 | `std/bytes` | Growable pure-Qi `Buffer` (`append`, `append_byte`, `to_text`, `snapshot`) |
 | `std/strings` | Bytewise `compare`, `contains`, `starts_with`, `ends_with`, `find`, `trim`, `split`, `join`, `replace_all`, `repeat`, ASCII case conversion |
-| `std/time` | UTC wall-clock `now_ms`, bounded RFC 3339 `parse_rfc3339` / `format_rfc3339` |
+| `std/time` | UTC wall-clock `now_ms`, elapsed-time `monotonic_ns`, bounded RFC 3339 `parse_rfc3339` / `format_rfc3339` |
 | `std/net` | Blocking IPv4 TCP (`listen`, `connect`, `accept`, `read`, `write_some`, `write_all`, `close`), explicit `resolve_ipv4` |
 | `std/net/url` | Raw URL components, IPv6 authority validation, path and query escaping |
 | `std/process` | Synchronous `run`, bounded portable `capture`, and pollable child processes (`spawn`, `try_wait`, `kill`, `close`) |
 | `std/flag` | Typed CLI flag parser (`.bool`, `.i64`, `.str`, `.parse`, `.parse_or_exit`) |
+| `std/random` | Seeded Park-Miller PRNG; deterministic, noncryptographic, unbiased bounded draws |
 | `std/math` | Binary64 constants, classification, rounding, abs/min/max and SSE2 sqrt |
 | `std/sort` | In-place heapsort `by[T](xs, less)` (`bool` comparator), `i64s`, `strs` |
 | `std/encoding/{json,csv,base64}` | RFC 8259 JSON, RFC 4180 CSV, RFC 4648 Base64 (standard/URL-safe, padded/raw) |
 | `std/encoding/hex` | Lowercase hex encoding, strict case-insensitive decoding, typed errors |
+| `std/encoding/utf8` | Strict Unicode scalar decoding, validation, counting and encoding |
 | `std/encoding/binary` | Fixed-width little/big-endian integer reads, writes and appends |
 | `std/compress/flate` | Raw DEFLATE, bounded decode (prefix tables + bulk LZ77), fixed Huffman/LZ77 encode |
 | `std/compress/gzip` | RFC 1952 gzip members with CRC32/ISIZE checks and bounded decoding |

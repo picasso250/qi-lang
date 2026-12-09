@@ -1,0 +1,138 @@
+# End-to-end tests for std/time. The clock tests exercise the real OS path;
+# the conversion tests call the pure helpers with synthetic boundary values so
+# they do not depend on the host clock or on timing.
+
+import "std/os"
+
+fun timespec_error(seconds: i64, nanos: i64): Error {
+    match timespec_to_ns(seconds, nanos) {
+        ok(_) => panic("invalid timespec was accepted")
+        err(e) => ret (e.as (Error) ?? panic("not a time.Error"))
+    }
+}
+
+fun ticks_error(ticks: i64, frequency: i64): Error {
+    match ticks_to_ns(ticks, frequency) {
+        ok(_) => panic("invalid tick conversion was accepted")
+        err(e) => ret (e.as (Error) ?? panic("not a time.Error"))
+    }
+}
+
+test "monotonic_ns is nondecreasing over repeated reads" {
+    let previous = monotonic_ns() ?? panic("monotonic_ns failed")
+    assert(previous >= 0)
+    for i in 0..8 {
+        let current = monotonic_ns() ?? panic("monotonic_ns failed")
+        assert(current >= previous)
+        previous = current
+    }
+}
+
+test "monotonic_ns advances across a short sleep" {
+    let before = monotonic_ns() ?? panic("monotonic_ns failed")
+    os.sleep_ms(20) ?? panic("sleep failed")
+    let after = monotonic_ns() ?? panic("monotonic_ns failed")
+    let elapsed = after - before
+    # Deliberately loose bounds: enough to catch a wrong unit or a stuck clock
+    # without asserting a specific scheduler or clock-source granularity.
+    assert(elapsed >= 1000000)
+    assert(elapsed < 30000000000)
+}
+
+test "timespec conversion is exact at the boundaries" {
+    let zero = timespec_to_ns(0, 0) ?? panic("zero timespec failed")
+    assert(zero == 0)
+    let one = timespec_to_ns(1, 0) ?? panic("one second failed")
+    assert(one == 1000000000)
+    let frac = timespec_to_ns(1, 999999999) ?? panic("fraction failed")
+    assert(frac == 1999999999)
+    let top = timespec_to_ns(9223372036, 854775807) ?? panic("i64 maximum failed")
+    assert(top == 9223372036854775807)
+}
+
+test "timespec conversion rejects malformed and unrepresentable values" {
+    let negative = timespec_error(-1, 0)
+    match negative {
+        Error.InvalidTimespec { sec, nsec } => assert(sec == -1 && nsec == 0)
+        _ => panic("wrong error for negative seconds")
+    }
+    assert(str(negative) == "invalid monotonic timespec: -1s 0ns")
+
+    let bad_nsec = timespec_error(0, 1000000000)
+    match bad_nsec {
+        Error.InvalidTimespec { sec, nsec } => assert(sec == 0 && nsec == 1000000000)
+        _ => panic("wrong error for out-of-range nanos")
+    }
+    let negative_nsec = timespec_error(0, -1)
+    match negative_nsec {
+        Error.InvalidTimespec { sec, nsec } => assert(nsec == -1)
+        _ => panic("wrong error for negative nanos")
+    }
+    match timespec_error(9223372036, 854775808) {
+        Error.Overflow => {}
+        _ => panic("overflow past i64 maximum not reported")
+    }
+    match timespec_error(9223372037, 0) {
+        Error.Overflow => {}
+        _ => panic("oversized seconds not reported")
+    }
+}
+
+test "tick conversion is exact and integer-only" {
+    let zero = ticks_to_ns(0, 10) ?? panic("zero ticks failed")
+    assert(zero == 0)
+    let tenth = ticks_to_ns(1, 10) ?? panic("tenth of a second failed")
+    assert(tenth == 100000000)
+    let second = ticks_to_ns(10000000, 10000000) ?? panic("one second failed")
+    assert(second == 1000000000)
+    let rounding = ticks_to_ns(3, 7) ?? panic("rounding failed")
+    assert(rounding == 428571428)
+    let large = ticks_to_ns(9223372036, 1) ?? panic("large conversion failed")
+    assert(large == 9223372036000000000)
+}
+
+test "tick conversion handles high frequencies without overflow" {
+    let frequency = 3074457345618258602
+    let value = ticks_to_ns(frequency - 1, frequency) ?? panic("high frequency failed")
+    assert(value == 999999999)
+}
+
+test "tick conversion rejects bad frequency, counter and range" {
+    let negative = ticks_error(-1, 10)
+    match negative {
+        Error.InvalidCounter(ticks) => assert(ticks == -1)
+        _ => panic("wrong error for negative counter")
+    }
+    let zero_freq = ticks_error(0, 0)
+    match zero_freq {
+        Error.InvalidFrequency(freq) => assert(freq == 0)
+        _ => panic("wrong error for zero frequency")
+    }
+    let negative_freq = ticks_error(0, -1)
+    match negative_freq {
+        Error.InvalidFrequency(freq) => assert(freq == -1)
+        _ => panic("wrong error for negative frequency")
+    }
+    let huge_freq = ticks_error(0, 3074457345618258603)
+    match huge_freq {
+        Error.InvalidFrequency(freq) => assert(freq == 3074457345618258603)
+        _ => panic("wrong error for oversized frequency")
+    }
+    match ticks_error(9223372036854775807, 1) {
+        Error.Overflow => {}
+        _ => panic("unrepresentable seconds not reported")
+    }
+    match ticks_error(9223372037, 1) {
+        Error.Overflow => {}
+        _ => panic("overflow past i64 maximum not reported")
+    }
+}
+
+test "existing wall-clock and RFC3339 APIs are preserved" {
+    let ms = now_ms() ?? panic("now_ms failed")
+    assert(ms > 0)
+    let epoch = format_rfc3339(0) ?? panic("format_rfc3339 failed")
+    assert(epoch == "1970-01-01T00:00:00.000Z")
+    let parsed = parse_rfc3339(epoch) ?? panic("parse_rfc3339 failed")
+    assert(parsed == 0)
+}

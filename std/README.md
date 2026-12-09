@@ -143,6 +143,26 @@ fractions beyond three digits are truncated. `format_rfc3339(ms)` emits
 named time zones, DST, or locale-dependent formats. `-00:00` is interpreted as
 zero offset for instant conversion; no original offset metadata is retained.
 
+`time.monotonic_ns(): !i64` reads a nondecreasing native monotonic clock
+(Linux CLOCK_MONOTONIC, Windows QPC). The origin is unspecified; compare
+differences only, not Unix timestamps. Units are nanoseconds, not a guarantee
+of resolution. Suspend behavior is platform-dependent. Integer conversion
+rejects malformed or unrepresentable values; QPC frequencies above i64 max
+divided by three are unsupported. Existing time.Error variants are retained,
+with new variants for clock conversion errors.
+
+## `std/random`
+
+`new(seed: i64)` creates a stateful Park-Miller generator. The state is
+`seed % 2147483646` adjusted to a nonnegative remainder, with zero mapped
+to one. `next_i64()` returns 1..2147483646; `intn(n)` returns [0,n) using
+rejection sampling, with 1 <= n <= 2147483646; `float64()` returns [0,1)
+with about 31 bits of source state, not a full 53-bit random mantissa.
+Aliased generators share state; separate constructors are independent.
+Treat the state field as internal; no concurrent mutation guarantee.
+For reproducible tests and modest simulations only, never security; use
+`std/crypto/rand` for unpredictable bytes.
+
 ## `std/process`: execution, capture and child lifetime
 
 `import "std/process"` provides synchronous `run(executable, args): !i64` and nonblocking `spawn(executable, args)`,
@@ -667,6 +687,18 @@ fun run_batch(): void {
   `auto_enabled` before allocating the returned record.
 - `set_auto(false)` does not exempt programs from OS OOM or the 1 GiB small-slab
   arena cap, and is not a substitute for FFI pointer lifetime discipline.
+
+## `std/encoding/utf8`
+
+`valid(text)` checks strict UTF-8; `decode(text, offset)` returns
+`!Rune` containing a Unicode scalar value and width in bytes (1..4).
+`encode(value)` returns a one-scalar string, `append(out, value)`
+appends directly to an existing byte list, and `count(text)` counts
+scalars. `sequence_width(text, offset)` returns zero for malformed input
+or an invalid offset. Errors report byte offsets; invalid scalar values
+are rejected before modifying the output list. No replacement, normalization,
+grapheme segmentation, or change to the language's byte-oriented str.
+JSON and UTF-16 share this codec, preserving their own error contracts.
 
 ## std/encoding/utf16 and std/ffi
 

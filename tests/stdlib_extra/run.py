@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[2]
 QI = ROOT / "build" / ("qi.exe" if sys.platform == "win32" else "qi")
 with tempfile.TemporaryDirectory(prefix="qi-stdlib-extra-") as tmp:
     work = Path(tmp)
-    for name, count in [("fs", 5), ("hex", 2), ("math", 3), ("url", 2), ("rand", 1)]:
+    for name, count in [("fs", 5), ("hex", 2), ("math", 3), ("url", 2), ("rand", 1), ("utf8", 3)]:
         src = Path(__file__).with_name(name + "_test.qi")
         p = subprocess.run([str(QI), "test", str(src)], cwd=work, capture_output=True, text=True, encoding="utf8", timeout=60)
         assert p.returncode == 0 and f"{count} passed, 0 failed" in p.stdout, (p.stdout, p.stderr)
@@ -92,3 +92,7 @@ with tempfile.TemporaryDirectory(prefix="qi-stdlib-extra-") as tmp:
     result = subprocess.run([str(QI), "run", str(probe)], cwd=work, capture_output=True, text=True, encoding="utf8", timeout=60)
     assert result.returncode == 0 and result.stdout.strip() == "crypto oracle OK", (result.stdout, result.stderr)
     print(f"PASS {len(cases)} HMAC and {len(payloads)} x 4 Base64 independent oracle cases")
+
+# Independent UTF-8, PRNG and exact monotonic conversion vectors.
+from text_random_time import main as text_random_time_oracle
+text_random_time_oracle()
