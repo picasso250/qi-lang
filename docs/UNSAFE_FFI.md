@@ -93,3 +93,5 @@ representations (e.g. noncanonical bool values). No packing, unions,
 inline arrays, by-value C aggregate ABI or asynchronous pinning is implied.
 
 Compiler-managed enum representation: an enum whose variants are all unit variants uses one 64-bit tag (declaration order, starting at zero); mixed/payload enums retain a managed tagged-object reference. This is not a C ABI promise: enums are still not supported as native callback scalar parameters or scalar-only borrowed struct fields. Do not interpret compiler-managed enum storage as a foreign ABI.
+
+The internal Qi-to-Qi fallible return convention is not a foreign ABI: for `!T`, `rax` carries the success value and `rdx` is zero on success or a managed `error` pointer on failure (with `rax` zero). The compiler preserves both words across cleanups and contracts. Ordinary `result[T,E]` and `option[T]` retain their managed tagged representation. Native declarations and callbacks still accept only their documented scalar return types.

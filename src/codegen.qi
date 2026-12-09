@@ -6,6 +6,9 @@ fun emit_store_result(e: EmitterState): i64 {
             emit_stack_store(e, slot, "al")
         } else {
             emit_stack_store(e, slot, "rax")
+            if sema_is_open_result(type_str_repr(e.current_ret_type)) {
+                emit_stack_store(e, slot - 8, "rdx")
+            }
         }
     }
     ret 0
@@ -23,6 +26,7 @@ fun emit_post(e: EmitterState): i64 {
     }
     if e.ret_save_slot != 0 {
         emit_stack_store(e, e.ret_save_slot, "rax")
+        if e.ret_error_slot != 0 { emit_stack_store(e, e.ret_error_slot, "rdx") }
     }
     emit_store_result(e)
     let i = 0
@@ -34,6 +38,7 @@ fun emit_post(e: EmitterState): i64 {
     }
     if e.ret_save_slot != 0 {
         emit_stack_load(e, "rax", e.ret_save_slot)
+        if e.ret_error_slot != 0 { emit_stack_load(e, "rdx", e.ret_error_slot) }
     }
     ret 0
 }
@@ -43,6 +48,7 @@ fun emit_deferred(e: EmitterState): i64 {
     if e.defer_stmts.len == 0 { ret 0 }
     if e.ret_save_slot != 0 {
         emit_stack_store(e, e.ret_save_slot, "rax")
+        if e.ret_error_slot != 0 { emit_stack_store(e, e.ret_error_slot, "rdx") }
     }
     let i = e.defer_stmts.len - 1
     for i >= 0 {
@@ -58,6 +64,7 @@ fun emit_deferred(e: EmitterState): i64 {
     }
     if e.ret_save_slot != 0 {
         emit_stack_load(e, "rax", e.ret_save_slot)
+        if e.ret_error_slot != 0 { emit_stack_load(e, "rdx", e.ret_error_slot) }
     }
     ret 0
 }
@@ -68,19 +75,19 @@ fun emit_return(e: EmitterState, stmt: IrStmt): i64 {
         ret 0
     }
     if stmt.op == "effect_ok" {
-        let rt = type_str_repr(e.current_ret_type)
-        let trunc_u8 = 0
-        if sema_result_ok(rt) == "u8" {
-            trunc_u8 = 1
+        if stmt.expr.kind == IrExprKind.Empty {
+            emit_inst(e, "xor eax, eax")
+        } else {
+            emit_expr(e, stmt.expr)
+            emit_narrow_rax(e, sema_result_ok(type_str_repr(e.current_ret_type)))
         }
-        emit_tagged_one(e, 0, stmt.expr, trunc_u8)
+        emit_inst(e, "xor edx, edx")
         emit_jmp_id(e, "jmp", "L", e.current_ep_id)
         ret 0
     }
     if stmt.op == "effect_fail" {
         emit_expr(e, stmt.expr)
-        let rt = type_str_repr(e.current_ret_type)
-        emit_effect_box(e, stmt.type_name, sema_result_err(rt), 0)
+        emit_effect_box(e, stmt.type_name, 0)
         emit_jmp_id(e, "jmp", "L", e.current_ep_id)
         ret 0
     }
@@ -693,6 +700,7 @@ fun emit_fn_def(e: EmitterState, fn: IrFunction): i64 {
     e.post_exprs = fn.post_exprs
     e.result_binding_id = fn.result_binding_id
     e.ret_save_slot = 0
+    e.ret_error_slot = 0
     e.defer_stmts = []
     let param_count = 0
     if fn.recv_type.len > 0 {
@@ -722,6 +730,7 @@ fun emit_fn_def(e: EmitterState, fn: IrFunction): i64 {
     }
     if (fn.post_exprs.len > 0 || e.defer_stmts.len > 0) && fn.type_name != "void" {
         e.ret_save_slot = add_local_bound(e, "$ret_save", e.current_ret_type, 0)
+        if sema_is_open_result(fn.type_name) { e.ret_error_slot = e.ret_save_slot - 8 }
     }
     e.temp_base = e.local_bytes
     if sym == "main" {

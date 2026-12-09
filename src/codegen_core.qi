@@ -111,6 +111,7 @@ type EmitterState {
     result_binding_id: i64
     current_fn_display: str
     ret_save_slot: i64
+    ret_error_slot: i64
     defer_stmts: IrStmt[]
     closures: IrClosure[]
 }
@@ -390,6 +391,7 @@ fun make_emitter(out_path: str, target: str, structured: i64): EmitterState {
         result_binding_id: 0,
         current_fn_display: "",
         ret_save_slot: 0,
+        ret_error_slot: 0,
         defer_stmts: [],
         closures: [],
     }
@@ -1006,6 +1008,17 @@ fun add_local_bound(e: EmitterState, name: str, typ: TypeInfo, binding_id: i64):
         binding_id: binding_id,
     }
     push(e.locals, l)
+    # Only the synthetic postcondition result and its closure captures
+    # can be open-result locals. Keep both words on the GC-scanned stack.
+    if sema_is_open_result(type_str_repr(typ)) {
+        e.local_bytes += 8
+        push(e.locals, Local {
+            name: "$open_error_" + str(l.slot),
+            typ: type_i64(),
+            slot: l.slot - 8,
+            binding_id: 0,
+        })
+    }
     ret l.slot
 }
 fun add_local(e: EmitterState, name: str, typ: TypeInfo): i64 {
@@ -1102,13 +1115,16 @@ fun temp_reset(e: EmitterState): i64 {
     ret 0
 }
 fun temp_save_rax(e: EmitterState): i64 {
+    ret temp_save_reg(e, "rax")
+}
+fun temp_save_reg(e: EmitterState, reg: str): i64 {
     let nr = e.temp_count
     e.temp_count = e.temp_count + 1
     if e.temp_count > e.temp_peak {
         e.temp_peak = e.temp_count
     }
     let slot = 0 - (e.temp_base + (nr + 1) * 8)
-    emit_stack_store(e, slot, "rax")
+    emit_stack_store(e, slot, reg)
     ret slot
 }
 fun patch_hex_u32(e: EmitterState, offset: i64, value: i64): i64 {
@@ -1257,6 +1273,9 @@ fun cg_closure_by_id(e: EmitterState, id: i64): IrClosure {
 fun emit_closure_value(e: EmitterState, expr: IrExpr): i64 {
     let cl = cg_closure_by_id(e, expr.binding_id)
     let size = (1 + cl.captures.len) * 8
+    for cap in cl.captures {
+        if sema_is_open_result(cap.type_name) { size += 8 }
+    }
     emit_mov_i(e, "rcx", size)
     emit_call_inst(e, "_rt_alloc")
     let obj = temp_save_rax(e)
@@ -1266,6 +1285,7 @@ fun emit_closure_value(e: EmitterState, expr: IrExpr): i64 {
     emit_stack_load(e, "rcx", obj)
     emit_inst(e, "mov [rcx], rax")
     let i = 0
+    let offset = 8
     for i < cl.captures.len {
         let cap = cl.captures.data[i]
         let slot = find_local_slot_bound(e, cap.name, cap.outer_binding_id)
@@ -1278,8 +1298,16 @@ fun emit_closure_value(e: EmitterState, expr: IrExpr): i64 {
         }
         emit_stack_load(e, "rcx", obj)
         out_s(e, "    mov [rcx+")
-        out_i(e, 8 + i * 8)
+        out_i(e, offset)
         out_line(e, "], rax")
+        offset += 8
+        if sema_is_open_result(cap.type_name) {
+            emit_stack_load(e, "rax", slot - 8)
+            out_s(e, "    mov [rcx+")
+            out_i(e, offset)
+            out_line(e, "], rax")
+            offset += 8
+        }
         i = i + 1
     }
     emit_stack_load(e, "rax", obj)

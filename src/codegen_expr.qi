@@ -13,6 +13,7 @@ fun emit_closure_fn(e: EmitterState, cl: IrClosure): i64 {
     e.post_exprs = []
     e.result_binding_id = 0
     e.ret_save_slot = 0
+    e.ret_error_slot = 0
     e.defer_stmts = []
     add_local(e, "$env", type_i64())
     let i = 0
@@ -33,6 +34,7 @@ fun emit_closure_fn(e: EmitterState, cl: IrClosure): i64 {
     }
     if e.defer_stmts.len > 0 && cl.ret_type != "void" {
         e.ret_save_slot = add_local(e, "$ret_save", e.current_ret_type)
+        if sema_is_open_result(cl.ret_type) { e.ret_error_slot = e.ret_save_slot - 8 }
     }
     e.temp_base = e.local_bytes
     emit_label(e, cl.symbol)
@@ -57,10 +59,11 @@ fun emit_closure_fn(e: EmitterState, cl: IrClosure): i64 {
     }
     if cl.mode == "body" {
         i = 0
+        let offset = 8
         for i < cl.captures.len {
             emit_stack_load(e, "rcx", env_slot)
             out_s(e, "    mov rax, [rcx+")
-            out_i(e, 8 + i * 8)
+            out_i(e, offset)
             out_line(e, "]")
             let cap = cl.captures.data[i]
             let slot = find_local_slot_bound(e, cap.name, cap.local_binding_id)
@@ -68,6 +71,14 @@ fun emit_closure_fn(e: EmitterState, cl: IrClosure): i64 {
                 emit_stack_store(e, slot, "al")
             } else {
                 emit_stack_store(e, slot, "rax")
+            }
+            offset += 8
+            if sema_is_open_result(cap.type_name) {
+                out_s(e, "    mov rax, [rcx+")
+                out_i(e, offset)
+                out_line(e, "]")
+                emit_stack_store(e, slot - 8, "rax")
+                offset += 8
             }
             i = i + 1
         }
@@ -1376,8 +1387,8 @@ fun error_formatter(e: EmitterState, typ: str): str {
     ret ""
 }
 # An already-open error is passed through; no rebox per '?' hop.
-# The enclosing !T result remains the ordinary [tag, payload] pair.
-fun emit_effect_box(e: EmitterState, source_err: str, target_err: str, from_result: i64): i64 {
+# Internal open return ABI: RAX = success payload, RDX = error pointer or zero.
+fun emit_effect_box(e: EmitterState, source_err: str, from_result: i64): i64 {
     let old_temps = e.temp_count
     if from_result == 1 {
         emit_mov(e, "rax", "[rax+8]")
@@ -1428,25 +1439,22 @@ fun emit_effect_box(e: EmitterState, source_err: str, target_err: str, from_resu
             emit_mov(e, "[rax+24]", "rdx")
         }
     }
-    let error_slot = temp_save_rax(e)
-    emit_mov(e, "rcx", "16")
-    emit_call_inst(e, "_rt_alloc")
-    emit_mov(e, "qword [rax]", "1")
-    emit_stack_load(e, "rdx", error_slot)
-    emit_mov(e, "[rax+8]", "rdx")
+    emit_mov(e, "rdx", "rax")
+    emit_inst(e, "xor eax, eax")
     e.temp_count = old_temps
     ret 0
 }
 # Selective recovery: evaluate the operand once, inspect the open carrier's
-# nominal type + variant, and preserve the *original result pointer* when
+# nominal type + variant, and preserve the original error pointer when
 # none of the locally owned variants matches. No reboxing or catch-all.
 fun emit_selective_try(e: EmitterState, expr: IrExpr): i64 {
     let mark = e.temp_count
     emit_expr(e, ir_right(expr))
-    let result_slot = temp_save_rax(e)
+    let value_slot = temp_save_rax(e)
+    let error_slot = temp_save_reg(e, "rdx")
     let success = fresh_label(e)
     let done = fresh_label(e)
-    emit_inst(e, "cmp qword [rax], 0")
+    emit_inst(e, "test rdx, rdx")
     emit_jmp_id(e, "je", "L", success)
     let i = 0
     for i < expr.arms.len {
@@ -1456,16 +1464,14 @@ fun emit_selective_try(e: EmitterState, expr: IrExpr): i64 {
         let en = e.enums.data[en_idx]
         let vi = sema_find_variant(en, arm.variant_name)
         let v = en.variants.data[vi]
-        # Result payload -> open error object -> canonical nominal type name.
-        emit_stack_load(e, "rax", result_slot)
-        emit_mov(e, "rax", "[rax+8]")
+        # Error object -> canonical nominal type name.
+        emit_stack_load(e, "rax", error_slot)
         emit_mov(e, "rcx", "[rax]")
         emit_lea_ref_id(e, "rdx", "_str_obj_", get_string_id(e, arm.enum_name))
         emit_call_inst(e, "_str_equal")
         emit_inst(e, "test rax, rax")
         emit_jmp_id(e, "jz", "L", next)
-        emit_stack_load(e, "rax", result_slot)
-        emit_mov(e, "rax", "[rax+8]")
+        emit_stack_load(e, "rax", error_slot)
         emit_mov(e, "rax", "[rax+8]")
         if enum_is_scalar(en) {
             out_s(e, "    cmp rax, ")
@@ -1511,12 +1517,12 @@ fun emit_selective_try(e: EmitterState, expr: IrExpr): i64 {
         emit_label_id(e, "L", next)
         i = i + 1
     }
-    # Unmatched: the exact original !T result, not a freshly boxed error.
-    emit_stack_load(e, "rax", result_slot)
+    # Unmatched: forward the exact original error pointer.
+    emit_stack_load(e, "rdx", error_slot)
+    emit_inst(e, "xor eax, eax")
     emit_jmp_id(e, "jmp", "L", e.current_ep_id)
     emit_label_id(e, "L", success)
-    emit_stack_load(e, "rax", result_slot)
-    emit_mov(e, "rax", "[rax+8]")
+    emit_stack_load(e, "rax", value_slot)
     emit_label_id(e, "L", done)
     e.temp_count = mark
     ret 0
@@ -1528,6 +1534,11 @@ fun emit_try(e: EmitterState, expr: IrExpr): i64 {
     emit_expr(e, ir_right(expr))
     let ok_id = fresh_label(e)
     let op_t = ir_right(expr).resolved_type
+    if sema_is_open_result(op_t) {
+        emit_inst(e, "test rdx, rdx")
+        emit_jmp_id(e, "jne", "L", e.current_ep_id)
+        ret 0
+    }
     if sema_is_option(op_t) == 1 {
         emit_inst(e, "cmp qword [rax], 1")
         emit_jmp_id(e, "je", "L", ok_id)
@@ -1541,7 +1552,7 @@ fun emit_try(e: EmitterState, expr: IrExpr): i64 {
     let fn_t = type_str_repr(e.current_ret_type)
     if sema_is_result(fn_t) == 1 && sema_result_err(fn_t) == "error" {
         if sema_result_err(op_t) != "error" {
-            emit_effect_box(e, sema_result_err(op_t), "error", 1)
+            emit_effect_box(e, sema_result_err(op_t), 1)
         }
         emit_jmp_id(e, "jmp", "L", e.current_ep_id)
         emit_label_id(e, "L", ok_id)
@@ -1577,13 +1588,18 @@ fun emit_coalesce(e: EmitterState, expr: IrExpr): i64 {
     let fb_id = fresh_label(e)
     let end_id = fresh_label(e)
     let op_t = ir_left(expr).resolved_type
-    if sema_is_option(op_t) == 1 {
-        emit_inst(e, "cmp qword [rax], 1")
+    if sema_is_open_result(op_t) {
+        emit_inst(e, "test rdx, rdx")
+        emit_jmp_id(e, "jne", "L", fb_id)
     } else {
-        emit_inst(e, "cmp qword [rax], 0")
+        if sema_is_option(op_t) == 1 {
+            emit_inst(e, "cmp qword [rax], 1")
+        } else {
+            emit_inst(e, "cmp qword [rax], 0")
+        }
+        emit_jmp_id(e, "jne", "L", fb_id)
+        emit_mov(e, "rax", "[rax+8]")
     }
-    emit_jmp_id(e, "jne", "L", fb_id)
-    emit_mov(e, "rax", "[rax+8]")
     emit_jmp_id(e, "jmp", "L", end_id)
     emit_label_id(e, "L", fb_id)
     if expr.arms.len == 1 {
@@ -1649,6 +1665,9 @@ fun emit_match(e: EmitterState, expr: IrExpr): i64 {
     let scrut_t = type_str_repr(expr_type(e, ir_left(expr)))
     emit_expr(e, ir_left(expr))
     let scrut_slot = temp_save_rax(e)
+    let open_result = sema_is_open_result(scrut_t)
+    let error_slot = 0
+    if open_result { error_slot = temp_save_reg(e, "rdx") }
     let end_id = fresh_label(e)
     let eidx = find_enum_def(e, scrut_t)
     let i = 0
@@ -1666,23 +1685,39 @@ fun emit_match(e: EmitterState, expr: IrExpr): i64 {
             if arm.variant_name == "some" || arm.variant_name == "err" {
                 tag = 1
             }
-            emit_stack_load(e, "rax", scrut_slot)
-            out_s(e, "    cmp qword [rax], ")
-            out_i(e, tag)
-            out_nl(e)
-            emit_jmp_id(e, "jne", "L", next_id)
-            if arm.bindings.len == 1 {
-                let b = arm.bindings.data[0]
-                if b.binding_id > 0 {
-                    emit_mov(e, "rdx", "[rax+8]")
-                    emit_stack_store(e, find_local_slot_bound(e, b.name, b.binding_id), "rdx")
+            if open_result {
+                emit_stack_load(e, "rdx", error_slot)
+                emit_inst(e, "test rdx, rdx")
+                if tag == 0 {
+                    emit_jmp_id(e, "jne", "L", next_id)
+                } else {
+                    emit_jmp_id(e, "je", "L", next_id)
+                }
+                if arm.bindings.len == 1 {
+                    let b = arm.bindings.data[0]
+                    if b.binding_id > 0 {
+                        if tag == 0 { emit_stack_load(e, "rdx", scrut_slot) }
+                        emit_stack_store(e, find_local_slot_bound(e, b.name, b.binding_id), "rdx")
+                    }
+                }
+            } else {
+                emit_stack_load(e, "rax", scrut_slot)
+                out_s(e, "    cmp qword [rax], ")
+                out_i(e, tag)
+                out_nl(e)
+                emit_jmp_id(e, "jne", "L", next_id)
+                if arm.bindings.len == 1 {
+                    let b = arm.bindings.data[0]
+                    if b.binding_id > 0 {
+                        emit_mov(e, "rdx", "[rax+8]")
+                        emit_stack_store(e, find_local_slot_bound(e, b.name, b.binding_id), "rdx")
+                    }
                 }
             }
         } else if arm.pat_kind == "TypedErr" {
-            emit_stack_load(e, "rax", scrut_slot)
-            emit_inst(e, "cmp qword [rax], 1")
-            emit_jmp_id(e, "jne", "L", next_id)
-            emit_mov(e, "rax", "[rax+8]")
+            emit_stack_load(e, "rax", error_slot)
+            emit_inst(e, "test rax, rax")
+            emit_jmp_id(e, "jz", "L", next_id)
             emit_mov(e, "rcx", "[rax]")
             emit_lea_ref_id(e, "rdx", "_str_obj_", get_string_id(e, arm.enum_name))
             emit_call_inst(e, "_str_equal")
@@ -1690,8 +1725,7 @@ fun emit_match(e: EmitterState, expr: IrExpr): i64 {
             emit_jmp_id(e, "jz", "L", next_id)
             let b = arm.bindings.data[0]
             if b.binding_id > 0 {
-                emit_stack_load(e, "rax", scrut_slot)
-                emit_mov(e, "rax", "[rax+8]")
+                emit_stack_load(e, "rax", error_slot)
                 emit_mov(e, "rdx", "[rax+8]")
                 emit_stack_store(e, find_local_slot_bound(e, b.name, b.binding_id), "rdx")
             }
@@ -1810,10 +1844,23 @@ fun emit_expr(e: EmitterState, expr: IrExpr): i64 {
             ret 0
         }
         IrExprKind.OptSome | IrExprKind.ResErr => {
+            if sema_is_open_result(expr.resolved_type) {
+                emit_expr(e, ir_right(expr))
+                emit_mov(e, "rdx", "rax")
+                emit_inst(e, "xor eax, eax")
+                ret 0
+            }
             emit_tagged_one(e, 1, ir_right(expr), tagged_payload_u8(expr))
             ret 0
         }
         IrExprKind.ResOk => {
+            if sema_is_open_result(expr.resolved_type) {
+                if ir_right(expr).kind == IrExprKind.Empty { emit_inst(e, "xor eax, eax") }
+                else { emit_expr(e, ir_right(expr)) }
+                emit_narrow_rax(e, sema_result_ok(expr.resolved_type))
+                emit_inst(e, "xor edx, edx")
+                ret 0
+            }
             emit_tagged_one(e, 0, ir_right(expr), tagged_payload_u8(expr))
             ret 0
         }
@@ -1868,6 +1915,12 @@ fun emit_expr(e: EmitterState, expr: IrExpr): i64 {
             ret 0
         }
         IrExprKind.Var => {
+            if sema_is_open_result(expr.resolved_type) {
+                let slot = find_local_slot_bound(e, expr.name, expr.binding_id)
+                emit_stack_load(e, "rax", slot)
+                emit_stack_load(e, "rdx", slot - 8)
+                ret 0
+            }
             if type_is_u8(find_local_type_bound(e, expr.name, expr.binding_id)) == 1 {
                 out_s(e, "    movzx rax, byte ")
                 emit_slot_ref(e, find_local_slot_bound(e, expr.name, expr.binding_id))

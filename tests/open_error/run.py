@@ -29,7 +29,8 @@ def main() -> None:
                                  (HERE / 'error_stmt.qi', 'QI_ERR_STATEMENT_OK'),
                                  (HERE / 'selective.qi', 'QI_SELECTIVE_TRY_OK'),
                                  (HERE / 'selective_pkg.qi', 'QI_SELECTIVE_PKG_OK'),
-                                 (HERE / 'typed_match.qi', 'QI_TYPED_MATCH_OK')):
+                                 (HERE / 'typed_match.qi', 'QI_TYPED_MATCH_OK'),
+                                 (HERE / 'register_abi.qi', 'QI_REGISTER_ABI_OK')):
             for target in ('windows', 'linux'):
                 qi('check', '--target', target, source)
                 binary = d / (source.stem + '-' + target + ('.exe' if target == 'windows' else ''))
@@ -39,7 +40,7 @@ def main() -> None:
                     out = subprocess.run([str(binary)], cwd=ROOT, capture_output=True,
                                          text=True, timeout=15)
                     assert out.returncode == 0 and out.stdout.strip() == expected, (source, out.stdout, out.stderr)
-        print('PASS open !T: six host programs, err statement, recoverable payload, PE & ELF')
+        print('PASS open !T: seven host programs including zero-allocation register ABI, err statement, recoverable payload, PE & ELF')
 
         # A separately-named source simulates a legacy nominal result moving
         # through a modern open !T function without losing its original value.

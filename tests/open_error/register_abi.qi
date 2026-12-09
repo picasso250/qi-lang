@@ -1,0 +1,143 @@
+# Exercise the ABI through source-level operations, not the register layout.
+import "std/gc"
+
+enum Failure {
+    Missing(i64)
+    Broken(str)
+}
+
+fun increment(x: i64): !i64 { ret x + 1 }
+fun passthrough(x: i64): !i64 { ret increment(x) }
+fun hop(x: i64): !i64 { ret passthrough(x)? }
+fun selective(x: i64): !i64 {
+    ret hop(x)? { Failure.Missing(_) => 0 }
+}
+fun noop(): !void { ret }
+fun via_void(x: i64): !i64 {
+    noop()?
+    ret x
+}
+fun checked(x: i64): !i64
+    post (result ?? 0) == x
+{
+    ret x
+}
+
+fun check_capture(f: fun(): i64, n: i64): bool {
+    gc.collect()
+    ret f() == n
+}
+fun capture_post(x: i64): !i64
+    post check_capture(fun(): i64 {
+    let inner = fun(): i64 { ret result ?? 0 }
+    ret inner()
+    }, x)
+{
+    ret x
+}
+fun capture_failure(): !i64
+    post check_capture(fun(): i64 {
+    ret match result {
+        ok(_) => 0
+        err(e: str) => if e == "failure" { 1 } else { 0 }
+        err(_) => 0
+    }
+    }, 1)
+{
+    err "failure"
+}
+
+fun payload(n: i64): !list[i64] {
+    defer { gc.collect() }
+    ret [n, n + 1]
+}
+fun failure(n: i64): !i64 {
+    defer { gc.collect() }
+    err Failure.Missing(n)
+}
+fun propagate(n: i64): !str {
+    defer { gc.collect() }
+    let x = failure(n)?
+    ret str(x)
+}
+fun recovered(n: i64): !i64 {
+    let v = failure(n)? { Failure.Missing(x) => x + 1 }
+    ret v
+}
+fun rethrow(e: error): !void { err e }
+fun original_error(): error {
+    match failure(17) {
+        ok(_) => panic("expected failure")
+        err(e) => ret e
+    }
+}
+fun legacy(okay: bool): result[i64, Failure] {
+    if okay { ret ok(23) }
+    ret err(Failure.Broken("legacy"))
+}
+fun promote(okay: bool): !i64 { ret legacy(okay)? }
+fun small(): !u8 { ret u8(255) }
+fun fractional(): !f64 { ret -0.0 }
+fun nested(): !option[i64] { ret some(42) }
+
+fun main() {
+    assert((capture_post(42) ?? 0) == 42)
+    match capture_failure() {
+        ok(_) => panic("expected failure")
+        err(e) => assert(str(e) == "failure")
+    }
+    let vals = payload(43) ?? panic("list return")
+    assert(vals[0] == 43 && vals[1] == 44)
+    match propagate(99) {
+        ok(_) => panic("expected error")
+        err(e: Failure) => match e {
+            Failure.Missing(v) => assert(v == 99)
+            Failure.Broken(_) => panic("wrong variant")
+        }
+        err(e) => panic(str(e))
+    }
+    assert((recovered(10) ?? 0) == 11)
+    assert((promote(true) ?? 0) == 23)
+    match promote(false) {
+        ok(_) => panic("expected legacy error")
+        err(e: Failure) => match e {
+            Failure.Missing(_) => panic("wrong variant")
+            Failure.Broken(s) => assert(s == "legacy")
+        }
+        err(e) => panic(str(e))
+    }
+    let byte = small() ?? panic("byte")
+    assert(i64(byte) == 255)
+    assert(f64_bits(fractional() ?? panic("float")) == -9223372036854775808)
+    let option = nested() ?? panic("outer")
+    assert(option == some(42))
+    let saved = original_error()
+    let bias = 2
+    let action: fun(i64): !i64 = fun(x: i64): !i64 {
+        ret x + bias
+    }
+    let wrapped: fun(i64): !i64 = increment
+    let old = gc.set_auto(false)
+    let before = gc.stats()
+    let n = 0
+    for i in 0..10000 {
+        n = selective(n) ?? panic("selective")
+        n = wrapped(n) ?? panic("wrapper")
+        n = action(n) ?? panic("closure")
+        n = via_void(n) ?? panic("void")
+        match checked(n) {
+            ok(v) => assert(v == n)
+            err(e) => panic(str(e))
+        }
+        match rethrow(saved) {
+            ok(_) => panic("expected rethrow")
+            err(e) => assert(e.is(Failure))
+        }
+    }
+    let after = gc.stats()
+    gc.set_auto(old)
+    assert(n == 40000)
+    # The only allocation between snapshots is the first Stats (32 bytes).
+    assert(after.live_bytes - before.live_bytes == 32, str(after.live_bytes - before.live_bytes))
+    println("QI_REGISTER_ABI_OK")
+}
