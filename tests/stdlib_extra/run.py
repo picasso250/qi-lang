@@ -1,5 +1,8 @@
 """Public API end-to-end tests in an isolated temporary working directory."""
 from pathlib import Path
+import base64
+import hashlib
+import hmac
 import math
 import random
 import struct
@@ -55,3 +58,37 @@ with tempfile.TemporaryDirectory(prefix="qi-stdlib-extra-") as tmp:
     assert result.returncode == 0 and result.stdout.strip() == "oracle OK", (result.stdout, result.stderr)
     print(f"PASS {len(values)} binary64 sqrt oracle vectors and all 256 URL escape bytes")
     print("PASS public APIs, both target builds")
+
+    # Cross-module independent HMAC and all four Base64 mode oracles.
+    rng = random.Random(20261209)
+    def rb(n):
+        return bytes(rng.randrange(256) for _ in range(n))
+    keys = (0, 1, 20, 31, 32, 63, 64, 65, 127, 128, 129, 131, 256)
+    sizes = (0, 1, 55, 56, 63, 64, 65, 127, 128, 129, 257)
+    cases = [(rb(k), rb(m)) for k in keys for m in sizes]
+    cases += [(rb(rng.randrange(257)), rb(rng.randrange(600))) for _ in range(100)]
+    lines = ['import "std/crypto/hmac"', 'import "std/encoding/hex"', 'import "std/encoding/base64"', 'fun main() {']
+    for i, (key, msg) in enumerate(cases):
+        expected = hmac.new(key, msg, hashlib.sha256).hexdigest()
+        lines.extend([
+            f'    let k{i} = hex.decode("{key.hex()}") ?? panic("key")',
+            f'    let m{i} = hex.decode("{msg.hex()}") ?? panic("message")',
+            f'    assert(hmac.hex_digest(view(k{i}), view(m{i})) == "{expected}", "HMAC hex {i}")',
+            f'    assert(hex.encode(view(hmac.digest(view(k{i}), view(m{i})))) == "{expected}", "HMAC raw {i}")',
+        ])
+    payloads = [rb(n) for n in range(130)] + [rb(rng.randrange(500)) for _ in range(100)] + [bytes(range(256))]
+    for i, data in enumerate(payloads):
+        lines.append(f'    let d{i} = hex.decode("{data.hex()}") ?? panic("data")')
+        standard = base64.b64encode(data).decode("ascii")
+        urlsafe = base64.urlsafe_b64encode(data).decode("ascii")
+        for suffix, encoded in (("", standard), ("_url", urlsafe), ("_raw", standard.rstrip("=")), ("_raw_url", urlsafe.rstrip("="))):
+            lines.extend([
+                f'    assert(base64.encode{suffix}(view(d{i})) == "{encoded}", "encode {i}{suffix}")',
+                f'    assert(hex.encode(view(base64.decode{suffix}("{encoded}") ?? panic("decode"))) == "{data.hex()}", "decode {i}{suffix}")',
+            ])
+    lines.extend(['    println("crypto oracle OK")', '}'])
+    probe = work / "crypto_oracle.qi"
+    probe.write_text(chr(10).join(lines) + chr(10), encoding="utf8")
+    result = subprocess.run([str(QI), "run", str(probe)], cwd=work, capture_output=True, text=True, encoding="utf8", timeout=60)
+    assert result.returncode == 0 and result.stdout.strip() == "crypto oracle OK", (result.stdout, result.stderr)
+    print(f"PASS {len(cases)} HMAC and {len(payloads)} x 4 Base64 independent oracle cases")

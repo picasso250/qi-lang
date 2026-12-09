@@ -134,15 +134,15 @@ test "url-safe alphabet is rejected rather than guessed" {
 
 test "length must be a multiple of four" {
     let e = error_of("Zg=")
-    assert(str(e) == "invalid base64 length 3: not a multiple of 4", str(e))
+    assert(str(e) == "invalid base64 length 3", str(e))
     assert(e.offset() == -1, "length errors carry no offset: " + str(e.offset()))
     assert(error_of("Z").offset() == -1, "one character")
     assert(error_of("Zg==Zg").offset() == -1, "seven characters")
 }
 
 test "unpadded input is rejected" {
-    assert(str(error_of("Zg")) == "invalid base64 length 2: not a multiple of 4", str(error_of("Zg")))
-    assert(str(error_of("Zm9vYg")) == "invalid base64 length 6: not a multiple of 4", str(error_of("Zm9vYg")))
+    assert(str(error_of("Zg")) == "invalid base64 length 2", str(error_of("Zg")))
+    assert(str(error_of("Zm9vYg")) == "invalid base64 length 6", str(error_of("Zm9vYg")))
 }
 
 test "padding must be a suffix" {
@@ -173,9 +173,9 @@ test "non-canonical trailing bits are rejected" {
 
 test "newlines are errors, not skipped" {
     let e = error_of("Zg==\n")
-    assert(str(e) == "invalid base64 length 5: not a multiple of 4", str(e))
+    assert(str(e) == "invalid base64 length 5", str(e))
     let crlf = error_of("Zg==\r\n")
-    assert(str(crlf) == "invalid base64 length 6: not a multiple of 4", str(crlf))
+    assert(str(crlf) == "invalid base64 length 6", str(crlf))
     let embedded = error_of("Zg\n=")
     assert(str(embedded) == "invalid base64 character (byte 10) at offset 2", str(embedded))
 }

@@ -39,10 +39,11 @@ GROUPS = [
     ("编码与哈希", [
         ("std/encoding/json", "json", "RFC 8259 JSON 解析与生成", "严格 UTF-8、无尾随内容、深度限制、保留原始数字文本，带精确行/列/偏移错误定位。"),
         ("std/encoding/csv", "csv", "RFC 4180 CSV 读写", "严格引号转义与行/列错误定位，支持 parse 与 stringify。"),
-        ("std/encoding/base64", "base64", "RFC 4648 严格标准 Base64", "拒绝非规范尾位，encode 统一接收 view[u8]，提供 decode 与 decode_text。"),
+        ("std/encoding/base64", "base64", "RFC 4648 严格 Base64", "标准与 URL-safe 字母表，分别支持 padded/raw；拒绝混用字母表、非法填充和非规范尾位。"),
         ("std/encoding/hex", "hex", "严格十六进制编解码", "encode 输出小写，decode 接受大小写、拒绝奇数长度及非法字符；decode_text 保留原始字节。"),
         ("std/encoding/utf16", "utf16", "严格 UTF-8 与 UTF-16 字节转换", "显式 LE/BE，验证代理对与 Unicode 标量，不隐式处理 BOM 或 NUL。"),
         ("std/encoding/binary", "binary", "显式大小端定长整数编解码", "显式 _le / _be 读写 u16 / u32 / i64，所有读取接收 view[u8] 并做边界检查。"),
+        ("std/crypto/hmac", "hmac", "HMAC-SHA256 消息认证码", "复用 sha256，支持任意长度密钥与消息，输出 32 字节或 64 位小写十六进制字符；不承诺抗侧信道。"),
         ("std/crypto/sha256", "sha256", "FIPS 180-4 SHA-256（含 SHA-NI）", "启动期 CPUID 自动分发原生 SHA-NI 汇编与纯 Qi 回退，输入统一为 view[u8]。"),
         ("std/hash/crc32", "crc32", "IEEE CRC-32 / ISO-HDLC", "纯 Qi 256 项查表实现，支持流式 update(crc, view[u8]) 与单次 checksum(view[u8])。"),
     ]),

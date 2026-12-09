@@ -1,0 +1,69 @@
+# HMAC-SHA256 (RFC 2104) built on std/crypto/sha256.
+
+# Scope and behavior:
+#   * `digest(key, message)` returns the 32 raw MAC bytes.
+#   * `hex_digest(key, message)` returns the same bytes as 64 lowercase hex
+#     characters, matching std/crypto/sha256's hex convention.
+#   * The SHA-256 block size is 64 bytes. A key longer than one block is first
+#     replaced by its SHA-256 digest (32 bytes), then zero-padded to 64 bytes;
+#     shorter keys (including the empty key) are zero-padded to 64 bytes.
+#   * An empty message is hashed normally; it is not a special case.
+#   * No new hash primitive is implemented here: all compression work is done
+#     by sha256.digest. No claim of side-channel resistance is made.
+
+import "std/crypto/sha256"
+import "std/encoding/hex"
+
+# Block size of SHA-256 in bytes (RFC 2104 B).
+let BLOCK_SIZE = 64
+
+# Inner and outer pads (RFC 2104).
+let IPAD: u8 = 54
+let OPAD: u8 = 92
+
+# Reduce an arbitrary key to exactly one 64-byte block. Keys longer than the
+# block are hashed first (RFC 2104 step 1). The local list keeps the hashed
+# bytes alive while `src` is read.
+fun normalized_key(key: view[u8]): list[u8] {
+    let hashed: list[u8] = []
+    let src: view[u8] = key
+    if key.len > BLOCK_SIZE {
+        hashed = sha256.digest(key)
+        src = view(hashed)
+    }
+    let block = list_fill(BLOCK_SIZE, u8(0))
+    let i = 0
+    for i < src.len {
+        block[i] = src[i]
+        i += 1
+    }
+    ret block
+}
+
+# Return a 64-byte block with every byte XORed with `pad`.
+fun pad_block(block: list[u8], pad: u8): list[u8] {
+    let out: list[u8] = []
+    let i = 0
+    for i < BLOCK_SIZE {
+        push(out, u8(i64(block[i]) ^ i64(pad)))
+        i += 1
+    }
+    ret out
+}
+
+# Compute HMAC-SHA256: H((K' ^ opad) || H((K' ^ ipad) || message)).
+pub fun digest(key: view[u8], message: view[u8]): list[u8] {
+    let normalized = normalized_key(key)
+    let inner = pad_block(normalized, IPAD)
+    let outer = pad_block(normalized, OPAD)
+
+    extend(inner, message)
+    let inner_hash = sha256.digest(view(inner))
+    extend(outer, view(inner_hash))
+    ret sha256.digest(view(outer))
+}
+
+# Lowercase hexadecimal rendering of `digest`, two characters per byte.
+pub fun hex_digest(key: view[u8], message: view[u8]): str {
+    ret hex.encode(view(digest(key, message)))
+}

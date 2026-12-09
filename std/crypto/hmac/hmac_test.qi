@@ -1,0 +1,79 @@
+# End-to-end known-answer tests. Expected digests come from RFC 4231 and from
+# Python's hmac/hashlib standard library, not from this implementation.
+
+fun filled(value: i64, n: i64): list[u8] {
+    let out: list[u8] = []
+    for i in 0..n { push(out, u8(value)) }
+    ret out
+}
+
+fun ascending(n: i64): list[u8] {
+    let out: list[u8] = []
+    for i in 0..n { push(out, u8(i + 1)) }
+    ret out
+}
+
+fun pattern(n: i64): list[u8] {
+    let out: list[u8] = []
+    for i in 0..n { push(out, u8(i % 251)) }
+    ret out
+}
+
+test "RFC 4231 HMAC-SHA256 known-answer vectors" {
+    # Test case 1: 20-byte 0x0b key, "Hi There".
+    assert(hex_digest(view(filled(11, 20)), view("Hi There")) == "b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7")
+    # Test case 2: short text key and text message.
+    assert(hex_digest(view("Jefe"), view("what do ya want for nothing?")) == "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843")
+    # Test case 3: 20-byte 0xaa key, 50-byte 0xdd message.
+    assert(hex_digest(view(filled(170, 20)), view(filled(221, 50))) == "773ea91e36800e46854db8ebd09181a72959098b3ef8c122d9635514ced565fe")
+    # Test case 4: key 0x01..0x19, 50-byte 0xcd message.
+    assert(hex_digest(view(ascending(25)), view(filled(205, 50))) == "82558a389a443c0ea4cc819899f2083a85f0faa3e578f8077a2e3ff46729665b")
+}
+
+test "long keys are hashed before padding" {
+    # Test cases 5 and 6: keys are 131 bytes of 0x0c (longer than one block).
+    assert(hex_digest(view(filled(12, 131)), view("Test Using Larger Than Block-Size Key - Hash Key First")) == "bfe19bf98b9ea1f50730c5a29f4d298e81277ab2d737bc481c538024f52a4a83")
+    assert(hex_digest(view(filled(12, 131)), view("This is a test using a larger than block-size key and a larger than block-size data. The key needs to be hashed before being used by the HMAC algorithm.")) == "7b3039f0de918005ef2d98b14149e0123b39c9ab4d8a68f9a69ae4e4dca6cb47")
+    # 1024-byte key cycling through all byte values four times.
+    let long_key: list[u8] = []
+    for i in 0..1024 { push(long_key, u8(i)) }
+    assert(hex_digest(view(long_key), view("long key test")) == "c6c08814a8aa99c18f5c039e0ee4f54a20fdf16a7c6ceb4802481ae2f2467e72")
+}
+
+test "empty key and empty message" {
+    assert(hex_digest(view(""), view("")) == "b613679a0814d9ec772f95d778c35fc5ff1697c493715653c6c712144292c5ad")
+    assert(hex_digest(view(""), view("message")) == "eb08c1f56d5ddee07f7bdf80468083da06b64cf4fac64fe3a90883df5feacae4")
+    assert(hex_digest(view("key"), view("")) == "5d5d139563c95b5967b9bd9a8c9b233a9dedb45072794cd232dc1b74832607d0")
+}
+
+test "key-length boundaries at the 64-byte block size" {
+    assert(hex_digest(view(filled(11, 63)), view("Hi There")) == "60becd3ada41eee378b576c2e0b3cc5d7392ae1f2e70e58b44aa88ab4a562149")
+    assert(hex_digest(view(filled(11, 64)), view("Hi There")) == "21cd586aeca0579d99a1c938127c92525a371f807bc5ba6eb78bc825bd4f2be3")
+    assert(hex_digest(view(filled(11, 65)), view("Hi There")) == "727b82fba264393c5d67fd6d6ad783e9019a1fa6a857fccb70f5852f04be5d5d")
+}
+
+test "multi-block messages" {
+    assert(hex_digest(view("key"), view(pattern(5020))) == "b34a94066fb5a5a4591ef1e05767e4cb8566edb0a754064e92b525aba50bcbc3")
+}
+
+test "API contract and view offsets" {
+    let key = bytes("key")
+    let message = bytes("The quick brown fox")
+    let mac = digest(view(key), view(message))
+    assert(mac.len == 32)
+    assert(hex_digest(view(key), view(message)) == "203d1e5cedd2d18f8c5a3beff0bd9c1ebcb97097dfcb288c46b00c9227fde2c0")
+    # Raw digest bytes and the hex rendering describe the same MAC.
+    let symbols = "0123456789abcdef"
+    let out: list[u8] = []
+    for b in mac {
+        push(out, symbols[i64(b) >> 4])
+        push(out, symbols[i64(b) & 15])
+    }
+    assert(str(view(out)) == hex_digest(view(key), view(message)))
+    assert(key.len == 3 && key[0] == u8(107) && key[1] == u8(101) && key[2] == u8(121))
+    assert(message.len == 19)
+    # Sliced views must use only the selected bytes.
+    let padded_key = view("!key?")[1..4]
+    let padded_message = view("!Hi There?")[1..9]
+    assert(hex_digest(padded_key, padded_message) == "e75865ac3fe73a8074997001fcdf339dbb878200ace6efa70f0ee1b2df3a3cf6")
+}

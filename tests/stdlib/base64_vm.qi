@@ -52,7 +52,7 @@ fun main(): void {
     match base64.decode("Zg=") {
         ok(_) => panic("bad length accepted"),
         err(e) => match e.as (base64.Error) {
-            some(x) => assert(str(x) == "invalid base64 length 3: not a multiple of 4", str(x)),
+            some(x) => assert(str(x) == "invalid base64 length 3", str(x)),
             none => panic("base64.Error was erased")
         }
     }

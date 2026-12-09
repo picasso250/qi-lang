@@ -100,13 +100,14 @@ Shipped under `std/` (resolved automatically next to `qi.exe`; override with `--
 | `std/flag` | Typed CLI flag parser (`.bool`, `.i64`, `.str`, `.parse`, `.parse_or_exit`) |
 | `std/math` | Binary64 constants, classification, rounding, abs/min/max and SSE2 sqrt |
 | `std/sort` | In-place heapsort `by[T](xs, less)` (`bool` comparator), `i64s`, `strs` |
-| `std/encoding/{json,csv,base64}` | RFC 8259 JSON, RFC 4180 CSV, RFC 4648 Base64 |
+| `std/encoding/{json,csv,base64}` | RFC 8259 JSON, RFC 4180 CSV, RFC 4648 Base64 (standard/URL-safe, padded/raw) |
 | `std/encoding/hex` | Lowercase hex encoding, strict case-insensitive decoding, typed errors |
 | `std/encoding/binary` | Fixed-width little/big-endian integer reads, writes and appends |
 | `std/compress/flate` | Raw DEFLATE, bounded decode (prefix tables + bulk LZ77), fixed Huffman/LZ77 encode |
 | `std/compress/gzip` | RFC 1952 gzip members with CRC32/ISIZE checks and bounded decoding |
 | `std/archive/zip` | Classic in-memory ZIP, stored/DEFLATE entries, checked headers and bounded unpacking |
 | `std/archive/tar` | In-memory POSIX ustar files/directories, bounded unpacking, composable with gzip |
+| `std/crypto/hmac` | HMAC-SHA256, raw and lowercase hexadecimal digests |
 | `std/crypto/sha256` | FIPS 180-4 SHA-256 (native SHA-NI dispatch + pure-Qi fallback) |
 | `std/hash/crc32` | Table-accelerated CRC-32/ISO-HDLC |
 | `std/ffi` | Explicit `cstr(str)` NUL-terminated buffer boundary for synchronous C/Win32 calls |

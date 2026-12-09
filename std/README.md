@@ -340,24 +340,29 @@ fun main(): void {
 }
 ```
 
-Rules worth remembering:
+Four explicit modes share one codec:
 
-- The alphabet is `A-Z a-z 0-9 + /`; output is padded to a multiple of four.
-  The URL-safe alphabet (`-`, `_`) is rejected, not guessed at.
-- Decoding is strict. Input length must be a multiple of four, padding must be a
-  suffix of one or two `=`, and only alphabet bytes may appear. Newlines and
-  spaces are errors — unlike Go, which silently drops CR and LF.
-- The unused low bits of the last character must be zero, so one text spelling
-  maps to one byte string. Go's default decoder and Python's `b64decode` accept
-  non-canonical input; this package rejects it, like Go's `Encoding.Strict()`.
-- Empty input is valid in both directions: `encode(view(""))` is `""`, `decode("")`
-  is an empty list.
-- `base64.Error` has four variants (`InvalidCharacter`, `InvalidLength`,
-  `InvalidPadding`, `NonZeroTrailingBits`) with 0-based `offset()` (`-1` for a
-  length error). `str(e)` on the open error lazily returns the readable text.
+| Mode | Encode | Decode |
+| --- | --- | --- |
+| Standard padded | `encode` | `decode` |
+| URL-safe padded | `encode_url` | `decode_url` |
+| Standard raw | `encode_raw` | `decode_raw` |
+| URL-safe raw | `encode_raw_url` | `decode_raw_url` |
 
-Not supported on purpose: the URL-safe alphabet, unpadded input, streaming,
-files, and automatic whitespace skipping.
+All encoders accept `view[u8]`; decoders return `!list[u8]`.
+`decode_text` remains the standard padded convenience wrapper.
+
+- Standard alphabet uses + and /; URL-safe uses - and _. Neither guesses
+  the alphabet or accepts mixed spellings.
+- Padded input length must be a multiple of four, with at most two trailing
+  equals signs. Raw input cannot have length 1 modulo 4 and rejects padding.
+- All modes reject whitespace and nonzero unused trailing bits. Empty input
+  is valid. Decoding preserves raw bytes without UTF-8 validation.
+- `base64.Error` retains four variants (`InvalidCharacter`, `InvalidLength`,
+  `InvalidPadding`, `NonZeroTrailingBits`). `offset()` returns a zero-based
+  byte offset or -1 for length errors. The length error message is mode-neutral.
+
+Not supported: streaming, files, and automatic whitespace skipping.
 
 Tests: `python tests/stdlib/base64_run.py` (16 in-process tests, PE/ELF builds,
 18 fixed vectors, 16 error positions, 300 random payloads diffed against
@@ -689,3 +694,12 @@ sets match Go's PathEscape and QueryEscape. `path_unescape` keeps literal
 plus, while `query_unescape` treats it as space. Both return arbitrary raw
 bytes and reject malformed percent escapes. This is not a URL fetcher,
 reference resolver or security policy; validate destinations independently.
+
+## `std/crypto/hmac`
+
+`digest(key: view[u8], message: view[u8]): list[u8]` returns the 32-byte
+HMAC-SHA256 authentication code; `hex_digest` returns lowercase hexadecimal.
+Keys longer than 64 bytes are hashed first. Empty keys and messages are valid.
+This is a one-shot API using the existing SHA-256 and hex implementations,
+not a streaming interface. No constant-time verification or secure key
+erasure is promised.
