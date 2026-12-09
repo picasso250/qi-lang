@@ -1,0 +1,32 @@
+{
+  "binary_sha256": "1e05aea65cde553d81becc240fc360d88e49e0986505f9a30a0e8b0142f0c1cb",
+  "results": [
+    {
+      "case": "null final content",
+      "status": "pass",
+      "requests": 1,
+      "exit": 1
+    },
+    {
+      "case": "null read name",
+      "status": "pass",
+      "requests": 1,
+      "exit": 1
+    },
+    {
+      "case": "null write content",
+      "status": "pass",
+      "requests": 1,
+      "exit": 1
+    },
+    {
+      "case": "missing final content",
+      "status": "pass",
+      "requests": 1,
+      "exit": 1
+    }
+  ],
+  "pass": 4,
+  "fail": 0,
+  "note": "Supplemental tests added after reviewing Go source; applied unchanged to both original binaries. Not part of preregistered controller suite."
+}

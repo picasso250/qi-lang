@@ -44,3 +44,30 @@ Provider reports success: 188.86 s wall time, 82 turns, 1,034,460 input tokens i
 Independent controller ran the unchanged executable against synthetic loopback HTTP: 11 cases passed, zero failed, one not run (file reparse point; prior symlink creation failed with WinError 1314). Source review confirms std/fs checks reparse attributes, but does not replace a runtime test. Source also accepts non-loopback HTTP endpoints (caller is assumed trusted by TASK) and reads environment variable presence using getenv; real credential behavior was not tested. The result is promising but not full security verification or evidence of general superiority to Go. No new Go run or independent Go grading occurred.
 
 Archive includes exact inputs, source, launch/notification scripts, controller test, acceptance JSON, metrics and tool timeline. Original logs and binary remain in sibling project directory, hashes recorded. Bark server accepted completion notification; user subsequently reported receipt.
+
+
+## R4 — Go with equivalent guidance, single trial (2026-12-09)
+
+[Manifest](2026-12-09-guidance-r4/manifest.json) · [Metrics](2026-12-09-guidance-r4/go/metrics.json) · [Independent acceptance](2026-12-09-guidance-r4/acceptance.json)
+
+Same common task as Qi R3, Go 1.25.6, fresh single DeepSeek V4.1 Flash medium-effort YOLO session, no explicit caps. GO_SPEC mirrors the generic opening guidance in Qi R3, substituting go doc for qi doc. No additional implementation hints.
+
+| Metric | Qi R3 | Go R4 |
+|---|---:|---:|
+| Wall seconds | 188.86 | 92.45 |
+| First source write (s) | 111.84 | 49.03 |
+| First successful build result (s) | 114.590 | 52.333 |
+| Provider turns | 82 | 33 |
+| Input including cache | 1034460 | 268358 |
+| Cache reads | 1008768 | 237312 |
+| Output tokens | 27967 | 15911 |
+| Credits | 5.46 | 3.46 |
+| Tool calls | 27 | 12 |
+| Source lines (physical) | 407 | 352 |
+| Executable bytes | 112640 | 3408384 |
+| Initial independent suite | 11 pass, 0 fail, 1 not run | 11 pass, 0 fail, 1 not run |
+| Supplemental null/missing-field suite | 4 pass, 0 fail | 1 pass, 3 fail |
+
+Both compiled successfully on the first attempt. Go is faster and cheaper in this observed pair. After inspecting Go's source, the controller added four supplemental cases and ran identical tests against both unmodified binaries: null final content, null read name, null write content, and missing final content. Go accepts JSON null into a string, allowing an invalid action rather than rejecting it immediately; all three null cases fail, while the missing-field case passes. Qi rejects all four. See [Qi supplemental results](2026-12-09-spec-r3/supplemental_acceptance.json) and [Go supplemental results](2026-12-09-guidance-r4/supplemental_acceptance.json). The added cases were not preregistered, so preserve and report the original suite separately. The contract requires wrong types to fail without another model request. No claim that these case counts are representative of all possible inputs.
+
+The inherited controller's reparse-point skip reason was written for Qi; it does not establish Go's reparse-point handling. No runtime reparse-point test was run for either. Go checks os.Lstat and regularity rather than every reparse attribute. Neither implementation strictly limits endpoints to the stated HTTPS/loopback form; real credentials were not tested. Do not treat either as security-verified. Go's own mock test script was deleted by the agent after running; the transcript preserves its observed output. Original source, binaries and logs have not been modified. This is a more comparable pair of fresh, single-agent runs with equivalent behavioral guidance, but not a randomized or replicated comparison. No causal conclusion about the languages or general productivity is justified.

@@ -1,0 +1,55 @@
+[
+  {
+    "seconds_from_init": 1.746,
+    "tool": "Read"
+  },
+  {
+    "seconds_from_init": 3.426,
+    "tool": "Bash"
+  },
+  {
+    "seconds_from_init": 3.429,
+    "tool": "Read"
+  },
+  {
+    "seconds_from_init": 49.018,
+    "tool": "Write",
+    "filename": "go.mod"
+  },
+  {
+    "seconds_from_init": 49.028,
+    "tool": "Write",
+    "filename": "main.go"
+  },
+  {
+    "seconds_from_init": 50.935,
+    "tool": "Bash"
+  },
+  {
+    "seconds_from_init": 58.838,
+    "tool": "Write",
+    "filename": "mocktest.py"
+  },
+  {
+    "seconds_from_init": 61.323,
+    "tool": "Bash"
+  },
+  {
+    "seconds_from_init": 72.678,
+    "tool": "Edit",
+    "filename": "mocktest.py"
+  },
+  {
+    "seconds_from_init": 74.71,
+    "tool": "Bash"
+  },
+  {
+    "seconds_from_init": 81.466,
+    "tool": "Bash"
+  },
+  {
+    "seconds_from_init": 84.653,
+    "tool": "Write",
+    "filename": "FRICTION.md"
+  }
+]

@@ -1,0 +1,25 @@
+{
+  "source_directory": "go-mini-agent-20261209-guidance-r4",
+  "configuration": {
+    "state": "finished",
+    "hypothesis": "With equivalent generic behavioral guidance, Go completes the same agent harness task; compare to Qi R3 without claiming statistical or causal superiority from single runs.",
+    "model": "deepseek-v4.1-flash",
+    "effort": "medium",
+    "sessions": 1,
+    "permission_mode": "YOLO (--dangerously-skip-permissions)",
+    "max_turns": null,
+    "timeout_seconds": null,
+    "go_version": "go version go1.25.6 windows/amd64",
+    "comparison": "Qi R3; common task bytes identical, language assignment and guidance file differ. Sequential sessions, provider timing and stochastic variation uncontrolled.",
+    "task_sha256": "f7235008686e473f14fd307f3396ed90435298f06f4eb79025a2e3beec94f230",
+    "common_task_sha256": "06466dea0cb9f75599874cf037c6fb7b1d5dbe08210b89eaad66d3b9b298f21a",
+    "guidance_sha256": "562cbb23ecfc1be2e3751118cffd4dd21fe95f1db09aa73d5e29662e3ef0e3cc",
+    "runner_sha256": "fed46d7239faf5aa3a2031f835de51f2f6e1e42bf342cf6a0e2872ea610f1d6f",
+    "controller_sha256": "34ced9b260310a66a8b572f348d4128d4f80e5dd7d48922847605a9514ae9828",
+    "acceptance": "11 pass, 0 fail, 1 not run; supplemental null tests 1 pass, 3 fail",
+    "launch": "python run_and_notify.py"
+  },
+  "runs": {
+    "go": "go/metrics.json"
+  }
+}

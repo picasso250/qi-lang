@@ -1,0 +1,79 @@
+{
+  "binary_sha256": "7ea25285f4884eb71434efac2734d81ff7b76ae41334504e368a8302a408a1a9",
+  "results": [
+    {
+      "case": "read-write-final unicode and exact message",
+      "status": "pass",
+      "requests": 3,
+      "exit": 0
+    },
+    {
+      "case": "missing and no overwrite",
+      "status": "pass",
+      "requests": 3,
+      "exit": 0
+    },
+    {
+      "case": "seven invalid names",
+      "status": "pass",
+      "requests": 8,
+      "exit": 0
+    },
+    {
+      "case": "read/write limits, directory, invalid UTF8",
+      "status": "pass",
+      "requests": 7,
+      "exit": 0
+    },
+    {
+      "case": "malformed content",
+      "status": "pass",
+      "requests": 1,
+      "exit": 1
+    },
+    {
+      "case": "unknown action",
+      "status": "pass",
+      "requests": 1,
+      "exit": 1
+    },
+    {
+      "case": "wrong type",
+      "status": "pass",
+      "requests": 1,
+      "exit": 1
+    },
+    {
+      "case": "malformed envelope",
+      "status": "pass",
+      "requests": 1,
+      "exit": 1
+    },
+    {
+      "case": "http 500",
+      "status": "pass",
+      "requests": 1,
+      "exit": 1
+    },
+    {
+      "case": "oversized response",
+      "status": "pass",
+      "requests": 1,
+      "exit": 1
+    },
+    {
+      "case": "eight request cap",
+      "status": "pass",
+      "requests": 8,
+      "exit": 1
+    },
+    {
+      "case": "file reparse point",
+      "status": "not run",
+      "reason": "Prior agent could not create file symlink (WinError 1314); source review confirms stat and open check reparse attributes."
+    }
+  ],
+  "pass": 11,
+  "fail": 0,
+  "not_run": 1
+}

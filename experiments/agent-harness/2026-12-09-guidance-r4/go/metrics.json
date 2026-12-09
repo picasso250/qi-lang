@@ -1,0 +1,108 @@
+{
+  "model": "deepseek-v4.1-flash",
+  "permission_mode": "bypassPermissions",
+  "started_utc": "2026-12-09T11:00:45.202Z",
+  "wall_seconds": 92.45,
+  "provider_turns": 33,
+  "provider_result": "success",
+  "usage": {
+    "input_tokens": 268358,
+    "output_tokens": 15911,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 237312,
+    "cache_creation": null,
+    "server_tool_use": null,
+    "service_tier": null
+  },
+  "credits": 3.46,
+  "first_source_write_seconds_from_init": 49.028,
+  "first_build_call_seconds_from_init": 50.935,
+  "first_successful_build_result_seconds_from_init": 52.333,
+  "tool_calls": {
+    "Read": 2,
+    "Bash": 5,
+    "Write": 4,
+    "Edit": 1
+  },
+  "agent_executable_present": true,
+  "independent_acceptance": {
+    "pass": 11,
+    "fail": 0,
+    "not_run": 1
+  },
+  "supplemental_acceptance": {
+    "pass": 1,
+    "fail": 3
+  },
+  "source_audit_caveats": [
+    "Go JSON unmarshalling null into a string succeeds with empty string; 3 supplemental cases fail.",
+    "No endpoint scheme restriction; trusted caller assumption.",
+    "Uses getenv for key presence; real credential behavior not tested.",
+    "File reparse-point runtime case not run; Go os.Lstat regularity check not equivalent to checking every reparse attribute.",
+    "Agent deleted its own mocktest.py after tests; original transcript retained."
+  ],
+  "raw_log": {
+    "relative_path": "go.jsonl",
+    "sha256": "ebf2d0053a7c084e148bccdd76ac008447dccb43a80d24de1f50d5d3d96eeab4",
+    "bytes": 140204,
+    "jsonl_records": 56
+  },
+  "files": {
+    "go/GO_SPEC.md": {
+      "sha256": "562cbb23ecfc1be2e3751118cffd4dd21fe95f1db09aa73d5e29662e3ef0e3cc",
+      "bytes": 445
+    },
+    "go/TASK.md": {
+      "sha256": "f7235008686e473f14fd307f3396ed90435298f06f4eb79025a2e3beec94f230",
+      "bytes": 3777
+    },
+    "go/main.go": {
+      "sha256": "926768bf479300a61814a21361132902144b2c2288583b518908879cb9daf075",
+      "bytes": 9331
+    },
+    "go/go.mod": {
+      "sha256": "d91d24f4c9b9cff974c20d4deef66655ea5e59bfe34b2a8a7c28bb10d2f7dea2",
+      "bytes": 22
+    },
+    "go/FRICTION.md": {
+      "sha256": "f0029f22689ee5ef270fcf060783852552fa56fc17c021f470d14fbc43f26c20",
+      "bytes": 342
+    },
+    "go/agent.exe": {
+      "sha256": "7ea25285f4884eb71434efac2734d81ff7b76ae41334504e368a8302a408a1a9",
+      "bytes": 3408384
+    },
+    "run_trial.py": {
+      "sha256": "fed46d7239faf5aa3a2031f835de51f2f6e1e42bf342cf6a0e2872ea610f1d6f",
+      "bytes": 2079
+    },
+    "run_and_notify.py": {
+      "sha256": "f48fcf45916a0fd270ae4959965c1778692ea7ec9316d0188320bba3f5a094cf",
+      "bytes": 1459
+    },
+    "empty-mcp.json": {
+      "sha256": "099e43a43f1a6e62d9217999ae5f8dd0b072dcd4ddacf97d0b8085613cd974ff",
+      "bytes": 19
+    },
+    "ACCEPTANCE.md": {
+      "sha256": "d658d518263ddae2c1b1b434608010848ded65ea704b5beea3cc048d214e7d63",
+      "bytes": 1800
+    },
+    "controller_test.py": {
+      "sha256": "34ced9b260310a66a8b572f348d4128d4f80e5dd7d48922847605a9514ae9828",
+      "bytes": 5691
+    },
+    "acceptance.json": {
+      "sha256": "ba99b081543f73832aeb18d4691ce93267c4f66aec788186171adbb9bcfc133c",
+      "bytes": 1688
+    },
+    "controller_null_test.py": {
+      "sha256": "074c945818d72591affb159bbc8c174fba1b62dafdb51887dd6877328a6cbd58",
+      "bytes": 3277
+    },
+    "null-tests.log": {
+      "sha256": "d22a369ed76e70d8dfb8ef2b4faf109edf5b7cc896862b7d4710dec1d72b9b22",
+      "bytes": 1119
+    }
+  }
+}

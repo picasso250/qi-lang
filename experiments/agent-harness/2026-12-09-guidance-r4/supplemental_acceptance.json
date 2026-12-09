@@ -1,0 +1,32 @@
+{
+  "binary_sha256": "7ea25285f4884eb71434efac2734d81ff7b76ae41334504e368a8302a408a1a9",
+  "results": [
+    {
+      "case": "null final content",
+      "status": "fail",
+      "error": "(0, b'\\n', b'', 1)",
+      "requests": 1
+    },
+    {
+      "case": "null read name",
+      "status": "fail",
+      "error": "(1, b'', b'agent: model request failed: exit status 22: curl: (22) The requested URL returned error: 500\\n', 2)",
+      "requests": 2
+    },
+    {
+      "case": "null write content",
+      "status": "fail",
+      "error": "(1, b'', b'agent: model request failed: exit status 22: curl: (22) The requested URL returned error: 500\\n', 2)",
+      "requests": 2
+    },
+    {
+      "case": "missing final content",
+      "status": "pass",
+      "requests": 1,
+      "exit": 1
+    }
+  ],
+  "pass": 1,
+  "fail": 3,
+  "note": "Supplemental tests added after reviewing Go source; applied unchanged to both original binaries. Not part of preregistered controller suite."
+}
