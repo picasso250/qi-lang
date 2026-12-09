@@ -139,6 +139,7 @@ fun mono_clone_expr(node: AstExpr, params: str[], args: str[]): AstExpr {
             j = j + 1
         }
         push(out.arms, AstMatchArm {
+            alternatives: a.alternatives,
             pat_kind: a.pat_kind,
             enum_name: mono_subst(a.enum_name, params, args),
             variant_name: a.variant_name, bool_val: a.bool_val,

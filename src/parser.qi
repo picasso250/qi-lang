@@ -19,7 +19,15 @@ type AstMatchBinding {
     col: i64
     end_col: i64
 }
+type AstMatchAlternative {
+    enum_name: str
+    variant_name: str
+    line: i64
+    col: i64
+    end_col: i64
+}
 type AstMatchArm {
+    alternatives: AstMatchAlternative[]
     pat_kind: str
     enum_name: str
     variant_name: str
@@ -1816,6 +1824,7 @@ fun parse_match_binding(p: Parser, field_name: str, tok: Token): AstMatchBinding
 }
 fun ast_arm(p: Parser, t: Token): AstMatchArm {
     ret AstMatchArm {
+        alternatives: [],
         pat_kind: "",
         enum_name: "",
         variant_name: "",
@@ -1861,7 +1870,7 @@ fun brace_starts_map(p: Parser): i64 {
     }
     ret 0
 }
-fun parse_match_arm(p: Parser): AstMatchArm {
+fun parse_match_arm(p: Parser, allow_alternatives: bool): AstMatchArm {
     let t = peek(p)
     let arm = ast_arm(p, t)
     if check(p, TokenKind.TRUE) == 1 {
@@ -1928,6 +1937,25 @@ fun parse_match_arm(p: Parser): AstMatchArm {
         parser_err_tok(p, "E0119", t, "expected match pattern")
         ret arm
     }
+    for check(p, TokenKind.BIT_OR) == 1 {
+        let first = peek(p)
+        if !allow_alternatives || arm.pat_kind != "Enum" || arm.bindings.len != 0 {
+            parser_err_tok(p, "E0119", first, "pattern alternatives require unit enum variants in ordinary match")
+            ret arm
+        }
+        let id = expect(p, TokenKind.ID)
+        let enum_name = id.text
+        expect(p, TokenKind.DOT)
+        let vtok = expect(p, TokenKind.ID)
+        if check(p, TokenKind.DOT) == 1 {
+            enum_name = id.text + "." + vtok.text
+            vtok = expect(p, TokenKind.ID)
+        }
+        push(arm.alternatives, AstMatchAlternative {
+            enum_name: enum_name, variant_name: vtok.text,
+            line: first.line, col: first.col, end_col: vtok.end_col,
+        })
+    }
     expect(p, TokenKind.FAT_ARROW)
     if p.had_stmt_err == 1 {
         ret arm
@@ -1981,7 +2009,7 @@ fun parse_match_expr(p: Parser): AstExpr {
         let errors = p.bag.error_count
         p.had_stmt_err = 0
         p.arm_depth = p.arm_depth + 1
-        let arm = parse_match_arm(p)
+        let arm = parse_match_arm(p, true)
         p.arm_depth = p.arm_depth - 1
         if p.bag.error_count > errors {
             n.op = "invalid_arm"
@@ -2091,7 +2119,7 @@ fun parse_postfix(p: Parser, node: AstExpr): AstExpr {
                     let errors = p.bag.error_count
                     p.had_stmt_err = 0
                     p.arm_depth = p.arm_depth + 1
-                    let arm = parse_match_arm(p)
+                    let arm = parse_match_arm(p, false)
                     p.arm_depth = p.arm_depth - 1
                     if p.bag.error_count > errors {
                         n.op = "invalid_arm"

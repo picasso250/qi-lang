@@ -898,6 +898,37 @@ fun sema_check_match(ctx: SemaCtx, expr: AstExpr, expected: str, discard: i64): 
                     }
                     covered.data[vidx] = 1
                     let v = en.variants.data[vidx]
+                    if arm.alternatives.len > 0 {
+                        if v.kind != "Unit" {
+                            let d = diag_new("E0401", arm.file, arm.line, arm.col)
+                            diag_msg(d, arm.end_col, "pattern alternatives require unit enum variants")
+                            diag_push(ctx.bag, d)
+                        }
+                        let ai = 0
+                        for ai < arm.alternatives.len {
+                            let alt = arm.alternatives.data[ai]
+                            let alt_en = sema_resolve_type(ctx.program, ctx.current_file, alt.enum_name)
+                            let vi = sema_find_variant(en, alt.variant_name)
+                            if alt_en != en.name || vi < 0 {
+                                let d = diag_new("E0401", arm.file, alt.line, alt.col)
+                                diag_msg(d, alt.end_col, "expected variant of enum '" + sema_display_name(en.name) + "'")
+                                diag_def(d, sema_fmt_enum_def(en))
+                                diag_push(ctx.bag, d)
+                            } else if en.variants.data[vi].kind != "Unit" {
+                                let d = diag_new("E0401", arm.file, alt.line, alt.col)
+                                diag_msg(d, alt.end_col, "pattern alternatives require unit enum variants")
+                                diag_push(ctx.bag, d)
+                            } else {
+                                if covered.data[vi] == 1 {
+                                    let d = diag_new("E0402", arm.file, alt.line, alt.col)
+                                    diag_msg(d, alt.end_col, "duplicate variant '" + en.name + "." + alt.variant_name + "' in match")
+                                    diag_push(ctx.bag, d)
+                                }
+                                covered.data[vi] = 1
+                            }
+                            ai = ai + 1
+                        }
+                    }
                     let v_def = sema_fmt_enum_variant(en.name, v) + sema_fmt_loc(v.file, v.line)
                     if v.kind == "Unit" {
                         if arm.bindings.len != 0 {

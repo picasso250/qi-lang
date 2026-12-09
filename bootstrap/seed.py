@@ -312,6 +312,9 @@ class Translate:
             elif self.accept("."):
                 variant=self.take()
                 condition=f"{tmp} == {self.resolve(pat)}.{qname(variant)}"
+                while self.accept("|"):
+                    other=self.take();self.need(".");variant=self.take()
+                    condition+=f" or {tmp} == {self.resolve(other)}.{qname(variant)}"
             else:self.fail("unsupported match pattern")
             self.need("=>")
             self.emit(("if " if first else "elif ")+condition+":");first=False

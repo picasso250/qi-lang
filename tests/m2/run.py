@@ -438,6 +438,104 @@ fun explain(e: CalcErr): str {
                 return 1
         print("  PASS  self-contained text diagnostics render payload variant shapes and def: context")
 
+        # Alternative patterns share one body, retain nominal typing, and count
+        # as individual covered variants. Exercise both enum representations.
+        (work / "grouped.qi").write_text("""import "./palette"
+enum Shade {
+    Dark
+    Light
+    Medium
+}
+enum MixedShade {
+    Dark
+    Light
+    Value(i64)
+}
+fun choose(v: Shade, calls: list[i64]): Shade {
+    calls[0] += 1
+    ret v
+}
+fun classify(v: Shade): i64 {
+    ret match v {
+        Shade.Dark | Shade.Light => 42
+        Shade.Medium => 17
+    }
+}
+fun generic_group[T](v: Shade, x: T, y: T): T {
+    ret match v {
+        Shade.Dark | Shade.Light => x
+        Shade.Medium => y
+    }
+}
+fun mixed(v: MixedShade): i64 {
+    ret match v {
+        MixedShade.Dark | MixedShade.Light => 10
+        MixedShade.Value(n) => n
+    }
+}
+fun main() {
+    assert(classify(Shade.Dark) == 42 && classify(Shade.Light) == 42 && classify(Shade.Medium) == 17)
+    assert(mixed(MixedShade.Dark) == 10 && mixed(MixedShade.Light) == 10 && mixed(MixedShade.Value(7)) == 7)
+    assert(generic_group[i64](Shade.Light, 12, 7) == 12)
+    let calls = [0]
+    let hits = 0
+    match choose(Shade.Light, calls) {
+        Shade.Dark | Shade.Light => { hits += 1 }
+        Shade.Medium => { hits += 5 }
+    }
+    assert(calls[0] == 1 && hits == 1)
+    let p = palette.Pigment.B
+    let value = match p {
+        palette.Pigment.A | palette.Pigment.B => 1
+        palette.Pigment.C => 2
+    }
+    assert(value == 1)
+    assert((1 | 2) == 3)
+    println("groups OK")
+}
+""", encoding="utf8")
+        (work / "palette.qi").write_text("pub enum Pigment {\n    A\n    B\n    C\n}\n", encoding="utf8")
+        grouped = work / ("grouped" if is_linux else "grouped.exe")
+        res = run_qi(compiler, work, "build", "-o", str(grouped), "grouped.qi")
+        assert res.returncode == 0, res.stdout
+        p = subprocess.run([str(grouped)], cwd=work, capture_output=True, text=True, timeout=5)
+        assert p.returncode == 0 and p.stdout.strip() == "groups OK", p
+        legacy = work / ("grouped-legacy" if is_linux else "grouped-legacy.exe")
+        res = run_qi(compiler, work, "build", "--legacy-asm", "-o", str(legacy), "grouped.qi")
+        assert res.returncode == 0 and legacy.read_bytes() == grouped.read_bytes(), res.stdout
+        res = run_qi(compiler, work, "build", "--target", cross_target, "-o", "grouped-cross", "grouped.qi")
+        assert res.returncode == 0 and (work/"grouped-cross").read_bytes().startswith(cross_magic), res.stdout
+        res = run_qi(compiler, work, "fmt", "grouped.qi")
+        assert res.returncode == 0, res.stdout
+        res = run_qi(compiler, work, "fmt", "--check", "grouped.qi")
+        assert res.returncode == 0, res.stdout
+        res = run_qi(compiler, work, "build", "-o", str(grouped), "grouped.qi")
+        assert res.returncode == 0, res.stdout
+        p = subprocess.run([str(grouped)], cwd=work, capture_output=True, text=True, timeout=5)
+        assert p.returncode == 0 and p.stdout.strip() == "groups OK", p
+        header = "enum E {\n A\n B\n C(i64)\n}\nenum F {\n A\n B\n}\n"
+        negative = (
+            ("E.A | E.B => 1", "E0401", "non-exhaustive"),
+            ("E.A | E.A => 1\n E.B => 2\n E.C(_) => 3", "E0402", "duplicate variant"),
+            ("E.A | E.B => 1\n E.B => 2\n E.C(_) => 3", "E0402", "duplicate variant"),
+            ("E.A => 1\n E.B | E.A => 2\n E.C(_) => 3", "E0402", "duplicate variant"),
+            ("E.A | F.B => 1\n E.B => 2\n E.C(_) => 3", "E0401", "expected variant"),
+            ("E.A | E.Unknown => 1\n E.B => 2\n E.C(_) => 3", "E0401", "expected variant"),
+            ("E.A | E.C => 1\n E.B => 2", "E0401", "unit enum variants"),
+            ("E.C | E.A => 1\n E.B => 2", "E0401", "unit enum variants"),
+            ("E.C(n) | E.A => 1\n E.B => 2", "E0119", "pattern alternatives"),
+            ("_ | E.A => 1", "E0119", "pattern alternatives"),
+        )
+        for arms, code, message in negative:
+            (work / "negative_group.qi").write_text(header + "fun classify(v: E): i64 { ret match v {\n" + arms + "\n} }\n", encoding="utf8")
+            res = run_qi(compiler, work, "check", "--error-format=json", "negative_group.qi")
+            assert res.returncode != 0 and any(d["code"] == code and message in d["message"] for d in json.loads(res.stdout)), (arms, res.stdout)
+        (work / "selective_group.qi").write_text(header + "fun fail(): !i64 { err E.A }\nfun probe(): !i64 { ret fail()? { E.A | E.B => 1 } }\n", encoding="utf8")
+        res = run_qi(compiler, work, "check", "selective_group.qi")
+        assert res.returncode != 0 and "pattern alternatives" in res.stdout, res.stdout
+        print("  PASS grouped unit patterns: scalar/mixed, qualified, generic, once-only, legacy/structured, cross-build, formatter and 11 negative cases")
+
+
     return 0
 
 

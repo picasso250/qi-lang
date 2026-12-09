@@ -1741,7 +1741,28 @@ fun emit_match(e: EmitterState, expr: AstExpr): i64 {
             }
             out_i(e, v.tag)
             out_nl(e)
-            emit_jmp_id(e, "jne", "L", next_id)
+            if arm.alternatives.len > 0 {
+                let hit_id = fresh_label(e)
+                emit_jmp_id(e, "je", "L", hit_id)
+                let ai = 0
+                for ai < arm.alternatives.len {
+                    let alt = arm.alternatives.data[ai]
+                    let vi = sema_find_variant(en, alt.variant_name)
+                    if enum_is_scalar(en) {
+                        out_s(e, "    cmp rax, ")
+                    } else {
+                        out_s(e, "    cmp qword [rax], ")
+                    }
+                    out_i(e, en.variants.data[vi].tag)
+                    out_nl(e)
+                    emit_jmp_id(e, "je", "L", hit_id)
+                    ai = ai + 1
+                }
+                emit_jmp_id(e, "jmp", "L", next_id)
+                emit_label_id(e, "L", hit_id)
+            } else {
+                emit_jmp_id(e, "jne", "L", next_id)
+            }
             if v.kind == "Tuple" && arm.bindings.len == 1 {
                 let b = arm.bindings.data[0]
                 if b.binding_id > 0 {
