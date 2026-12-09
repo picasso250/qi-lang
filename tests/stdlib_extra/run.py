@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[2]
 QI = ROOT / "build" / ("qi.exe" if sys.platform == "win32" else "qi")
 with tempfile.TemporaryDirectory(prefix="qi-stdlib-extra-") as tmp:
     work = Path(tmp)
-    for name, count in [("fs", 5), ("hex", 2), ("math", 3), ("url", 2)]:
+    for name, count in [("fs", 5), ("hex", 2), ("math", 3), ("url", 2), ("rand", 1)]:
         src = Path(__file__).with_name(name + "_test.qi")
         p = subprocess.run([str(QI), "test", str(src)], cwd=work, capture_output=True, text=True, encoding="utf8", timeout=60)
         assert p.returncode == 0 and f"{count} passed, 0 failed" in p.stdout, (p.stdout, p.stderr)

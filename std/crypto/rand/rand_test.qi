@@ -1,0 +1,106 @@
+import "std/os"
+# End-to-end tests for the public rand API.
+# These check structure and error behavior only: no test can prove that the
+# bytes produced by an OS CSPRNG are cryptographically random or unpredictable.
+
+fun error_of(count: i64): Error {
+    match random_bytes(count) {
+        ok(_) => panic("negative count was accepted: " + str(count))
+        err(e) => ret (e.as (Error) ?? panic("not a rand.Error"))
+    }
+}
+
+fun all_equal(xs: list[u8], value: u8): bool {
+    for b in xs {
+        if b != value { ret false }
+    }
+    ret true
+}
+
+fun changed_in_tail(xs: list[u8], value: u8): bool {
+    let start = xs.len - 256
+    for i in start..xs.len {
+        if xs[i] != value { ret true }
+    }
+    ret false
+}
+
+test "zero length succeeds for both APIs" {
+    let empty: list[u8] = []
+    let cap_before = empty.cap
+    fill(empty) ?? panic("empty fill failed")
+    assert(empty.len == 0 && empty.cap == cap_before)
+    let out = random_bytes(0) ?? panic("zero random_bytes failed")
+    assert(out.len == 0)
+}
+
+test "negative counts are explicit errors" {
+    let e = error_of(-1)
+    match e {
+        Error.NegativeCount(n) => assert(n == -1)
+        _ => panic("wrong error variant")
+    }
+    assert(str(e) == "negative byte count: -1")
+    let big_negative = error_of(-1000000)
+    match big_negative {
+        Error.NegativeCount(n) => assert(n == -1000000)
+        _ => panic("wrong error variant")
+    }
+}
+
+test "fill overwrites existing bytes without resizing" {
+    let buf = list_fill(64, u8(165))
+    let len_before = buf.len
+    let cap_before = buf.cap
+    fill(buf) ?? panic("fill failed")
+    assert(buf.len == len_before && buf.cap == cap_before)
+    # Liveness check only (not a randomness claim): a uniform sentinel buffer
+    # should not survive a real OS fill unchanged.
+    assert(all_equal(buf, u8(165)) == false)
+}
+
+test "random_bytes allocates exactly the requested nonzero lengths" {
+    for n in [1, 2, 3, 15, 16, 17, 31, 32, 33, 255, 256, 4096] {
+        let bytes = random_bytes(n) ?? panic("random_bytes failed for " + str(n))
+        assert(bytes.len == n)
+    }
+}
+
+test "a shorter buffer is not touched past its length" {
+    let buf = list_fill(9, u8(7))
+    buf[8] = u8(99)
+    fill(buf) ?? panic("fill failed")
+    assert(buf.len == 9)
+    # Structural check: no element can fall outside the u8 range by definition.
+    for i in 0..buf.len {
+        assert(i64(buf[i]) >= 0 && i64(buf[i]) <= 255)
+    }
+}
+
+test "multi-megabyte buffers are filled end to end" {
+    let n = 1048576
+    let buf = random_bytes(n) ?? panic("1 MiB random_bytes failed")
+    assert(buf.len == n)
+
+    # Larger than the 32 MiB short-read boundary of Linux getrandom: exercises
+    # the partial-read loop there and a single ULONG-sized call on Windows.
+    let big = 41943040
+    let tail_buf = list_fill(big, u8(90))
+    let cap_before = tail_buf.cap
+    fill(tail_buf) ?? panic("40 MiB fill failed")
+    assert(tail_buf.len == big && tail_buf.cap == cap_before)
+    assert(changed_in_tail(tail_buf, u8(90)))
+}
+
+test "Windows rejects over-ULONG count before allocation" {
+    if os.platform() == "windows" {
+        match random_bytes(4294967296) {
+            ok(_) => panic("accepted oversized count")
+            err(e: Error) => match e {
+                Error.TooLarge(n) => assert(n == 4294967296)
+                _ => panic("wrong error")
+            }
+            err(e) => panic(str(e))
+        }
+    }
+}

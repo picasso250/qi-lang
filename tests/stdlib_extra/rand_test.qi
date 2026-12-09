@@ -1,0 +1,22 @@
+# Cross-module end-to-end use. This file is a separate compilation unit: it
+# imports the public std/crypto/rand API rather than calling internals directly.
+
+import "std/crypto/rand"
+
+test "cross-module rand.random_bytes and rand.fill" {
+    let key = rand.random_bytes(32) ?? panic("cross-module random_bytes failed")
+    assert(key.len == 32)
+
+    let buf = list_fill(48, u8(0))
+    let cap_before = buf.cap
+    rand.fill(buf) ?? panic("cross-module fill failed")
+    assert(buf.len == 48 && buf.cap == cap_before)
+
+    match rand.random_bytes(-8) {
+        ok(_) => panic("cross-module negative count accepted")
+        err(e) => {
+            assert(e.is(rand.Error))
+            assert(str(e) == "negative byte count: -8")
+        }
+    }
+}

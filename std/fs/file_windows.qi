@@ -33,6 +33,14 @@ fun file_open(path: str, mode: Mode, append_mode: bool): !i64 {
     ret raw
 }
 
+# Atomic exclusive create for temp files via CREATE_NEW. A final reparse
+# point cannot be created this way, so no symlink is followed. With a NULL
+# security descriptor the new file inherits the parent directory's ACL; the
+# caller must therefore use a trusted parent. Existing modes are untouched.
+fun file_open_new(path: str): !i64 {
+    ret file_open(path, Mode.CreateNew, false)
+}
+
 fun file_read(f: File, buf: list[u8]): !i64 {
     if ReadFile(f.raw, buf.data, buf.len, f.scratch.data, 0) == 0 {
         let failure = -GetLastError()

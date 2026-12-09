@@ -43,3 +43,24 @@ fun platform_create_dir(path: str): !void {
     if rc < 0 { err from_os_error(rc) }
     ret
 }
+
+# mkdir with mode 0700. EEXIST is reported to the caller for bounded retries.
+fun make_temp_dir(path: str): !void {
+    let name = native_path(path)?
+    let rc = syscall(83, name.data, 448)
+    if rc < 0 { err from_os_error(rc) }
+    ret
+}
+
+# rmdir(2): fails for a non-empty path; never recursive and never follows a
+# final symlink (the kernel rejects it).
+fun platform_remove_dir(path: str): !void {
+    let name = native_path(path)?
+    for true {
+        let rc = syscall(84, name.data)
+        if rc == -4 { continue }
+        if rc < 0 { err from_os_error(rc) }
+        ret
+    }
+    ret
+}

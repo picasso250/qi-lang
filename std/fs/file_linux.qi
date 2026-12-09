@@ -20,6 +20,16 @@ fun file_open(path: str, mode: Mode, append_mode: bool): !i64 {
     ret fd
 }
 
+# Atomic exclusive create for temp files: O_RDWR | O_CREAT | O_EXCL |
+# O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK, mode 0600 (subject to umask). The
+# existing open()/append()/write_all() modes are intentionally untouched.
+fun file_open_new(path: str): !i64 {
+    let name = native_path(path)?
+    let fd = syscall(2, name.data, 657602, 384)
+    if fd < 0 { err from_os_error(fd) }
+    ret fd
+}
+
 fun file_read(f: File, buf: list[u8]): !i64 {
     for true {
         let n = syscall(0, f.raw, buf.data, buf.len)

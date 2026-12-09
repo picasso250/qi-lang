@@ -1,0 +1,19 @@
+# Linux x86-64. Raw getrandom(2), syscall number 318, no libc and no fallback.
+# EINTR is retried; a short read advances within the same buffer and continues.
+# A zero-length request succeeds without entering the kernel.
+
+fun platform_fill(buffer: list[u8]): !void {
+    let len = buffer.len
+    if len == 0 { ret }
+    let addr = ptr(buffer.data)
+    let done = 0
+    for done < len {
+        let n = syscall(318, addr + done, len - done, 0)
+        if n == -4 { continue }  # EINTR: retry, no progress claimed
+        if n < 0 { err Error.Os(n) }  # negative errno from the syscall
+        if n == 0 { err Error.NoProgress }
+        if n > len - done { err Error.InvalidResult(n) }
+        done += n
+    }
+    ret
+}

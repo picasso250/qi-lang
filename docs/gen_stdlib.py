@@ -16,7 +16,7 @@ GH_BASE = "https://github.com/picasso250/qi-lang/tree/master/"
 # (group_title, [(pkg_path, short_label, tagline, note)])
 GROUPS = [
     ("系统与运行时", [
-        ("std/fs", "fs", "持久文件句柄与目录操作", "支持 File 持久句柄（open/read/write/seek/truncate/sync/close）以及 read_all、read_to_string、write_all、copy（不覆盖）、create_dir_all、append、list_names、stat、rename。"),
+        ("std/fs", "fs", "持久文件句柄与目录操作", "支持 File 持久句柄（open/read/write/seek/truncate/sync/close）以及 read_all、read_to_string、write_all、copy（不覆盖）、create_dir_all、create_temp、mkdir_temp、remove_dir、append、list_names、stat、rename。"),
         ("std/path", "path", "目标平台词法路径处理", "纯词法操作（clean/join/dir/base/ext/is_absolute），不访问文件系统或解析符号链接。"),
         ("std/io", "io", "同步字节流 Reader / Writer", "基于一等函数值的流适配器（内存、文件、TCP、stdin），支持 read_into、read_exact、read_all、write_all 与 copy。"),
         ("std/os", "os", "进程、环境与子进程捕获", "提供 platform、pid、args、getenv、cwd、chdir、mkdir、sleep_ms、stdin，以及显式区分平台的 capture_argv / capture_command_line。"),
@@ -43,6 +43,7 @@ GROUPS = [
         ("std/encoding/hex", "hex", "严格十六进制编解码", "encode 输出小写，decode 接受大小写、拒绝奇数长度及非法字符；decode_text 保留原始字节。"),
         ("std/encoding/utf16", "utf16", "严格 UTF-8 与 UTF-16 字节转换", "显式 LE/BE，验证代理对与 Unicode 标量，不隐式处理 BOM 或 NUL。"),
         ("std/encoding/binary", "binary", "显式大小端定长整数编解码", "显式 _le / _be 读写 u16 / u32 / i64，所有读取接收 view[u8] 并做边界检查。"),
+        ("std/crypto/rand", "rand", "操作系统安全随机数", "Linux getrandom，Windows BCryptGenRandom；fill 不改变长度，random_bytes 分配指定长度，无可预测回退。"),
         ("std/crypto/hmac", "hmac", "HMAC-SHA256 消息认证码", "复用 sha256，支持任意长度密钥与消息，输出 32 字节或 64 位小写十六进制字符；不承诺抗侧信道。"),
         ("std/crypto/sha256", "sha256", "FIPS 180-4 SHA-256（含 SHA-NI）", "启动期 CPUID 自动分发原生 SHA-NI 汇编与纯 Qi 回退，输入统一为 view[u8]。"),
         ("std/hash/crc32", "crc32", "IEEE CRC-32 / ISO-HDLC", "纯 Qi 256 项查表实现，支持流式 update(crc, view[u8]) 与单次 checksum(view[u8])。"),

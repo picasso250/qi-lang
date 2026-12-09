@@ -86,7 +86,7 @@ Shipped under `std/` (resolved automatically next to `qi.exe`; override with `--
 
 | Package | Highlights |
 | --- | --- |
-| `std/fs` | Persistent `File` handles (`open`, `read`, `write`, `seek`, `size`, `truncate`, `sync`, `close`) plus `read_all`, `read_to_string`, `write_all`, `copy`, `create_dir_all`, `append`, `list_names`, `stat`, `rename`, `remove`, `exists`, `is_dir` |
+| `std/fs` | Persistent `File` handles (`open`, `read`, `write`, `seek`, `size`, `truncate`, `sync`, `close`) plus `read_all`, `read_to_string`, `write_all`, `copy`, `create_dir_all`, `create_temp`, `mkdir_temp`, `remove_dir`, `append`, `list_names`, `stat`, `rename`, `remove`, `exists`, `is_dir` |
 | `std/path` | Native-target lexical path cleanup, `join`, `dir`, `base`, `ext`, `is_absolute` |
 | `std/io` | Synchronous byte streams (`Reader`, `Writer`, `read_into`, `read_exact`, `read_all`, `write_all`, `copy`, memory/file/TCP/stdin adapters) |
 | `std/os` | `platform`, `pid`, `args`, `getenv`, `cwd`, `chdir`, `mkdir`, `sleep_ms`, stdin, platform-explicit `capture_argv` / `capture_command_line` |
@@ -107,6 +107,7 @@ Shipped under `std/` (resolved automatically next to `qi.exe`; override with `--
 | `std/compress/gzip` | RFC 1952 gzip members with CRC32/ISIZE checks and bounded decoding |
 | `std/archive/zip` | Classic in-memory ZIP, stored/DEFLATE entries, checked headers and bounded unpacking |
 | `std/archive/tar` | In-memory POSIX ustar files/directories, bounded unpacking, composable with gzip |
+| `std/crypto/rand` | OS CSPRNG: fill existing bytes or allocate random bytes |
 | `std/crypto/hmac` | HMAC-SHA256, raw and lowercase hexadecimal digests |
 | `std/crypto/sha256` | FIPS 180-4 SHA-256 (native SHA-NI dispatch + pure-Qi fallback) |
 | `std/hash/crc32` | Table-accelerated CRC-32/ISO-HDLC |

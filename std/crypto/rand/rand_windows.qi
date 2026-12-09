@@ -1,0 +1,16 @@
+# Windows. BCryptGenRandom with a NULL algorithm handle and
+# BCRYPT_USE_SYSTEM_PREFERRED_RNG (0x2) selects the OS-preferred CSPRNG.
+# No user-mode generator and no fallback: an NTSTATUS failure is an Error.
+
+extern "bcrypt.dll" fun BCryptGenRandom(algorithm: i64, buffer: i64, length: i64, flags: i64): i64
+
+fun platform_fill(buffer: list[u8]): !void {
+    let len = buffer.len
+    if len == 0 { ret }
+    if len > 4294967295 { err Error.TooLarge(len) }  # cbBuffer is a ULONG
+    let status = BCryptGenRandom(0, ptr(buffer.data), len, 2) & 4294967295
+    # NTSTATUS failures have bit 31 set; the high bit is checked after masking
+    # so both zero-extended and sign-extended extern returns are handled.
+    if (status & 2147483648) != 0 { err Error.NtStatus(status) }
+    ret
+}

@@ -1,6 +1,8 @@
 # Checked filesystem operations and explicit-lifetime file handles.
 
 import "std/path"
+import "std/crypto/rand"
+import "std/encoding/hex"
 
 # Directory listing uses a private intrinsic; its negative-length failure sentinel never escapes here.
 
@@ -261,4 +263,107 @@ fun make_dirs(target: str): !void {
         }
     }
     ret
+}
+
+# A freshly created temp file. The caller owns the handle and the path: close
+# the file and remove the path explicitly. There is no automatic cleanup.
+pub type TempFile {
+    path: str
+    file: File
+}
+
+# Number of attempts before giving up on repeated name collisions.
+let temp_attempts = 16
+
+# A nonempty parent must be supplied explicitly; no global temp directory is
+# consulted. Empty prefixes are allowed; other bytes are rejected.
+fun require_temp_parent(dir: str): !void {
+    if dir.len == 0 { err Error.InvalidPath }
+    if !is_dir(dir) { err Error.NotDirectory }
+    ret
+}
+
+fun validate_prefix(prefix: str): !void {
+    for i in 0..prefix.len {
+        let b = prefix[i]
+        let allowed = (b >= '0' && b <= '9') || (b >= 'A' && b <= 'Z') || (b >= 'a' && b <= 'z') || b == '_' || b == '-'
+        if !allowed { err Error.InvalidPath }
+    }
+    ret
+}
+
+fun temp_path(dir: str, prefix: str): !str {
+    let raw = rand.random_bytes(16)?
+    let suffix = prefix + hex.encode(view(raw))
+    if __os_platform() == "linux" {
+        if dir[dir.len - 1] == '/' { ret dir + suffix }
+        ret dir + "/" + suffix
+    }
+    match path.join(dir, suffix) {
+        ok(v) => ret v
+        err(_) => err Error.InvalidPath
+    }
+}
+
+# Retry only an exclusive-create collision; every other error propagates.
+fun is_collision(e: error): bool {
+    let fs_error = e.as (Error) ?? ret false
+    ret fs_error == Error.AlreadyExists
+}
+
+# Atomically create a new writable file under an explicit, trusted parent.
+# Linux: O_CREAT|O_EXCL|O_NOFOLLOW with mode 0600. Windows: CREATE_NEW with
+# ACLs inherited from the parent. The parent must be trusted on both targets.
+# Caller owns close and removal; no automatic cleanup and no overwrite.
+pub fun create_temp(dir: str, prefix: str): !TempFile {
+    require_temp_parent(dir)?
+    validate_prefix(prefix)?
+    let tries = 0
+    for tries < temp_attempts {
+        let candidate = temp_path(dir, prefix)?
+        match file_open_new(candidate) {
+            ok(raw) => {
+                let f = File { raw: raw, writable: true, scratch: list_fill(144, u8(0)) }
+                ret TempFile { path: candidate, file: f }
+            }
+            err(e) => {
+                if is_collision(e) {
+                    tries += 1
+                    continue
+                }
+                err e
+            }
+        }
+    }
+    err Error.AlreadyExists
+}
+
+# Atomically create a new directory under an explicit, trusted parent.
+# Linux: mkdir mode 0700. Windows: CreateDirectoryW with ACLs inherited from
+# the parent. Caller owns removal; no automatic cleanup.
+pub fun mkdir_temp(dir: str, prefix: str): !str {
+    require_temp_parent(dir)?
+    validate_prefix(prefix)?
+    let tries = 0
+    for tries < temp_attempts {
+        let candidate = temp_path(dir, prefix)?
+        match make_temp_dir(candidate) {
+            ok(_) => ret candidate
+            err(e) => {
+                if is_collision(e) {
+                    tries += 1
+                    continue
+                }
+                err e
+            }
+        }
+    }
+    err Error.AlreadyExists
+}
+
+# Nonrecursive removal. Linux rejects a final symlink; Windows can remove
+# a directory junction/link itself without deleting its target contents.
+pub fun remove_dir(path: str): !void {
+    if path.len == 0 { err Error.InvalidPath }
+    ret platform_remove_dir(path)
 }

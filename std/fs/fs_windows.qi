@@ -13,6 +13,7 @@ extern "kernel32.dll" fun CloseHandle(handle: i64): i64
 extern "kernel32.dll" fun DeleteFileW(path: i64): i64
 extern "kernel32.dll" fun MoveFileExW(source: i64, destination: i64, flags: i64): i64
 extern "kernel32.dll" fun CreateDirectoryW(path: i64, security: i64): i64
+extern "kernel32.dll" fun RemoveDirectoryW(path: i64): i64
 
 fun native_path(path: str): !list[u8] {
     if path.len == 0 { err Error.InvalidPath }
@@ -63,5 +64,19 @@ fun platform_is_dir(path: str): bool {
 fun platform_create_dir(path: str): !void {
     let name = native_path(path)?
     if CreateDirectoryW(name.data, 0) == 0 { err from_os_error(-GetLastError()) }
+    ret
+}
+
+# CreateDirectoryW with a NULL security descriptor: the new directory
+# inherits the parent directory's ACL. The caller must use a trusted parent;
+# no ACL guarantee is made by this API.
+fun make_temp_dir(path: str): !void {
+    ret platform_create_dir(path)
+}
+
+# RemoveDirectoryW: fails for a non-empty path; never recursive.
+fun platform_remove_dir(path: str): !void {
+    let name = native_path(path)?
+    if RemoveDirectoryW(name.data) == 0 { err from_os_error(-GetLastError()) }
     ret
 }

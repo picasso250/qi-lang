@@ -1,0 +1,60 @@
+# std/crypto/rand — bytes obtained only from the operating system CSPRNG.
+
+# Scope and behavior:
+#   * fill(buffer) overwrites every byte already in `buffer`. The list is never
+#     resized or reallocated by this API; its length is unchanged on success.
+#   * random_bytes(count) allocates a list of exactly `count` zero bytes, fills
+#     it, and returns it. A negative count fails with Error.NegativeCount;
+#     count == 0 succeeds and returns an empty list.
+#   * All failures are reported explicitly as Error. A failed fill may already
+#     have replaced a prefix of the buffer: both backends write directly into
+#     caller memory, and the Linux backend retries short reads in place. Callers
+#     needing all-or-nothing behavior should fill a scratch buffer and copy it
+#     into the real destination only after success.
+#   * Backends: Linux x86-64 calls getrandom(2) via a raw syscall (no libc, no
+#     device files, no PRNG); Windows calls BCryptGenRandom with the
+#     system-preferred RNG. There is no user-space generator, no predictable
+#     fallback and no external service: when the OS source fails, the call
+#     fails.
+#   * Limits: on Windows the count must fit in ULONG (<= 4294967295); a larger
+#     request fails with Error.TooLarge before anything is written. Linux
+#     getrandom may return fewer bytes than requested (notably for requests
+#     above 32 MiB); such short reads are retried until the buffer is full.
+#   * A zero-length buffer succeeds without calling the OS.
+#   * Tests can verify API behavior (lengths, no resize, error propagation,
+#     cross-module use) but cannot prove the bytes are cryptographically random
+#     or unpredictable. Only the OS source contract can provide that guarantee.
+
+pub enum Error {
+    NegativeCount(i64)
+    TooLarge(i64)
+    Os(i64)
+    NoProgress
+    InvalidResult(i64)
+    NtStatus(i64)
+}
+
+pub fun (e: Error) str(): str {
+    ret match e {
+        Error.NegativeCount(n) => "negative byte count: " + str(n)
+        Error.TooLarge(n) => "byte count exceeds native API limit: " + str(n)
+        Error.Os(code) => "OS random source error " + str(code)
+        Error.NoProgress => "OS random source made no progress"
+        Error.InvalidResult(n) => "OS random source returned invalid length " + str(n)
+        Error.NtStatus(code) => "BCryptGenRandom failed with NTSTATUS " + str(code)
+    }
+}
+
+# Overwrite all bytes currently in `buffer`; never resize it.
+pub fun fill(buffer: list[u8]): !void {
+    ret platform_fill(buffer)
+}
+
+# Allocate and fill exactly `count` fresh bytes.
+pub fun random_bytes(count: i64): !list[u8] {
+    if count < 0 { err Error.NegativeCount(count) }
+    if __os_platform() == "windows" && count > 4294967295 { err Error.TooLarge(count) }
+    let buffer = list_fill(count, u8(0))
+    fill(buffer)?
+    ret buffer
+}

@@ -73,6 +73,9 @@ TCP adapter after closing the underlying stream. No concurrency guarantees.
 | `read_to_string(path)` | `!str` | Read all bytes, no UTF-8 validation or newline translation |
 | `copy(source, destination)` | `!i64` | Copy contents into an exclusively created new file, return byte count; never overwrite; failure may leave a partial file |
 | `create_dir_all(path)` | `!void` | Create missing parents; existing directories succeed; empty path rejected; lexical normalization, not symlink resolution |
+| `create_temp(dir, prefix)` | `!TempFile` | Exclusively create a new writable file; returns path and open File |
+| `mkdir_temp(dir, prefix)` | `!str` | Exclusively create a new directory |
+| `remove_dir(path)` | `!void` | Nonrecursive directory removal; fails for ordinary nonempty directories |
 | `write_all(path, data)` | `!i64` | Open/create with read-write access, truncate, write all, close; not atomic replacement |
 | `append(path, data)` | `!i64` | OS append mode; create if absent, never truncate |
 | `rename(source, destination)` | `!void` | Same-filesystem replacement where supported; no copy fallback or power-loss durability guarantee |
@@ -82,6 +85,16 @@ close the handle even on ordinary I/O errors. Primary operation errors
 take precedence over cleanup errors. Windows paths use UTF-16; final
 symlinks/reparse points are rejected. Concurrent append calls can
 interleave across native writes. `list_names` returns entry names.
+
+Temporary paths use a 128-bit OS-random suffix encoded as lowercase hex,
+with at most 16 exclusive-create attempts, retrying only collisions.
+The caller must supply an existing trusted parent and an ASCII alphanumeric,
+underscore or hyphen prefix (empty allowed). Linux requests mode 0600 for
+files and 0700 for directories, subject to umask; Windows inherits parent
+ACLs and lexically normalizes paths. This is not a symlink-safe containment
+primitive. Callers own closing and removing paths; no automatic cleanup.
+`remove_dir` never recursively deletes contents. Linux rejects a final
+symlink; Windows may remove a directory junction/link itself.
 
 ### Persistent file handles
 
@@ -703,3 +716,14 @@ Keys longer than 64 bytes are hashed first. Empty keys and messages are valid.
 This is a one-shot API using the existing SHA-256 and hex implementations,
 not a streaming interface. No constant-time verification or secure key
 erasure is promised.
+
+## `std/crypto/rand`
+
+`fill(buffer: list[u8]): !void` overwrites existing bytes without resizing.
+`random_bytes(count: i64): !list[u8]` allocates and fills exactly count bytes.
+Negative counts fail; zero succeeds without calling the OS. On Windows a
+count above ULONG_MAX is rejected before allocation. Linux uses getrandom
+and retries EINTR and short reads; Windows uses the system-preferred
+BCryptGenRandom. No predictable fallback. A failed fill may have overwritten
+a prefix; discard it on failure. Allocation failures retain the normal
+Qi runtime allocation behavior. Tests cannot establish unpredictability.

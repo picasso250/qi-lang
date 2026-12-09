@@ -1,0 +1,47 @@
+# Run only inside the isolated Linux guest (or an owned temporary directory).
+import "std/crypto/rand"
+import "std/fs"
+import "std/ffi"
+
+fun permission_bits(path: str): i64 {
+    let name = ffi.cstr(path) ?? panic("cstr")
+    let buf = list_fill(144, u8(0))
+    assert(syscall(6, name.data, buf.data) == 0)
+    ret ffi.load_u32(ptr(buf.data) + 24) & 511
+}
+
+fun main() {
+    let previous = syscall(95, 0)
+    let parent = fs.mkdir_temp(".", "qi_rand_fs_") ?? panic("mkdir")
+    assert(permission_bits(parent) == 448)
+    let f = fs.create_temp(parent, "test_") ?? panic("file")
+    assert(permission_bits(f.path) == 384)
+    assert((f.file.write(view("sentinel")) ?? panic("write")) == 8)
+    f.file.close() ?? panic("close")
+    assert((fs.read_to_string(f.path) ?? panic("read")) == "sentinel")
+    match fs.open(f.path, fs.Mode.CreateNew) {
+        ok(other) => {
+            other.close() ?? panic("close")
+            panic("exclusive collision")
+        }
+        err(e: fs.Error) => assert(e == fs.Error.AlreadyExists)
+        err(e) => panic(str(e))
+    }
+    assert((fs.read_to_string(f.path) ?? panic("read")) == "sentinel")
+    match fs.remove_dir(parent) {
+        ok(_) => panic("removed nonempty parent")
+        err(_) => {}
+    }
+    fs.remove(f.path) ?? panic("remove")
+    fs.remove_dir(parent) ?? panic("rmdir")
+    syscall(95, previous)
+    let buf = list_fill(41943040, u8(165))
+    rand.fill(buf) ?? panic("getrandom")
+    assert(buf.len == 41943040)
+    let changed = false
+    for i in (buf.len - 256)..buf.len {
+        if buf[i] != u8(165) { changed = true }
+    }
+    assert(changed)
+    println("RAND_FS_LINUX_OK")
+}
