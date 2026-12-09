@@ -9,7 +9,9 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 HERE = Path(__file__).resolve().parent
-QI = ROOT / 'build' / ('qi.exe' if sys.platform.startswith('win') else 'qi')
+sys.path.insert(0, str(ROOT / 'tests'))
+from qi_runner import compiler_path
+QI = compiler_path()
 HOST = 'windows' if sys.platform.startswith('win') else 'linux'
 
 
@@ -22,7 +24,6 @@ def run(*args: object, good: bool = True) -> subprocess.CompletedProcess[str]:
 
 def main() -> None:
     source = HERE / 'fstring_smoke.qi'
-    original = source.read_text('utf8')
     with tempfile.TemporaryDirectory(dir=ROOT / 'build', prefix='qi-fstr-',
                                      ignore_cleanup_errors=True) as td:
         work = Path(td)

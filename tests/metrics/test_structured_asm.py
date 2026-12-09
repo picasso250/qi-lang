@@ -14,7 +14,7 @@ from build import STAGE2_SOURCES  # the identical source set as fixed-point boot
 COMPILER = tuple(ROOT / name for name in STAGE2_SOURCES)
 SMALL = (
     ROOT / 'tests/metrics/cases/even_sum/qi.qi',
-    ROOT / 'tests/metrics/fstring_smoke.qi',
+    ROOT / 'tests/fstrings/fstring_smoke.qi',
     ROOT / 'tests/open_error/selective.qi',
     ROOT / 'tests/floats/features.qi',
 )

@@ -56,7 +56,7 @@ Run the cross-language measurement separately.
   For real 10× claims, later record per-task tool calls, total input/output
   tokens, elapsed time and successful iterations in a controlled AI study.
 
-The deterministic CI gate also includes a separate interpolation test (both PE and
+The default language regression suite (python test.py fstrings) includes an interpolation test (both PE and
 ELF binaries, one-call evaluation, float formatting, invalid-input diagnostics,
 formatter roundtrip). The Linux VM integration boots the same program. These
 feature tests are **not** added to the five-task cross-language token totals.
