@@ -16,7 +16,7 @@ import time
 ROOT = Path(__file__).resolve().parent
 COMPILER = ROOT / "build" / ("qi" if sys.platform.startswith("linux") else "qi.exe")
 CORE_SUITES = (
-    "self_contained", "examples", "e2e", "assembler",
+    "self_contained", "examples", "e2e", "assembler", "seed",
     "m1", "m2", "m3", "m4", "m5", "m5_2", "m5_3", "m6_1", "m6_2", "m8", "m9", "m9_2", "m10",
     "floats", "fstrings", "bitops", "compound_assign", "view", "extend", "core_closure", "str_order", "generics", "open_error", "contracts", "map_pairs",
     "defer", "implicit_void", "import_fmt", "extern_dedup", "ffi_callback", "argv_scope",

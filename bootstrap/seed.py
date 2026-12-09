@@ -23,8 +23,9 @@ def i64(n):
 def u8(n): return n & 255
 
 def div(a,b):
-    if b == 0: raise ZeroDivisionError()
-    return (abs(a)//abs(b)) * (-1 if (a<0) != (b<0) else 1)
+    # Truncation toward zero.  Python floor-division already truncates toward
+    # zero when signs match; for mixed signs negate the numerator first.
+    return (a//b) if (a<0)==(b<0) else -((-a)//b)
 
 def mod(a,b): return a - div(a,b)*b
 
@@ -40,6 +41,7 @@ class S(bytes):
         return S(bytes.__add__(self,other))
 
 class Pointer:
+    __slots__ = ("owner","at")
     def __init__(self, owner, at=0): self.owner,self.at=owner,at
     def __add__(self,n): return Pointer(self.owner,self.at+n)
     def __getitem__(self,n): return self.owner[self.at+n]
@@ -66,9 +68,33 @@ def qclass(name, fields):
     return type(name,(),{"__slots__":fields,"__init__":ns["__init__"]})
 
 def __str_new(p,n):
-    if type(p) is Pointer: p=p.owner[p.at:p.at+n]
-    else: p=p[:n]
-    return p if type(p) is S else S(p)
+    if type(p) is Pointer:
+        return S(p.owner[p.at:p.at+n])
+    return S(p[:n])
+
+def ptr_slice(a,off,n):
+    # Fast path for the common `__str_new(s + off, n)` idiom: avoid building a
+    # Pointer and going through S.__add__ + __str_new when `off` is an integer.
+    if type(off) is int and (type(a) is S or type(a) is L):
+        return S(a[off:off+n])
+    return __str_new(a+off,n)
+
+def _pure_size(node):
+    # These generated expressions only read values. Avoid moving an addition
+    # across a length expression that calls an arbitrary function.
+    if isinstance(node, (ast.Name, ast.Constant)): return True
+    if isinstance(node, ast.Attribute): return _pure_size(node.value)
+    if isinstance(node, ast.BinOp):
+        return isinstance(node.op, (ast.Add, ast.Sub, ast.Mult)) and _pure_size(node.left) and _pure_size(node.right)
+    if isinstance(node, ast.Call):
+        return isinstance(node.func, ast.Name) and node.func.id=="len" and len(node.args)==1 and not node.keywords and _pure_size(node.args[0])
+    return False
+
+def _split_plus(s, size):
+    node=ast.parse(s, mode="eval").body
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add) and _pure_size(ast.parse(size, mode="eval").body):
+        return ast.unparse(node.left),ast.unparse(node.right)
+    return None
 
 def qstr(x):
     if type(x) is bool: return S(b"true" if x else b"false")
@@ -109,21 +135,35 @@ def qassert(x,*a):
 
 def lex(s):
     pos=0; line=1;out=[]
-    while pos<len(s):
-        m=TOKEN.match(s,pos)
-        if not m:raise SyntaxError(f"line {line}: {s[pos:pos+60]!r}")
+    # finditer keeps the scan in C; the explicit gap check preserves the
+    # original "unexpected character" diagnostic.
+    for m in TOKEN.finditer(s):
+        if m.start()!=pos:raise SyntaxError(f"line {line}: {s[pos:pos+60]!r}")
         t=m.group();kind=m.lastgroup
         if kind!="skip":out.append((t,line,kind))
         line+=t.count("\n");pos=m.end()
+    if pos!=len(s):raise SyntaxError(f"line {line}: {s[pos:pos+60]!r}")
     out.append(("<EOF>",line,"eof"));return out
 
 # Qi precedence, weak to strong (comparison below shifts).
 PRE={op:i for i,ops in enumerate([["??"],["||"],["&&"],["|"],["^"],["&"],["==","!="],["<",">","<=",">="],["<<",">>"],["+","-"],["*","/","%"]],1) for op in ops}
 
+def is_seq_type(tt):
+    # Only recognize complete, simple sequence types. In particular a function
+    # returning an array and a scalar/option are not themselves sequences.
+    return tt==["str"] or (len(tt)==3 and tt[1:]==["[","]"])
+
+def is_seq_value(value):
+    # Inspect the entire emitted expression, never its textual prefix.
+    # These constructors/helpers always produce S or L in the seed.
+    node=ast.parse(value, mode="eval").body
+    return isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in (
+        "S", "L", "str", "bytes", "list_fill", "__str_new", "ptr_slice", "__fs_read_file")
+
 class Translate:
     def __init__(self,path,source=None):
         self.path=Path(path);self.t=lex(self.path.read_text(encoding="utf8") if source is None else source)
-        self.p=0;self.code=[];self.indent=0;self.scope=[{}];self.uid=0
+        self.p=0;self.code=[];self.indent=0;self.scope=[{}];self.seq=set();self.uid=0
     def peek(self,n=0):return self.t[self.p+n][0]
     def take(self):t=self.peek();self.p+=1;return t
     def accept(self,s):
@@ -144,11 +184,16 @@ class Translate:
         for scope in reversed(self.scope):
             if name in scope:return scope[name]
         return {"true":"True","false":"False","none":"None"}.get(name,qname(name))
+    def is_seq(self,name):
+        return self.resolve(name) in self.seq
+    def mark_seq(self,name):
+        self.seq.add(self.resolve(name))
     def skip_type(self,stops):
-        depth=0
+        depth=0;out=[]
         while self.peek()!="<EOF>":
             x=self.peek()
-            if depth==0 and x in stops:return
+            if depth==0 and x in stops:return out
+            out.append(x)
             if x in ("[","("):depth+=1
             elif x in ("]",")"):depth-=1
             self.take()
@@ -169,6 +214,7 @@ class Translate:
         self.need(end);return out
     def expr(self,minp=0,struct=True):
         token,line,kind=self.t[self.p];self.p+=1
+        seq_id=False
         if token in ("!","-","~"):
             a=self.expr(12,struct)
             left={"!":f"(not {a})","-":f"(-{a})","~":f"(~{a})"}[token]
@@ -197,29 +243,47 @@ class Translate:
         elif kind=="char":left=str(ord(ast.literal_eval(token)))
         elif kind=="num":left=str(i64(int(token,16 if token.lower().startswith("0x") else 10)))
         elif kind=="id":
-            left=self.resolve(token)
+            left=self.resolve(token);seq_id=self.is_seq(token)
             if struct and self.peek()=="{" and token not in ("true","false","none"):
                 self.take();fields=[];self.nl()
                 while self.peek()!="}":
                     k=qname(self.take());self.need(":");v=self.expr();fields.append(f"{k}={v}");self.nl()
                     if not self.accept(","):break
                     self.nl()
-                self.need("}");left=left+"("+",".join(fields)+")"
+                self.need("}");left=left+"("+",".join(fields)+")";seq_id=False
         else:self.fail(f"unexpected expression {token!r}")
         while True:
             op=self.peek()
             if op==".":
                 self.take();f=qname(self.take())
-                # No struct field is named len, so reads can use the builtin.
-                left=f"len({left})" if f=="len" else f"{left}.{f}"
+                # For a proven string/list, `.data` is the sequence itself.
+                # No struct field is named len, so reads use the builtin.
+                if not (f=="data" and seq_id):
+                    left=f"len({left})" if f=="len" else f"{left}.{f}"
+                seq_id=False
             elif op=="(":
+                seq_id=False
                 self.take();args=self.items(")")
                 if left=="embed":
                     if len(args)!=1 or not args[0].startswith("S("):self.fail("embed path")
                     path=ast.literal_eval(args[0][2:-1]).decode()
                     left=f"embed_file({str((self.path.parent/path).resolve())!r})"
+                elif left=="push" and len(args)==2:
+                    # list.append has identical semantics; skip the wrapper call.
+                    left=f"{args[0]}.append({args[1]})"
+                elif left=="extend" and len(args)==2:
+                    # list.extend already snapshots self-extension, matching the
+                    # bootstrap helper's `list(b) if a is b else b` behaviour.
+                    left=f"{args[0]}.extend({args[1]})"
+                elif left=="u8" and len(args)==1:
+                    left=f"({args[0]}&255)"
+                elif left=="__str_new" and len(args)==2:
+                    parts=_split_plus(args[0],args[1])
+                    if parts:left=f"ptr_slice({parts[0]},{parts[1]},{args[1]})"
+                    else:left=f"__str_new({args[0]},{args[1]})"
                 else:left=f"{left}("+",".join(args)+")"
             elif op=="[":
+                seq_id=False
                 self.take();start="" if self.peek()==".." else self.expr()
                 if self.accept(".."):
                     end="" if self.peek()=="]" else self.expr()
@@ -227,6 +291,7 @@ class Translate:
                 else:left=f"{left}[{start}]"
                 self.need("]")
             elif op in PRE and PRE[op]>=minp:
+                seq_id=False
                 self.take();right=self.expr(PRE[op]+1,struct)
                 if op=="??":
                     tmp=self.fresh();left=f"({tmp} if ({tmp}:={left}) is not None else {right})"
@@ -250,7 +315,8 @@ class Translate:
         t=self.peek()
         if t=="let":
             self.take();name=self.take()
-            if self.accept(":"):self.skip_type({"=","\n","}"})
+            seq=False
+            if self.accept(":"):seq=is_seq_type(self.skip_type({"=","\n","}"}))
             self.need("=")
             if self.peek()=="match":
                 var=self.fresh()
@@ -258,7 +324,10 @@ class Translate:
                 self.scope[-1][name]=var
             else:
                 val=self.expr()
-                self.emit(f"{self.bind(name)} = {val}")
+                seq=seq or is_seq_value(val)
+                target=self.bind(name)
+                if seq:self.mark_seq(name)
+                self.emit(f"{target} = {val}")
         elif t=="ret":
             self.take();self.emit("return"+("" if self.peek() in ("\n","}") else " "+self.expr()))
         elif t in ("break","continue"):self.emit(self.take())
@@ -345,10 +414,12 @@ class Translate:
                     self.nl()
                 self.need("}");self.emit(f"{name} = Enum({name!r},{variants!r})")
             elif t=="fun":
-                name=self.take();self.need("(");self.scope=[{}];params=[]
+                name=self.take();self.need("(");self.scope=[{}];self.seq=set();params=[]
                 while self.peek()!=")":
-                    param=self.take();self.need(":");self.skip_type({",",")"})
+                    param=self.take();self.need(":")
+                    ptype=is_seq_type(self.skip_type({",",")"}))
                     params.append(self.bind(param))
+                    if ptype:self.mark_seq(param)
                     if not self.accept(","):break
                 self.need(")")
                 if self.accept(":"):self.skip_type({"{"})
