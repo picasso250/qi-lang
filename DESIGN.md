@@ -348,15 +348,15 @@ M4.2.1 / M4.3（已完成）：禁止隐式有损 `i64 -> u8` 窄化并新增显
 - `parse_i64(str): option[i64]` 接受可选负号和 ASCII 十进制数字，格式错误或超出有符号 64 位范围返回 `none`。Windows PE 默认保留 8 MiB 栈。
 - 解析器在出错分支的行尾或右花括号处恢复，容器恢复跟踪嵌套定界符。`tests/m5/` 覆盖诊断、GC 压力、深递归和双端构建。
 
-## M5.2 · `for..in`、`str` 索引与内建方法、`panic`
+## M5.2 · `for..in`、`str` 索引、字符串算法与 `panic`
 
 - **上下文 `in`**：`for <name> in ...` 仅在 token 序列为 `ID ID("in")` 时进入遍历头，`for i in a..b` 生成 `ForRange`，`for x in coll` 生成 `ForIn`；其余仍是 `for cond` 条件循环，`in`、`in_word` 等标识符与旧语法零变化，全局关键字仍为 17 个。
 - **语义**：区间两端须为整数（起点 `E0310`、终点 `E0304`），循环变量在子作用域内绑定为 `i64`；`ForIn` 接受 `list[T]` / `view[T]`（当次元素为 `T`）与 `str`（`u8`），其余类型 `E0310`。循环不保证返回，`ForRange` / `ForIn` 恒返回 `0`。
 - **代码生成**：`continue` 一律跳到隐藏的 `step` 标签（先推进计数器再重判条件）。`ForRange` 只求值两端各一次，隐藏游标每轮拷入用户变量槽，故循环体内改写循环变量既不破坏计数，闭包捕获也拿到当次快照。`ForIn` 把集合指针与初始长度各存一次（体内 `push` 不会造成死循环），每轮从表头**重新读取** `data` 缓冲（扩容后仍正确），再按 `list` / `slice` / `str` 三种布局取元素。
 - **`s[i]: u8`**：只读下标带运行期越界检查（`RUNTIME ERROR: str index out of bounds`，退出码 1）；`s[i] = ...` / `s[i] += ...` 编译期 `E0317`，不再级联 `E0304`。
-- **6 个内建 `str` 方法**（`runtime/str_methods.asm`，全部 `_str_alloc` 出全新副本，零内部指针）：`contains` / `starts_with` / `ends_with` / `find`（`option[i64]`）/ `trim`（32/9/13/10）/ `split`（左到右非重叠；空分隔符按字节切分）。`split` 的输出 `list[str]` 表头与 `s`、`sep`、每个元素全程驻留 `[rbp-...]` 栈槽，分配与 `_arr_push` 期间均可被保守 GC 精确定位。
+- **字符串算法迁入标准库**：原有六个内置方法迁至 `std/strings` 普通函数（contains / starts_with / ends_with / find / trim / split），删除编译器专用 AST/IR 节点及汇编；保留字节语义，find 返回 option[i64]，trim 只去除 32/9/13/10，split 左到右非重叠、保留空字段、空分隔符按字节切分。不保留旧方法别名。Core 保留字符串索引、切片、长度和基本运算；字符串算法属于 Std。
 - **`panic(msg: str): never`**：打印 `PANIC (<file>:<line>): <msg>` 后 `exit(1)`；`never` 为底类型，`none => panic(...)`、`if/else` 表达式、`ret` 位置与 `fun f(): i64 { panic(...) }` 均不再触发 `E0205`，但被 `&&` / `||` 短路或置于 `assert` 第二参数时仍不满足返回检查。`let f = panic` 为 `E0311`，参数错误为 `E0312`。
-- `tests/m5_2/` 覆盖全部循环形态、闭包逐轮快照、体内 `push` 扩容、越界陷阱、六个方法与 GC 抖动、`panic` 各位置与全部负向诊断，并校验双端 PE32+ / 静态 ELF64。
+- `tests/m5_2/` 覆盖全部循环形态、闭包逐轮快照、体内 `push` 扩容、越界陷阱、六个字符串库函数与 GC 抖动、`panic` 各位置与全部负向诊断，并校验双端 PE32+ / 静态 ELF64。
 
 ## M5.3 · `qi fmt` 确定性无损格式化
 

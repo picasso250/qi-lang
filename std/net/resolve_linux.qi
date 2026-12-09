@@ -47,7 +47,7 @@ fun dns_config(path: str): !str {
 
 fun dns_hosts(text: str, host: str): list[str] {
     let out: list[str] = []
-    for line in text.split("\n") {
+    for line in strings.split(text, "\n") {
         let fields = dns_words(line)
         if fields.len < 2 { continue }
         let a = match parse_ipv4(fields[0]) {
@@ -64,7 +64,7 @@ fun dns_hosts(text: str, host: str): list[str] {
 
 fun dns_servers(text: str): list[str] {
     let out: list[str] = []
-    for line in text.split("\n") {
+    for line in strings.split(text, "\n") {
         let fields = dns_words(line)
         if fields.len != 2 || fields[0] != "nameserver" { continue }
         match parse_ipv4(fields[1]) {
@@ -89,7 +89,7 @@ fun dns_query(host: str, id: i64): list[u8] {
     dns_push16(out, 256) # RD
     dns_push16(out, 1)
     for i in 0..3 { dns_push16(out, 0) }
-    for label in host.split(".") {
+    for label in strings.split(host, ".") {
         push(out, u8(label.len))
         extend(out, view(label))
     }

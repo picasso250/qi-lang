@@ -1,4 +1,5 @@
 # In-memory POSIX ustar. Ordinary GNU headers also accepted on read.
+import "std/strings"
 import "std/archive/names"
 
 pub type Entry {
@@ -107,8 +108,8 @@ pub fun unpack(data: view[u8], max_output: i64, max_entries: i64): !list[Entry] 
         if name == "" { err Error.InvalidName }
         if kind == 53 {
             if n != 0 { err Error.InvalidArchive }
-            if !name.ends_with("/") { name += "/" }
-        } else if name.ends_with("/") { err Error.InvalidName }
+            if !strings.ends_with(name, "/") { name += "/" }
+        } else if strings.ends_with(name, "/") { err Error.InvalidName }
         if !names.valid_name(name) { err Error.InvalidName }
         if seen.has(name) { err Error.DuplicateName }
         if entries.len >= max_entries || n > max_output - total { err Error.LimitExceeded }
@@ -157,7 +158,7 @@ fun header(e: Entry, parts: NameParts): list[u8] {
     let h: list[u8] = list_fill(512, u8(0))
     text(h, 0, parts.name)
     text(h, 345, parts.prefix)
-    let dir = e.name.ends_with("/")
+    let dir = strings.ends_with(e.name, "/")
     let mode = 420
     if dir { mode = 493 }
     octal(h, 100, 8, mode)
@@ -182,7 +183,7 @@ pub fun pack(entries: view[Entry]): !list[u8] {
     for e in entries {
         if !names.valid_name(e.name) { err Error.InvalidName }
         if seen.has(e.name) { err Error.DuplicateName }
-        if e.name.ends_with("/") && e.data.len != 0 { err Error.InvalidName }
+        if strings.ends_with(e.name, "/") && e.data.len != 0 { err Error.InvalidName }
         if e.data.len > 8589934591 { err Error.SizeOutOfRange }
         let parts = split_name(e.name)?
         extend(out, header(e, parts))

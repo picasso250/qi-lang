@@ -111,6 +111,11 @@ borrow a File, unlike the older path-based adapters.
 `strings.compare(a, b)` returns -1, 0 or 1 by unsigned UTF-8 byte order.
 `lower_ascii` and `upper_ascii` change ASCII letters only and preserve other
 bytes. No locale, Unicode normalization or case folding.
+`contains(text, sub)`, `starts_with(text, prefix)`, `ends_with(text, suffix)` and
+`find(text, sub): option[i64]` use byte offsets; an empty needle matches at zero.
+`trim(text)` removes ASCII space, tab, CR and LF. `split(text, sep)` preserves empty fields,
+uses non-overlapping left-to-right matches, and splits into individual bytes for an empty separator.
+These are ordinary package functions, not builtin methods of `str`.
 
 `time.now_ms()` returns UTC Unix wall-clock milliseconds. `parse_rfc3339(text)`
 requires an explicit Z/z or numeric offset and returns UTC milliseconds;

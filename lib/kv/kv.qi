@@ -1,3 +1,4 @@
+import "std/strings"
 import "std/fs"
 import "std/os"
 import "std/path"
@@ -50,7 +51,7 @@ fun absolute(filename: str): !str {
     let rooted = path.is_absolute(filename)?
     if rooted { ret filename }
     # Reject Windows drive-relative and current-drive-root-relative names.
-    if os.platform() == "windows" && (filename.contains(":") || filename[0] == 47 || filename[0] == 92) {
+    if os.platform() == "windows" && (strings.contains(filename, ":") || filename[0] == 47 || filename[0] == 92) {
         err Error.InvalidPath
     }
     let cwd = os.cwd()?

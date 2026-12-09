@@ -1,8 +1,9 @@
+import "std/strings"
 import "std/os"
 fun main(): void {
     let cli_args = os.args()
     let counts: map[str, i64] = {}
-    for word in cli_args[1].split(",") {
+    for word in strings.split(cli_args[1], ",") {
         counts[word] = (counts[word] ?? 0) + 1
     }
     println(f"{counts["red"] ?? 0},{counts["blue"] ?? 0},{counts["green"] ?? 0}")

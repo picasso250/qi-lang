@@ -1,4 +1,5 @@
 # Classic single-disk ZIP, in memory. Stored and raw DEFLATE.
+import "std/strings"
 import "std/compress/flate"
 import "std/encoding/binary"
 import "std/hash/crc32"
@@ -173,11 +174,11 @@ pub fun unpack(data: view[u8], max_output: i64, max_entries: i64): !list[Entry] 
         if made == 3 || made == 19 {
             let kind = (read_u32(data, p + 38)? >> 28) & 15
             if kind != 0 && kind != 8 && kind != 4 { err Error.Unsupported }
-            if kind == 4 && !name.ends_with("/") { err Error.InvalidName }
-            if kind == 8 && name.ends_with("/") { err Error.InvalidName }
+            if kind == 4 && !strings.ends_with(name, "/") { err Error.InvalidName }
+            if kind == 8 && strings.ends_with(name, "/") { err Error.InvalidName }
         }
         extra(data[p + 46 + n..p + 46 + n + x])?
-        if name.ends_with("/") && size != 0 { err Error.InvalidArchive }
+        if strings.ends_with(name, "/") && size != 0 { err Error.InvalidArchive }
         if method == 0 && packed != size { err Error.SizeMismatch }
         if size > max_output - total { err Error.LimitExceeded }
         total += size
@@ -221,7 +222,7 @@ pub fun pack(entries: view[Entry]): !list[u8] {
         check_name(e.name, 2048)?
         if names.has(e.name) { err Error.DuplicateName }
         names[e.name] = true
-        if e.name.ends_with("/") && e.data.len != 0 { err Error.InvalidName }
+        if strings.ends_with(e.name, "/") && e.data.len != 0 { err Error.InvalidName }
         if e.data.len >= 4294967295 || out.len >= 4294967295 { err Error.Unsupported }
         let method = 0
         let payload = e.data
@@ -264,7 +265,7 @@ pub fun pack(entries: view[Entry]): !list[u8] {
         a16(central, 0)
         a16(central, 0)
         let attr = 0
-        if e.name.ends_with("/") { attr = 16 }
+        if strings.ends_with(e.name, "/") { attr = 16 }
         a32(central, attr)
         a32(central, offset)
         extend(central, view(e.name))

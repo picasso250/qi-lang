@@ -1,0 +1,23 @@
+test "byte-oriented search and split preserve arbitrary bytes" {
+    let raw = str(view([u8(255), u8(0), u8(128), u8(255)]))
+    let needle = str(view([u8(0), u8(128)]))
+    assert(find(raw, needle) == some(1))
+    assert(contains(raw, needle))
+    assert(starts_with(raw, raw[..1]))
+    assert(ends_with(raw, raw[..1]))
+    let parts = split(raw, needle)
+    assert(parts.len == 2 && parts[0] == raw[..1] && parts[1] == raw[..1])
+    let utf8 = split("中", "")
+    assert(utf8.len == 3)
+    assert(utf8[0] == "中"[..1] && utf8[1] == "中"[1..2] && utf8[2] == "中"[2..])
+}
+
+test "trim preserves non-ASCII whitespace and raw byte semantics" {
+    assert(trim("　hi　") == "　hi　")
+    assert(trim(" \t\r\n") == "")
+    assert(trim(" \t a b \r\n") == "a b")
+    assert(find("abc", "abcd") == none)
+    assert(!contains("", "x"))
+    assert(split("", ",").len == 1)
+    assert(split("", "").len == 0)
+}

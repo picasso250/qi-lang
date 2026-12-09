@@ -1,3 +1,4 @@
+import "std/strings"
 import "./batch_worker"
 import "std/archive/zip"
 import "std/encoding/base64"
@@ -5,7 +6,7 @@ import "std/os"
 
 fun run_case(args: list[str], text: str): void {
     if args[1] == "pack" {
-        let lines = text.split("\n")
+        let lines = strings.split(text, "\n")
         let count = parse_i64(lines[0]) ?? panic("count")
         let entries: list[zip.Entry] = []
         for i in 0..count {

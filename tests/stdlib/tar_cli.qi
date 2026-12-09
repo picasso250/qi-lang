@@ -1,3 +1,4 @@
+import "std/strings"
 import "./batch_worker"
 import "std/archive/tar"
 import "std/compress/gzip"
@@ -6,7 +7,7 @@ import "std/os"
 
 fun run_case(args: list[str], text: str): void {
     if args[1] == "pack" || args[1] == "pack-gzip" {
-        let lines = text.split("\n")
+        let lines = strings.split(text, "\n")
         let count = parse_i64(lines[0]) ?? panic("count")
         let entries: list[tar.Entry] = []
         for i in 0..count {

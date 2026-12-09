@@ -20,3 +20,77 @@ pub fun upper_ascii(text: str): str {
     }
     ret str(view(out))
 }
+
+# Search from a valid byte offset; -1 is private to the implementation.
+fun index_from(text: str, sub: str, start: i64): i64 {
+    let last = text.len - sub.len
+    if sub.len == 0 { ret start }
+    for i in start..last + 1 {
+        if text[i] != sub[0] { continue }
+        let j = 1
+        for j < sub.len && text[i + j] == sub[j] { j += 1 }
+        if j == sub.len { ret i }
+    }
+    ret -1
+}
+
+pub fun find(text: str, sub: str): option[i64] {
+    let index = index_from(text, sub, 0)
+    if index < 0 { ret none }
+    ret some(index)
+}
+
+pub fun contains(text: str, sub: str): bool {
+    ret index_from(text, sub, 0) >= 0
+}
+
+pub fun starts_with(text: str, prefix: str): bool {
+    if prefix.len > text.len { ret false }
+    for i in 0..prefix.len {
+        if text[i] != prefix[i] { ret false }
+    }
+    ret true
+}
+
+pub fun ends_with(text: str, suffix: str): bool {
+    if suffix.len > text.len { ret false }
+    let start = text.len - suffix.len
+    for i in 0..suffix.len {
+        if text[start + i] != suffix[i] { ret false }
+    }
+    ret true
+}
+
+fun trim_byte(b: u8): bool {
+    ret b == 32 || b == 9 || b == 13 || b == 10
+}
+
+# Trim ASCII space, tab, CR and LF; no Unicode normalization.
+pub fun trim(text: str): str {
+    let start = 0
+    let end = text.len
+    for start < end && trim_byte(text[start]) { start += 1 }
+    for end > start && trim_byte(text[end - 1]) { end -= 1 }
+    ret text[start..end]
+}
+
+# Non-overlapping left-to-right split, including empty fields.
+# An empty separator splits into individual bytes, not Unicode code points.
+pub fun split(text: str, sep: str): list[str] {
+    let out: list[str] = []
+    if sep.len == 0 {
+        for i in 0..text.len {
+            push(out, text[i..i + 1])
+        }
+        ret out
+    }
+    let start = 0
+    for true {
+        let index = index_from(text, sep, start)
+        if index < 0 { break }
+        push(out, text[start..index])
+        start = index + sep.len
+    }
+    push(out, text[start..])
+    ret out
+}

@@ -74,7 +74,6 @@ enum ExprKind {
     ResErr
     ResOk
     Slice
-    StrMethod
     String
     StructLit
     Subscript
@@ -116,7 +115,6 @@ fun expr_kind_name(kind: ExprKind): str {
         ExprKind.ResErr => "ResErr"
         ExprKind.ResOk => "ResOk"
         ExprKind.Slice => "Slice"
-        ExprKind.StrMethod => "StrMethod"
         ExprKind.String => "String"
         ExprKind.StructLit => "StructLit"
         ExprKind.Subscript => "Subscript"

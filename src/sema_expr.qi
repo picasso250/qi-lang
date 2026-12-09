@@ -595,9 +595,6 @@ fun sema_check_method_or_enum_tuple(ctx: SemaCtx, expr: AstExpr): str {
         diag_def(d, mdef)
         ret "<error>"
     }
-    if obj_t == "str" {
-        ret sema_check_str_method(ctx, expr)
-    }
     let sidx_fn = sema_find_struct(ctx.program, obj_t)
     if sidx_fn >= 0 {
         let st_fn = ctx.program.structs.data[sidx_fn]
@@ -657,81 +654,6 @@ fun sema_check_method_or_enum_tuple(ctx: SemaCtx, expr: AstExpr): str {
         i = i + 1
     }
     ret fn.type_name
-}
-fun sema_str_methods_def(): str {
-    ret "methods on str: contains(str): bool, starts_with(str): bool, ends_with(str): bool, find(str): option[i64], trim(): str, split(str): list[str]"
-}
-fun sema_check_str_arg(ctx: SemaCtx, expr: AstExpr, name: str, mdef: str): i64 {
-    let at = sema_check_expr_expect(ctx, expr.args.data[0], "str")
-    if sema_is_err(at) == 0 && at != "str" {
-        let d = sema_err_expr(ctx, "E0304", expr.args.data[0], "str." + name + " argument must be str")
-        diag_detail(d, "str", sema_fmt_type(at), "")
-        diag_def(d, mdef)
-        ret 0
-    }
-    ret 1
-}
-fun sema_check_str_method(ctx: SemaCtx, expr: AstExpr): str {
-    let mdef = sema_str_methods_def()
-    expr.kind = ExprKind.StrMethod
-    expr.type_name = "str"
-    let argc = expr.args.len
-    if expr.name == "contains" || expr.name == "starts_with" || expr.name == "ends_with" || expr.name == "find" {
-        let rt = "bool"
-        if expr.name == "find" {
-            rt = "option[i64]"
-        }
-        if argc != 1 {
-            let d = sema_err_expr(ctx, "E0311", expr, "str." + expr.name + " expects 1 argument, got " + str(argc))
-            diag_detail(d, "(str)", str(argc) + " args", "")
-            diag_def(d, mdef)
-            let i = 0
-            for i < argc {
-                sema_check_expr(ctx, expr.args.data[i])
-                i = i + 1
-            }
-            ret rt
-        }
-        sema_check_str_arg(ctx, expr, expr.name, mdef)
-        ret rt
-    }
-    if expr.name == "trim" {
-        if argc != 0 {
-            let d = sema_err_expr(ctx, "E0311", expr, "str.trim expects 0 arguments, got " + str(argc))
-            diag_detail(d, "()", str(argc) + " args", "")
-            diag_def(d, mdef)
-            let i = 0
-            for i < argc {
-                sema_check_expr(ctx, expr.args.data[i])
-                i = i + 1
-            }
-        }
-        ret "str"
-    }
-    if expr.name == "split" {
-        if argc != 1 {
-            let d = sema_err_expr(ctx, "E0311", expr, "str.split expects 1 argument, got " + str(argc))
-            diag_detail(d, "(str)", str(argc) + " args", "")
-            diag_def(d, mdef)
-            let i = 0
-            for i < argc {
-                sema_check_expr(ctx, expr.args.data[i])
-                i = i + 1
-            }
-            ret sema_list_type("str")
-        }
-        sema_check_str_arg(ctx, expr, "split", mdef)
-        ret sema_list_type("str")
-    }
-    let i = 0
-    for i < argc {
-        sema_check_expr(ctx, expr.args.data[i])
-        i = i + 1
-    }
-    let d = sema_err_expr(ctx, "E0311", expr, "type 'str' has no method '" + expr.name + "'")
-    diag_detail(d, "contains | starts_with | ends_with | find | trim | split", expr.name, "")
-    diag_def(d, mdef)
-    ret "<error>"
 }
 fun sema_check_match(ctx: SemaCtx, expr: AstExpr, expected: str, discard: i64): str {
     let cond_t = ""
@@ -1736,7 +1658,7 @@ fun sema_check_consumed_expr(ctx: SemaCtx, expr: AstExpr, expected: str): str {
 }
 fun sema_check_expr_expect_inner(ctx: SemaCtx, expr: AstExpr, expected: str): str {
     match expr.kind {
-        ExprKind.Empty | ExprKind.EnumTuple | ExprKind.EnumUnit | ExprKind.ErrorMethod | ExprKind.FnAddr | ExprKind.IndirectCall | ExprKind.MapMethod | ExprKind.OptNone | ExprKind.OptSome | ExprKind.RawPtrAddr | ExprKind.ResErr | ExprKind.ResOk | ExprKind.StrMethod => {
+        ExprKind.Empty | ExprKind.EnumTuple | ExprKind.EnumUnit | ExprKind.ErrorMethod | ExprKind.FnAddr | ExprKind.IndirectCall | ExprKind.MapMethod | ExprKind.OptNone | ExprKind.OptSome | ExprKind.RawPtrAddr | ExprKind.ResErr | ExprKind.ResOk => {
             ret sema_set_type(expr, "<error>")
         }
         ExprKind.LayoutQuery => {

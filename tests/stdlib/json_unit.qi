@@ -1,4 +1,5 @@
 # Unit coverage for std/encoding/json, run in-process with `qi test`.
+import "std/strings"
 import "std/encoding/json"
 
 # Single bytes and byte runs as strings: Qi string literals have no \u{...}
@@ -322,7 +323,7 @@ test "nesting is capped at 512 levels" {
     assert(e.offset() == 512, "offset: " + str(e.offset()))
     assert(e.line() == 1, "line")
     assert(e.column() == 513, "column")
-    assert(str(e).contains("nesting deeper than 512 levels"), str(e))
+    assert(strings.contains(str(e), "nesting deeper than 512 levels"), str(e))
 }
 
 # --- printing ----------------------------------------------------------------

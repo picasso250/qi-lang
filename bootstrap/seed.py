@@ -38,14 +38,6 @@ class S(bytes):
     def __add__(self, other):
         if type(other) is int: return Pointer(self,other)
         return S(bytes.__add__(self,other))
-    def contains(self, needle): return needle in self
-    def starts_with(self, prefix): return self.startswith(prefix)
-    def ends_with(self, suffix): return self.endswith(suffix)
-    def find(self, needle):
-        n=super().find(needle)
-        return n if n>=0 else None
-    def trim(self): return S(self.strip())
-    def split(self, sep): return L(S(x) for x in bytes.split(self,sep))
 
 class Pointer:
     def __init__(self, owner, at=0): self.owner,self.at=owner,at

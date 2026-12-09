@@ -1,6 +1,7 @@
 # Qi Step 4 experiment: native Win64 subprocess stdout capture.
 # This is NOT a new std/os API, just an experiment to measure its absence.
 # Uses anonymous pipes + CreateProcessA; no PowerShell/Node helper for capture.
+import "std/strings"
 import "std/ffi"
 
 extern "kernel32.dll" fun CreatePipe(read_out: i64, write_out: i64, security: i64, size: i64): i64
@@ -52,7 +53,7 @@ fun get64(data: list[u8], at: i64): i64 {
 
 # Caller holds the two inputs. Full cmdline includes quoted exe and script.
 pub fun capture(exe: str, script: str): !str {
-    if exe.contains("\"") || script.contains("\"") {
+    if strings.contains(exe, "\"") || strings.contains(script, "\"") {
         err Error.InvalidCommand
     }
     let sa = list_fill(24, u8(0))

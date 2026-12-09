@@ -1,6 +1,8 @@
 # Deliberately restricted SM89 text assembler for the verified vector-add kernel.
 # No PTX, external assembler, labels, or dynamic instruction scheduling.
 # Unknown instructions, operands and metadata must fail closed.
+import "std/strings"
+
 fun asm_tokens(line: str): list[str] {
     let out: list[str] = []
     let word: list[u8] = []
@@ -18,7 +20,7 @@ fun asm_tokens(line: str): list[str] {
     ret out
 }
 fun asm_number(s: str): i64 {
-    if s.starts_with("0x") {
+    if strings.starts_with(s, "0x") {
         assert(s.len > 2, "empty hex operand")
         let n = 0
         for i in 2..s.len {
@@ -38,16 +40,16 @@ fun asm_register(text: str): i64 {
     ret r
 }
 fun asm_const(text: str): i64 {
-    assert(text.starts_with("c[0][") && text.ends_with("]"), "expected constant bank 0: " + text)
+    assert(strings.starts_with(text, "c[0][") && strings.ends_with(text, "]"), "expected constant bank 0: " + text)
     ret asm_number(text[5..text.len - 1])
 }
 fun asm_address(text: str): i64 {
-    assert(text.starts_with("[R") && text.ends_with(".64]"), "expected 64-bit address: " + text)
+    assert(strings.starts_with(text, "[R") && strings.ends_with(text, ".64]"), "expected 64-bit address: " + text)
     ret asm_register(text[1..text.len - 4])
 }
 fun asm_barrier(text: str): i64 {
     let prefix = "@sched(dst_wr_sb="
-    assert(text.starts_with(prefix) && text.ends_with(")"), "expected explicit scoreboard: " + text)
+    assert(strings.starts_with(text, prefix) && strings.ends_with(text, ")"), "expected explicit scoreboard: " + text)
     let v = asm_number(text[prefix.len..text.len - 1])
     assert(v == 0 || v == 1, "only scoreboard 0 and 1 supported")
     ret v
@@ -100,7 +102,7 @@ fun assemble_sm89(source: str): list[u8] {
     let regs = false
     let params = 0
     let closed = false
-    for line in source.split("\n") {
+    for line in strings.split(source, "\n") {
         let t = asm_tokens(line)
         if t.len == 0 { continue }
         assert(!closed, "instruction/directive after .endkernel")

@@ -1,5 +1,6 @@
 # std/encoding/json on a real Linux kernel: parsing, printing, numbers, Unicode
 # and error positions, in a static ELF with no libc.
+import "std/strings"
 import "std/encoding/json"
 
 fun bytes1(value: i64): str {
@@ -88,7 +89,7 @@ fun main(): void {
     }
     let limit = error_of(deep)
     assert(limit.offset() == 512, "depth offset: " + str(limit.offset()))
-    assert(str(limit).contains("nesting deeper than 512 levels"), str(limit))
+    assert(strings.contains(str(limit), "nesting deeper than 512 levels"), str(limit))
 
     # Printing validates what it is given, including hand-built values.
     match json.stringify(json.Value.Number("01")) {
@@ -112,7 +113,7 @@ fun main(): void {
         err(e) => panic("pretty failed: " + str(e))
     }
     assert(json.equal(parse_ok(pretty), doc), "pretty reparses")
-    assert(pretty.contains("\n  \"a\": "), pretty)
+    assert(strings.contains(pretty, "\n  \"a\": "), pretty)
 
     println("QI_JSON_VM_OK")
 }

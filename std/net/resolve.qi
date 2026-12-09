@@ -30,7 +30,7 @@ fun dns_normalize(name: str): !str {
     let host = strings.lower_ascii(name)
     if host[host.len - 1] == '.' { host = host[..host.len - 1] }
     if host.len == 0 || host.len > 253 { err ResolveError.InvalidName }
-    for label in host.split(".") {
+    for label in strings.split(host, ".") {
         if label.len == 0 || label.len > 63 { err ResolveError.InvalidName }
         if label[0] == '-' || label[label.len - 1] == '-' { err ResolveError.InvalidName }
         for c in bytes(label) {

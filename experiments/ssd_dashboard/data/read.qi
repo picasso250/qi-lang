@@ -59,7 +59,7 @@ fun seek_back(path: str, size: i64, marker: str): i64 {
         let start = end_at - 65536
         if start < floor { start = floor }
         let data = chunk(path, start, end_at - start)
-        let pos = data.find(marker) ?? -1
+        let pos = strings.find(data, marker) ?? -1
         if pos >= 0 { ret start + pos + marker.len }
         if start == floor { break }
         end_at = start + marker.len - 1
@@ -69,7 +69,7 @@ fun seek_back(path: str, size: i64, marker: str): i64 {
 fun wanted(raw: str, filtered: bool): bool {
     if !filtered { ret true }
     let low = strings.lower_ascii(raw)
-    ret low.contains("nvtopps") || low.contains("weixin-ds-bridge")
+    ret strings.contains(low, "nvtopps") || strings.contains(low, "weixin-ds-bridge")
 }
 fun rows(path: str, start: i64, filtered: bool): option[Scan] {
     let result: list[json.Value] = []
@@ -131,14 +131,14 @@ fun rows(path: str, start: i64, filtered: bool): option[Scan] {
 pub fun read_window(path: str): option[Window] {
     let stat = fs.stat(path) ?? ret none
     let begin = chunk(path, 0, 4096)
-    let header_end = begin.find(",\"eventsLostBeforeStop\":") ?? ret none
+    let header_end = strings.find(begin, ",\"eventsLostBeforeStop\":") ?? ret none
     let header = json.parse(begin[0..header_end] + "}") ?? ret none
     let ws = seek_back(path, stat.size, ",\"writeStats\":{\"DiskCategories\":")
     if ws < 0 { ret none }
     let cats = rows(path, ws, false) ?? ret none
     let next = chunk(path, cats.end_at, 64)
     let marker = ",\"DiskPaths\":"
-    if !next.starts_with(marker) { ret none }
+    if !strings.starts_with(next, marker) { ret none }
     let paths = rows(path, cats.end_at + marker.len, true) ?? ret none
     let total = 0
     let unknown = 0
@@ -158,13 +158,13 @@ pub fun read_window(path: str): option[Window] {
         if number(row, "Disk") != 1 { continue }
         let p = strings.lower_ascii(text(row, "Path"))
         let n = number(row, "Bytes")
-        if p.contains("nvtopps") { nv += n }
-        if p.contains("weixin-ds-bridge") && p.ends_with("state.json") { bridge += n }
+        if strings.contains(p, "nvtopps") { nv += n }
+        if strings.contains(p, "weixin-ds-bridge") && strings.ends_with(p, "state.json") { bridge += n }
     }
     let mem = seek_back(path, stat.size, ",\"memoryEvidence\":")
     if mem >= 0 {
         let tail = chunk(path, mem, 16384)
-        let end_at = tail.find(",\"locationEvidence\":") ?? (tail.find(",\"notes\":") ?? -1)
+        let end_at = strings.find(tail, ",\"locationEvidence\":") ?? (strings.find(tail, ",\"notes\":") ?? -1)
         if end_at >= 0 {
             match json.parse(tail[0..end_at]) {
                 ok(m) => {
@@ -195,7 +195,7 @@ pub fun load(cache: map[str, option[Window]]): list[Window] {
     for i >= 0 && out.len < 12 && examined < 16 {
         let name = names[i]
         i -= 1
-        if !name.starts_with("window-") { continue }
+        if !strings.starts_with(name, "window-") { continue }
         let p = dir + "\\" + name
         if !fs.exists(p + "\\complete.marker") { continue }
         examined += 1

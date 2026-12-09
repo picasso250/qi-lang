@@ -35,7 +35,7 @@ fun walk_expr(base: i64, expr: AstExpr): i64 {
             if expr.name.len == 0 { walk_expr(base, expr_object(expr)) }
             walk_args(base, expr.args)
         }
-        ExprKind.IndirectCall | ExprKind.MethodCall | ExprKind.MapMethod | ExprKind.StrMethod | ExprKind.ErrorMethod => {
+        ExprKind.IndirectCall | ExprKind.MethodCall | ExprKind.MapMethod | ExprKind.ErrorMethod => {
             walk_expr(base, expr_object(expr))
             walk_args(base, expr.args)
         }

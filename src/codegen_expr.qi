@@ -1271,39 +1271,6 @@ fun emit_map_method(e: EmitterState, expr: IrExpr): i64 {
     }
     ret 0
 }
-fun emit_str_method(e: EmitterState, expr: IrExpr): i64 {
-    let slots = spill_receiver_and_args(e, expr)
-    emit_stack_load(e, "rcx", slots.data[0])
-    if expr.name == "trim" {
-        emit_inst(e, "sub rsp, 32")
-        emit_call_inst(e, "_str_trim")
-        emit_inst(e, "add rsp, 32")
-        ret 0
-    }
-    if slots.len < 2 {
-        codegen_error("str." + expr.name + " expects one argument")
-    }
-    emit_stack_load(e, "rdx", slots.data[1])
-    let target = ""
-    if expr.name == "contains" {
-        target = "_str_contains"
-    } else if expr.name == "starts_with" {
-        target = "_str_starts_with"
-    } else if expr.name == "ends_with" {
-        target = "_str_ends_with"
-    } else if expr.name == "find" {
-        target = "_str_find"
-    } else if expr.name == "split" {
-        target = "_str_split"
-    }
-    if target.len == 0 {
-        codegen_error("unknown str method '" + expr.name + "'")
-    }
-    emit_inst(e, "sub rsp, 32")
-    emit_call_inst(e, target)
-    emit_inst(e, "add rsp, 32")
-    ret 0
-}
 fun emit_opt_none(e: EmitterState): i64 {
     emit_mov(e, "rcx", "16")
     emit_call_inst(e, "_rt_alloc")
@@ -1894,10 +1861,6 @@ fun emit_expr(e: EmitterState, expr: IrExpr): i64 {
         }
         IrExprKind.MapMethod => {
             emit_map_method(e, expr)
-            ret 0
-        }
-        IrExprKind.StrMethod => {
-            emit_str_method(e, expr)
             ret 0
         }
         IrExprKind.Match | IrExprKind.IfExpr => {

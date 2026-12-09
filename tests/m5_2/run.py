@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""M5.2: contextual `for..in` loops, read-only str indexing, str methods and panic."""
+"""M5.2: contextual `for..in` loops, read-only str indexing, string stdlib and panic."""
 
 from __future__ import annotations
 
@@ -248,7 +248,7 @@ def check_native(compiler: Path, work: Path, target: str) -> bool:
         if run.returncode != 0 or run.stdout.strip() != "M5.2 OK":
             print(f"  FAIL  features run: rc={run.returncode} out={run.stdout!r} err={run.stderr!r}")
             return False
-        print("  PASS  features.qi runtime (for..in, str methods, panic typecheck)")
+        print("  PASS  features.qi runtime (for..in, string stdlib, panic typecheck)")
     return True
 
 
@@ -280,7 +280,7 @@ def main() -> int:
 
         cases = [
             ("bad_iter.qi", BAD_ITER, ["E0310", "E0310"]),
-            ("bad_str_method.qi", BAD_STR_METHOD, ["E0311", "E0311", "E0311", "E0304"]),
+            ("bad_str_method.qi", BAD_STR_METHOD, ["E0311", "E0311", "E0311", "E0311"]),
             ("bad_str_assign.qi", BAD_STR_ASSIGN, ["E0317", "E0317"]),
             ("bad_panic.qi", BAD_PANIC, ["E0312", "E0312", "E0311"]),
             ("bad_short_circuit.qi", BAD_SHORT_CIRCUIT, ["E0205", "E0205"]),

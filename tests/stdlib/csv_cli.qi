@@ -1,3 +1,4 @@
+import "std/strings"
 import "./batch_worker"
 import "std/os"
 # Real CLI used by tests/stdlib/csv_run.py: exercises std/encoding/csv through
@@ -51,7 +52,7 @@ fun read_rows(text: str): list[list[str]] {
         if tag == 'E' {
             ret rows
         }
-        let header_len = (text[pos..]).find("\n") ?? panic("bad machine format: no newline")
+        let header_len = strings.find((text[pos..]), "\n") ?? panic("bad machine format: no newline")
         let header = text[pos..pos + header_len]
         pos = pos + header_len + 1
         if tag != 'R' {
@@ -60,7 +61,7 @@ fun read_rows(text: str): list[list[str]] {
         let count = parse_i64(header[1..]) ?? panic("bad row count: " + header)
         let row: list[str] = []
         for k in 0..count {
-            let field_len = (text[pos..]).find("\n") ?? panic("bad machine format: no field header")
+            let field_len = strings.find((text[pos..]), "\n") ?? panic("bad machine format: no field header")
             let field_header = text[pos..pos + field_len]
             pos = pos + field_len + 1
             if field_header[0] != 'L' {

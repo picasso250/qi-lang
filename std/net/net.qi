@@ -2,6 +2,8 @@
 
 # No TLS, async, public UDP or IPv6; DNS lives in resolve.qi.
 
+import "std/strings"
+
 pub enum Error {
     InvalidAddr
     InvalidPort
@@ -44,7 +46,7 @@ fun from_os_error(code: i64): Error {
 
 # Numeric IPv4 is interpreted as (a << 24 | b << 16 | c << 8 | d).
 pub fun parse_ipv4(ip: str): !i64 {
-    let parts = ip.split(".")
+    let parts = strings.split(ip, ".")
     if parts.len != 4 { err Error.InvalidAddr }
     let addr = 0
     for i in 0..4 {

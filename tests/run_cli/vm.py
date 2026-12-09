@@ -30,6 +30,7 @@ def main():
         driver_src=w/"driver.qi"
         driver_src.write_text(r'''import "std/process"
 import "std/fs"
+import "std/strings"
 fun get32(b: list[u8], at: i64): i64 {
     let value = 0
     for i in 0..4 { value |= i64(b[at+i]) << (i*8) }
@@ -48,7 +49,7 @@ fun main(): void {
     let rc = process.run("/qi", ["run", "/main.qi", "--", "hello world", "", "a\"b", "trail\\", "中文", "--", "-o"]) ?? panic("run launch")
     assert(rc == 37, "child exit")
     for name in fs.list_names("/") ?? panic("list root") {
-        assert(!name.starts_with(".qi_run_"), "temporary executable left")
+        assert(!strings.starts_with(name, ".qi_run_"), "temporary executable left")
     }
     println("QI_RUN_LINUX_OK")
 }

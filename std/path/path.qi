@@ -34,10 +34,10 @@ fun parse(raw: str): !Parts {
     let p = Parts { volume: "", rooted: false, parts: [] }
     let i = 0
     if windows() {
-        if s.starts_with("//?/") || s.starts_with("//./") || s.starts_with("/??/") {
+        if strings.starts_with(s, "//?/") || strings.starts_with(s, "//./") || strings.starts_with(s, "/??/") {
             err Error.UnsupportedNamespace
         }
-        if s.starts_with("//") {
+        if strings.starts_with(s, "//") {
             let end = 2
             for end < s.len && s[end] != 47 { end += 1 }
             if end == 2 || end == s.len { err Error.InvalidPath }
@@ -46,7 +46,7 @@ fun parse(raw: str): !Parts {
             end = start
             for end < s.len && s[end] != 47 { end += 1 }
             let share = s[start..end]
-            if share == "" || share == "." || share == ".." || server == "." || server == ".." || server.contains(":") || share.contains(":") { err Error.InvalidPath }
+            if share == "" || share == "." || share == ".." || server == "." || server == ".." || strings.contains(server, ":") || strings.contains(share, ":") { err Error.InvalidPath }
             p.volume = s[..end]
             p.rooted = true
             i = end
@@ -63,7 +63,7 @@ fun parse(raw: str): !Parts {
         for i < s.len && s[i] != 47 { i += 1 }
         if i > start {
             let part = s[start..i]
-            if windows() && part.contains(":") { err Error.InvalidPath }
+            if windows() && strings.contains(part, ":") { err Error.InvalidPath }
             push(p.parts, part)
         }
     }

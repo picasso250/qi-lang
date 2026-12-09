@@ -1,4 +1,5 @@
 # Unit coverage for std/encoding/csv, run in-process with `qi test`.
+import "std/strings"
 import "std/encoding/csv"
 
 fun rows_eq(got: list[list[str]], want: list[list[str]]): bool {
@@ -243,7 +244,7 @@ test "stringify output re-parses as the same shape for odd fields" {
     let text = csv.stringify(want)
     let back = must_parse(text)
     assert(rows_eq(back, want), show(back) + " from " + text)
-    assert(text.ends_with("\n"), "records end with lf")
+    assert(strings.ends_with(text, "\n"), "records end with lf")
 }
 
 test "a lone cr is data, not a terminator" {

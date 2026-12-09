@@ -1,8 +1,9 @@
+import "std/strings"
 import "std/os"
 fun main(): void {
     let cli_args = os.args()
     let total = 0
-    for item in cli_args[1].split(",") {
+    for item in strings.split(cli_args[1], ",") {
         match parse_i64(item) {
             some(n) => total += n
             none => {}

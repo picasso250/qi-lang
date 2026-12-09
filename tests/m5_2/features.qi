@@ -1,4 +1,6 @@
-# M5.2: contextual `for..in`, read-only `str` indexing, builtin `str` methods and `panic`.
+# M5.2: contextual `for..in`, read-only `str` indexing, string stdlib functions and `panic`.
+
+import "std/strings"
 
 fun sum_range(n: i64): i64 {
     let total = 0
@@ -213,35 +215,35 @@ fun index_ok(): i64 {
 
 fun method_bool(): i64 {
     let s = "hello world"
-    assert(s.contains("lo w"))
-    assert(s.contains(""))
-    assert(!s.contains("xyz"))
-    assert(!s.contains("hello world!"))
-    assert(s.starts_with("hell"))
-    assert(s.starts_with(""))
-    assert(s.starts_with("hello world"))
-    assert(!s.starts_with("world"))
-    assert(s.ends_with("orld"))
-    assert(s.ends_with(""))
-    assert(!s.ends_with("hello"))
-    assert("".contains(""))
-    assert("".starts_with(""))
-    assert("".ends_with(""))
-    assert(!"".contains("a"))
-    assert(!"".ends_with("a"))
+    assert(strings.contains(s, "lo w"))
+    assert(strings.contains(s, ""))
+    assert(!strings.contains(s, "xyz"))
+    assert(!strings.contains(s, "hello world!"))
+    assert(strings.starts_with(s, "hell"))
+    assert(strings.starts_with(s, ""))
+    assert(strings.starts_with(s, "hello world"))
+    assert(!strings.starts_with(s, "world"))
+    assert(strings.ends_with(s, "orld"))
+    assert(strings.ends_with(s, ""))
+    assert(!strings.ends_with(s, "hello"))
+    assert(strings.contains("", ""))
+    assert(strings.starts_with("", ""))
+    assert(strings.ends_with("", ""))
+    assert(!strings.contains("", "a"))
+    assert(!strings.ends_with("", "a"))
     ret 1
 }
 
 fun method_find(): i64 {
-    assert("abc".find("b") == some(1))
-    assert("abc".find("") == some(0))
-    assert("abc".find("z") == none)
-    assert("abcabc".find("bc") == some(1))
-    assert("abc".find("abcd") == none)
-    assert("".find("") == some(0))
-    assert("".find("a") == none)
-    assert("a\0b".find("\0") == some(1))
-    let at = match "abc".find("c") {
+    assert(strings.find("abc", "b") == some(1))
+    assert(strings.find("abc", "") == some(0))
+    assert(strings.find("abc", "z") == none)
+    assert(strings.find("abcabc", "bc") == some(1))
+    assert(strings.find("abc", "abcd") == none)
+    assert(strings.find("", "") == some(0))
+    assert(strings.find("", "a") == none)
+    assert(strings.find("a\0b", "\0") == some(1))
+    let at = match strings.find("abc", "c") {
         some(v) => v
         none => 0 - 1
     }
@@ -250,41 +252,41 @@ fun method_find(): i64 {
 }
 
 fun method_trim(): i64 {
-    assert("  hi \t\n".trim() == "hi")
-    assert("".trim() == "")
-    assert("   ".trim() == "")
-    assert("hi".trim() == "hi")
-    assert("\t\r\n x y \n".trim() == "x y")
-    assert(" \t\r\n".trim() == "")
-    assert("中 ".trim() == "中")
+    assert(strings.trim("  hi \t\n") == "hi")
+    assert(strings.trim("") == "")
+    assert(strings.trim("   ") == "")
+    assert(strings.trim("hi") == "hi")
+    assert(strings.trim("\t\r\n x y \n") == "x y")
+    assert(strings.trim(" \t\r\n") == "")
+    assert(strings.trim("中 ") == "中")
     ret 1
 }
 
 fun method_split(): i64 {
-    let parts = "a.b.c".split(".")
+    let parts = strings.split("a.b.c", ".")
     assert(parts.len == 3 && parts[0] == "a" && parts[1] == "b" && parts[2] == "c")
-    let empty = "".split(".")
+    let empty = strings.split("", ".")
     assert(empty.len == 1 && empty[0] == "")
-    let dots = "a..b".split(".")
+    let dots = strings.split("a..b", ".")
     assert(dots.len == 3 && dots[0] == "a" && dots[1] == "" && dots[2] == "b")
-    let lead = ".a.".split(".")
+    let lead = strings.split(".a.", ".")
     assert(lead.len == 3 && lead[0] == "" && lead[1] == "a" && lead[2] == "")
-    let single = "abc".split(".")
+    let single = strings.split("abc", ".")
     assert(single.len == 1 && single[0] == "abc")
-    let overlap = "aaa".split("aa")
+    let overlap = strings.split("aaa", "aa")
     assert(overlap.len == 2 && overlap[0] == "" && overlap[1] == "a")
-    let chars = "ab".split("")
+    let chars = strings.split("ab", "")
     assert(chars.len == 2 && chars[0] == "a" && chars[1] == "b")
-    let nothing = "".split("")
+    let nothing = strings.split("", "")
     assert(nothing.len == 0)
-    let nul = "a\0b".split("")
+    let nul = strings.split("a\0b", "")
     assert(nul.len == 3 && nul[1].len == 1 && nul[1][0] == 0)
-    let utf8 = "中a".split("a")
+    let utf8 = strings.split("中a", "a")
     assert(utf8.len == 2 && utf8[0].len == 3 && utf8[0] == "中")
     assert(utf8[1] == "")
-    let sep_longer = "ab".split("abc")
+    let sep_longer = strings.split("ab", "abc")
     assert(sep_longer.len == 1 && sep_longer[0] == "ab")
-    let tail = "a.b.".split(".")
+    let tail = strings.split("a.b.", ".")
     assert(tail.len == 3 && tail[2] == "")
     ret 1
 }
@@ -303,7 +305,7 @@ fun split_stress(rounds: i64, body: str): i64 {
     let total = 0
     let i = 0
     for i < rounds {
-        let parts = body.split(".")
+        let parts = strings.split(body, ".")
         total += parts.len
         let junk = list_fill(8192, i)
         total += junk.len
@@ -315,7 +317,7 @@ fun split_stress(rounds: i64, body: str): i64 {
 
 fun for_split(s: str): i64 {
     let total = 0
-    for piece in s.split(",") {
+    for piece in strings.split(s, ",") {
         total += piece.len
     }
     ret total

@@ -1,3 +1,4 @@
+import "std/strings"
 import "std/os"
 import "std/time"
 import "std/net"
@@ -315,8 +316,8 @@ fun tools_list(id: json.Value, modern: bool): http.Response {
 fun local_host(host: str): bool {
     if host == "localhost" || host == "127.0.0.1" { ret true }
     let port = ""
-    if host.starts_with("localhost:") { port = host[10..] }
-    if host.starts_with("127.0.0.1:") { port = host[10..] }
+    if strings.starts_with(host, "localhost:") { port = host[10..] }
+    if strings.starts_with(host, "127.0.0.1:") { port = host[10..] }
     let n = parse_i64(port) ?? -1
     ret n > 0 && n <= 65535
 }
@@ -349,7 +350,7 @@ fun route(request: http.Request, state: State): http.Response {
         ret rpc_error(json.Value.Null, -32600, "Content-Type must be application/json", 400)
     }
     let accept = request.headers["accept"] ?? ""
-    if !accept.contains("application/json") || !accept.contains("text/event-stream") {
+    if !strings.contains(accept, "application/json") || !strings.contains(accept, "text/event-stream") {
         ret rpc_error(json.Value.Null, -32600, "Accept must include application/json and text/event-stream", 400)
     }
     let raw = str(view(request.body))
@@ -423,7 +424,7 @@ fun main(): void {
     assert(args[3].len >= 24, "secret must contain at least 24 characters")
     assert(fs.is_dir(args[4]), "job_dir must already exist")
     # The wrapper uses single-quoted PowerShell strings for these trusted paths.
-    assert(!args[4].contains("'"), "job directory may not contain apostrophe")
+    assert(!strings.contains(args[4], "'"), "job directory may not contain apostrophe")
     let state = State { jobs: [], seq: 0, token: args[3], dir: args[4], shell_exe: args[5] }
     let listener = net.listen("127.0.0.1", port) ?? panic("listen failed")
     let bound = listener.local_port() ?? panic("local_port failed")

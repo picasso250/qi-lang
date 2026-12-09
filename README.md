@@ -91,7 +91,7 @@ Shipped under `std/` (resolved automatically next to `qi.exe`; override with `--
 | `std/os` | `platform`, `pid`, `args`, `getenv`, `cwd`, `chdir`, `mkdir`, `sleep_ms`, stdin, platform-explicit `capture_argv` / `capture_command_line` |
 | `std/gc` | Explicit GC control (`collect`, `set_auto(bool): bool`, `stats`) |
 | `std/bytes` | Growable pure-Qi `Buffer` (`append`, `append_byte`, `to_text`, `snapshot`) |
-| `std/strings` | Bytewise `compare`, `lower_ascii`, `upper_ascii` |
+| `std/strings` | Bytewise `compare`, `contains`, `starts_with`, `ends_with`, `find`, `trim`, `split`, `lower_ascii`, `upper_ascii` |
 | `std/time` | UTC wall-clock `now_ms`, bounded RFC 3339 `parse_rfc3339` / `format_rfc3339` |
 | `std/net` | Blocking IPv4 TCP (`listen`, `connect`, `accept`, `read`, `write_some`, `write_all`, `close`), explicit `resolve_ipv4` |
 | `std/process` | Synchronous `run`, bounded portable `capture`, and pollable child processes (`spawn`, `try_wait`, `kill`, `close`) |

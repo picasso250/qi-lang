@@ -11,6 +11,8 @@
 #   -verbose     --verbose                 bool flags never consume a value
 #   --                                     end of options; the rest is positional
 
+import "std/strings"
+
 pub enum Error {
     UnknownFlag(str)
     MissingValue(str)
@@ -155,7 +157,7 @@ pub fun (f: FlagSet) parse(items: view[str]): !void {
         let name = body
         let inline = ""
         let has_inline = false
-        match body.find("=") {
+        match strings.find(body, "=") {
             some(at) => {
                 name = body[0..at]
                 inline = body[at + 1..body.len]

@@ -1,3 +1,4 @@
+import "std/strings"
 import "std/os"
 import "std/time"
 
@@ -39,7 +40,7 @@ fun main(): void {
     }
     os.chdir(dir) ?? panic("chdir")
     let current = os.cwd() ?? panic("cwd after chdir")
-    assert(current.ends_with("created"), "chdir updated cwd")
+    assert(strings.ends_with(current, "created"), "chdir updated cwd")
     os.chdir(original) ?? panic("restore cwd")
     match os.chdir(dir + "/nonexistent") {
         ok(_) => panic("chdir nonexistent accepted")

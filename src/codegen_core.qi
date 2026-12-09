@@ -318,7 +318,6 @@ fun emit_runtime_helpers(e: EmitterState): i64 {
     emit_runtime(e, embed("../runtime/extend_u8.asm"))
     emit_runtime(e, embed("../runtime/itoa.asm"))
     emit_runtime(e, embed("../runtime/parse_i64.asm"))
-    emit_runtime(e, embed("../runtime/str_methods.asm"))
     if e.target == "linux" {
         emit_runtime(e, embed("../runtime/linux_os.asm"))
     } else {
