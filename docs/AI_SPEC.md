@@ -1,6 +1,6 @@
 # Qi · Agent Quick Reference
 
-Read this specification once, then start implementing. Prefer compiler feedback over speculation.
+Read this specification once, then start implementing. Use your best guess. Prefer compiler feedback over speculation.
 
 Use `qi doc std/<pkg>` to look up APIs when needed. Read library implementations only when public signatures and diagnostics are insufficient. Do not exhaustively investigate the standard library before writing code.
 
@@ -19,7 +19,7 @@ qi doc [--target windows|linux] std/<package>
 qi fetch [--pkg-cache PATH]
 ```
 
-- `qi build` and `qi run` require `fun main()` (or explicit `fun main(): void`); run compiles a temporary native executable, inherits stdio/cwd/env, forwards arguments after `--` and returns its exit status; `qi test` runs `test "name" { ... }` (including `*_test.qi`). Prefer real cross-module integration and E2E workflows; test blocks are not limited to unit tests.
+- `qi build` and `qi run` require `fun main()` (or explicit `fun main(): void`); `qi test` runs `test "name" { ... }` (including `*_test.qi`). Prefer real cross-module integration and E2E workflows; test blocks are not limited to unit tests.
 - Optional root `qi.json`: `{"deps":{"pkg":{"repo":"...","rev":"<40-hex>"}}}` (`qi fetch` downloads offline cache `<root>/.qi/pkg/`; `import "./pkg"` disambiguates a local dir).
 
 ## Syntax & Types
