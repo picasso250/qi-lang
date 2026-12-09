@@ -694,7 +694,7 @@ fun sema_check_contracts(ctx: SemaCtx, fn: AstFunDef): i64 {
     }
     ret 0
 }
-fun sema_check_func_decls_and_bodies(ctx: SemaCtx): i64 {
+fun sema_check_func_decls_and_bodies(ctx: SemaCtx, lower: option[IrLower], ir: IrProgram): i64 {
     let i = 0
     for i < ctx.program.funcs.len {
         let fn = ctx.program.funcs.data[i]
@@ -799,11 +799,22 @@ fun sema_check_func_decls_and_bodies(ctx: SemaCtx): i64 {
             diag_msg(d, fn.end_col, "function '" + fn.name + "' may exit without returning a value of type '" + sema_fmt_type(fn.type_name) + "'")
             diag_detail(d, "ret <" + sema_fmt_type(fn.type_name) + ">", "fallthrough", "add an explicit 'ret' on all control paths")
         }
+        match lower {
+            some(l) => {
+                if diag_has_errors(ctx.bag) == 0 {
+                    if fn.is_ignored_main == 0 { push(ir.funcs, lower_function(l, fn)) }
+                    fn.body = ast_block_empty()
+                    fn.pre_exprs = []
+                    fn.post_exprs = []
+                }
+            }
+            none => {}
+        }
         i = i + 1
     }
     ret 0
 }
-fun sema_check_tests(ctx: SemaCtx): i64 {
+fun sema_check_tests(ctx: SemaCtx, lower: option[IrLower], ir: IrProgram, test_mode: bool, filter: str): i64 {
     let i = 0
     for i < ctx.program.tests.len {
         let t = ctx.program.tests.data[i]
@@ -829,6 +840,17 @@ fun sema_check_tests(ctx: SemaCtx): i64 {
         ctx.in_test = 1
         ctx.loop_depth = 0
         sema_check_block(ctx, t.body)
+        match lower {
+            some(l) => {
+                if diag_has_errors(ctx.bag) == 0 {
+                    if test_mode && str_contains(t.name, filter) == 1 {
+                        push(ir.tests, IrTest { name: t.name, body: lower_block(l, t.body) })
+                    }
+                    t.body = ast_block_empty()
+                }
+            }
+            none => {}
+        }
         i = i + 1
     }
     ret 0
@@ -852,7 +874,7 @@ fun sema_new_context(program: AstProgram, bag: DiagBag): SemaCtx {
         cap_frames: [],
     }
 }
-fun sema_check_program(program: AstProgram, bag: DiagBag, require_main: i64): i64 {
+fun sema_check_program(program: AstProgram, bag: DiagBag, require_main: i64, emit_ir: bool, test_mode: bool, filter: str): IrProgram {
     mono_expand_program(program, bag)
     sema_resolve_all_decl_types(program)
     let ctx = sema_new_context(program, bag)
@@ -865,9 +887,26 @@ fun sema_check_program(program: AstProgram, bag: DiagBag, require_main: i64): i6
     sema_check_struct_decls(ctx)
     sema_check_enum_decls(ctx)
     sema_check_globals(ctx)
-    sema_check_func_decls_and_bodies(ctx)
-    sema_check_tests(ctx)
-    ret 0
+    let ir = ir_program_new()
+    let lower: option[IrLower] = none
+    if emit_ir { lower = some(ir_lower_new()) }
+    sema_check_func_decls_and_bodies(ctx, lower, ir)
+    sema_check_tests(ctx, lower, ir, test_mode, filter)
+    match lower {
+        some(l) => {
+            if diag_has_errors(bag) == 0 {
+                ir.structs = program.structs
+                ir.enums = program.enums
+                ir.externs = program.externs
+                for c in program.closures {
+                    push(ir.closures, lower_closure(l, c))
+                    c.body = ast_block_empty()
+                }
+            }
+        }
+        none => {}
+    }
+    ret ir
 }
 
 # M4 tier-2 user generics: compile-time, explicit, monomorphized only.

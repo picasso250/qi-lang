@@ -49,3 +49,38 @@ Decision: keep as a reproducible experiment pending review. The boundary is
 real and useful, but remaining mutable checked AST, duplicated node taxonomy,
 and flat IR fields are not eliminated. Do not call this a finished AST/HIR
 redesign or claim a measured agent productivity improvement.
+
+## Follow-up: function-granular consuming lowering
+
+Sema now returns IrProgram. After a function has been checked, its executable
+body and contracts are lowered and the AST references released. Tests are
+checked in all modes but lowered only when selected for the test runner;
+the runner itself is built directly in IR. Float text runtime functions are
+lowered by the same sema entry. Check/lint do not generate executable IR.
+Closures are still lowered in their original ID order at the end of sema.
+This removes the final whole-program lower_program pass and avoids keeping
+both complete executable trees live. It is not per-expression direct lowering:
+sema still annotates and rewrites each function's AST before converting it.
+
+Six rotated samples after one warmup (same ordered master sources, explicit
+std root, Windows process peak working set):
+
+| Metric | Master | Full-tree IR (5160320) | Function-granular IR |
+|---|---:|---:|---:|
+| Check seconds | 0.43198 | 0.43177 | 0.43746 |
+| Check peak MiB | 87.13 | 87.19 | 87.21 |
+| Build seconds | 0.84400 | 0.85247 | 0.89378 |
+| Build peak MiB | 187.31 | 203.73 | 167.72 |
+| Compiler bytes | 1042944 | 1050624 | 1051136 |
+| Compiler lines | 20638 | 20890 | 20873 |
+| Compiler tokens (cl100k_base) | 198423 | 201245 | 201417 |
+
+All three produce byte-identical PE and ELF for common inputs. Cold fixed
+point (11.497s), all 70 regression suites, f-string tests, 10 structured vs
+legacy backend images, and independent source-only bootstrap passed. Six
+exhaustiveness mutations and the AST-to-IR bypass mutation passed. Native
+Linux execution was not tested. Compared with full-tree IR, peak working set
+is down 17.7% and build time up 4.8%; versus master, down 10.5% and up 5.9%.
+Retain experiment for review, no master merge yet. A next architectural
+question is whether the remaining mutable per-function syntax tree should be
+replaced by direct semantic construction rather than another copying pass.

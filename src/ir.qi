@@ -147,12 +147,17 @@ type IrClosure {
     captures: AstCapture[]
     body: IrBlock
 }
+type IrTest {
+    name: str
+    body: IrBlock
+}
 type IrProgram {
     funcs: IrFunction[]
     structs: AstStructDef[]
     enums: AstEnumDef[]
     externs: AstExternDef[]
     closures: IrClosure[]
+    tests: IrTest[]
 }
 fun ir_empty(): IrExpr {
     ret IrExpr {
@@ -392,25 +397,26 @@ fun lower_block(ctx: IrLower, x: AstBlock): IrBlock {
     for s in x.stmts { push(n.stmts, lower_stmt(ctx, s)) }
     ret n
 }
-fun lower_program(x: AstProgram): IrProgram {
+fun ir_lower_new(): IrLower {
     let empty = ir_empty()
-    let ctx = IrLower { empty: empty, empty_block: ir_block_empty(), empty_exprs: empty.args, empty_fields: empty.field_inits, empty_arms: empty.arms }
-    let n = IrProgram { funcs: [], structs: x.structs, enums: x.enums, externs: x.externs, closures: [] }
-    for f in x.funcs {
-        if f.is_ignored_main != 0 { continue }
-        push(n.funcs, IrFunction {
-            asm_choices: f.asm_choices, name: f.name, type_name: f.type_name,
-            recv_name: f.recv_name, recv_type: f.recv_type, recv_binding_id: f.recv_binding_id,
-            symbol_name: f.symbol_name, params: f.params, body: lower_block(ctx, f.body),
-            pre_exprs: lower_args(ctx, f.pre_exprs), post_exprs: lower_args(ctx, f.post_exprs),
-            result_binding_id: f.result_binding_id, is_ignored_main: 0,
-        })
+    ret IrLower { empty: empty, empty_block: ir_block_empty(), empty_exprs: empty.args,
+        empty_fields: empty.field_inits, empty_arms: empty.arms }
+}
+fun ir_program_new(): IrProgram {
+    ret IrProgram { funcs: [], structs: [], enums: [], externs: [], closures: [], tests: [] }
+}
+fun lower_function(ctx: IrLower, f: AstFunDef): IrFunction {
+    ret IrFunction {
+        asm_choices: f.asm_choices, name: f.name, type_name: f.type_name,
+        recv_name: f.recv_name, recv_type: f.recv_type, recv_binding_id: f.recv_binding_id,
+        symbol_name: f.symbol_name, params: f.params, body: lower_block(ctx, f.body),
+        pre_exprs: lower_args(ctx, f.pre_exprs), post_exprs: lower_args(ctx, f.post_exprs),
+        result_binding_id: f.result_binding_id, is_ignored_main: 0,
     }
-    for c in x.closures {
-        push(n.closures, IrClosure {
-            id: c.id, symbol: c.symbol, mode: c.mode, target: c.target, params: c.params,
-            ret_type: c.ret_type, captures: c.captures, body: lower_block(ctx, c.body),
-        })
+}
+fun lower_closure(ctx: IrLower, c: AstClosure): IrClosure {
+    ret IrClosure {
+        id: c.id, symbol: c.symbol, mode: c.mode, target: c.target, params: c.params,
+        ret_type: c.ret_type, captures: c.captures, body: lower_block(ctx, c.body),
     }
-    ret n
 }

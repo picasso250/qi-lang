@@ -1331,51 +1331,41 @@ fun print_diags_and_exit(bag: DiagBag, fmt: str): i64 {
     exit(1)
     ret 0
 }
-fun make_print_stmt(text: str): AstStmt {
-    let s = ast_expr(ExprKind.String)
-    s.value = text
-    s.resolved_type = "str"
-    let call = ast_expr(ExprKind.Call)
-    call.name = "print"
-    call.args = []
-    call.resolved_type = "void"
-    push(call.args, s)
-    let st = ast_stmt(StmtKind.ExprStmt)
-    st.expr = call
-    ret st
+fun test_ir_string(text: str): IrExpr {
+    let e = ir_empty()
+    e.kind = IrExprKind.String
+    e.value = text
+    e.resolved_type = "str"
+    ret e
 }
-fun make_void_call_stmt(name: str): AstStmt {
-    let call = ast_expr(ExprKind.Call)
-    call.name = name
-    call.args = []
-    call.resolved_type = "void"
-    let st = ast_stmt(StmtKind.ExprStmt)
-    st.expr = call
-    ret st
+fun test_ir_call(name: str, typ: str, args: IrExpr[]): IrExpr {
+    let e = ir_empty()
+    e.kind = IrExprKind.Call
+    e.name = name
+    e.resolved_type = typ
+    e.args = args
+    ret e
 }
-fun make_write_status_stmt(status_path: str, token: str): AstStmt {
-    let p_expr = ast_expr(ExprKind.String)
-    p_expr.value = status_path
-    p_expr.resolved_type = "str"
-    let t_expr = ast_expr(ExprKind.String)
-    t_expr.value = token
-    t_expr.resolved_type = "str"
-    let b_call = ast_expr(ExprKind.Call)
-    b_call.name = "bytes"
-    b_call.args = []
-    b_call.resolved_type = "u8[]"
-    push(b_call.args, t_expr)
-    let w_call = ast_expr(ExprKind.Call)
-    w_call.name = "__fs_write_file"
-    w_call.args = []
-    w_call.resolved_type = "i64"
-    push(w_call.args, p_expr)
-    push(w_call.args, b_call)
-    let st = ast_stmt(StmtKind.ExprStmt)
-    st.expr = w_call
-    ret st
+fun test_ir_stmt(ctx: IrLower, expr: IrExpr): IrStmt {
+    ret IrStmt {
+        op: "", kind: IrStmtKind.ExprStmt, name: "", name2: "",
+        type_name: "", type_name2: "", expr: expr,
+        value_expr: ctx.empty, object: ctx.empty, base: ctx.empty, index: ctx.empty,
+        then_block: ctx.empty_block, else_block: ctx.empty_block, body: ctx.empty_block,
+        binding_id: 0, binding_id2: 0, file: "", line: 0, col: 0, end_col: 0,
+    }
 }
-fun func_name_taken(ast: AstProgram, name: str): i64 {
+fun make_print_stmt(ctx: IrLower, text: str): IrStmt {
+    ret test_ir_stmt(ctx, test_ir_call("print", "void", [test_ir_string(text)]))
+}
+fun make_void_call_stmt(ctx: IrLower, name: str): IrStmt {
+    ret test_ir_stmt(ctx, test_ir_call(name, "void", []))
+}
+fun make_write_status_stmt(ctx: IrLower, status_path: str, token: str): IrStmt {
+    let b = test_ir_call("bytes", "u8[]", [test_ir_string(token)])
+    ret test_ir_stmt(ctx, test_ir_call("__fs_write_file", "i64", [test_ir_string(status_path), b]))
+}
+fun func_name_taken(ast: IrProgram, name: str): i64 {
     let i = 0
     for i < ast.funcs.len {
         if ast.funcs.data[i].name == name {
@@ -1392,7 +1382,7 @@ fun func_name_taken(ast: AstProgram, name: str): i64 {
     }
     ret 0
 }
-fun unique_test_fn_name(out: AstProgram, idx: i64): str {
+fun unique_test_fn_name(out: IrProgram, idx: i64): str {
     let candidate = "__qi_test_" + str(idx)
     let salt = 0
     for func_name_taken(out, candidate) == 1 {
@@ -1402,90 +1392,41 @@ fun unique_test_fn_name(out: AstProgram, idx: i64): str {
     ret candidate
 }
 type TestBuildResult {
-    program: AstProgram
+    program: IrProgram
     matched_count: i64
 }
-fun build_test_program(ast: AstProgram, filter: str, status_path: str): TestBuildResult {
-    let out = ast_program()
-    out.globals = ast.globals
-    out.structs = ast.structs
-    out.enums = ast.enums
-    out.externs = ast.externs
-    out.closures = ast.closures
-    let i = 0
-    for i < ast.funcs.len {
-        let fn = ast.funcs.data[i]
-        if (fn.recv_type.len > 0 || fn.name != "main") && fn.is_ignored_main == 0 {
-            push(out.funcs, fn)
-        }
-        i = i + 1
+fun test_ir_function(ctx: IrLower, name: str, symbol: str, body: IrBlock): IrFunction {
+    ret IrFunction {
+        asm_choices: [], name: name, type_name: "void", recv_name: "", recv_type: "",
+        recv_binding_id: 0, symbol_name: symbol, params: [], body: body,
+        pre_exprs: ctx.empty_exprs, post_exprs: ctx.empty_exprs, result_binding_id: 0, is_ignored_main: 0,
     }
-    let main_body = ast_block()
+}
+fun build_test_program(ir: IrProgram, status_path: str): TestBuildResult {
+    let ctx = ir_lower_new()
+    let out = ir_program_new()
+    out.structs = ir.structs
+    out.enums = ir.enums
+    out.externs = ir.externs
+    out.closures = ir.closures
+    for fn in ir.funcs {
+        if fn.recv_type.len > 0 || fn.name != "main" { push(out.funcs, fn) }
+    }
+    let main_body = IrBlock { present: 1, stmts: [] }
     let matched_count = 0
-    i = 0
-    for i < ast.tests.len {
-        let t = ast.tests.data[i]
-        if str_contains(t.name, filter) == 1 {
-            let fn_name = unique_test_fn_name(out, matched_count)
-            let tf = AstFunDef {
-                contract_spans: [],
-                name: fn_name,
-                asm_choices: [],
-                type_params: [],
-                pkg: "",
-                is_pub: 0,
-                type_name: "void",
-                recv_name: "",
-                recv_type: "",
-                recv_binding_id: 0,
-                symbol_name: "$qi$" + fn_name,
-                params: [],
-                body: t.body,
-                pre_exprs: [],
-                post_exprs: [],
-                result_binding_id: 0,
-                is_ignored_main: 0,
-                file: t.file,
-                line: t.line,
-                col: t.col,
-                end_col: t.end_col,
-            }
-            push(out.funcs, tf)
-            push(main_body.stmts, make_print_stmt(f"  RUN   {t.name}\n"))
-            push(main_body.stmts, make_void_call_stmt("$qi$" + fn_name))
-            push(main_body.stmts, make_print_stmt(f"  PASS  {t.name}\n"))
-            matched_count = matched_count + 1
-        }
-        i = i + 1
+    for t in ir.tests {
+        let fn_name = unique_test_fn_name(out, matched_count)
+        push(out.funcs, test_ir_function(ctx, fn_name, "$qi$" + fn_name, t.body))
+        push(main_body.stmts, make_print_stmt(ctx, f"  RUN   {t.name}\n"))
+        push(main_body.stmts, make_void_call_stmt(ctx, "$qi$" + fn_name))
+        push(main_body.stmts, make_print_stmt(ctx, f"  PASS  {t.name}\n"))
+        matched_count += 1
     }
-    push(main_body.stmts, make_print_stmt(f"\n{matched_count} passed, 0 failed\n"))
+    push(main_body.stmts, make_print_stmt(ctx, f"\n{matched_count} passed, 0 failed\n"))
     if status_path.len > 0 {
-        push(main_body.stmts, make_write_status_stmt(status_path, f"OK:{matched_count}"))
+        push(main_body.stmts, make_write_status_stmt(ctx, status_path, f"OK:{matched_count}"))
     }
-    let main_fn = AstFunDef {
-        contract_spans: [],
-        name: "main",
-        asm_choices: [],
-        type_params: [],
-        pkg: "",
-        is_pub: 0,
-        type_name: "void",
-        recv_name: "",
-        recv_type: "",
-        recv_binding_id: 0,
-        symbol_name: "main",
-        params: [],
-        body: main_body,
-        pre_exprs: [],
-        post_exprs: [],
-        result_binding_id: 0,
-        is_ignored_main: 0,
-        file: "",
-        line: 0,
-        col: 0,
-        end_col: 0,
-    }
-    push(out.funcs, main_fn)
+    push(out.funcs, test_ir_function(ctx, "main", "main", main_body))
     ret TestBuildResult { program: out, matched_count: matched_count }
 }
 fun unique_tmp_base(target: str, purpose: str): str {
@@ -1513,7 +1454,7 @@ fun unique_tmp_base(target: str, purpose: str): str {
 # Compile the text runtime with the ordinary front/back end only when referenced.
 # Its private symbols cannot collide with source identifiers. The compiler and
 # runtime use the very same integer decimal-to-IEEE implementation.
-fun link_float_text(ast: AstProgram, bag: DiagBag): i64 {
+fun link_float_text(ir: IrProgram, bag: DiagBag): i64 {
     let source = embed("decimal.qi")
     extend(source, embed("../runtime/float_text.qi"))
     let text = __str_new(source.data, source.len)
@@ -1522,12 +1463,8 @@ fun link_float_text(ast: AstProgram, bag: DiagBag): i64 {
     let rt = parse_program(make_parser_diags(lex_with_diags(text, file, bag), file, bag))
     pkg_tag_ast(rt, "$float", "$float$")
     push(rt.file_pkgs, AstFilePkg { file: file, pkg: "$float" })
-    sema_check_program(rt, bag, 0)
-    let i = 0
-    for i < rt.funcs.len {
-        push(ast.funcs, rt.funcs.data[i])
-        i = i + 1
-    }
+    let runtime_ir = sema_check_program(rt, bag, 0, true, false, "")
+    for f in runtime_ir.funcs { push(ir.funcs, f) }
     ret 0
 }
 
@@ -1826,7 +1763,8 @@ fun main(): void {
     if options.mode == "build" || options.mode == "run" {
         require_main = 1
     }
-    sema_check_program(ast, bag, require_main)
+    let emit_ir = options.mode != "check" && options.mode != "lint"
+    let ir = sema_check_program(ast, bag, require_main, emit_ir, options.mode == "test", options.filter)
     if diag_has_errors(bag) == 0 { asm_check_sources(ast, bag) }
     if diag_has_errors(bag) == 1 {
         print_diags_and_exit(bag, options.error_format)
@@ -1852,7 +1790,7 @@ fun main(): void {
         exit(0)
     }
     if ast.uses_float_text == 1 {
-        link_float_text(ast, bag)
+        link_float_text(ir, bag)
         if diag_has_errors(bag) == 1 {
             print_diags_and_exit(bag, options.error_format)
         }
@@ -1876,11 +1814,11 @@ fun main(): void {
         if options.emit_only == 0 {
             status_path = tmp_base + ".ok"
         }
-        let built = build_test_program(ast, options.filter, status_path)
+        let built = build_test_program(ir, status_path)
         if built.matched_count == 0 {
             die_driver("no tests matched")
         }
-        compile_ir_to_exe(lower_program(built.program), options.target, options.asm_path, runner_path, 0, options.legacy_asm)
+        compile_ir_to_exe(built.program, options.target, options.asm_path, runner_path, 0, options.legacy_asm)
         if options.emit_only == 1 {
             print(runner_path)
             print("\n")
@@ -1912,7 +1850,7 @@ fun main(): void {
     if options.mode == "run" {
         let runner = unique_tmp_base(options.target, "run")
         if options.target == "windows" { runner += ".exe" }
-        compile_ir_to_exe(lower_program(ast), options.target, "", runner, 0, options.legacy_asm)
+        compile_ir_to_exe(ir, options.target, "", runner, 0, options.legacy_asm)
         let rc = match process.run(runner, options.run_args) {
             ok(v) => v
             err(e) => -1
@@ -1921,7 +1859,7 @@ fun main(): void {
         if rc < 0 { die_driver("failed to execute program: " + runner) }
         exit(rc)
     }
-    compile_ir_to_exe(lower_program(ast), options.target, options.asm_path, options.output_path, options.asm_only, options.legacy_asm)
+    compile_ir_to_exe(ir, options.target, options.asm_path, options.output_path, options.asm_only, options.legacy_asm)
     if options.asm_only == 1 {
         print(options.asm_path)
     } else {

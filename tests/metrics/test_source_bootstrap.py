@@ -78,7 +78,7 @@ def main():
         print("PASS six kind enums require exhaustive handling across compiler passes")
         source = dest / "src/qi.qi"
         old_bytes = source.read_bytes()
-        marker = b"compile_ir_to_exe(lower_program(ast),"
+        marker = b"compile_ir_to_exe(ir,"
         assert marker in old_bytes
         source.write_bytes(old_bytes.replace(marker, b"compile_ir_to_exe(ast,", 1))
         try:
