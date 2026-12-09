@@ -36,6 +36,13 @@ def main() -> None:
         assert 'e.as(Type): option[Type]' in builtin
         assert 'string algorithms: qi doc std/strings' in builtin
         assert '__fs_' not in builtin and '__os_' not in builtin
+        for section in ('# Output and control', '# Conversion and numeric text', '# Bytes, lists and views', '# list[T]', '# view[T]', '# Unsafe representation access'):
+            assert section in builtin, section
+        assert 'xs.cap: i64' in builtin
+        assert 'pop removes the last element, or returns none' in builtin
+        assert 'self-extension is valid' in builtin
+        assert 's.data: read-only raw pointer to u8' in builtin
+
         assert builtin == must_ok('doc', 'builtin', '--target', 'linux', cwd=other)
         assert builtin == must_ok('doc', 'builtin', '--std-root', str(other / 'missing'), cwd=other)
         for name, expression in [('push', 'push(xs)'), ('extend', 'extend(xs, 1)'), ('parse_i64', 'parse_i64(1)'), ('panic', 'panic()')]:

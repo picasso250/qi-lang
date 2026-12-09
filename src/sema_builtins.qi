@@ -271,6 +271,7 @@ fun sema_lower_str(ctx: SemaCtx, expr: AstExpr, value: AstExpr, typ: str): str {
 # are deliberately not part of the public API.
 fun builtin_signatures(): list[str] {
     ret [
+        "# Output and control",
         "print(text: str): void",
         "println(text: str): void",
         "eprint(text: str): void",
@@ -278,6 +279,7 @@ fun builtin_signatures(): list[str] {
         "exit(code: i64): void",
         "panic(message: str): never",
         "assert(condition: bool[, message: str]): void",
+        "# Conversion and numeric text",
         "str(value: str | integer | bool | float | view[u8] | error | str(): str method): str",
         "i64(value: integer | float): i64",
         "u8(value: integer): u8",
@@ -290,10 +292,12 @@ fun builtin_signatures(): list[str] {
         "parse_f64(text: str): option[f64]",
         "format_f32(value: f32): str",
         "format_f64(value: f64): str",
+        "# Floating-point bit conversion",
         "f32_bits(value: f32): i64",
         "f64_bits(value: f64): i64",
         "f32_from_bits(bits: i64): f32",
         "f64_from_bits(bits: i64): f64",
+        "# Bytes, lists and views",
         "bytes(text: str): list[u8]",
         "view(value: list[T] | view[T]): view[T]",
         "view(text: str): view[u8]",
@@ -303,11 +307,13 @@ fun builtin_signatures(): list[str] {
         "truncate(xs: list[T], length: i64): void",
         "extend(dst: list[T], src: view[T] | list[T]): void",
         "extend(dst: list[u8], src: str): void",
+        "# Option and legacy result constructors",
         "some(value: T): option[T]",
         "none: option[T] (requires type context)",
         "ok(value: T): result[T, E] (legacy result context)",
         "ok(): result[void, E] (legacy result context)",
         "err(value: E): result[T, E] (legacy result context)",
+        "# Compile-time embedding and native interop",
         "embed(path: string literal): list[u8]",
         "sizeof(Type): i64",
         "alignof(Type): i64",
@@ -338,13 +344,21 @@ fun builtin_error_doc(): str {
 
 fun builtin_doc(): str {
     let out = "# Predeclared identifiers (no import; signatures are descriptive)\n"
-    for sig in builtin_signatures() { out += sig + "\n" }
+    for sig in builtin_signatures() {
+        if text_starts_with(sig, "# ") == 1 { out += "\n" }
+        out += sig + "\n"
+    }
     out += "\n# Types\ni64, u8, u16, u32, bool, str, f32, f64, void, error\nlist[T], view[T], map[K, V], option[T], fun(A): R\n"
     out += "!T (fallible return only); result[T, E] (legacy)\n"
     out += "\n# map[K, V]\n" + builtin_map_doc() + "\n"
     out += "\n# error\n" + builtin_error_doc() + "\n"
     out += "\n# str\ns.len: i64; s[i]: u8; s[a..b]: str; str(view[u8]) copies raw bytes without UTF-8 validation; bytes(s) copies bytes; string algorithms: qi doc std/strings\n"
-    out += "\n# list[T] and view[T]\nxs.len: i64; xs[i]: T; xs[a..b]: view[T]; view is read-only; truncate only shrinks\n"
+    out += "\n# list[T]\nxs.len: i64; xs.cap: i64; xs[i]: T (mutable); xs[a..b]: view[T]\n"
+    out += "pop removes the last element, or returns none when empty. truncate only shrinks (0 <= length <= xs.len).\n"
+    out += "extend appends a shallow snapshot; self-extension is valid; element types must match.\n"
+    out += "\n# view[T]\nv.len: i64; v[i]: T; v[a..b]: view[T]; read-only, zero-copy, fixed range following its owner; access checks live owner length.\n"
+    out += "\n# Unsafe representation access (see docs/UNSAFE_FFI.md)\ns.data: read-only raw pointer to u8; xs.data: raw pointer to T; v.data: read-only raw pointer to T.\n"
+    out += "Direct writes to list descriptor fields (len, cap, data) are low-level; use push, extend, pop and truncate for ordinary code.\nKeep pointer owners alive; do not retain raw data pointers across resize or asynchronous use.\n"
     ret out
 }
 

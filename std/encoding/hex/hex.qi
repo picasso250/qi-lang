@@ -1,0 +1,114 @@
+# Hexadecimal encoding and decoding in plain Qi.
+
+# Scope: bytes in, text out; text in, bytes out. No files, no streaming, no
+# external dependency. Both directions are ordinary Qi built on `list[u8]`, so
+# any byte value round-trips, including NUL and bytes that are not valid UTF-8.
+#
+# Format decisions:
+#   * `encode` emits lowercase digits from the alphabet `0-9a-f`, exactly two
+#     characters per byte. There is no separator, no `0x` prefix and no
+#     line wrapping. Lowercase matches Go's `encoding/hex.EncodeToString`.
+#   * `decode` accepts both lowercase and uppercase digits, as Go's
+#     `encoding/hex.DecodeString` does. Output spelling is always normalized
+#     by `encode`; the decoder never guesses or preserves input case.
+#   * Decoding is strict. Every character must be a hex digit. Whitespace,
+#     separators, a `0x` prefix and stray bytes are errors rather than being
+#     skipped, so a corrupted payload never decodes to plausible bytes.
+#   * The input length must be even. Odd-length text is rejected instead of
+#     being padded or truncated; use a full pair of digits for each byte.
+#   * Empty input is valid: `encode(view(""))` is "" and `decode("")` is `[]`.
+#   * `decode_text` returns the decoded bytes as a str without validating
+#     UTF-8, exactly as `str(view(...))` does. Use `decode` when the payload is
+#     arbitrary binary data and you need to inspect it as bytes.
+
+pub enum Error {
+    InvalidCharacter { offset: i64, byte: i64 }
+    OddLength { length: i64 }
+}
+
+pub fun (e: Error) str(): str {
+    ret match e {
+        Error.InvalidCharacter { offset, byte } => f"invalid hex character (byte {byte}) at offset {offset}"
+        Error.OddLength { length } => f"invalid hex length {length}: odd number of characters"
+    }
+}
+
+# 0-based byte offset of the offending character, or -1 when the error is about
+# the length as a whole.
+pub fun (e: Error) offset(): i64 {
+    ret match e {
+        Error.InvalidCharacter { offset } => offset
+        Error.OddLength { length } => -1
+    }
+}
+
+# Hex digit value of a byte, or -1 when the byte is not a hex digit.
+fun value_of(b: u8): i64 {
+    let v = i64(b)
+    if v >= 48 && v <= 57 {
+        ret v - 48
+    }
+    if v >= 65 && v <= 70 {
+        ret v - 65 + 10
+    }
+    if v >= 97 && v <= 102 {
+        ret v - 97 + 10
+    }
+    ret -1
+}
+
+# Encodes bytes as lowercase hexadecimal text, two characters per byte.
+# `encode(view(""))` is "".
+pub fun encode(data: view[u8]): str {
+    let digits = "0123456789abcdef"
+    let out: list[u8] = []
+    let i = 0
+    for i < data.len {
+        let v = i64(data[i])
+        push(out, digits[v >> 4])
+        push(out, digits[v & 15])
+        i += 1
+    }
+    if out.len == 0 {
+        ret ""
+    }
+    ret str(view(out))
+}
+
+# Decodes hexadecimal text into bytes. Both cases are accepted; see the file
+# header for the two strict rejections. `decode("")` is an empty list.
+pub fun decode(text: str): !list[u8] {
+    let n = text.len
+    let out: list[u8] = []
+    if n == 0 {
+        ret out
+    }
+    if n % 2 != 0 {
+        err Error.OddLength { length: n }
+    }
+    let i = 0
+    for i < n {
+        let hi = value_of(text[i])
+        if hi < 0 {
+            err Error.InvalidCharacter { offset: i, byte: i64(text[i]) }
+        }
+        let lo = value_of(text[i + 1])
+        if lo < 0 {
+            err Error.InvalidCharacter { offset: i + 1, byte: i64(text[i + 1]) }
+        }
+        push(out, u8((hi << 4) | lo))
+        i += 2
+    }
+    ret out
+}
+
+# Convenience for text payloads: returns the decoded bytes as a str without
+# validating UTF-8, exactly as `str(view(...))` does. Use `decode` when the
+# payload is arbitrary binary data and you need to inspect it as bytes.
+pub fun decode_text(text: str): !str {
+    let data = decode(text)?
+    if data.len == 0 {
+        ret ""
+    }
+    ret str(view(data))
+}

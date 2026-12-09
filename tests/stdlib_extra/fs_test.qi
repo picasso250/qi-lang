@@ -1,0 +1,194 @@
+import "std/os"
+import "std/fs"
+
+# The Python driver owns a fresh temporary directory and removes it on exit.
+fun test_root(): str {
+    ret "qi_fs_e2e_" + str(os.pid())
+}
+
+fun setup_write(path: str, data: view[u8]): void {
+    match fs.write_all(path, data) {
+        ok(_) => {}
+        err(e) => panic("setup write failed: " + str(e))
+    }
+}
+
+fun cleanup_file(path: str): void {
+    match fs.remove(path) {
+        ok(_) => {}
+        err(e) => panic("cleanup failed: " + str(e))
+    }
+}
+
+test "create_dir_all makes missing parents and is idempotent" {
+    let base = test_root()
+    let leaf = base + "/a/b/c"
+    match fs.create_dir_all(leaf) {
+        err(e) => panic("create_dir_all failed: " + str(e))
+        ok(_) => {}
+    }
+    assert(fs.is_dir(base))
+    assert(fs.is_dir(base + "/a"))
+    assert(fs.is_dir(base + "/a/b"))
+    assert(fs.is_dir(leaf))
+
+    match fs.create_dir_all(leaf) {
+        err(e) => panic("second create_dir_all failed: " + str(e))
+        ok(_) => {}
+    }
+
+    let blocker = base + "/blocker"
+    setup_write(blocker, view(bytes("x")))
+    match fs.create_dir_all(blocker + "/child") {
+        ok(_) => panic("create_dir_all accepted a file as parent")
+        err(e: fs.Error) => assert(e == fs.Error.AlreadyExists)
+        err(e) => panic("unexpected error type")
+    }
+    cleanup_file(blocker)
+}
+
+test "read_to_string preserves exact bytes and reports fs errors" {
+    let base = test_root()
+    match fs.create_dir_all(base) {
+        err(e) => panic("setup failed: " + str(e))
+        ok(_) => {}
+    }
+
+    let path = base + "/text.txt"
+    let expected = "hello, 世界\nsecond line"
+    setup_write(path, view(bytes(expected)))
+    match fs.read_to_string(path) {
+        ok(got) => assert(got == expected)
+        err(e) => panic("read_to_string failed: " + str(e))
+    }
+
+    let empty = base + "/empty.txt"
+    setup_write(empty, view(bytes("")))
+    match fs.read_to_string(empty) {
+        ok(got) => assert(got == "")
+        err(e) => panic("empty read_to_string failed: " + str(e))
+    }
+
+    # No UTF-8 validation: raw bytes round-trip through str(view[u8]).
+    let raw = base + "/raw.bin"
+    setup_write(raw, view([u8(255), u8(0), u8(65)]))
+    match fs.read_to_string(raw) {
+        ok(got) => {
+            assert(got.len == 3)
+            assert(got[0] == u8(255) && got[1] == u8(0) && got[2] == u8(65))
+        }
+        err(e) => panic("raw read_to_string failed: " + str(e))
+    }
+
+    match fs.read_to_string(base + "/missing.txt") {
+        ok(_) => panic("read_to_string accepted a missing file")
+        err(e: fs.Error) => assert(e == fs.Error.NotFound)
+        err(e) => panic("unexpected error type")
+    }
+
+    cleanup_file(path)
+    cleanup_file(empty)
+    cleanup_file(raw)
+}
+
+test "copy writes a new file and refuses an existing destination" {
+    let base = test_root()
+    match fs.create_dir_all(base) {
+        err(e) => panic("setup failed: " + str(e))
+        ok(_) => {}
+    }
+
+    let src = base + "/source.bin"
+    let dst = base + "/copied.bin"
+    let payload: list[u8] = [u8(97), u8(0), u8(255), u8(10)]
+    setup_write(src, view(payload))
+
+    match fs.copy(src, dst) {
+        ok(n) => assert(n == payload.len)
+        err(e) => panic("copy failed: " + str(e))
+    }
+    match fs.read_all(dst) {
+        ok(got) => {
+            assert(got.len == payload.len)
+            for i in 0..got.len { assert(got[i] == payload[i]) }
+        }
+        err(e) => panic("read copied file failed: " + str(e))
+    }
+    match fs.read_all(src) {
+        ok(got) => {
+            assert(got.len == payload.len)
+            for i in 0..got.len { assert(got[i] == payload[i]) }
+        }
+        err(e) => panic("read source failed: " + str(e))
+    }
+
+    match fs.copy(src, dst) {
+        ok(_) => panic("copy replaced an existing destination")
+        err(e: fs.Error) => assert(e == fs.Error.AlreadyExists)
+        err(e) => panic("unexpected error type")
+    }
+    match fs.copy(base + "/missing.bin", base + "/never.bin") {
+        ok(_) => panic("copy accepted a missing source")
+        err(e: fs.Error) => assert(e == fs.Error.NotFound)
+        err(e) => panic("unexpected error type")
+    }
+    assert(!fs.exists(base + "/never.bin"))
+
+    cleanup_file(src)
+    cleanup_file(dst)
+
+    # Cross-buffer copy: the 64 KiB staging loop must copy every chunk.
+    let big_src = base + "/big.bin"
+    let big_dst = base + "/big-copy.bin"
+    let big = list_fill(70000, u8(65))
+    setup_write(big_src, view(big))
+    match fs.copy(big_src, big_dst) {
+        ok(n) => assert(n == big.len)
+        err(e) => panic("large copy failed: " + str(e))
+    }
+    match fs.stat(big_dst) {
+        ok(s) => assert(s.size == big.len)
+        err(e) => panic("stat copied file failed: " + str(e))
+    }
+    cleanup_file(big_src)
+    cleanup_file(big_dst)
+}
+
+test "invalid paths and lexical normalization" {
+    match fs.create_dir_all("") {
+        ok(_) => panic("accepted empty path")
+        err(e: fs.Error) => assert(e == fs.Error.InvalidPath)
+        err(e) => panic("unexpected error")
+    }
+    match fs.create_dir_all(str(view([u8(97), u8(0), u8(98)]))) {
+        ok(_) => panic("accepted NUL")
+        err(e: fs.Error) => assert(e == fs.Error.InvalidPath)
+        err(e) => panic("unexpected error")
+    }
+    let base = test_root()
+    fs.create_dir_all(base + "/unused/../actual") ?? panic("lexical path")
+    assert(fs.is_dir(base + "/actual"))
+    assert(!fs.exists(base + "/unused"))
+    fs.create_dir_all(".") ?? panic("current directory")
+}
+
+test "copy preserves bytes over chunk boundaries and does not overwrite" {
+    let base = test_root()
+    fs.create_dir_all(base) ?? panic("mkdir")
+    let source = base + "/pattern.bin"
+    let dest = base + "/pattern-copy.bin"
+    let data = list_fill(131073, u8(0))
+    for i in 0..data.len { data[i] = u8(i % 251) }
+    fs.write_all(source, view(data)) ?? panic("write")
+    assert((fs.copy(source, dest) ?? panic("copy")) == data.len)
+    let got = fs.read_all(dest) ?? panic("read")
+    assert(got.len == data.len)
+    for i in 0..data.len { assert(got[i] == data[i]) }
+    fs.write_all(source, view("changed")) ?? panic("write")
+    match fs.copy(source, dest) {
+        ok(_) => panic("overwrote destination")
+        err(e: fs.Error) => assert(e == fs.Error.AlreadyExists)
+        err(e) => panic("unexpected error")
+    }
+    assert((fs.read_to_string(dest) ?? panic("read")) == str(view(data)))
+}

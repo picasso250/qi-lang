@@ -35,3 +35,11 @@ fun platform_remove(path: str): !void {
 fun platform_is_dir(path: str): bool {
     ret __fs_is_dir(path) == 1
 }
+
+# mkdir(path, 0755); EEXIST is reported so create_dir_all can reconcile races.
+fun platform_create_dir(path: str): !void {
+    let name = native_path(path)?
+    let rc = syscall(83, name.data, 493)
+    if rc < 0 { err from_os_error(rc) }
+    ret
+}

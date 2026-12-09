@@ -1,0 +1,34 @@
+# Cross-module end-to-end test: exercise std/encoding/hex only through its
+# public import boundary, the way a consumer program would.
+import "std/encoding/hex"
+
+test "public API works from an importing module" {
+    assert(hex.encode(view("hello, 世界")) == "68656c6c6f2c20e4b896e7958c")
+    let raw = hex.decode("68656c6c6f2c20e4b896e7958c") ?? panic("decode")
+    assert(str(view(raw)) == "hello, 世界")
+    assert((hex.decode_text("48656c6c6f") ?? panic("decode_text")) == "Hello")
+}
+
+test "public errors carry typed payloads across the boundary" {
+    match hex.decode("abc") {
+        ok(_) => panic("accepted odd length")
+        err(e) => {
+            assert(e.is(hex.Error))
+            let concrete = e.as (hex.Error) ?? panic("no payload")
+            assert(concrete.offset() == -1)
+        }
+    }
+    match hex.decode("00zz") {
+        ok(_) => panic("accepted invalid digits")
+        err(e) => {
+            let concrete = e.as (hex.Error) ?? panic("no payload")
+            match concrete {
+                hex.Error.InvalidCharacter { offset, byte } => {
+                    assert(offset == 2)
+                    assert(byte == 122)
+                }
+                hex.Error.OddLength { length } => panic("wrong variant")
+            }
+        }
+    }
+}

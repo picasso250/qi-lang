@@ -23,7 +23,7 @@ CORE_SUITES = (
     "asm_functions", "asm_dispatch", "dce", "symbol_isolation", "natural_layout", "unsigned_widths", "lazyguard_etw", "global_let",
 )
 STD_AND_TOOL_SUITES = (
-    "stdlib", "bytes", "sha256", "sha256_asm", "process", "os_capture",
+    "stdlib", "stdlib_extra", "bytes", "sha256", "sha256_asm", "process", "os_capture",
     "deps", "file_modules", "run_cli", "dns", "docs", "doc_cli", "help_cli", "lint",
 )
 EXPERIMENTAL_SUITES = (

@@ -1,5 +1,7 @@
 # Checked filesystem operations and explicit-lifetime file handles.
 
+import "std/path"
+
 # Directory listing uses a private intrinsic; its negative-length failure sentinel never escapes here.
 
 pub enum Error {
@@ -158,4 +160,105 @@ pub fun write_all(path: str, data: view[u8]): !i64 {
         }
     }
     ret finish_write(f, data)
+}
+
+# Read to EOF and return the bytes as a str. This is byte-preserving, like
+# str(view[u8]): no UTF-8 validation and no newline translation. Errors and
+# close handling are the same as read_all.
+pub fun read_to_string(path: str): !str {
+    let data = read_all(path)?
+    ret str(view(data))
+}
+
+# Copy source to a new file at destination, returning the byte count.
+# The destination must not exist: an existing path is rejected with
+# Error.AlreadyExists instead of being replaced. Both handles are closed;
+# a failed copy can leave a partial destination file behind.
+pub fun copy(source: str, destination: str): !i64 {
+    let src = open(source, Mode.Read)?
+    match open(destination, Mode.CreateNew) {
+        ok(dst) => {
+            match copy_bytes(src, dst) {
+                ok(n) => {
+                    match src.close() {
+                        ok(_) => {}
+                        err(e) => {
+                            ignore_close(dst)
+                            err e
+                        }
+                    }
+                    match dst.close() {
+                        ok(_) => {}
+                        err(e) => err e
+                    }
+                    ret n
+                }
+                err(e) => {
+                    ignore_close(src)
+                    ignore_close(dst)
+                    err e
+                }
+            }
+        }
+        err(e) => {
+            ignore_close(src)
+            err e
+        }
+    }
+}
+
+fun copy_bytes(src: File, dst: File): !i64 {
+    let buf = list_fill(65536, u8(0))
+    let total = 0
+    for true {
+        let n = src.read(buf)?
+        if n == 0 { ret total }
+        let written = dst.write(buf[..n])?
+        total += written
+    }
+    ret total
+}
+
+# Create a directory and any missing parents. Succeeds when the final path is
+# already a directory; a component that exists as a file is an error. Paths
+# are cleaned lexically (no symlink resolution), like std/path.clean.
+pub fun create_dir_all(path: str): !void {
+    if path.len == 0 { err Error.InvalidPath }
+    let target = clean_dir_path(path)?
+    ret make_dirs(target)
+}
+
+fun clean_dir_path(raw: str): !str {
+    match path.clean(raw) {
+        ok(v) => ret v
+        err(_) => err Error.InvalidPath
+    }
+}
+
+fun parent_dir(raw: str): !str {
+    match path.dir(raw) {
+        ok(v) => ret v
+        err(_) => err Error.InvalidPath
+    }
+}
+
+fun make_dirs(target: str): !void {
+    let pending: list[str] = []
+    let current = target
+    for !is_dir(current) {
+        push(pending, current)
+        let parent = parent_dir(current)?
+        if parent == current { break }
+        current = parent
+    }
+    for pending.len > 0 {
+        let dir = pop(pending) ?? panic("directory stack")
+        match platform_create_dir(dir) {
+            ok(_) => {}
+            err(e) => {
+                if !(e.as (Error) == some(Error.AlreadyExists) && is_dir(dir)) { err e }
+            }
+        }
+    }
+    ret
 }

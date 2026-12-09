@@ -70,6 +70,9 @@ TCP adapter after closing the underlying stream. No concurrency guarantees.
 | --- | --- | --- |
 | `stat(path)` | `!Stat` | `size`, `modified_ms` (Unix UTC milliseconds), `is_dir`, `is_file`; final symlinks/reparse points rejected |
 | `read_all(path)` | `!list[u8]` | Open, read to EOF into memory, close; no snapshot guarantee |
+| `read_to_string(path)` | `!str` | Read all bytes, no UTF-8 validation or newline translation |
+| `copy(source, destination)` | `!i64` | Copy contents into an exclusively created new file, return byte count; never overwrite; failure may leave a partial file |
+| `create_dir_all(path)` | `!void` | Create missing parents; existing directories succeed; empty path rejected; lexical normalization, not symlink resolution |
 | `write_all(path, data)` | `!i64` | Open/create with read-write access, truncate, write all, close; not atomic replacement |
 | `append(path, data)` | `!i64` | OS append mode; create if absent, never truncate |
 | `rename(source, destination)` | `!void` | Same-filesystem replacement where supported; no copy fallback or power-loss durability guarantee |
@@ -104,7 +107,7 @@ the same state. Treat fields as internal.
 
 Explicitly handle/propagate close errors; a cleanup helper can be used
 with `defer`. No automatic close on GC, no locking, no concurrent cursor
-operations. Use trusted paths. `read_all` uses the same sharing policy as
+operations. Use trusted paths. Directory creation is lexically normalized and is not a symlink-safe containment primitive. `read_all` uses the same sharing policy as
 File, including on Windows. `io.file_handle_reader(f)` and `io.file_handle_writer(f)`
 borrow a File, unlike the older path-based adapters.
 
@@ -310,6 +313,14 @@ equal-width checks, streaming, CRLF output and BOM handling.
 Tests: `python tests/stdlib/csv_run.py` (25 in-process tests, PE/ELF builds, a
 native CLI over 30 parse cases and 7 error positions, 25 samples diffed against
 Python's `csv` module, 7 pinned divergences, 120 randomised round trips).
+
+## `std/encoding/hex`
+
+`encode(data: view[u8]): str` emits lowercase hex, two digits per byte.
+`decode(text: str): !list[u8]` accepts both cases, rejects odd lengths and non-hex
+bytes (including spaces, separators and prefixes); odd length is checked first.
+`decode_text(text: str): !str` preserves raw bytes without UTF-8 validation.
+`Error.offset()` is the zero-based offending byte offset, or -1 for odd length.
 
 ## M9.6: `std/encoding/base64`
 

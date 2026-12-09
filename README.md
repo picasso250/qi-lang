@@ -86,7 +86,7 @@ Shipped under `std/` (resolved automatically next to `qi.exe`; override with `--
 
 | Package | Highlights |
 | --- | --- |
-| `std/fs` | Persistent `File` handles (`open`, `read`, `write`, `seek`, `size`, `truncate`, `sync`, `close`) plus `read_all`, `write_all`, `append`, `list_names`, `stat`, `rename`, `remove`, `exists`, `is_dir` |
+| `std/fs` | Persistent `File` handles (`open`, `read`, `write`, `seek`, `size`, `truncate`, `sync`, `close`) plus `read_all`, `read_to_string`, `write_all`, `copy`, `create_dir_all`, `append`, `list_names`, `stat`, `rename`, `remove`, `exists`, `is_dir` |
 | `std/path` | Native-target lexical path cleanup, `join`, `dir`, `base`, `ext`, `is_absolute` |
 | `std/io` | Synchronous byte streams (`Reader`, `Writer`, `read_into`, `read_exact`, `read_all`, `write_all`, `copy`, memory/file/TCP/stdin adapters) |
 | `std/os` | `platform`, `pid`, `args`, `getenv`, `cwd`, `chdir`, `mkdir`, `sleep_ms`, stdin, platform-explicit `capture_argv` / `capture_command_line` |
@@ -99,6 +99,7 @@ Shipped under `std/` (resolved automatically next to `qi.exe`; override with `--
 | `std/flag` | Typed CLI flag parser (`.bool`, `.i64`, `.str`, `.parse`, `.parse_or_exit`) |
 | `std/sort` | In-place heapsort `by[T](xs, less)` (`bool` comparator), `i64s`, `strs` |
 | `std/encoding/{json,csv,base64}` | RFC 8259 JSON, RFC 4180 CSV, RFC 4648 Base64 |
+| `std/encoding/hex` | Lowercase hex encoding, strict case-insensitive decoding, typed errors |
 | `std/encoding/binary` | Fixed-width little/big-endian integer reads, writes and appends |
 | `std/compress/flate` | Raw DEFLATE, bounded decode (prefix tables + bulk LZ77), fixed Huffman/LZ77 encode |
 | `std/compress/gzip` | RFC 1952 gzip members with CRC32/ISIZE checks and bounded decoding |

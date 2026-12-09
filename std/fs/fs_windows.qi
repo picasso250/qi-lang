@@ -12,6 +12,7 @@ extern "kernel32.dll" fun WriteFile(handle: i64, buf: i64, size: i64, count: i64
 extern "kernel32.dll" fun CloseHandle(handle: i64): i64
 extern "kernel32.dll" fun DeleteFileW(path: i64): i64
 extern "kernel32.dll" fun MoveFileExW(source: i64, destination: i64, flags: i64): i64
+extern "kernel32.dll" fun CreateDirectoryW(path: i64, security: i64): i64
 
 fun native_path(path: str): !list[u8] {
     if path.len == 0 { err Error.InvalidPath }
@@ -56,4 +57,11 @@ fun platform_is_dir(path: str): bool {
     let info = list_fill(36, u8(0))
     if GetFileAttributesExW(name.data, 0, info.data) == 0 { ret false }
     ret (read_uint(info, 0, 4) & 16) != 0
+}
+
+# ERROR_ALREADY_EXISTS is reported so create_dir_all can reconcile races.
+fun platform_create_dir(path: str): !void {
+    let name = native_path(path)?
+    if CreateDirectoryW(name.data, 0) == 0 { err from_os_error(-GetLastError()) }
+    ret
 }
