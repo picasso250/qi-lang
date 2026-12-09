@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import random
 from pathlib import Path
 import subprocess
 import sys
@@ -55,12 +56,58 @@ def error_case(work: Path, name: str, body: str, message: str) -> None:
     assert message in diags[0]['message'], (name, diags[:3])
 
 
+def compact_immediate_oracle(work: Path) -> None:
+    # Check the imm8/imm32 sign-extension boundaries and full-width fallback
+    # using an independent Python oracle. Test expression and branch lowering.
+    rng = random.Random(20261209)
+    limits = [-(1 << 63), -(1 << 31)-1, -(1 << 31), -129, -128, -1, 0,
+              1, 127, 128, (1 << 31)-1, 1 << 31, (1 << 32)-1, (1 << 63)-1]
+    def signed(n: int) -> int:
+        return (n + (1 << 63)) % (1 << 64) - (1 << 63)
+    ops = {
+        '+': lambda a, b: signed(a+b), '-': lambda a, b: signed(a-b),
+        '&': lambda a, b: a&b, '|': lambda a, b: a|b, '^': lambda a, b: a^b,
+        '==': lambda a, b: a==b, '!=': lambda a, b: a!=b, '<': lambda a, b: a<b,
+        '>': lambda a, b: a>b, '<=': lambda a, b: a<=b, '>=': lambda a, b: a>=b,
+    }
+    lines = ['fun touch(c: list[i64], x: i64): i64 {',
+             '    c[0] += 1', '    ret x', '}', 'fun main() {', '    let c = [0]']
+    count = 0
+    for b in limits:
+        for a in (b, rng.choice(limits), rng.randrange(-(1 << 63), 1 << 63)):
+            for op, fn in ops.items():
+                v = fn(a, b)
+                expected = str(v).lower()
+                expr = f'touch(c, {a}) {op} {b}'
+                lines.append(f'    assert(({expr}) == {expected})')
+                count += 1
+                if isinstance(v, bool):
+                    lines.append(f'    if {expr} {{ assert({expected}) }} else {{ assert(!{expected}) }}')
+                    count += 1
+    lines += [f'    assert(c[0] == {count})',
+              '    let b: u8 = 255', '    let w: u32 = 4294967295',
+              '    assert(b + 1 == 256 && w + 1 == 4294967296)',
+              '    assert(w > 2147483647 && w == 4294967295)',
+              '    assert((w & 0x80000000) == 2147483648)',
+              '    println("QI_COMPACT_IMMEDIATE_OK")', '}']
+    src = work / 'compact.qi'
+    src.write_text(chr(10).join(lines) + chr(10), encoding='utf8')
+    for target in ('windows', 'linux'):
+        image = work / ('compact-' + target + ('.exe' if target == 'windows' else ''))
+        qi('build', '--target', target, '-o', image, src)
+        if target == HOST:
+            p = subprocess.run([str(image)], capture_output=True, text=True, timeout=15)
+            assert p.returncode == 0 and p.stdout.strip() == 'QI_COMPACT_IMMEDIATE_OK', (p.returncode, p.stdout, p.stderr)
+    print(f'PASS compact immediates: {count} independent integer checks, once-only evaluation, unsigned widening, PE + ELF')
+
+
 def main() -> None:
     source = HERE / 'bitops.qi'
     for target in ('windows', 'linux'):
         qi('check', '--target', target, source)
     with tempfile.TemporaryDirectory(dir=ROOT / 'build', prefix='bitops-') as folder:
         work = Path(folder)
+        compact_immediate_oracle(work)
         target = work / ('bitops' + ('.exe' if HOST == 'windows' else ''))
         qi('build', '-o', target, source)
         p = subprocess.run([str(target)], cwd=work, capture_output=True, text=True, timeout=10)
