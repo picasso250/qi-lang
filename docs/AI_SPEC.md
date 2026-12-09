@@ -1,6 +1,10 @@
 # Qi · Agent Quick Reference
 
-Run `qi check` early and follow its typed diagnostics. Inspect exact library signatures and declared pre/post contracts with `qi doc std/<pkg>`.
+Read this specification once, then start implementing. Prefer compiler feedback over speculation.
+
+Use `qi doc std/<pkg>` to look up APIs when needed. Read library implementations only when public signatures and diagnostics are insufficient. Do not exhaustively investigate the standard library before writing code.
+
+Build early, iterate on concrete errors, and verify behavior with end-to-end tests.
 
 ## CLI
 
