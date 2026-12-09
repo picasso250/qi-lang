@@ -495,20 +495,8 @@ fun user_type(name: str): TypeInfo {
 }
 fun type_str_repr(t: TypeInfo): str {
     match t.kind {
-        TypeKind.I64 => { ret type_kind_name(t.kind) }
-        TypeKind.U8 => { ret type_kind_name(t.kind) }
-        TypeKind.U16 => { ret type_kind_name(t.kind) }
-        TypeKind.U32 => { ret type_kind_name(t.kind) }
-        TypeKind.F32 => { ret type_kind_name(t.kind) }
-        TypeKind.F64 => { ret type_kind_name(t.kind) }
-        TypeKind.Bool => { ret type_kind_name(t.kind) }
-        TypeKind.Str => { ret type_kind_name(t.kind) }
-        TypeKind.Void => { ret type_kind_name(t.kind) }
-        TypeKind.Option => { ret t.name }
-        TypeKind.Result => { ret t.name }
-        TypeKind.Map => { ret t.name }
-        TypeKind.Struct => { ret t.name }
-        TypeKind.Fn => { ret t.name }
+        TypeKind.I64 | TypeKind.U8 | TypeKind.U16 | TypeKind.U32 | TypeKind.F32 | TypeKind.F64 | TypeKind.Bool | TypeKind.Str | TypeKind.Void => { ret type_kind_name(t.kind) }
+        TypeKind.Option | TypeKind.Result | TypeKind.Map | TypeKind.Struct | TypeKind.Fn => { ret t.name }
         TypeKind.Slice => { ret "view[" + t.name + "]" }
         TypeKind.Array => { ret sema_list_type(t.name) }
         TypeKind.Ptr => { ret "ptr:" + t.name }
@@ -745,31 +733,10 @@ fun collect_expr_strings(e: EmitterState, node: AstExpr): i64 {
                 i = i + 1
             }
         }
-        ExprKind.String => {
+        ExprKind.String | ExprKind.Embed => {
             get_string_id(e, node.value)
         }
-        ExprKind.Embed => {
-            get_string_id(e, node.value)
-        }
-        ExprKind.Unary => {
-            collect_expr_strings(e, expr_right(node))
-        }
-        ExprKind.OptSome => {
-            collect_expr_strings(e, expr_right(node))
-        }
-        ExprKind.ResOk => {
-            collect_expr_strings(e, expr_right(node))
-        }
-        ExprKind.ResErr => {
-            collect_expr_strings(e, expr_right(node))
-        }
-        ExprKind.EnumTuple => {
-            collect_expr_strings(e, expr_right(node))
-        }
-        ExprKind.Try => {
-            collect_expr_strings(e, expr_right(node))
-        }
-        ExprKind.RawPtrAddr => {
+        ExprKind.Unary | ExprKind.OptSome | ExprKind.ResOk | ExprKind.ResErr | ExprKind.EnumTuple | ExprKind.Try | ExprKind.RawPtrAddr => {
             collect_expr_strings(e, expr_right(node))
         }
         ExprKind.Coalesce => {
@@ -784,21 +751,14 @@ fun collect_expr_strings(e: EmitterState, node: AstExpr): i64 {
             collect_expr_strings(e, expr_left(node))
             collect_expr_strings(e, expr_right(node))
         }
-        ExprKind.StructLit => {
+        ExprKind.StructLit | ExprKind.EnumStructLit => {
             let i = 0
             for i < node.field_inits.len {
                 collect_expr_strings(e, node.field_inits.data[i].value)
                 i = i + 1
             }
         }
-        ExprKind.EnumStructLit => {
-            let i = 0
-            for i < node.field_inits.len {
-                collect_expr_strings(e, node.field_inits.data[i].value)
-                i = i + 1
-            }
-        }
-        ExprKind.MethodCall => {
+        ExprKind.MethodCall | ExprKind.MapMethod | ExprKind.StrMethod | ExprKind.ErrorMethod | ExprKind.IndirectCall => {
             collect_expr_strings(e, expr_object(node))
             let i = 0
             for i < node.args.len {
@@ -806,34 +766,7 @@ fun collect_expr_strings(e: EmitterState, node: AstExpr): i64 {
                 i = i + 1
             }
         }
-        ExprKind.MapMethod => {
-            collect_expr_strings(e, expr_object(node))
-            let i = 0
-            for i < node.args.len {
-                collect_expr_strings(e, node.args.data[i])
-                i = i + 1
-            }
-        }
-        ExprKind.StrMethod => {
-            collect_expr_strings(e, expr_object(node))
-            let i = 0
-            for i < node.args.len {
-                collect_expr_strings(e, node.args.data[i])
-                i = i + 1
-            }
-        }
-        ExprKind.ErrorMethod => {
-            collect_expr_strings(e, expr_object(node))
-            let i = 0
-            for i < node.args.len {
-                collect_expr_strings(e, node.args.data[i])
-                i = i + 1
-            }
-        }
-        ExprKind.Match => {
-            ret collect_expr_strings_match_group(e, node)
-        }
-        ExprKind.IfExpr => {
+        ExprKind.Match | ExprKind.IfExpr => {
             ret collect_expr_strings_match_group(e, node)
         }
         ExprKind.Closure => {
@@ -845,21 +778,7 @@ fun collect_expr_strings(e: EmitterState, node: AstExpr): i64 {
                 ci = ci + 1
             }
         }
-        ExprKind.IndirectCall => {
-            collect_expr_strings(e, expr_object(node))
-            let i = 0
-            for i < node.args.len {
-                collect_expr_strings(e, node.args.data[i])
-                i = i + 1
-            }
-        }
-        ExprKind.Call => {
-            ret collect_expr_strings_call_group(e, node)
-        }
-        ExprKind.ListLit => {
-            ret collect_expr_strings_call_group(e, node)
-        }
-        ExprKind.MapLit => {
+        ExprKind.Call | ExprKind.ListLit | ExprKind.MapLit => {
             ret collect_expr_strings_call_group(e, node)
         }
         ExprKind.FieldAccess => {
@@ -894,17 +813,7 @@ fun collect_expr_strings(e: EmitterState, node: AstExpr): i64 {
             collect_expr_strings(e, expr_index(node))
             collect_expr_strings(e, expr_right(node))
         }
-        ExprKind.Bool => {}
-        ExprKind.Empty => {}
-        ExprKind.EmptyList => {}
-        ExprKind.EmptyMap => {}
-        ExprKind.EnumUnit => {}
-        ExprKind.Float => {}
-        ExprKind.FnAddr => {}
-        ExprKind.LayoutQuery => {}
-        ExprKind.Literal => {}
-        ExprKind.OptNone => {}
-        ExprKind.Var => {}
+        ExprKind.Bool | ExprKind.Empty | ExprKind.EmptyList | ExprKind.EmptyMap | ExprKind.EnumUnit | ExprKind.Float | ExprKind.FnAddr | ExprKind.LayoutQuery | ExprKind.Literal | ExprKind.OptNone | ExprKind.Var => {}
     }
     ret 0
 }
@@ -914,22 +823,13 @@ fun collect_stmt_strings(e: EmitterState, node: AstStmt): i64 {
         get_string_id(e, runtime_error_expr("RUNTIME ERROR: integer division overflow", node.value_expr))
     }
     match node.kind {
-        StmtKind.Return => {
+        StmtKind.Return | StmtKind.ExprStmt => {
             if node.op == "effect_fail" && node.type_name != "error" {
                 collect_error_type_strings(e, node.type_name)
             }
             collect_expr_strings(e, node.expr)
         }
-        StmtKind.ExprStmt => {
-            if node.op == "effect_fail" && node.type_name != "error" {
-                collect_error_type_strings(e, node.type_name)
-            }
-            collect_expr_strings(e, node.expr)
-        }
-        StmtKind.Let => {
-            collect_expr_strings(e, node.value_expr)
-        }
-        StmtKind.Assign => {
+        StmtKind.Let | StmtKind.Assign => {
             collect_expr_strings(e, node.value_expr)
         }
         StmtKind.FieldSet => {
@@ -964,23 +864,14 @@ fun collect_stmt_strings(e: EmitterState, node: AstStmt): i64 {
             collect_expr_strings(e, node.value_expr)
             collect_block_strings(e, node.body)
         }
-        StmtKind.ForIn => {
+        StmtKind.ForIn | StmtKind.ForMap => {
             if sema_is_slice(node.expr.resolved_type) == 1 {
                 get_string_id(e, runtime_error_expr("RUNTIME ERROR: view index out of bounds", node.expr))
             }
             collect_expr_strings(e, node.expr)
             collect_block_strings(e, node.body)
         }
-        StmtKind.ForMap => {
-            if sema_is_slice(node.expr.resolved_type) == 1 {
-                get_string_id(e, runtime_error_expr("RUNTIME ERROR: view index out of bounds", node.expr))
-            }
-            collect_expr_strings(e, node.expr)
-            collect_block_strings(e, node.body)
-        }
-        StmtKind.Break => {}
-        StmtKind.Continue => {}
-        StmtKind.Empty => {}
+        StmtKind.Break | StmtKind.Continue | StmtKind.Empty => {}
     }
     ret 0
 }
@@ -1504,25 +1395,10 @@ fun pre_scan_expr_match_group(e: EmitterState, expr: AstExpr): i64 {
 }
 fun pre_scan_expr(e: EmitterState, expr: AstExpr): i64 {
     match expr.kind {
-        ExprKind.Empty => {
+        ExprKind.Empty | ExprKind.Closure => {
             ret 0
         }
-        ExprKind.Unary => {
-            ret pre_scan_expr_unary_group(e, expr)
-        }
-        ExprKind.OptSome => {
-            ret pre_scan_expr_unary_group(e, expr)
-        }
-        ExprKind.ResOk => {
-            ret pre_scan_expr_unary_group(e, expr)
-        }
-        ExprKind.ResErr => {
-            ret pre_scan_expr_unary_group(e, expr)
-        }
-        ExprKind.EnumTuple => {
-            ret pre_scan_expr_unary_group(e, expr)
-        }
-        ExprKind.Try => {
+        ExprKind.Unary | ExprKind.OptSome | ExprKind.ResOk | ExprKind.ResErr | ExprKind.EnumTuple | ExprKind.Try => {
             ret pre_scan_expr_unary_group(e, expr)
         }
         ExprKind.Binary => {
@@ -1530,10 +1406,7 @@ fun pre_scan_expr(e: EmitterState, expr: AstExpr): i64 {
             pre_scan_expr(e, expr_right(expr))
             ret 0
         }
-        ExprKind.Closure => {
-            ret 0
-        }
-        ExprKind.IndirectCall => {
+        ExprKind.IndirectCall | ExprKind.MethodCall | ExprKind.MapMethod | ExprKind.StrMethod | ExprKind.ErrorMethod => {
             pre_scan_expr(e, expr_object(expr))
             let i = 0
             for i < expr.args.len {
@@ -1550,60 +1423,10 @@ fun pre_scan_expr(e: EmitterState, expr: AstExpr): i64 {
             }
             ret 0
         }
-        ExprKind.Call => {
+        ExprKind.Call | ExprKind.ListLit | ExprKind.MapLit => {
             ret pre_scan_expr_call_group(e, expr)
         }
-        ExprKind.ListLit => {
-            ret pre_scan_expr_call_group(e, expr)
-        }
-        ExprKind.MapLit => {
-            ret pre_scan_expr_call_group(e, expr)
-        }
-        ExprKind.MethodCall => {
-            pre_scan_expr(e, expr_object(expr))
-            let i = 0
-            for i < expr.args.len {
-                pre_scan_expr(e, expr.args.data[i])
-                i = i + 1
-            }
-            ret 0
-        }
-        ExprKind.MapMethod => {
-            pre_scan_expr(e, expr_object(expr))
-            let i = 0
-            for i < expr.args.len {
-                pre_scan_expr(e, expr.args.data[i])
-                i = i + 1
-            }
-            ret 0
-        }
-        ExprKind.StrMethod => {
-            pre_scan_expr(e, expr_object(expr))
-            let i = 0
-            for i < expr.args.len {
-                pre_scan_expr(e, expr.args.data[i])
-                i = i + 1
-            }
-            ret 0
-        }
-        ExprKind.ErrorMethod => {
-            pre_scan_expr(e, expr_object(expr))
-            let i = 0
-            for i < expr.args.len {
-                pre_scan_expr(e, expr.args.data[i])
-                i = i + 1
-            }
-            ret 0
-        }
-        ExprKind.StructLit => {
-            let i = 0
-            for i < expr.field_inits.len {
-                pre_scan_expr(e, expr.field_inits.data[i].value)
-                i = i + 1
-            }
-            ret 0
-        }
-        ExprKind.EnumStructLit => {
+        ExprKind.StructLit | ExprKind.EnumStructLit => {
             let i = 0
             for i < expr.field_inits.len {
                 pre_scan_expr(e, expr.field_inits.data[i].value)
@@ -1635,25 +1458,10 @@ fun pre_scan_expr(e: EmitterState, expr: AstExpr): i64 {
             }
             ret 0
         }
-        ExprKind.Match => {
+        ExprKind.Match | ExprKind.IfExpr => {
             ret pre_scan_expr_match_group(e, expr)
         }
-        ExprKind.IfExpr => {
-            ret pre_scan_expr_match_group(e, expr)
-        }
-        ExprKind.Bool => {}
-        ExprKind.Embed => {}
-        ExprKind.EmptyList => {}
-        ExprKind.EmptyMap => {}
-        ExprKind.EnumUnit => {}
-        ExprKind.Float => {}
-        ExprKind.FnAddr => {}
-        ExprKind.LayoutQuery => {}
-        ExprKind.Literal => {}
-        ExprKind.OptNone => {}
-        ExprKind.RawPtrAddr => {}
-        ExprKind.String => {}
-        ExprKind.Var => {}
+        ExprKind.Bool | ExprKind.Embed | ExprKind.EmptyList | ExprKind.EmptyMap | ExprKind.EnumUnit | ExprKind.Float | ExprKind.FnAddr | ExprKind.LayoutQuery | ExprKind.Literal | ExprKind.OptNone | ExprKind.RawPtrAddr | ExprKind.String | ExprKind.Var => {}
     }
     ret 0
 }
@@ -1692,10 +1500,7 @@ fun pre_scan_block(e: EmitterState, block: AstBlock): i64 {
                 push(e.defer_stmts, stmt)
                 pre_scan_block(e, stmt.body)
             }
-            StmtKind.Return => {
-                pre_scan_expr(e, stmt.expr)
-            }
-            StmtKind.ExprStmt => {
+            StmtKind.Return | StmtKind.ExprStmt => {
                 pre_scan_expr(e, stmt.expr)
             }
             StmtKind.If => {
@@ -1713,7 +1518,7 @@ fun pre_scan_block(e: EmitterState, block: AstBlock): i64 {
                 add_local_bound(e, stmt.name, type_i64(), stmt.binding_id)
                 pre_scan_block(e, stmt.body)
             }
-            StmtKind.ForIn => {
+            StmtKind.ForIn | StmtKind.ForMap => {
                 pre_scan_expr(e, stmt.expr)
                 add_local_bound(e, stmt.name, user_type(stmt.type_name), stmt.binding_id)
                 if stmt.kind == StmtKind.ForMap {
@@ -1721,17 +1526,7 @@ fun pre_scan_block(e: EmitterState, block: AstBlock): i64 {
                 }
                 pre_scan_block(e, stmt.body)
             }
-            StmtKind.ForMap => {
-                pre_scan_expr(e, stmt.expr)
-                add_local_bound(e, stmt.name, user_type(stmt.type_name), stmt.binding_id)
-                if stmt.kind == StmtKind.ForMap {
-                    add_local_bound(e, stmt.name2, user_type(stmt.type_name2), stmt.binding_id2)
-                }
-                pre_scan_block(e, stmt.body)
-            }
-            StmtKind.Break => {}
-            StmtKind.Continue => {}
-            StmtKind.Empty => {}
+            StmtKind.Break | StmtKind.Continue | StmtKind.Empty => {}
         }
         i = i + 1
     }

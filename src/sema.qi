@@ -210,10 +210,7 @@ fun sema_check_stmt(ctx: SemaCtx, stmt: AstStmt): i64 {
             }
             ret 0
         }
-        StmtKind.Break => {
-            ret 1
-        }
-        StmtKind.Continue => {
+        StmtKind.Break | StmtKind.Continue => {
             ret 1
         }
         StmtKind.Assign => {

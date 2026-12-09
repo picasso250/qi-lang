@@ -1712,7 +1712,7 @@ fun sema_check_consumed_expr(ctx: SemaCtx, expr: AstExpr, expected: str): str {
 }
 fun sema_check_expr_expect_inner(ctx: SemaCtx, expr: AstExpr, expected: str): str {
     match expr.kind {
-        ExprKind.Empty => {
+        ExprKind.Empty | ExprKind.EnumTuple | ExprKind.EnumUnit | ExprKind.ErrorMethod | ExprKind.FnAddr | ExprKind.IndirectCall | ExprKind.MapMethod | ExprKind.OptNone | ExprKind.OptSome | ExprKind.RawPtrAddr | ExprKind.ResErr | ExprKind.ResOk | ExprKind.StrMethod => {
             ret sema_set_type(expr, "<error>")
         }
         ExprKind.LayoutQuery => {
@@ -1800,10 +1800,7 @@ fun sema_check_expr_expect_inner(ctx: SemaCtx, expr: AstExpr, expected: str): st
         ExprKind.Embed => {
             ret sema_set_type(expr, "u8[]")
         }
-        ExprKind.ListLit => {
-            ret sema_set_type(expr, sema_container_literal(ctx, expr, expected))
-        }
-        ExprKind.MapLit => {
+        ExprKind.ListLit | ExprKind.MapLit => {
             ret sema_set_type(expr, sema_container_literal(ctx, expr, expected))
         }
         ExprKind.EmptyList => {
@@ -1994,10 +1991,7 @@ fun sema_check_expr_expect_inner(ctx: SemaCtx, expr: AstExpr, expected: str): st
         ExprKind.Coalesce => {
             ret sema_set_type(expr, sema_check_coalesce(ctx, expr, expected))
         }
-        ExprKind.Match => {
-            ret sema_set_type(expr, sema_check_match(ctx, expr, expected, 0))
-        }
-        ExprKind.IfExpr => {
+        ExprKind.Match | ExprKind.IfExpr => {
             ret sema_set_type(expr, sema_check_match(ctx, expr, expected, 0))
         }
         ExprKind.Binary => {
@@ -2156,42 +2150,6 @@ fun sema_check_expr_expect_inner(ctx: SemaCtx, expr: AstExpr, expected: str): st
             }
             let d = sema_err_expr(ctx, "E0310", expr, "cannot index into type '" + sema_fmt_type(bt) + "'")
             diag_detail(d, "list[T] | view[T] | ptr", sema_fmt_type(bt), "")
-            ret sema_set_type(expr, "<error>")
-        }
-        ExprKind.EnumTuple => {
-            ret sema_set_type(expr, "<error>")
-        }
-        ExprKind.EnumUnit => {
-            ret sema_set_type(expr, "<error>")
-        }
-        ExprKind.ErrorMethod => {
-            ret sema_set_type(expr, "<error>")
-        }
-        ExprKind.FnAddr => {
-            ret sema_set_type(expr, "<error>")
-        }
-        ExprKind.IndirectCall => {
-            ret sema_set_type(expr, "<error>")
-        }
-        ExprKind.MapMethod => {
-            ret sema_set_type(expr, "<error>")
-        }
-        ExprKind.OptNone => {
-            ret sema_set_type(expr, "<error>")
-        }
-        ExprKind.OptSome => {
-            ret sema_set_type(expr, "<error>")
-        }
-        ExprKind.RawPtrAddr => {
-            ret sema_set_type(expr, "<error>")
-        }
-        ExprKind.ResErr => {
-            ret sema_set_type(expr, "<error>")
-        }
-        ExprKind.ResOk => {
-            ret sema_set_type(expr, "<error>")
-        }
-        ExprKind.StrMethod => {
             ret sema_set_type(expr, "<error>")
         }
     }

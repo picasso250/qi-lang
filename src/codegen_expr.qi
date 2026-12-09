@@ -1827,19 +1827,11 @@ fun emit_expr(e: EmitterState, expr: AstExpr): i64 {
             emit_call_inst(e, "_embed_bytes")
             ret 0
         }
-        ExprKind.EmptyList => {
+        ExprKind.EmptyList | ExprKind.ListLit => {
             emit_list_literal(e, expr)
             ret 0
         }
-        ExprKind.ListLit => {
-            emit_list_literal(e, expr)
-            ret 0
-        }
-        ExprKind.EmptyMap => {
-            emit_map_literal(e, expr)
-            ret 0
-        }
-        ExprKind.MapLit => {
+        ExprKind.EmptyMap | ExprKind.MapLit => {
             emit_map_literal(e, expr)
             ret 0
         }
@@ -1851,16 +1843,12 @@ fun emit_expr(e: EmitterState, expr: AstExpr): i64 {
             emit_opt_none(e)
             ret 0
         }
-        ExprKind.OptSome => {
+        ExprKind.OptSome | ExprKind.ResErr => {
             emit_tagged_one(e, 1, expr_right(expr), tagged_payload_u8(expr))
             ret 0
         }
         ExprKind.ResOk => {
             emit_tagged_one(e, 0, expr_right(expr), tagged_payload_u8(expr))
-            ret 0
-        }
-        ExprKind.ResErr => {
-            emit_tagged_one(e, 1, expr_right(expr), tagged_payload_u8(expr))
             ret 0
         }
         ExprKind.EnumUnit => {
@@ -1912,11 +1900,7 @@ fun emit_expr(e: EmitterState, expr: AstExpr): i64 {
             emit_str_method(e, expr)
             ret 0
         }
-        ExprKind.Match => {
-            emit_match(e, expr)
-            ret 0
-        }
-        ExprKind.IfExpr => {
+        ExprKind.Match | ExprKind.IfExpr => {
             emit_match(e, expr)
             ret 0
         }
@@ -1995,10 +1979,7 @@ fun emit_expr(e: EmitterState, expr: AstExpr): i64 {
             emit_slice(e, expr)
             ret 0
         }
-        ExprKind.Empty => {
-            ret die("unsupported expr")
-        }
-        ExprKind.LayoutQuery => {
+        ExprKind.Empty | ExprKind.LayoutQuery => {
             ret die("unsupported expr")
         }
     }

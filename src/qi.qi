@@ -545,16 +545,10 @@ fun remap_expr_ids(expr: AstExpr, base: i64): i64 {
             remap_expr_ids(expr_right(expr), base)
             ret 0
         }
-        ExprKind.Call => {
+        ExprKind.Call | ExprKind.ListLit | ExprKind.MapLit | ExprKind.FString => {
             ret remap_expr_ids_call_group(expr, base)
         }
-        ExprKind.ListLit => {
-            ret remap_expr_ids_call_group(expr, base)
-        }
-        ExprKind.MapLit => {
-            ret remap_expr_ids_call_group(expr, base)
-        }
-        ExprKind.MethodCall => {
+        ExprKind.MethodCall | ExprKind.StrMethod => {
             remap_expr_ids(expr_object(expr), base)
             let i = 0
             for i < expr.args.len {
@@ -563,24 +557,7 @@ fun remap_expr_ids(expr: AstExpr, base: i64): i64 {
             }
             ret 0
         }
-        ExprKind.StrMethod => {
-            remap_expr_ids(expr_object(expr), base)
-            let i = 0
-            for i < expr.args.len {
-                remap_expr_ids(expr.args.data[i], base)
-                i = i + 1
-            }
-            ret 0
-        }
-        ExprKind.StructLit => {
-            let i = 0
-            for i < expr.field_inits.len {
-                remap_expr_ids(expr.field_inits.data[i].value, base)
-                i = i + 1
-            }
-            ret 0
-        }
-        ExprKind.EnumStructLit => {
+        ExprKind.StructLit | ExprKind.EnumStructLit => {
             let i = 0
             for i < expr.field_inits.len {
                 remap_expr_ids(expr.field_inits.data[i].value, base)
@@ -603,50 +580,19 @@ fun remap_expr_ids(expr: AstExpr, base: i64): i64 {
             remap_expr_ids(expr_right(expr), base)
             ret 0
         }
-        ExprKind.Match => {
+        ExprKind.Match | ExprKind.IfExpr => {
             ret remap_expr_ids_match_group(expr, base)
         }
-        ExprKind.IfExpr => {
-            ret remap_expr_ids_match_group(expr, base)
-        }
-        ExprKind.Bool => {}
-        ExprKind.Embed => {}
-        ExprKind.EmptyList => {}
-        ExprKind.EmptyMap => {}
-        ExprKind.EnumTuple => {}
-        ExprKind.EnumUnit => {}
-        ExprKind.ErrorMethod => {}
-        ExprKind.FString => {
-            ret remap_expr_ids_call_group(expr, base)
-        }
-        ExprKind.Float => {}
-        ExprKind.FnAddr => {}
-        ExprKind.IndirectCall => {}
-        ExprKind.LayoutQuery => {}
-        ExprKind.Literal => {}
-        ExprKind.MapMethod => {}
-        ExprKind.OptNone => {}
-        ExprKind.OptSome => {}
-        ExprKind.RawPtrAddr => {}
-        ExprKind.ResErr => {}
-        ExprKind.ResOk => {}
-        ExprKind.String => {}
-        ExprKind.Var => {}
+        ExprKind.Bool | ExprKind.Embed | ExprKind.EmptyList | ExprKind.EmptyMap | ExprKind.EnumTuple | ExprKind.EnumUnit | ExprKind.ErrorMethod | ExprKind.Float | ExprKind.FnAddr | ExprKind.IndirectCall | ExprKind.LayoutQuery | ExprKind.Literal | ExprKind.MapMethod | ExprKind.OptNone | ExprKind.OptSome | ExprKind.RawPtrAddr | ExprKind.ResErr | ExprKind.ResOk | ExprKind.String | ExprKind.Var => {}
     }
     ret 0
 }
 fun remap_stmt_ids(stmt: AstStmt, base: i64): i64 {
     match stmt.kind {
-        StmtKind.Let => {
+        StmtKind.Let | StmtKind.Assign => {
             remap_expr_ids(stmt.value_expr, base)
         }
-        StmtKind.Assign => {
-            remap_expr_ids(stmt.value_expr, base)
-        }
-        StmtKind.Return => {
-            remap_expr_ids(stmt.expr, base)
-        }
-        StmtKind.ExprStmt => {
+        StmtKind.Return | StmtKind.ExprStmt => {
             remap_expr_ids(stmt.expr, base)
         }
         StmtKind.FieldSet => {
@@ -663,7 +609,7 @@ fun remap_stmt_ids(stmt: AstStmt, base: i64): i64 {
             remap_block_ids(stmt.then_block, base)
             remap_block_ids(stmt.else_block, base)
         }
-        StmtKind.While => {
+        StmtKind.While | StmtKind.ForIn | StmtKind.ForMap => {
             remap_expr_ids(stmt.expr, base)
             remap_block_ids(stmt.body, base)
         }
@@ -672,20 +618,10 @@ fun remap_stmt_ids(stmt: AstStmt, base: i64): i64 {
             remap_expr_ids(stmt.value_expr, base)
             remap_block_ids(stmt.body, base)
         }
-        StmtKind.ForIn => {
-            remap_expr_ids(stmt.expr, base)
-            remap_block_ids(stmt.body, base)
-        }
-        StmtKind.ForMap => {
-            remap_expr_ids(stmt.expr, base)
-            remap_block_ids(stmt.body, base)
-        }
-        StmtKind.Break => {}
-        StmtKind.Continue => {}
+        StmtKind.Break | StmtKind.Continue | StmtKind.Empty => {}
         StmtKind.Defer => {
             remap_block_ids(stmt.body, base)
         }
-        StmtKind.Empty => {}
     }
     ret 0
 }
