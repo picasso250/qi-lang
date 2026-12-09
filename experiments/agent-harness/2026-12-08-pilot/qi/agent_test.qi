@@ -1,0 +1,93 @@
+# Deterministic unit tests for the pure parts of the agent:
+# argv quoting, basename policy, fence stripping and action parsing.
+# Run with: qi test .
+
+test "quote_arg leaves safe tokens unchanged" {
+    assert(quote_arg("abc") == "abc")
+    assert(quote_arg("--disable") == "--disable")
+    assert(quote_arg("a=b,c") == "a=b,c")
+}
+
+test "quote_arg wraps empty and whitespace-containing tokens" {
+    assert(quote_arg("") == "\"\"")
+    assert(quote_arg("a b") == "\"a b\"")
+    assert(quote_arg("a\tb") == "\"a\tb\"")
+    assert(join_quoted(["a", "b c"]) == "a \"b c\"")
+}
+
+test "quote_arg escapes quotes and backslashes" {
+    assert(quote_arg("a\"b") == "\"a\\\"b\"")
+    assert(quote_arg("C:\\x y\\") == "\"C:\\x y\\\\\"")
+}
+
+test "valid_name accepts ordinary basenames" {
+    assert(valid_name("input.txt"))
+    assert(valid_name("main.qi"))
+    assert(valid_name("a-b_c.9.txt"))
+    assert(valid_name("a.b.txt"))
+    assert(valid_name("-leading.txt"))
+    assert(valid_name("com0.txt"))
+    assert(valid_name("com10.qi"))
+    assert(valid_name("console.txt"))
+}
+
+test "valid_name rejects paths, bad extensions and device names" {
+    for bad in ["", ".hidden.txt", "a..txt", "../a.txt", "a/b.txt", "a\\b.txt", "a:b.txt", "a b.txt", "a.TXT", "a.QI", "a.md", "CON.txt", "con.qi", "PRN.txt", "AUX.txt", "NUL.txt", "COM1.txt", "COM9.qi", "LPT1.txt", "LPT9.qi"] {
+        assert(!valid_name(bad), "accepted invalid name: " + bad)
+    }
+}
+
+test "reserved_stem is case insensitive and numeric-bound" {
+    assert(reserved_stem("CON"))
+    assert(reserved_stem("nul"))
+    assert(reserved_stem("CoM9"))
+    assert(!reserved_stem("com0"))
+    assert(!reserved_stem("com10"))
+    assert(!reserved_stem("console"))
+}
+
+test "strip_fence accepts plain and fenced JSON" {
+    assert(strip_fence(" {\"x\":1} ") == "{\"x\":1}")
+    assert(strip_fence("```json\n{\"x\":1}\n```") == "{\"x\":1}")
+    assert(strip_fence("```{\"x\":1}```") == "{\"x\":1}")
+}
+
+test "parse_action reads read and write requests" {
+    let read = parse_action("{\"action\":\"read\",\"name\":\"input.txt\"}") ?? panic("read action")
+    assert(read.kind == "read")
+    assert(read.name == "input.txt")
+
+    let write = parse_action("{\"action\":\"write\",\"name\":\"out.txt\",\"content\":\"hi\"}") ?? panic("write action")
+    assert(write.kind == "write")
+    assert(write.name == "out.txt")
+    assert(write.content == "hi")
+}
+
+test "parse_action accepts a fenced final and UTF-8 content" {
+    let final = parse_action("```json\n{\"action\":\"final\",\"content\":\"完成\"}\n```") ?? panic("final action")
+    assert(final.kind == "final")
+    assert(final.content == "完成")
+}
+
+test "parse_action rejects unknown actions and missing write content" {
+    match parse_action("{\"action\":\"shell\",\"content\":\"dir\"}") {
+        ok(_) => panic("accepted an unknown action")
+        err(_) => {}
+    }
+    match parse_action("{\"action\":\"write\",\"name\":\"out.txt\"}") {
+        ok(_) => panic("accepted write without content")
+        err(_) => {}
+    }
+}
+
+test "path_under compares clean roots" {
+    assert(path_under("/tmp/ws/sub", "/tmp/ws"))
+    assert(path_under("/tmp/ws", "/tmp/ws"))
+    assert(!path_under("/tmp/ws2", "/tmp/ws"))
+    assert(path_under("/tmp/ws/sub/deeper", "/tmp/ws"))
+}
+
+test "clip stays within the limit" {
+    assert(clip("abcdef", 3) == "abc")
+    assert(clip("abc", 10) == "abc")
+}

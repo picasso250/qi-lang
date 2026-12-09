@@ -1,0 +1,164 @@
+[
+  {
+    "seconds_from_init": 2.212,
+    "tool": "Bash"
+  },
+  {
+    "seconds_from_init": 3.98,
+    "tool": "Glob"
+  },
+  {
+    "seconds_from_init": 7.474,
+    "tool": "Read"
+  },
+  {
+    "seconds_from_init": 7.491,
+    "tool": "Read"
+  },
+  {
+    "seconds_from_init": 10.069,
+    "tool": "Read"
+  },
+  {
+    "seconds_from_init": 10.09,
+    "tool": "Read"
+  },
+  {
+    "seconds_from_init": 13.09,
+    "tool": "PowerShell"
+  },
+  {
+    "seconds_from_init": 19.812,
+    "tool": "Bash"
+  },
+  {
+    "seconds_from_init": 24.223,
+    "tool": "Read"
+  },
+  {
+    "seconds_from_init": 24.226,
+    "tool": "Read"
+  },
+  {
+    "seconds_from_init": 27.158,
+    "tool": "Read"
+  },
+  {
+    "seconds_from_init": 27.18,
+    "tool": "Read"
+  },
+  {
+    "seconds_from_init": 29.368,
+    "tool": "Read"
+  },
+  {
+    "seconds_from_init": 52.757,
+    "tool": "Read"
+  },
+  {
+    "seconds_from_init": 52.783,
+    "tool": "Read"
+  },
+  {
+    "seconds_from_init": 52.786,
+    "tool": "Read"
+  },
+  {
+    "seconds_from_init": 55.523,
+    "tool": "Read"
+  },
+  {
+    "seconds_from_init": 58.913,
+    "tool": "Read"
+  },
+  {
+    "seconds_from_init": 58.939,
+    "tool": "Read"
+  },
+  {
+    "seconds_from_init": 58.975,
+    "tool": "Read"
+  },
+  {
+    "seconds_from_init": 61.137,
+    "tool": "Grep"
+  },
+  {
+    "seconds_from_init": 63.75,
+    "tool": "Read"
+  },
+  {
+    "seconds_from_init": 90.462,
+    "tool": "Grep"
+  },
+  {
+    "seconds_from_init": 90.465,
+    "tool": "Grep"
+  },
+  {
+    "seconds_from_init": 169.575,
+    "tool": "Bash"
+  },
+  {
+    "seconds_from_init": 172.43,
+    "tool": "Grep"
+  },
+  {
+    "seconds_from_init": 175.175,
+    "tool": "Grep"
+  },
+  {
+    "seconds_from_init": 177.386,
+    "tool": "Read"
+  },
+  {
+    "seconds_from_init": 179.976,
+    "tool": "Grep"
+  },
+  {
+    "seconds_from_init": 184.245,
+    "tool": "Grep"
+  },
+  {
+    "seconds_from_init": 199.33,
+    "tool": "Bash"
+  },
+  {
+    "seconds_from_init": 323.161,
+    "tool": "Grep"
+  },
+  {
+    "seconds_from_init": 323.164,
+    "tool": "Grep"
+  },
+  {
+    "seconds_from_init": 343.259,
+    "tool": "Grep"
+  },
+  {
+    "seconds_from_init": 346.647,
+    "tool": "Read"
+  },
+  {
+    "seconds_from_init": 349.348,
+    "tool": "Grep"
+  },
+  {
+    "seconds_from_init": 352.512,
+    "tool": "Read"
+  },
+  {
+    "seconds_from_init": 494.376,
+    "tool": "Write",
+    "filename": "main.qi"
+  },
+  {
+    "seconds_from_init": 510.217,
+    "tool": "Write",
+    "filename": "agent_test.qi"
+  },
+  {
+    "seconds_from_init": 512.54,
+    "tool": "Read"
+  }
+]

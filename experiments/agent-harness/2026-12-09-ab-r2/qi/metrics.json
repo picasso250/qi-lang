@@ -1,0 +1,52 @@
+{
+  "model": "deepseek-v4.1-flash",
+  "permission_mode": "bypassPermissions",
+  "started_utc": "2026-12-09T09:36:26.957Z",
+  "last_log_event_utc": "2026-12-09T09:39:23.028Z",
+  "wall_seconds": 181.28,
+  "process_exit_code": 0,
+  "provider_result": "error_during_execution",
+  "provider_turns": 38,
+  "usage": {
+    "input_tokens": 186747,
+    "output_tokens": 13217,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 153344,
+    "cache_creation": null,
+    "server_tool_use": null,
+    "service_tier": null
+  },
+  "credits": 6.17,
+  "errors": [
+    "HTTP 429: provider quota exhausted"
+  ],
+  "first_source_write_seconds_from_init": null,
+  "tool_calls": {
+    "Bash": 12,
+    "Read": 2
+  },
+  "agent_executable_present": false,
+  "independent_acceptance": "not run",
+  "raw_log": {
+    "relative_path": "qi.jsonl",
+    "sha256": "2478cd2debe647dc60340de1b5c9ebcc41a6ddb17ded582d5a8a649fdce043d9",
+    "bytes": 188395,
+    "jsonl_records": 50
+  },
+  "files": {
+    "AI_SPEC.md": {
+      "sha256": "e2964a4ee5d17e60f834458f9af83a1a4de3e252bb93f7fcc3c257fc6f271429",
+      "bytes": 9822
+    },
+    "TASK.md": {
+      "sha256": "428f3cf3c9fb53f587112d4f734f05dca37bfd4b227fde99251b1d2b3f262432",
+      "bytes": 3763
+    }
+  },
+  "compiler_sha256": "4a7fc2fcb6490f826fdb57d75d3ad15d03255844c889f260b5661ca4a8b881ff",
+  "stdlib_tree": {
+    "sha256": "793852868f11a824e0a4af1d6b9c4c619be8ffb079e8936af4e3560c6557df3b",
+    "files": 51,
+    "algorithm": "SHA256 of sorted relative POSIX paths + NUL + file SHA256 hex + LF (lexical Path ordering on Windows)"
+  }
+}

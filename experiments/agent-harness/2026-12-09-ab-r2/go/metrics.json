@@ -1,0 +1,55 @@
+{
+  "model": "deepseek-v4.1-flash",
+  "permission_mode": "bypassPermissions",
+  "started_utc": "2026-12-09T09:36:26.866Z",
+  "last_log_event_utc": "2026-12-09T09:39:50.117Z",
+  "wall_seconds": 208.36,
+  "process_exit_code": 0,
+  "provider_result": "error_during_execution",
+  "provider_turns": 27,
+  "usage": {
+    "input_tokens": 157817,
+    "output_tokens": 18279,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 127488,
+    "cache_creation": null,
+    "server_tool_use": null,
+    "service_tier": null
+  },
+  "credits": 7.31,
+  "errors": [
+    "HTTP 429: provider quota exhausted"
+  ],
+  "first_source_write_seconds_from_init": 153.67,
+  "tool_calls": {
+    "Read": 1,
+    "Bash": 5,
+    "Write": 2
+  },
+  "agent_executable_present": true,
+  "independent_acceptance": "not run",
+  "raw_log": {
+    "relative_path": "go.jsonl",
+    "sha256": "5ae5fedbf26a7cff4917c05792645ad78781d98acc7b8eee2965719c79d276c2",
+    "bytes": 140409,
+    "jsonl_records": 42
+  },
+  "files": {
+    "_tests/test_agent.py": {
+      "sha256": "013549d3f2e216dab0b546815e57d9478eecb4092b528f87775111f59bc00002",
+      "bytes": 10870
+    },
+    "agent.exe": {
+      "sha256": "9671b5311c761020346c7c3d00a78f8e4c26d1565ecf72cd94759d12c90c9e91",
+      "bytes": 3572224
+    },
+    "main.go": {
+      "sha256": "90a8f482590b98659a12458b5885f30eb847c21a969d33414e196a169f59e7be",
+      "bytes": 12236
+    },
+    "TASK.md": {
+      "sha256": "b615541386c9fa60cc4a62c02a822833542ebcbe81dd3eae54d737955c823ece",
+      "bytes": 3746
+    }
+  }
+}

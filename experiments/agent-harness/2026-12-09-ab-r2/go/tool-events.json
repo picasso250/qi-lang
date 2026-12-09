@@ -1,0 +1,36 @@
+[
+  {
+    "seconds_from_init": 2.932,
+    "tool": "Read"
+  },
+  {
+    "seconds_from_init": 6.719,
+    "tool": "Bash"
+  },
+  {
+    "seconds_from_init": 63.419,
+    "tool": "Bash"
+  },
+  {
+    "seconds_from_init": 67.235,
+    "tool": "Bash"
+  },
+  {
+    "seconds_from_init": 74.419,
+    "tool": "Bash"
+  },
+  {
+    "seconds_from_init": 153.67,
+    "tool": "Write",
+    "filename": "main.go"
+  },
+  {
+    "seconds_from_init": 157.162,
+    "tool": "Bash"
+  },
+  {
+    "seconds_from_init": 202.86,
+    "tool": "Write",
+    "filename": "test_agent.py"
+  }
+]

@@ -1,0 +1,5 @@
+{
+  "at": "2026-12-09T17:36:21.7158768+08:00",
+  "reason": "User requested fresh YOLO runs with no explicit turn or wall-time caps",
+  "state": "cancelled"
+}

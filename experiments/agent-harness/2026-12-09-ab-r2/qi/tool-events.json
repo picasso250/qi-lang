@@ -1,0 +1,58 @@
+[
+  {
+    "seconds_from_init": 11.027,
+    "tool": "Bash"
+  },
+  {
+    "seconds_from_init": 11.036,
+    "tool": "Read"
+  },
+  {
+    "seconds_from_init": 17.415,
+    "tool": "Read"
+  },
+  {
+    "seconds_from_init": 17.419,
+    "tool": "Bash"
+  },
+  {
+    "seconds_from_init": 21.256,
+    "tool": "Bash"
+  },
+  {
+    "seconds_from_init": 21.259,
+    "tool": "Bash"
+  },
+  {
+    "seconds_from_init": 24.53,
+    "tool": "Bash"
+  },
+  {
+    "seconds_from_init": 24.558,
+    "tool": "Bash"
+  },
+  {
+    "seconds_from_init": 35.951,
+    "tool": "Bash"
+  },
+  {
+    "seconds_from_init": 39.996,
+    "tool": "Bash"
+  },
+  {
+    "seconds_from_init": 45.099,
+    "tool": "Bash"
+  },
+  {
+    "seconds_from_init": 77.252,
+    "tool": "Bash"
+  },
+  {
+    "seconds_from_init": 77.254,
+    "tool": "Bash"
+  },
+  {
+    "seconds_from_init": 175.479,
+    "tool": "Bash"
+  }
+]

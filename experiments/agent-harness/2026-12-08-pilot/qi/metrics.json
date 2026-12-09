@@ -1,0 +1,64 @@
+{
+  "model": "deepseek-v4.1-flash",
+  "permission_mode": "acceptEdits",
+  "started_utc": "2026-12-08T02:10:19.348Z",
+  "last_log_event_utc": "2026-12-08T02:18:51.943Z",
+  "wall_seconds": 517.9365289,
+  "process_exit_code": 0,
+  "provider_result": "error_during_execution",
+  "provider_turns": 113,
+  "usage": {
+    "input_tokens": 2016054,
+    "output_tokens": 64288,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 1942528,
+    "cache_creation": null,
+    "server_tool_use": null,
+    "service_tier": null
+  },
+  "credits": 25.57,
+  "errors": [
+    "Max turns (30) exceeded"
+  ],
+  "first_source_write_seconds_from_init": 494.376,
+  "tool_calls": {
+    "Bash": 4,
+    "Glob": 1,
+    "Read": 21,
+    "PowerShell": 1,
+    "Grep": 11,
+    "Write": 2
+  },
+  "agent_executable_present": false,
+  "independent_acceptance": "not run",
+  "raw_log": {
+    "relative_path": "agent-build.jsonl",
+    "sha256": "a558073a7e6d64c678f19b5d367fd5cefd7872dde52b4ac67e1d92e8191035af",
+    "bytes": 641398,
+    "jsonl_records": 150
+  },
+  "files": {
+    "agent_test.qi": {
+      "sha256": "e183353155321ba7d5987a96e183730fcc648a1828ebdc569e437a86b454e53f",
+      "bytes": 3387
+    },
+    "AI_SPEC.md": {
+      "sha256": "7384e2cff7aa3112e4ac76c15e69538bb70df94f004940751ff1590cbe9183e3",
+      "bytes": 8885
+    },
+    "main.qi": {
+      "sha256": "8ed945048cac882856db47a54af83c70603896f267bd504cb9dd973259693fc1",
+      "bytes": 22407
+    },
+    "TASK.md": {
+      "sha256": "52f13a4fc5fbf8830a89a1f79c05bc7e119e40bd77586596358cbf31a3664dea",
+      "bytes": 4885
+    }
+  },
+  "compiler_sha256": "568883554fd1364a03f3290070b6c58a76f40fed9925e830b8f8a1c61ceb5a38",
+  "stdlib_tree": {
+    "sha256": "788f2781b467d1c6bdf19b683edca2e5a135625130ec214b1d648b3ee9af2e66",
+    "files": 51,
+    "algorithm": "SHA256 of sorted relative POSIX paths + NUL + file SHA256 hex + LF (lexical Path ordering on Windows)"
+  }
+}

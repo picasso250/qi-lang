@@ -1,0 +1,44 @@
+{
+  "model": "deepseek-v4.1-flash",
+  "permission_mode": "acceptEdits",
+  "started_utc": "2026-12-09T09:35:03.463Z",
+  "last_log_event_utc": "2026-12-09T09:35:27.333Z",
+  "wall_seconds": 83.22,
+  "process_exit_code": 1,
+  "provider_result": null,
+  "provider_turns": null,
+  "usage": null,
+  "credits": null,
+  "errors": null,
+  "first_source_write_seconds_from_init": null,
+  "tool_calls": {
+    "Read": 8,
+    "Bash": 2,
+    "Glob": 1,
+    "PowerShell": 1
+  },
+  "agent_executable_present": false,
+  "independent_acceptance": "not run",
+  "raw_log": {
+    "relative_path": "qi.jsonl",
+    "sha256": "3edf2b66bc865fae2121553de228eff28c953fc83bf3abff8bd287ec48835767",
+    "bytes": 153128,
+    "jsonl_records": 48
+  },
+  "files": {
+    "AI_SPEC.md": {
+      "sha256": "e2964a4ee5d17e60f834458f9af83a1a4de3e252bb93f7fcc3c257fc6f271429",
+      "bytes": 9822
+    },
+    "TASK.md": {
+      "sha256": "0771b666e95b90445574cf3367af341080a655f4afe8ff85d211710a2432f916",
+      "bytes": 3700
+    }
+  },
+  "compiler_sha256": "4a7fc2fcb6490f826fdb57d75d3ad15d03255844c889f260b5661ca4a8b881ff",
+  "stdlib_tree": {
+    "sha256": "793852868f11a824e0a4af1d6b9c4c619be8ffb079e8936af4e3560c6557df3b",
+    "files": 51,
+    "algorithm": "SHA256 of sorted relative POSIX paths + NUL + file SHA256 hex + LF (lexical Path ordering on Windows)"
+  }
+}

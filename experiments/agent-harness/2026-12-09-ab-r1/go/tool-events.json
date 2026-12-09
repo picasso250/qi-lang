@@ -1,0 +1,45 @@
+[
+  {
+    "seconds_from_init": 1.681,
+    "tool": "Read"
+  },
+  {
+    "seconds_from_init": 3.339,
+    "tool": "Bash"
+  },
+  {
+    "seconds_from_init": 4.91,
+    "tool": "PowerShell"
+  },
+  {
+    "seconds_from_init": 6.922,
+    "tool": "Glob"
+  },
+  {
+    "seconds_from_init": 37.922,
+    "tool": "Write",
+    "filename": "main.go"
+  },
+  {
+    "seconds_from_init": 41.864,
+    "tool": "Edit",
+    "filename": "main.go"
+  },
+  {
+    "seconds_from_init": 43.428,
+    "tool": "Bash"
+  },
+  {
+    "seconds_from_init": 52.267,
+    "tool": "Write",
+    "filename": "FRICTION.md"
+  },
+  {
+    "seconds_from_init": 53.769,
+    "tool": "Read"
+  },
+  {
+    "seconds_from_init": 56.686,
+    "tool": "Bash"
+  }
+]

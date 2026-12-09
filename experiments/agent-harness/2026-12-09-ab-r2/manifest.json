@@ -1,0 +1,21 @@
+{
+  "source_directory": "qi-go-mini-agent-ab-20261209-yolo",
+  "reconstructed_on": "2026-12-09",
+  "runs": {
+    "qi": "qi/metrics.json",
+    "go": "go/metrics.json"
+  },
+  "configuration": {
+    "parallel": true,
+    "timeout_seconds": null,
+    "qi_sha256": "4A7FC2FCB6490F826FDB57D75D3AD15D03255844C889F260B5661CA4A8B881FF",
+    "effort": "medium",
+    "task_sha256": "9A63D656A715A06DF8FF2D45A85E996C261652F99169571F9884E3091988DD59",
+    "qi_commit": "e64c91d252f3b83a7cbde52c3a6ff4d23addc1e5",
+    "model": "deepseek-v4.1-flash",
+    "max_turns": null,
+    "go_version": "go version go1.25.6 windows/amd64",
+    "round": 2,
+    "permission_mode": "YOLO (--dangerously-skip-permissions)"
+  }
+}

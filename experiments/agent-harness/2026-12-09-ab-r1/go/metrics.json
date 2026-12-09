@@ -1,0 +1,52 @@
+{
+  "model": "deepseek-v4.1-flash",
+  "permission_mode": "acceptEdits",
+  "started_utc": "2026-12-09T09:35:04.414Z",
+  "last_log_event_utc": "2026-12-09T09:36:04.253Z",
+  "wall_seconds": 66.41,
+  "process_exit_code": 0,
+  "provider_result": "success",
+  "provider_turns": 33,
+  "usage": {
+    "input_tokens": 207533,
+    "output_tokens": 10727,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 194432,
+    "cache_creation": null,
+    "server_tool_use": null,
+    "service_tier": null
+  },
+  "credits": 4.15,
+  "errors": [],
+  "first_source_write_seconds_from_init": 37.922,
+  "tool_calls": {
+    "Read": 2,
+    "Bash": 3,
+    "PowerShell": 1,
+    "Glob": 1,
+    "Write": 2,
+    "Edit": 1
+  },
+  "agent_executable_present": false,
+  "independent_acceptance": "not run",
+  "raw_log": {
+    "relative_path": "go.jsonl",
+    "sha256": "5e71d6587c9de89b612c74204e9ad8892df1c6e107fcc79c981cdd01f448c2f7",
+    "bytes": 115222,
+    "jsonl_records": 52
+  },
+  "files": {
+    "FRICTION.md": {
+      "sha256": "6201b91cf2c5179d7de6a4a5be91f43829a1a293a6d30d5bbcc6ae81525e8ab0",
+      "bytes": 933
+    },
+    "main.go": {
+      "sha256": "521d72f874361f465ee6a42db191dc04e6421cf3d84efc64107f95634e451ec5",
+      "bytes": 9939
+    },
+    "TASK.md": {
+      "sha256": "86db30d1f5d749e3c292fc88e58180ca7b0c51adacbfa08049e045ac9871fdda",
+      "bytes": 3683
+    }
+  }
+}

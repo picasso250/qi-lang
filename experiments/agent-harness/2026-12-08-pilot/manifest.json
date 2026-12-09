@@ -1,0 +1,14 @@
+{
+  "source_directory": "qi-mini-agent",
+  "reconstructed_on": "2026-12-09",
+  "runs": {
+    "qi": "qi/metrics.json"
+  },
+  "configuration": {
+    "compiler_commit": null,
+    "effort": null,
+    "max_turns": 30,
+    "wall_time_cap": null,
+    "note": "Turn cap from terminal error; original launch command not recovered."
+  }
+}

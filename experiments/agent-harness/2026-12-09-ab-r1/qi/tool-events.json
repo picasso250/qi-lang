@@ -1,0 +1,50 @@
+[
+  {
+    "seconds_from_init": 1.534,
+    "tool": "Read"
+  },
+  {
+    "seconds_from_init": 3.032,
+    "tool": "Bash"
+  },
+  {
+    "seconds_from_init": 4.594,
+    "tool": "Glob"
+  },
+  {
+    "seconds_from_init": 6.064,
+    "tool": "Read"
+  },
+  {
+    "seconds_from_init": 8.424,
+    "tool": "PowerShell"
+  },
+  {
+    "seconds_from_init": 10.113,
+    "tool": "Bash"
+  },
+  {
+    "seconds_from_init": 12.183,
+    "tool": "Read"
+  },
+  {
+    "seconds_from_init": 13.787,
+    "tool": "Read"
+  },
+  {
+    "seconds_from_init": 15.02,
+    "tool": "Read"
+  },
+  {
+    "seconds_from_init": 16.799,
+    "tool": "Read"
+  },
+  {
+    "seconds_from_init": 21.542,
+    "tool": "Read"
+  },
+  {
+    "seconds_from_init": 23.842,
+    "tool": "Read"
+  }
+]

@@ -1,0 +1,20 @@
+{
+  "source_directory": "qi-go-mini-agent-ab-20261209",
+  "reconstructed_on": "2026-12-09",
+  "runs": {
+    "qi": "qi/metrics.json",
+    "go": "go/metrics.json"
+  },
+  "configuration": {
+    "parallel": true,
+    "timeout_seconds": 900,
+    "qi_sha256": "4A7FC2FCB6490F826FDB57D75D3AD15D03255844C889F260B5661CA4A8B881FF",
+    "effort": "medium",
+    "task_sha256": "C2121F2ACF0E67C28386694BEB1F361C0E882BB5B6F1E41C21742FD2B6E2CC27",
+    "qi_commit": "e64c91d252f3b83a7cbde52c3a6ff4d23addc1e5",
+    "model": "deepseek-v4.1-flash",
+    "max_turns": 30,
+    "go_version": "go version go1.25.6 windows/amd64",
+    "round": 1
+  }
+}
