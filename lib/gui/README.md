@@ -1,6 +1,7 @@
 # lib/gui (Windows experiment)
 
 A single-window, immediate-mode GDI GUI library for Qi. Import by relative path.
+Uses the sibling lib/win32 for native declarations, constants and ABI records.
 No compiler/runtime changes, no external runtime dependencies beyond Win32.
 Requires Windows 10 1703+ (Per-Monitor V2 APIs), x64.
 
@@ -34,7 +35,7 @@ import "../../lib/gui"
   is suppressed; resizing replaces the buffer and schedules a frame.
   During resize, a background fallback is possible until the next frame.
 - DPI awareness is requested before creating the window; WM_DPICHANGED uses
-  the suggested rectangle. Text uses UTF-16 Win32 APIs. The library does not
+  the suggested rectangle. Text uses UTF-16 Win32 APIs via std/ffi.wstr; invalid UTF-8 and embedded NUL are rejected. The library does not
   override an already-set process DPI context. DPI transition between monitors
   and visual flicker have not been human-verified.
 - Run is blocking; slow I/O in a frame blocks the UI thread. Use normal console

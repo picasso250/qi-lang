@@ -1,0 +1,12 @@
+test "Win64 native layout and native calls" {
+    assert_abi()
+    let r = RECT {left:0,top:0,right:0,bottom:0}
+    assert(SystemParametersInfoW(SPI_GETWORKAREA,0,ptr(r),0) != 0)
+    assert(r.right > r.left && r.bottom > r.top)
+    let time = SYSTEMTIME {year:0,month:0,day_of_week:0,day:0,hour:0,minute:0,second:0,millis:0}
+    GetLocalTime(ptr(time))
+    assert(time.year >= 2000 && time.month >= 1 && time.month <= 12 && time.hour < 24)
+    let mem = MEMORYSTATUSEX {length:64,load:0,totalPhys:0,availPhys:0,totalPage:0,availPage:0,totalVirtual:0,availVirtual:0,availExtended:0}
+    assert(GlobalMemoryStatusEx(ptr(mem)) != 0)
+    assert(mem.totalPhys > 0 && mem.availPhys <= mem.totalPhys)
+}

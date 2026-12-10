@@ -1,0 +1,119 @@
+# Native x64 payloads; nested POINT/RECT fields flattened for Qi's reference structs.
+
+pub type WNDCLASSW {
+    style: u32
+    lpfnWndProc: i64
+    cbClsExtra: i32
+    cbWndExtra: i32
+    hInstance: i64
+    hIcon: i64
+    hCursor: i64
+    hbrBackground: i64
+    lpszMenuName: i64
+    lpszClassName: i64
+}
+
+pub type RECT {
+    left: i32
+    top: i32
+    right: i32
+    bottom: i32
+}
+
+pub type SYSTEMTIME {
+    year: u16
+    month: u16
+    day_of_week: u16
+    day: u16
+    hour: u16
+    minute: u16
+    second: u16
+    millis: u16
+}
+
+pub type MSG {
+    hwnd: i64
+    message: u32
+    wParam: i64
+    lParam: i64
+    time: u32
+    ptX: i32
+    ptY: i32
+}
+
+pub type MEMORYSTATUSEX {
+    length: u32
+    load: u32
+    totalPhys: i64
+    availPhys: i64
+    totalPage: i64
+    availPage: i64
+    totalVirtual: i64
+    availVirtual: i64
+    availExtended: i64
+}
+
+pub type DRAWITEMSTRUCT {
+    ctlType: u32
+    ctlID: u32
+    itemID: u32
+    itemAction: u32
+    itemState: u32
+    hwndItem: i64
+    hDC: i64
+    left: i32
+    top: i32
+    right: i32
+    bottom: i32
+    itemData: i64
+}
+
+# Native PAINTSTRUCT has a flattened RECT and 32 reserved bytes.
+pub type PAINTSTRUCT {
+    hdc: i64
+    erase: i32
+    left: i32
+    top: i32
+    right: i32
+    bottom: i32
+    restore: i32
+    incUpdate: i32
+    reserved0: u32
+    reserved1: u32
+    reserved2: u32
+    reserved3: u32
+    reserved4: u32
+    reserved5: u32
+    reserved6: u32
+    reserved7: u32
+}
+
+pub fun assert_abi(): void {
+    assert(sizeof(PAINTSTRUCT) == 72 && alignof(PAINTSTRUCT) == 8 && offsetof(PAINTSTRUCT, left) == 12 && offsetof(PAINTSTRUCT, reserved0) == 36 && offsetof(PAINTSTRUCT, reserved7) == 64)
+    assert(sizeof(DRAWITEMSTRUCT) == 64 && alignof(DRAWITEMSTRUCT) == 8)
+    assert(offsetof(DRAWITEMSTRUCT, ctlType) == 0 && offsetof(DRAWITEMSTRUCT, ctlID) == 4 && offsetof(DRAWITEMSTRUCT, itemID) == 8)
+    assert(offsetof(DRAWITEMSTRUCT, itemAction) == 12 && offsetof(DRAWITEMSTRUCT, itemState) == 16 && offsetof(DRAWITEMSTRUCT, hwndItem) == 24)
+    assert(offsetof(DRAWITEMSTRUCT, hDC) == 32 && offsetof(DRAWITEMSTRUCT, left) == 40 && offsetof(DRAWITEMSTRUCT, top) == 44)
+    assert(offsetof(DRAWITEMSTRUCT, right) == 48 && offsetof(DRAWITEMSTRUCT, bottom) == 52 && offsetof(DRAWITEMSTRUCT, itemData) == 56)
+    assert(sizeof(MEMORYSTATUSEX) == 64 && alignof(MEMORYSTATUSEX) == 8)
+    assert(offsetof(MEMORYSTATUSEX, length) == 0 && offsetof(MEMORYSTATUSEX, load) == 4 && offsetof(MEMORYSTATUSEX, totalPhys) == 8)
+    assert(offsetof(MEMORYSTATUSEX, availPhys) == 16 && offsetof(MEMORYSTATUSEX, totalPage) == 24 && offsetof(MEMORYSTATUSEX, availPage) == 32)
+    assert(offsetof(MEMORYSTATUSEX, totalVirtual) == 40 && offsetof(MEMORYSTATUSEX, availVirtual) == 48 && offsetof(MEMORYSTATUSEX, availExtended) == 56)
+    assert(sizeof(WNDCLASSW) == 72 && alignof(WNDCLASSW) == 8)
+    assert(offsetof(WNDCLASSW, style) == 0 && offsetof(WNDCLASSW, lpfnWndProc) == 8)
+    assert(offsetof(WNDCLASSW, cbClsExtra) == 16 && offsetof(WNDCLASSW, cbWndExtra) == 20)
+    assert(offsetof(WNDCLASSW, hInstance) == 24 && offsetof(WNDCLASSW, hIcon) == 32)
+    assert(offsetof(WNDCLASSW, hCursor) == 40 && offsetof(WNDCLASSW, hbrBackground) == 48)
+    assert(offsetof(WNDCLASSW, lpszMenuName) == 56 && offsetof(WNDCLASSW, lpszClassName) == 64)
+    assert(sizeof(RECT) == 16 && alignof(RECT) == 4)
+    assert(offsetof(RECT, left) == 0 && offsetof(RECT, top) == 4 && offsetof(RECT, right) == 8 && offsetof(RECT, bottom) == 12)
+    assert(sizeof(SYSTEMTIME) == 16 && alignof(SYSTEMTIME) == 2)
+    assert(offsetof(SYSTEMTIME, year) == 0 && offsetof(SYSTEMTIME, month) == 2)
+    assert(offsetof(SYSTEMTIME, day_of_week) == 4 && offsetof(SYSTEMTIME, day) == 6)
+    assert(offsetof(SYSTEMTIME, hour) == 8 && offsetof(SYSTEMTIME, minute) == 10)
+    assert(offsetof(SYSTEMTIME, second) == 12 && offsetof(SYSTEMTIME, millis) == 14)
+    assert(sizeof(MSG) == 48 && alignof(MSG) == 8)
+    assert(offsetof(MSG, hwnd) == 0 && offsetof(MSG, message) == 8)
+    assert(offsetof(MSG, wParam) == 16 && offsetof(MSG, lParam) == 24)
+    assert(offsetof(MSG, time) == 32 && offsetof(MSG, ptX) == 36 && offsetof(MSG, ptY) == 40)
+}

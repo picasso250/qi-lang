@@ -1,0 +1,86 @@
+# Thin Win64 scalar FFI declarations; pointers and handles are i64.
+
+pub extern "dwmapi.dll" fun DwmGetWindowAttribute(hwnd: i64, attr: i64, data: i64, size: i64): i32
+
+pub extern "gdi32.dll" fun BitBlt(dst: i64, x: i64, y: i64, w: i64, h: i64, src: i64, sx: i64, sy: i64, rop: i64): i32
+pub extern "gdi32.dll" fun CreateCompatibleBitmap(dc: i64, w: i64, h: i64): i64
+pub extern "gdi32.dll" fun CreateCompatibleDC(dc: i64): i64
+pub extern "gdi32.dll" fun CreateFontW(height: i64, width: i64, escape: i64, orientation: i64, weight: i64, italic: i64, underline: i64, strike: i64, charset: i64, op: i64, cp: i64, quality: i64, pitch: i64, face: i64): i64
+pub extern "gdi32.dll" fun CreateSolidBrush(color: i64): i64
+pub extern "gdi32.dll" fun DeleteDC(dc: i64): i32
+pub extern "gdi32.dll" fun DeleteObject(obj: i64): i32
+pub extern "gdi32.dll" fun GetStockObject(index: i64): i64
+pub extern "gdi32.dll" fun SelectObject(dc: i64, obj: i64): i64
+pub extern "gdi32.dll" fun SetBkMode(dc: i64, mode: i64): i32
+pub extern "gdi32.dll" fun SetPixelV(dc: i64, x: i64, y: i64, color: i64): i32
+pub extern "gdi32.dll" fun SetTextColor(dc: i64, color: i64): i64
+pub extern "gdi32.dll" fun TextOutW(dc: i64, x: i64, y: i64, text: i64, length: i64): i32
+
+pub extern "imm32.dll" fun ImmDisableIME(thread: i64): i32
+
+pub extern "kernel32.dll" fun GetCurrentThreadId(): i64
+pub extern "kernel32.dll" fun GetLocalTime(data: i64): void
+pub extern "kernel32.dll" fun GetModuleHandleW(name: i64): i64
+pub extern "kernel32.dll" fun GlobalMemoryStatusEx(status: i64): i32
+pub extern "kernel32.dll" fun lstrcmpW(a: i64, b: i64): i32
+
+pub extern "ntdll.dll" fun RtlMoveMemory(dst: i64, src: i64, size: i64): void
+
+pub extern "shell32.dll" fun ShellExecuteW(hwnd: i64, verb: i64, file: i64, params: i64, dir: i64, show: i64): i64
+
+pub extern "user32.dll" fun AdjustWindowRectExForDpi(rect: i64, style: i64, menu: i64, exstyle: i64, dpi: i64): i32
+pub extern "user32.dll" fun BeginPaint(hwnd: i64, paint: i64): i64
+pub extern "user32.dll" fun CopyImage(image: i64, kind: i64, w: i64, h: i64, flags: i64): i64
+pub extern "user32.dll" fun CreateWindowExW(ex: i64, cls: i64, title: i64, style: i64, x: i64, y: i64, w: i64, h: i64, parent: i64, id: i64, instance: i64, param: i64): i64
+pub extern "user32.dll" fun DefWindowProcW(hwnd: i64, msg: i64, wp: i64, lp: i64): i64
+pub extern "user32.dll" fun DestroyIcon(icon: i64): i32
+pub extern "user32.dll" fun DestroyWindow(hwnd: i64): i32
+pub extern "user32.dll" fun DispatchMessageW(msg: i64): i64
+pub extern "user32.dll" fun DrawIconEx(dc: i64, x: i64, y: i64, icon: i64, w: i64, h: i64, step: i64, brush: i64, flags: i64): i32
+pub extern "user32.dll" fun DrawTextW(dc: i64, text: i64, len: i64, rect: i64, format: i64): i32
+pub extern "user32.dll" fun EndPaint(hwnd: i64, paint: i64): i32
+pub extern "user32.dll" fun EnumWindows(callback: i64, context: i64): i32
+pub extern "user32.dll" fun FillRect(dc: i64, rect: i64, brush: i64): i32
+pub extern "user32.dll" fun GetAncestor(hwnd: i64, flags: i64): i64
+pub extern "user32.dll" fun GetClassLongPtrW(hwnd: i64, index: i64): i64
+pub extern "user32.dll" fun GetClientRect(hwnd: i64, rect: i64): i32
+pub extern "user32.dll" fun GetCursorPos(pt: i64): i32
+pub extern "user32.dll" fun GetDC(hwnd: i64): i64
+pub extern "user32.dll" fun GetDlgItem(hwnd: i64, id: i64): i64
+pub extern "user32.dll" fun GetDpiForSystem(): i64
+pub extern "user32.dll" fun GetForegroundWindow(): i64
+pub extern "user32.dll" fun GetMessageW(msg: i64, hwnd: i64, first: i64, last: i64): i32
+pub extern "user32.dll" fun GetShellWindow(): i64
+pub extern "user32.dll" fun GetWindow(hwnd: i64, cmd: i64): i64
+pub extern "user32.dll" fun GetWindowLongPtrW(hwnd: i64, index: i64): i64
+pub extern "user32.dll" fun GetWindowRect(hwnd: i64, rect: i64): i32
+pub extern "user32.dll" fun GetWindowTextLengthW(hwnd: i64): i32
+pub extern "user32.dll" fun GetWindowTextW(hwnd: i64, buffer: i64, count: i64): i32
+pub extern "user32.dll" fun InvalidateRect(hwnd: i64, rect: i64, erase: i64): i32
+pub extern "user32.dll" fun IsIconic(hwnd: i64): i32
+pub extern "user32.dll" fun IsWindow(hwnd: i64): i32
+pub extern "user32.dll" fun IsWindowVisible(hwnd: i64): i32
+pub extern "user32.dll" fun KillTimer(hwnd: i64, id: i64): i32
+pub extern "user32.dll" fun LoadCursorW(instance: i64, name: i64): i64
+pub extern "user32.dll" fun LoadIconW(instance: i64, name: i64): i64
+pub extern "user32.dll" fun PostMessageW(hwnd: i64, msg: i64, wparam: i64, lparam: i64): i32
+pub extern "user32.dll" fun PostQuitMessage(code: i64): void
+pub extern "user32.dll" fun PostThreadMessageW(tid: i64, msg: i64, wp: i64, lp: i64): i32
+pub extern "user32.dll" fun RegisterClassW(wc: i64): i64
+pub extern "user32.dll" fun ReleaseDC(hwnd: i64, dc: i64): i32
+pub extern "user32.dll" fun ScreenToClient(hwnd: i64, pt: i64): i32
+pub extern "user32.dll" fun SendMessageTimeoutW(hwnd: i64, msg: i64, wp: i64, lp: i64, flags: i64, timeout: i64, result: i64): i64
+pub extern "user32.dll" fun SendMessageW(hwnd: i64, msg: i64, wp: i64, lp: i64): i64
+pub extern "user32.dll" fun SetForegroundWindow(hwnd: i64): i32
+pub extern "user32.dll" fun SetProcessDpiAwarenessContext(context: i64): i32
+pub extern "user32.dll" fun SetTimer(hwnd: i64, id: i64, ms: i64, callback: i64): i64
+pub extern "user32.dll" fun SetWinEventHook(first: i64, last: i64, dll: i64, callback: i64, pid: i64, tid: i64, flags: i64): i64
+pub extern "user32.dll" fun SetWindowLongPtrW(hwnd: i64, index: i64, value: i64): i64
+pub extern "user32.dll" fun SetWindowPos(hwnd: i64, after: i64, x: i64, y: i64, w: i64, h: i64, flags: i64): i32
+pub extern "user32.dll" fun SetWindowTextW(hwnd: i64, text: i64): i32
+pub extern "user32.dll" fun ShowWindow(hwnd: i64, cmd: i64): i32
+pub extern "user32.dll" fun SystemParametersInfoW(action: i64, param: i64, data: i64, flags: i64): i32
+pub extern "user32.dll" fun TranslateMessage(msg: i64): i32
+pub extern "user32.dll" fun UnhookWinEvent(hook: i64): i32
+pub extern "user32.dll" fun UnregisterClassW(name: i64, instance: i64): i32
+pub extern "user32.dll" fun UpdateWindow(hwnd: i64): i32
