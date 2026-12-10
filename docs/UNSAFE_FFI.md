@@ -89,6 +89,16 @@ A native return is sign-extended from its low 32 bits; callbacks normalize
 `i32` parameters before reading them. This does not imply other native
 aggregate or floating-point ABI support.
 
+### Windows image ASLR
+
+PE32+ images have DYNAMIC_BASE, HIGH_ENTROPY_VA, and NX_COMPAT enabled.
+The preferred image base remains 0x140000000; the loader can relocate the
+image. The linker writes a read-only discardable .reloc section containing
+DIR64 entries for absolute symbolic addresses in text and data. RIP-relative
+references are unchanged. Raw numeric addresses in handwritten assembly
+are not symbolic relocations and are not automatically adjusted. Build
+output remains deterministic; ELF output is unaffected.
+
 ### Ordinary struct payload layout
 
 Fields are in declaration order with natural alignment, u8/bool 1, u16 2, i32/u32/f32 4,

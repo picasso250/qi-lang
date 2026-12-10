@@ -288,6 +288,48 @@ fun pe_patch_relocs(image: ExeImage, imports: PeImport[], data_rva: i64): i64 {
     }
     ret 0
 }
+# Emit loader base relocations for absolute 64-bit image addresses only.
+# The assembler appends offsets monotonically within each section; walk
+# text then data to produce ordered 4 KiB page blocks without sorting.
+fun pe_base_relocs(image: ExeImage, data_rva: i64): u8[] {
+    let out: list[u8] = []
+    let page = -1
+    let block = 0
+    let previous = -1
+    for section in 1..3 {
+        let base = 0x1000
+        if section == 2 { base = data_rva }
+        for r in image.relocs {
+            if r.kind != 3 || r.section != section { continue }
+            let rva = base + r.offset
+            if rva <= previous { pe_die("unordered or duplicate base relocation") }
+            previous = rva
+            let next_page = rva & ~4095
+            if next_page != page {
+                if page >= 0 {
+                    if out.len % 4 != 0 { bin_u16(out, 0) }
+                    bin_patch_u32(out, block + 4, out.len - block)
+                }
+                page = next_page
+                block = out.len
+                bin_u32(out, page)
+                bin_u32(out, 0)
+            }
+            bin_u16(out, 0xA000 | (rva & 4095))
+        }
+    }
+    if page >= 0 {
+        if out.len % 4 != 0 { bin_u16(out, 0) }
+        bin_patch_u32(out, block + 4, out.len - block)
+    } else {
+        # A position-independent image still advertises a valid relocation
+        # directory; ABSOLUTE entries are ignored by the Windows loader.
+        bin_u32(out, 0x1000)
+        bin_u32(out, 12)
+        bin_u32(out, 0)
+    }
+    ret out
+}
 fun pe_append_dos_stub(out: u8[]): i64 {
     pe_append_hex(out, "4d5a78000100000004000000000000000000000000000000400000000000000000000000000000000000000000000000000000000000000000000000780000000e1fba0e00b409cd21b8014ccd21546869732070726f6772616d2063616e6e6f742062652072756e20696e20444f53206d6f64652e240000")
     ret 0
@@ -330,6 +372,9 @@ fun pe_make_section(name: str, rva: i64, size: i64, raw: i64): PeSection {
     if name == ".text" {
         sec.flags = 0x60000020  # CNT_CODE | MEM_EXECUTE | MEM_READ
     }
+    else if name == ".reloc" {
+        sec.flags = 0x42000040  # initialized, read-only, discardable
+    }
     else if name == ".rdata" {
         sec.flags = 0x40000040  # CNT_INITIALIZED_DATA | MEM_READ
     }
@@ -338,13 +383,15 @@ fun pe_make_section(name: str, rva: i64, size: i64, raw: i64): PeSection {
     }
     ret sec
 }
-fun pe_build_headers(image: ExeImage, rdata: u8[], dlls: PeDll[], data_rva: i64): u8[] {
+fun pe_build_headers(image: ExeImage, rdata: u8[], dlls: PeDll[], data_rva: i64, reloc: u8[]): u8[] {
     let out: list[u8] = []
     let rdata_rva = bin_align(0x1000 + image.text.len, 0x1000)
     let text = pe_make_section(".text", 0x1000, image.text.len, 0x400)
     let rdata_sec = pe_make_section(".rdata", rdata_rva, rdata.len, text.raw_offset + text.raw_size)
     let data_sec = pe_make_section(".data", data_rva, image.data.len, rdata_sec.raw_offset + rdata_sec.raw_size)
-    let image_size = bin_align(data_rva + image.data.len, 0x1000)
+    let reloc_rva = bin_align(data_rva + image.data.len, 0x1000)
+    let reloc_sec = pe_make_section(".reloc", reloc_rva, reloc.len, data_sec.raw_offset + data_sec.raw_size)
+    let image_size = bin_align(reloc_rva + reloc.len, 0x1000)
 
     # DOS header + stub (e_lfanew = 0x78)
     pe_append_dos_stub(out)
@@ -354,7 +401,7 @@ fun pe_build_headers(image: ExeImage, rdata: u8[], dlls: PeDll[], data_rva: i64)
     bin_byte(out, 0)
     bin_byte(out, 0)
     bin_u16(out, 0x8664)  # Machine: AMD64
-    bin_u16(out, 3)  # NumberOfSections (.text, .rdata, .data)
+    bin_u16(out, 4)  # NumberOfSections (.text, .rdata, .data, .reloc)
     bin_u32(out, 0)  # TimeDateStamp (fixed 0 for determinism)
     bin_u32(out, 0)  # PointerToSymbolTable
     bin_u32(out, 0)  # NumberOfSymbols
@@ -366,11 +413,11 @@ fun pe_build_headers(image: ExeImage, rdata: u8[], dlls: PeDll[], data_rva: i64)
     bin_byte(out, 0)  # MajorLinkerVersion
     bin_byte(out, 0)  # MinorLinkerVersion
     bin_u32(out, text.raw_size)  # SizeOfCode
-    bin_u32(out, rdata_sec.raw_size + data_sec.raw_size)  # SizeOfInitializedData
+    bin_u32(out, rdata_sec.raw_size + data_sec.raw_size + reloc_sec.raw_size)  # SizeOfInitializedData
     bin_u32(out, 0)  # SizeOfUninitializedData
     bin_u32(out, 0x1000 + image.entry_offset)  # AddressOfEntryPoint
     bin_u32(out, 0x1000)  # BaseOfCode
-    bin_u64(out, 0x140000000)  # ImageBase (fixed, no ASLR/.reloc)
+    bin_u64(out, 0x140000000)  # Preferred ImageBase; loader may relocate
     bin_u32(out, 0x1000)  # SectionAlignment (4 KiB)
     bin_u32(out, 0x200)  # FileAlignment (512 B)
     bin_u16(out, 6)  # MajorOperatingSystemVersion
@@ -384,7 +431,7 @@ fun pe_build_headers(image: ExeImage, rdata: u8[], dlls: PeDll[], data_rva: i64)
     bin_u32(out, 0x400)  # SizeOfHeaders (1 KiB)
     bin_u32(out, 0)  # CheckSum
     bin_u16(out, 3)  # Subsystem: WINDOWS_CUI (console)
-    bin_u16(out, 0x0100)  # DllCharacteristics: NX_COMPAT
+    bin_u16(out, 0x0160)  # NX_COMPAT | DYNAMIC_BASE | HIGH_ENTROPY_VA
     bin_u64(out, 0x800000)  # SizeOfStackReserve (8 MiB)
     bin_u64(out, 0x1000)  # SizeOfStackCommit (4 KiB)
     bin_u64(out, 0x100000)  # SizeOfHeapReserve (1 MiB)
@@ -392,7 +439,7 @@ fun pe_build_headers(image: ExeImage, rdata: u8[], dlls: PeDll[], data_rva: i64)
     bin_u32(out, 0)  # LoaderFlags
     bin_u32(out, 16)  # NumberOfRvaAndSizes
 
-    # Data directories (16 entries: [1]=Import Table, [12]=IAT)
+    # Data directories (16 entries: [1]=Import Table, [5]=Base Reloc, [12]=IAT)
     let i = 0
     let iat_start = 0
     let iat_end = 0
@@ -405,6 +452,9 @@ fun pe_build_headers(image: ExeImage, rdata: u8[], dlls: PeDll[], data_rva: i64)
         if i == 1 {
             bin_u32(out, rdata_rva)
             bin_u32(out, (dlls.len + 1) * 20)
+        } else if i == 5 {
+            bin_u32(out, reloc_rva)
+            bin_u32(out, reloc.len)
         } else if i == 12 {
             bin_u32(out, rdata_rva + iat_start)
             bin_u32(out, iat_end - iat_start)
@@ -415,10 +465,11 @@ fun pe_build_headers(image: ExeImage, rdata: u8[], dlls: PeDll[], data_rva: i64)
         i = i + 1
     }
 
-    # Section table (3 x 40 bytes), padded to SizeOfHeaders (0x400)
+    # Section table (4 x 40 bytes), padded to SizeOfHeaders (0x400)
     pe_section_header(out, text)
     pe_section_header(out, rdata_sec)
     pe_section_header(out, data_sec)
+    pe_section_header(out, reloc_sec)
     for out.len < 0x400 {
         bin_byte(out, 0)
     }
@@ -433,12 +484,15 @@ fun pe_build_exe(image: ExeImage, externs: AstExternDef[]): u8[] {
     let data_rva = bin_align(rdata_rva + rdata.len, 0x1000)
     pe_patch_thunks(image, imports, rdata_rva)
     pe_patch_relocs(image, imports, data_rva)
-    let out = pe_build_headers(image, rdata, dlls, data_rva)
+    let reloc = pe_base_relocs(image, data_rva)
+    let out = pe_build_headers(image, rdata, dlls, data_rva, reloc)
     pe_append(out, image.text)
     pe_pad(out, 0x200, 0xCC)
     pe_append(out, rdata)
     pe_pad(out, 0x200, 0)
     pe_append(out, image.data)
+    pe_pad(out, 0x200, 0)
+    pe_append(out, reloc)
     pe_pad(out, 0x200, 0)
     ret out
 }
