@@ -28,8 +28,8 @@ These reports are indexed, not copied or revalidated. Paths are relative to the 
 - [GPU SM89](gpu_sm89/README.md)
 - [Lazyguard ETW](lazyguard_etw/README.md)
 - [Win32 callbacks](qi_win32_callback/README.md)
-- [SSD dashboard](ssd_dashboard/README.md)
-- [GUI smoke test](gui_smoke/smoke.py)
+- [SSD dashboard (retired; historical results)](ssd_dashboard/README.md)
+- [Direct Win32/GDI smoke test](gui_smoke/smoke.py)
 
 ## Minimum record
 

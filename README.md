@@ -138,7 +138,7 @@ Shipped under `std/` (resolved automatically next to `qi.exe`; override with `--
 | `std/hash/crc32` | Table-accelerated CRC-32/ISO-HDLC |
 | `std/ffi` | Explicit `cstr(str)` NUL-terminated buffer boundary for synchronous C/Win32 calls |
 
-Non-`std` packages in `lib/` (experimental or tool-adjacent): `lib/http`, `lib/netpoll`, `lib/coophttp`, `lib/kv`, `lib/gui`, `lib/qi_fetch` (see [`lib/README.md`](lib/README.md)).
+Non-`std` packages in `lib/` (experimental or tool-adjacent): `lib/http`, `lib/netpoll`, `lib/coophttp`, `lib/kv`, `lib/win32`, `lib/gdi`, `lib/qi_fetch` (see [`lib/README.md`](lib/README.md)).
 
 ---
 

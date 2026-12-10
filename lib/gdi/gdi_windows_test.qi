@@ -1,0 +1,35 @@
+import "../win32"
+
+extern "gdi32.dll" fun GetPixel(dc: i64, x: i64, y: i64): i64
+extern "kernel32.dll" fun GetCurrentProcess(): i64
+extern "user32.dll" fun GetGuiResources(process: i64, flags: i64): i64
+
+test "native compatible bitmap pixel copy and cleanup" {
+    let screen = win32.GetDC(0)
+    assert(screen != 0)
+    defer { win32.ReleaseDC(0,screen) }
+    let dst = buffer(screen,32,32) ?? panic("destination buffer failed")
+    defer { dst.close() }
+    let baseline = 0
+    for i in 0..128 {
+        let b = buffer(screen,16,16) ?? panic("source buffer failed")
+        assert(fill(b.dc,0,0,16,16,rgb(12,34,56)))
+        assert(fill(b.dc,4,4,8,8,rgb(220,30,80)))
+        assert(b.blit(dst.dc,3,5))
+        assert(GetPixel(dst.dc,3,5) == rgb(12,34,56))
+        assert(GetPixel(dst.dc,8,10) == rgb(220,30,80))
+        assert(b.close())
+        assert(b.close())
+        if i == 63 { baseline = GetGuiResources(GetCurrentProcess(),0) }
+    }
+    let after = GetGuiResources(GetCurrentProcess(),0)
+    println("GDI handles after warmup: " + str(baseline) + " -> " + str(after))
+    assert(after == baseline)
+}
+test "invalid dimensions rejected" {
+    match buffer(0,0,0) {
+        ok(b) => { b.close()
+            assert(false) }
+        err(_) => {}
+    }
+}

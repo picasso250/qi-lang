@@ -1,6 +1,6 @@
 # lib/win32
 
-A deliberately small, x86-64 Windows SDK binding shared by lib/gui and
+A deliberately small, x86-64 Windows SDK binding used by lib/gdi and
 qi-win-shell. Import by relative path, e.g. import "../win32". Not std.
 No window framework, hidden initialization, or resource ownership policy.
 
@@ -23,6 +23,6 @@ No window framework, hidden initialization, or resource ownership policy.
 
 Test on an interactive Windows x64 machine:
   build/qi.exe test lib/win32
-  build/qi.exe test lib/gui
+  build/qi.exe test lib/gdi
   build/qi.exe build -o build/gui-smoke.exe experiments/gui_smoke
   python experiments/gui_smoke/smoke.py build/gui-smoke.exe

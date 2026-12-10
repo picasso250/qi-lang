@@ -1,0 +1,75 @@
+# Thin GDI helpers. No window loop, widget system, layout or hidden initialization.
+import "../win32"
+
+pub fun rgb(r: i64, g: i64, b: i64): i64 {
+    ret r | (g << 8) | (b << 16)
+}
+
+pub fun fill(dc: i64, left: i64, top: i64, right: i64, bottom: i64, color: i64): bool {
+    if right <= left || bottom <= top { ret true }
+    let r = win32.RECT {left:i32(left), top:i32(top), right:i32(right), bottom:i32(bottom)}
+    let brush = win32.CreateSolidBrush(color)
+    if brush == 0 { ret false }
+    let ok = win32.FillRect(dc, ptr(r), brush) != 0
+    let released = win32.DeleteObject(brush) != 0
+    ret ok && released
+}
+
+pub type Buffer {
+    dc: i64
+    bitmap: i64
+    previous: i64
+    width: i64
+    height: i64
+}
+
+pub enum Error {
+    Native(str)
+}
+
+pub fun (e: Error) str(): str {
+    ret match e { Error.Native(name) => "GDI native call failed: " + name }
+}
+
+# The source DC is borrowed. The result owns its DC and bitmap.
+pub fun buffer(source: i64, width: i64, height: i64): !Buffer {
+    if source == 0 || width <= 0 || height <= 0 || width > 2147483647 || height > 2147483647 {
+        err Error.Native("invalid buffer dimensions or source DC")
+    }
+    let dc = win32.CreateCompatibleDC(source)
+    if dc == 0 { err Error.Native("CreateCompatibleDC") }
+    let bitmap = win32.CreateCompatibleBitmap(source, width, height)
+    if bitmap == 0 {
+        win32.DeleteDC(dc)
+        err Error.Native("CreateCompatibleBitmap")
+    }
+    let previous = win32.SelectObject(dc, bitmap)
+    if previous == 0 || previous == -1 {
+        win32.DeleteObject(bitmap)
+        win32.DeleteDC(dc)
+        err Error.Native("SelectObject")
+    }
+    ret Buffer {dc:dc, bitmap:bitmap, previous:previous, width:width, height:height}
+}
+
+pub fun (b: Buffer) blit(dst: i64, x: i64, y: i64): bool {
+    if b.dc == 0 || dst == 0 { ret false }
+    ret win32.BitBlt(dst,x,y,b.width,b.height,b.dc,0,0,win32.SRCCOPY) != 0
+}
+
+# Do not retain or use b.dc after close. Caller owns all additional objects
+# selected into the DC, and must restore/delete them separately.
+pub fun (b: Buffer) close(): bool {
+    if b.dc != 0 {
+        win32.SelectObject(b.dc,b.previous)
+        # Deleting the memory DC also deselects its bitmap.
+        if win32.DeleteDC(b.dc) == 0 { ret false }
+        b.dc = 0
+        b.previous = 0
+    }
+    if b.bitmap != 0 {
+        if win32.DeleteObject(b.bitmap) == 0 { ret false }
+        b.bitmap = 0
+    }
+    ret true
+}

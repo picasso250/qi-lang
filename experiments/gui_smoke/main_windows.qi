@@ -1,17 +1,88 @@
-import "../../lib/gui"
+import "../../lib/win32"
+import "../../lib/gdi"
+import "std/ffi"
+
+fun rect(hwnd: i64): win32.RECT {
+    let r = win32.RECT {left:0,top:0,right:0,bottom:0}
+    win32.GetClientRect(hwnd,ptr(r))
+    ret r
+}
+fun paint(hwnd: i64, dc: i64): void {
+    let r = rect(hwnd)
+    let w = i64(r.right)
+    let h = i64(r.bottom)
+    let buf = match gdi.buffer(dc,w,h) {
+        ok(b) => b
+        err(_) => { ret }
+    }
+    defer { buf.close() }
+    let state = win32.GetWindowLongPtrW(hwnd,win32.GWLP_USERDATA)
+    gdi.fill(buf.dc,0,0,w,h,gdi.rgb(16,24,39))
+    gdi.fill(buf.dc,20*w/320,20*h/200,120*w/320,50*h/200,gdi.rgb(71,201,191))
+    let color = if (state & 1) != 0 { gdi.rgb(30,220,80) } else { gdi.rgb(220,30,80) }
+    gdi.fill(buf.dc,20*w/320,70*h/200,120*w/320,100*h/200,color)
+    let tick = if (state & 2) != 0 { gdi.rgb(100,90,220) } else { gdi.rgb(220,90,100) }
+    gdi.fill(buf.dc,20*w/320,110*h/200,120*w/320,140*h/200,tick)
+    let caption = ffi.wstr("中😀") ?? panic("UTF16")
+    win32.SetBkMode(buf.dc,win32.TRANSPARENT)
+    win32.SetTextColor(buf.dc,gdi.rgb(228,235,246))
+    win32.TextOutW(buf.dc,20*w/320,150*h/200,caption.data,caption.len/2-1)
+    buf.blit(dc,0,0)
+}
+fun wndproc(hwnd: i64, msg: i64, wp: i64, lp: i64): i64 {
+    if msg == win32.WM_ERASEBKGND { ret 1 }
+    if msg == win32.WM_PAINT {
+        let ps = win32.PAINTSTRUCT {hdc:0,erase:0,left:0,top:0,right:0,bottom:0,restore:0,incUpdate:0,reserved0:0,reserved1:0,reserved2:0,reserved3:0,reserved4:0,reserved5:0,reserved6:0,reserved7:0}
+        let dc = win32.BeginPaint(hwnd,ptr(ps))
+        if dc != 0 { paint(hwnd,dc)
+            win32.EndPaint(hwnd,ptr(ps)) }
+        ret 0
+    }
+    if msg == 792 { paint(hwnd,wp)
+        ret 0 }
+    if msg == win32.WM_TIMER && wp == 1 {
+        let state = win32.GetWindowLongPtrW(hwnd,win32.GWLP_USERDATA)
+        win32.SetWindowLongPtrW(hwnd,win32.GWLP_USERDATA,state | 2)
+        win32.InvalidateRect(hwnd,0,0)
+        ret 0
+    }
+    if msg == win32.WM_LBUTTONUP {
+        let r = rect(hwnd)
+        let x = lp & 65535
+        let y = (lp >> 16) & 65535
+        if x*320 >= 20*i64(r.right) && x*320 < 120*i64(r.right) && y*200 >= 20*i64(r.bottom) && y*200 < 50*i64(r.bottom) {
+            let state = win32.GetWindowLongPtrW(hwnd,win32.GWLP_USERDATA)
+            win32.SetWindowLongPtrW(hwnd,win32.GWLP_USERDATA,state | 1)
+            win32.InvalidateRect(hwnd,0,0)
+        }
+        ret 0
+    }
+    if msg == win32.WM_SIZE { win32.InvalidateRect(hwnd,0,0)
+        ret 0 }
+    if msg == win32.WM_DESTROY { win32.KillTimer(hwnd,1)
+        win32.PostQuitMessage(0)
+        ret 0 }
+    ret win32.DefWindowProcW(hwnd,msg,wp,lp)
+}
 fun main(): void {
-    let state = [0, 0]
-    let frame = fun(ui: gui.UI): void {
-        if ui.tick { state[0] += 1 }
-        if ui.button(gui.rect(20, 20, 100, 30), "Click") { state[1] += 1 }
-        let color = if state[1] == 1 { gui.rgb(30, 220, 80) } else { gui.rgb(220, 30, 80) }
-        ui.fill(gui.rect(20, 70, 100, 30), color)
-        let tick_color = if state[0] >= 2 { gui.rgb(100, 90, 220) } else { gui.rgb(220, 90, 100) }
-        ui.fill(gui.rect(20, 110, 100, 30), tick_color)
-        ui.text(20, 150, "中😀", 20, 400, ui.theme.ink)
+    win32.SetProcessDpiAwarenessContext(win32.DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2)
+    let cls = ffi.wstr("QiGuiWindowV1") ?? panic("UTF16")
+    let title = ffi.wstr("Qi native GDI smoke") ?? panic("UTF16")
+    let instance = win32.GetModuleHandleW(0)
+    let wc = win32.WNDCLASSW {style:0,lpfnWndProc:ptr(wndproc),cbClsExtra:0,cbWndExtra:0,hInstance:instance,hIcon:0,hCursor:win32.LoadCursorW(0,win32.IDC_ARROW),hbrBackground:0,lpszMenuName:0,lpszClassName:ptr(cls.data)}
+    assert(win32.RegisterClassW(ptr(wc)) != 0)
+    let hwnd = win32.CreateWindowExW(0,cls.data,title.data,win32.WS_OVERLAPPEDWINDOW,win32.CW_USEDEFAULT,win32.CW_USEDEFAULT,500,340,0,0,instance,0)
+    assert(hwnd != 0)
+    assert(win32.SetTimer(hwnd,1,200,0) != 0)
+    win32.ShowWindow(hwnd,win32.SW_SHOW)
+    let msg = win32.MSG {hwnd:0,message:0,wParam:0,lParam:0,time:0,ptX:0,ptY:0}
+    for true {
+        let result = win32.GetMessageW(ptr(msg),0,0,0)
+        if result == 0 { break }
+        assert(result > 0)
+        win32.TranslateMessage(ptr(msg))
+        win32.DispatchMessageW(ptr(msg))
     }
-    match gui.run("Qi GUI smoke", 320, 200, 200, gui.dark(), frame) {
-        ok(_) => println("GUI_CLOSED")
-        err(e) => panic(str(e))
-    }
+    win32.UnregisterClassW(cls.data,instance)
+    println("GUI_CLOSED")
 }

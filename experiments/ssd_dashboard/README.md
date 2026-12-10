@@ -1,4 +1,8 @@
-# SSD dashboard — lib/gui extraction
+# SSD dashboard — historical experiment
+
+Retired on 2026-12-10 when lib/gui was removed. The original UI is available
+in Git at f15a242; the data adapter and historical results below are preserved.
+This directory no longer builds a dashboard executable.
 
 The real resource-audit dashboard is a consumer of the experimental library.
 It reads complete local reports under
