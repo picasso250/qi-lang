@@ -10,6 +10,29 @@ No GCC, no LLVM, no NASM, no MSVC, no libc.
 
 ---
 
+## What has been built with it
+
+Six independent experiments, each archived with its exact inputs, metrics and
+acceptance results under [`experiments/`](experiments/README.md). Every one
+keeps its failures.
+
+| Experiment | Result |
+| --- | --- |
+| [SM89 GPU assembler](experiments/gpu_sm89/README.md) | Pure Qi parses NVIDIA SM89 SASS text, encodes the machine code, assembles an ELF64 CUBIN in memory and runs it through the driver. No PTX, NVCC, LLVM or external assembler involved. |
+| [Win32 callbacks + GDI](experiments/qi_win32_callback/README.md) | Windows calls a Qi `WndProc` through `ptr(...)`; GDI draws an ellipse that `GetPixel` verifies. No C DLL, C# helper or GUI framework. |
+| [Native ETW consumer](experiments/lazyguard_etw/README.md) | Read-only process lifecycle events via `OpenTraceW`/`ProcessTrace` using Qi function pointers. |
+| [AES-128-GCM](experiments/aes_gcm/README.md) | Implemented from the NIST spec without reading Go's. One allocation fix moved 1 MiB throughput from 234 to 882 MiB/s; still about 24% of Go stdlib. |
+| [Agent A/B against Go](experiments/agent-harness/README.md) | Same task, same model: Qi cost 2.0× wall time and 1.6× credits, but passed 4/4 null and missing-field cases where Go failed 3/4. |
+| [GUI in Qi](experiments/ai_quota_gui/README.md) | Windows PE built and synthetic close passed; real click acceptance failed. Recorded as PARTIAL. |
+
+The Python seed bootstrap went from 31.4 s to 9.4 s (3.36×) with byte-identical
+output: [report](SEED_OPT_REPORT.md).
+
+These are measurements, not claims. Each links to its raw metrics, acceptance
+JSON and stated limitations.
+
+---
+
 ## Quick Start
 
 Download the standalone Windows x86-64 ZIP or Linux x86-64 tar.gz from
