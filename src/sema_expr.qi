@@ -61,7 +61,7 @@ fun sema_is_builtin_value(name: str): i64 {
     if name == "some" || name == "ok" || name == "none" {
         ret 1
     }
-    if name == "panic" || name == "ptr" || name == "sizeof" || name == "alignof" || name == "offsetof" {
+    if name == "panic" || name == "ptr" || name == "ref" || name == "sizeof" || name == "alignof" || name == "offsetof" {
         ret 1
     }
     ret 0

@@ -319,6 +319,7 @@ fun builtin_signatures(): list[str] {
         "alignof(Type): i64",
         "offsetof(Struct, field): i64",
         "ptr(value: top-level callback | struct | raw pointer): i64",
+        "ref[T](address: i64): T (unsafe; nonempty scalar-only struct)",
         "syscall(nr: i64[, a1..a6: i64 | raw pointer]): i64 (Linux only)",
     ]
 }
@@ -326,7 +327,7 @@ fun builtin_signatures(): list[str] {
 fun builtin_signature(name: str): str {
     let out = ""
     for sig in builtin_signatures() {
-        if text_starts_with(sig, name + "(") == 1 || text_starts_with(sig, name + ":") == 1 {
+        if text_starts_with(sig, name + "(") == 1 || text_starts_with(sig, name + ":") == 1 || text_starts_with(sig, name + "[") == 1 {
             if out.len > 0 { out += " | " }
             out += sig
         }
@@ -372,6 +373,45 @@ fun sema_builtin_error(ctx: SemaCtx, name: str, code: str, expr: AstExpr, messag
 fun sema_check_builtin_call(ctx: SemaCtx, expr: AstExpr, expected: str): str {
     let name = expr.name
     let argc = expr.args.len
+    # A borrowed native payload has exactly the ordinary struct reference
+    # representation. The RawPtrAddr IR node is a representation identity
+    # in either direction; no allocation or memory access occurs here.
+    if mono_head(name) == "ref" {
+        let types = mono_args(name)
+        if types.len != 1 || argc != 1 {
+            sema_builtin_error(ctx, "ref", "E0312", expr, "ref expects one struct type argument and one i64 address")
+            ret "<error>"
+        }
+        let typ = sema_resolve_type(ctx.program, ctx.current_file, types[0])
+        if sema_find_struct(ctx.program, typ) < 0 || sema_native_callback_param(ctx.program, typ) == 0 {
+            sema_builtin_error(ctx, "ref", "E0312", expr, "ref requires a nonempty ordinary struct containing only scalar fields")
+            ret "<error>"
+        }
+        sema_check_generic_arg_visibility(ctx, expr, name)
+        let hidden = sema_first_private_type(ctx.program, ctx.current_pkg, typ)
+        if hidden.len > 0 {
+            let inherited = 0
+            for arg in ctx.current_mono_args {
+                if arg == hidden || sema_first_private_type(ctx.program, ctx.current_pkg, arg) == hidden { inherited = 1 }
+            }
+            if inherited == 0 {
+                sema_err_expr(ctx, "E0504", expr, "ref of private type '" + sema_display_name(hidden) + "'")
+                ret "<error>"
+            }
+        }
+        let address = expr.args[0]
+        let at = sema_check_expr(ctx, address)
+        if at != "i64" {
+            if sema_is_err(at) == 0 {
+                sema_builtin_error(ctx, "ref", "E0312", expr, "ref address must be i64; use ptr(...) for raw data pointers")
+            }
+            ret "<error>"
+        }
+        expr.kind = ExprKind.RawPtrAddr
+        expr_set_right(expr, address)
+        expr.args = []
+        ret typ
+    }
     # Address of a top-level Qi function for a native Windows callback.
     # Unlike a first-class fun value, this is the raw code entry, not a
     # closure descriptor. Do not evaluate the argument as a function value.

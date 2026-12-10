@@ -50,6 +50,16 @@ fun compress(state: i64, data: i64, count: i64): void {
   - `ptr(value.data): i64` converts a live raw data pointer to `i64` for native struct fields.
   - `ptr(obj): i64` exposes the payload base of an ordinary managed struct; keep the object alive and do not let foreign code retain it beyond the valid lifetime.
   - Owner-thread invocation, ABI matching, and GC safety are the caller's responsibility.
+- **`ref[T](address: i64): T`** is the unsafe inverse of `ptr(obj)` for nonempty ordinary scalar-only structs (including concrete generic structs). It reinterprets the address as the existing Qi struct reference; no allocation, copy, lookup, registration, or pointer validation occurs. The address operand is evaluated once. All fields must be integers, bool, f32 or f64; nested structs, enums, strings, containers and other managed fields are rejected. It does not introduce a pointer type or ownership transfer. The caller must ensure non-null, correct layout/alignment, canonical scalar values, readable/writable bounds as appropriate and lifetime; keep any backing allocation alive, never retain a borrowed reference beyond its lifetime, and do not use it to modify read-only memory. Conservative GC recognizes only exact owned allocation bases, not arbitrary addresses or interior pointers.
+
+```qi
+type Point { x: i32
+    y: i32 }
+let a = Point {x:10,y:20}
+let b = ref[Point](ptr(a))
+b.x = 100
+assert(a.x == 100)
+```
 
 
 ### Raw view data

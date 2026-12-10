@@ -1,0 +1,62 @@
+import "std/gc"
+import "std/ffi"
+
+asm "./borrow.asm" fun foreign_call(callback: i64): i64
+
+type Packet {
+    tag: u8
+    code: u16
+    value: u32
+    count: i64
+    ratio: f64
+}
+type Pair {
+    x: i32
+    y: i32
+}
+type Box[T] {
+    n: T
+}
+
+fun alias[T](address: i64): T {
+    ret ref[T](address)
+}
+fun receive(a: i64, b: i64, c: i64, d: i64, address: i64): i64 {
+    assert(a == 1 && b == 2 && c == 3 && d == 4)
+    let p = ref[Packet](address)
+    assert(ptr(p) == address)
+    assert(p.tag == 0xab && p.code == 0xcdef && p.value == 0xfedcba98)
+    assert(p.count == -7 && p.ratio == 1.5)
+    gc.collect()
+    p.code = u16(0x1234)
+    p.value = u32(0x87654321)
+    p.count = 42
+    ret 123
+}
+fun address_once(p: Pair, calls: list[i64]): i64 {
+    calls[0] += 1
+    ret ptr(p)
+}
+fun main(): void {
+    let p = Pair {x:-123,y:7}
+    let addr = ptr(p)
+    let calls = [0]
+    let q = ref[Pair](address_once(p,calls))
+    assert(calls[0] == 1)
+    assert(ptr(q) == addr && q.x == -123)
+    q.x += 100
+    gc.collect()
+    assert(p.x == -23 && ffi.load_u32(addr) == 4294967273)
+    p.y = -50
+    assert(ref[Pair](addr).y == -50)
+    let box = Box[i64] {n:42}
+    let b = alias[Box[i64]](ptr(box))
+    b.n += 1
+    assert(box.n == 43)
+    let a = list_fill(2,0)
+    let g = ref[Box[i64]](ptr(a.data))
+    g.n = 777
+    assert(a[0] == 777 && a[1] == 0)
+    assert(foreign_call(ptr(receive)) == 1)
+    println("QI_REF_OK")
+}
