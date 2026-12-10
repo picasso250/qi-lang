@@ -67,13 +67,17 @@ fun unsigned_width(t: str): i64 {
     if t == "u32" { ret 4 }
     ret 0
 }
+fun narrow_width(t: str): i64 {
+    if t == "i32" { ret 4 }
+    ret unsigned_width(t)
+}
 fun unsigned_max(t: str): i64 {
     let width = unsigned_width(t)
     if width == 0 { ret 0 }
     ret (1 << (width * 8)) - 1
 }
 fun sema_is_int(t: str): i64 {
-    if t == "i64" || unsigned_width(t) > 0 {
+    if t == "i64" || narrow_width(t) > 0 {
         ret 1
     }
     ret 0
@@ -728,8 +732,15 @@ fun sema_bind_extern_call(ctx: SemaCtx, expr: AstExpr, pkg: str): str {
     }
     let i = 0
     for i < expr.args.len {
-        let arg_t = sema_check_expr(ctx, expr.args.data[i])
-        if sema_is_err(arg_t) == 0 && sema_is_int(arg_t) == 0 && sema_is_any_ptr(arg_t) == 0 {
+        let hint = ""
+        if i < ext.params.len && ext.params[i].type_name == "i32" { hint = "i32" }
+        let arg_t = sema_check_expr_expect(ctx, expr.args[i], hint)
+        if hint == "i32" {
+            if sema_types_compat("i32", arg_t) == 0 {
+                let d = sema_err_expr(ctx, "E0311", expr.args[i], "extern i32 argument requires lossless integer or explicit cast")
+                diag_detail(d, "i32", sema_fmt_type(arg_t), "")
+            }
+        } else if sema_is_err(arg_t) == 0 && sema_is_int(arg_t) == 0 && sema_is_any_ptr(arg_t) == 0 {
             let d = sema_err_expr(ctx, "E0311", expr.args.data[i], "extern '" + ext.name + "' argument " + str(i + 1) + " must be i64 or raw pointer")
             diag_detail(d, "i64 | ptr", sema_fmt_type(arg_t), "pass raw pointers explicitly via .data")
         }
@@ -907,6 +918,8 @@ fun sema_types_compat(expected: str, found: str): i64 {
         ret 1
     }
     # Lossless integer widening only; narrowing requires an explicit cast.
+    if found == "i32" && expected == "i64" { ret 1 }
+    if expected == "i32" && (found == "u8" || found == "u16") { ret 1 }
     if unsigned_width(found) > 0 && (expected == "i64" || unsigned_width(expected) > unsigned_width(found)) {
         ret 1
     }
@@ -1238,7 +1251,7 @@ type NaturalLayout {
     offsets: list[i64]
 }
 fun struct_field_width(name: str): i64 {
-    if unsigned_width(name) > 0 { ret unsigned_width(name) }
+    if narrow_width(name) > 0 { ret narrow_width(name) }
     if name == "bool" { ret 1 }
     if name == "f32" { ret 4 }
     ret 8

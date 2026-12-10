@@ -40,13 +40,12 @@ fun emit_closure_fn(e: EmitterState, cl: IrClosure): i64 {
     emit_label(e, cl.symbol)
     emit_prologue(e)
     let env_slot = find_local_slot(e, "$env")
-    emit_store_param(e, 0, env_slot, 0)
+    emit_store_param(e, 0, env_slot, "")
     i = 0
     for i < cl.params.len {
         let p = cl.params.data[i]
         let pslot = find_local_slot_bound(e, p.name, p.binding_id)
-        let p_u8 = unsigned_width(p.type_name)
-        emit_store_param(e, i + 1, pslot, p_u8)
+        emit_store_param(e, i + 1, pslot, p.type_name)
         i = i + 1
     }
     if e.locals.len > fixed {
@@ -127,7 +126,7 @@ fun emit_float_result(e: EmitterState, typ: str): i64 {
     ret emit_inst(e, "movq rax, xmm0")
 }
 fun emit_numeric_cast(e: EmitterState, src: str, dst: str, at: IrExpr): i64 {
-    if unsigned_width(dst) > 0 { ret emit_narrow_rax(e, dst) }
+    if narrow_width(dst) > 0 { ret emit_narrow_rax(e, dst) }
     if src == dst {
         ret 0
     }
@@ -210,6 +209,7 @@ fun emit_call_expr(e: EmitterState, expr: IrExpr): i64 {
             i = i + 1
         }
         emit_call_with_slots(e, slots, name)
+        if expr.resolved_type == "i32" { emit_sign_extend32(e, "rax") }
         ret 0
     }
     if name == "print" || name == "println" || name == "eprint" || name == "eprintln" {
@@ -575,6 +575,11 @@ fun emit_call_expr(e: EmitterState, expr: IrExpr): i64 {
         if name == "pop" {
             emit_mov_i(e, "rdx", size)
             emit_call_inst(e, "_arr_pop")
+            if arr.name == "i32" {
+                emit_mov(e, "edx", "[rax+8]")
+                emit_sign_extend32(e, "rdx")
+                emit_mov(e, "[rax+8]", "rdx")
+            }
         } else {
             emit_stack_load(e, "rdx", slots.data[1])
             let bad = fresh_label(e)

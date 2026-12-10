@@ -23,6 +23,7 @@ enum TypeKind {
     U8
     U16
     U32
+    I32
     F32
     F64
     Bool
@@ -43,6 +44,7 @@ fun type_kind_name(kind: TypeKind): str {
         TypeKind.U8 => "u8"
         TypeKind.U16 => "u16"
         TypeKind.U32 => "u32"
+        TypeKind.I32 => "i32"
         TypeKind.F32 => "f32"
         TypeKind.F64 => "f64"
         TypeKind.Bool => "bool"
@@ -459,6 +461,7 @@ fun user_type(name: str): TypeInfo {
     if name == "u8" { ret type_info(TypeKind.U8, "") }
     if name == "u16" { ret type_info(TypeKind.U16, "") }
     if name == "u32" { ret type_info(TypeKind.U32, "") }
+    if name == "i32" { ret type_info(TypeKind.I32, "") }
     if name == "bool" {
         ret type_bool()
     }
@@ -496,7 +499,7 @@ fun user_type(name: str): TypeInfo {
 }
 fun type_str_repr(t: TypeInfo): str {
     match t.kind {
-        TypeKind.I64 | TypeKind.U8 | TypeKind.U16 | TypeKind.U32 | TypeKind.F32 | TypeKind.F64 | TypeKind.Bool | TypeKind.Str | TypeKind.Void => { ret type_kind_name(t.kind) }
+        TypeKind.I64 | TypeKind.U8 | TypeKind.U16 | TypeKind.U32 | TypeKind.I32 | TypeKind.F32 | TypeKind.F64 | TypeKind.Bool | TypeKind.Str | TypeKind.Void => { ret type_kind_name(t.kind) }
         TypeKind.Option | TypeKind.Result | TypeKind.Map | TypeKind.Struct | TypeKind.Fn => { ret t.name }
         TypeKind.Slice => { ret "view[" + t.name + "]" }
         TypeKind.Array => { ret sema_list_type(t.name) }
@@ -825,11 +828,16 @@ fun add_func_infos(e: EmitterState, ast: IrProgram): i64 {
     ret 0
 }
 fun list_element_width(name: str): i64 {
-    let width = unsigned_width(name)
+    let width = narrow_width(name)
     if width > 0 { ret width }
     ret 8
 }
+fun emit_sign_extend32(e: EmitterState, reg: str): i64 {
+    emit_inst(e, "shl " + reg + ", 32")
+    ret emit_inst(e, "sar " + reg + ", 32")
+}
 fun emit_narrow_rax(e: EmitterState, typ: str): i64 {
+    if typ == "i32" { ret emit_sign_extend32(e, "rax") }
     if typ == "u8" { ret emit_inst(e, "movzx eax, al") }
     if typ == "u16" { ret emit_inst(e, "movzx eax, ax") }
     if typ == "u32" { ret emit_inst(e, "mov eax, eax") }
@@ -840,7 +848,11 @@ fun emit_element_load(e: EmitterState, typ: str, base: str, index: str): i64 {
     let addr = "[" + base + "+" + index + "*" + str(size) + "]"
     if size == 1 { ret emit_inst(e, "movzx rax, byte " + addr) }
     if size == 2 { ret emit_inst(e, "movzx eax, word " + addr) }
-    if size == 4 { ret emit_mov(e, "eax", addr) }
+    if size == 4 {
+        emit_mov(e, "eax", addr)
+        if typ == "i32" { emit_sign_extend32(e, "rax") }
+        ret 0
+    }
     ret emit_mov(e, "rax", addr)
 }
 fun emit_element_store(e: EmitterState, typ: str, addr: str): i64 {
@@ -855,7 +867,11 @@ fun emit_field_load(e: EmitterState, field: FieldInfo, dst: str, dst32: str, bas
     let addr = "[" + base + "+" + str(field.offset) + "]"
     if width == 1 { ret emit_inst(e, "movzx " + dst + ", byte " + addr) }
     if width == 2 { ret emit_inst(e, "movzx " + dst32 + ", word " + addr) }
-    if width == 4 { ret emit_mov(e, dst32, addr) }
+    if width == 4 {
+        emit_mov(e, dst32, addr)
+        if type_str_repr(field.typ) == "i32" { emit_sign_extend32(e, dst) }
+        ret 0
+    }
     ret emit_mov(e, dst, addr)
 }
 fun emit_field_store(e: EmitterState, field: FieldInfo, base: str, src: str, src32: str, src8: str): i64 {

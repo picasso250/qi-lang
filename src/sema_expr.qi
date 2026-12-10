@@ -1180,7 +1180,7 @@ fun sema_check_binary(ctx: SemaCtx, expr: AstExpr, expected: str): str {
         if sema_is_err(lt) == 0 && sema_is_err(rt) == 0 && rt != "<never>" {
             if sema_is_int(lt) == 0 || sema_is_int(rt) == 0 {
                 let d = sema_err_expr(ctx, "E0313", expr, "ordering requires integer operands or two strings")
-                diag_detail(d, "i64 | u8 | u16 | u32, or str with str", sema_fmt_type(lt) + " " + op + " " + sema_fmt_type(rt), "")
+                diag_detail(d, "i64 | i32 | u8 | u16 | u32, or str with str", sema_fmt_type(lt) + " " + op + " " + sema_fmt_type(rt), "")
             }
         }
         ret "bool"
@@ -1202,12 +1202,12 @@ fun sema_check_binary(ctx: SemaCtx, expr: AstExpr, expected: str): str {
     if op == "-" || op == "*" || op == "/" || op == "%" || op == "&" || op == "^" || op == "|" || op == "<<" || op == ">>" {
         if sema_is_err(lt) == 0 && sema_is_int(lt) == 0 {
             let d = sema_err_expr(ctx, "E0313", expr_left(expr), "operator '" + op + "' requires integer operand")
-            diag_detail(d, "i64 | u8 | u16 | u32", sema_fmt_type(lt), "")
+            diag_detail(d, "i64 | i32 | u8 | u16 | u32", sema_fmt_type(lt), "")
             ret "<error>"
         }
         if sema_is_err(rt) == 0 && sema_is_int(rt) == 0 {
             let d = sema_err_expr(ctx, "E0313", expr_right(expr), "operator '" + op + "' requires integer operand")
-            diag_detail(d, "i64 | u8 | u16 | u32", sema_fmt_type(rt), "")
+            diag_detail(d, "i64 | i32 | u8 | u16 | u32", sema_fmt_type(rt), "")
             ret "<error>"
         }
         ret "i64"
@@ -1674,6 +1674,10 @@ fun sema_check_expr_expect_inner(ctx: SemaCtx, expr: AstExpr, expected: str): st
                 }
             }
             # Contextual literal typing is not a narrowing conversion.
+            if expected == "i32" {
+                let n = asm_number(expr.value)
+                if n >= -2147483648 && n <= 2147483647 { ret sema_set_type(expr, expected) }
+            }
             if unsigned_width(expected) > 0 && (expr.value.len == 0 || expr.value.data[0] != 45) {
                 let n = asm_number(expr.value)
                 if n >= 0 && n <= unsigned_max(expected) {
@@ -1875,12 +1879,16 @@ fun sema_check_expr_expect_inner(ctx: SemaCtx, expr: AstExpr, expected: str): st
             if expr.op == "~" {
                 if sema_is_err(rt) == 0 && sema_is_int(rt) == 0 {
                     let d = sema_err_expr(ctx, "E0313", expr, "unary '~' requires integer operand")
-                    diag_detail(d, "i64 | u8 | u16 | u32", sema_fmt_type(rt), "")
+                    diag_detail(d, "i64 | i32 | u8 | u16 | u32", sema_fmt_type(rt), "")
                     ret sema_set_type(expr, "<error>")
                 }
                 ret sema_set_type(expr, "i64")
             }
             if expr.op == "-" {
+                if expected == "i32" && expr_right(expr).kind == ExprKind.Literal {
+                    let n = asm_number(expr_right(expr).value)
+                    if n >= 0 && n <= 2147483648 { ret sema_set_type(expr, "i32") }
+                }
                 if is_float_type(rt) == 1 {
                     ret sema_set_type(expr, rt)
                 }

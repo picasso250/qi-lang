@@ -121,6 +121,9 @@ fun diag_detail(d: Diagnostic, expected: str, found: str, hint: str): Diagnostic
         } else {
             d.hint = "check 0..255 if needed; use u8(x) for explicit low-8-bit truncation"
         }
+    } else if expected == "i32" && sema_is_int(found) == 1 && sema_types_compat(expected, found) == 0 {
+        if hint.len > 0 { d.hint = hint + "; " }
+        d.hint = d.hint + "check -2147483648..2147483647 if needed; use i32(x) for explicit truncation"
     } else if unsigned_width(expected) > 0 && sema_is_int(found) == 1 && sema_types_compat(expected, found) == 0 {
         if hint.len > 0 { d.hint = hint + "; " }
         d.hint = d.hint + "check 0.." + str(unsigned_max(expected)) + " if needed; use " + expected + "(x) for explicit truncation"

@@ -26,7 +26,7 @@ fun compress(state: i64, data: i64, count: i64): void {
 - `requires` is contextual; currently recognized features: `"sha"` (CPUID SHA + SSSE3 + SSE4.1), `"avx2"` (AVX2 + OSXSAVE/XCR0), `"aes"` (CPUID AES-NI), `"pclmul"` (CPUID PCLMULQDQ), and `"aesgcm"` (AES-NI + PCLMULQDQ + SSSE3).
 - The CPU capability mask is probed once at startup via `CPUID` and checked in source declaration order. If no variant matches, the pure-Qi body runs.
 - Each `.asm` file defines the declared function's symbol name (`compress:`); Qi renames internal symbols per variant so multiple files never collide.
-- **ABI**: Only `i64` parameters and `i64`/`void` results are supported. Both targets use the internal Win64-style calling convention (`rcx`, `rdx`, `r8`, `r9`, then stack; return in `rax`; 32-byte shadow space; 16-byte call-site alignment; preserve nonvolatile registers).
+- **ABI**: Only `i64`/`i32` parameters and `i64`/`i32`/`void` results are supported. Both targets use the internal Win64-style calling convention (`rcx`, `rdx`, `r8`, `r9`, then stack; return in `rax`; 32-byte shadow space; 16-byte call-site alignment; preserve nonvolatile registers).
 - **Assembler subset**: Restricted x86-64 subset including `ror reg, cl`, 32/64-bit immediate shifts, `bswap r32`, SHA-NI (`sha256rnds2`, `sha256msg1`, `sha256msg2`), scalar SSE2 square root (`sqrtsd`, `sqrtss`), SIMD (`movdqu`, `movdqa`, `paddd`, `pxor`, `pand`, `por`, `psrlw`, `psllw`, `psrldq`, `pslldq`, `aesenc`, `aesenclast`, `pclmulqdq`, `pshufb`, `pshufd`, `palignr`, `pblendw`), and `xmm0..xmm15` (shuffle immediates take a third operand; packed shift immediates are second operands). No automatic GC pinning.
 - **16-bit operands**: existing GPRs have word aliases (ax..di, r8w..r11w); `word [address]` selects 16-bit memory. MOV, MOVZX (explicit byte/word source), ADD/SUB/AND/OR/XOR/CMP support word operands. Other word operations are rejected until implemented; addresses require 64-bit registers.
 - See `tests/asm_functions/`, `tests/asm_dispatch/`, and `std/crypto/sha256/` for working examples.
@@ -37,7 +37,7 @@ fun compress(state: i64, data: i64, count: i64): void {
 ## 2. System Escape Hatches
 
 - **Linux `syscall(nr [, a1..a6]): i64`**: 1–7 arguments (`nr` integer, remaining args integer or raw `.data` pointer; omitted registers zeroed). Directly emits x86-64 `syscall` on Linux static ELF64; traps at runtime on Windows so `if os.platform() == "linux" { syscall(...) }` compiles on both targets.
-- **Windows `extern "kernel32.dll" fun Name(...): i64`**: Generates PE IAT imports with zero headers/linker. Supports `i64` / raw pointer parameters and `i64` / `void` returns (no float ABI). Rejected when targeting Linux.
+- **Windows `extern "kernel32.dll" fun Name(...): i64`**: Generates PE IAT imports with zero headers/linker. Supports `i64` (including raw pointer arguments) / `i32` parameters and `i64` / `i32` / `void` returns (no float ABI). Rejected when targeting Linux.
 
 ---
 
@@ -79,9 +79,19 @@ Use std/encoding/binary for checked byte-buffer access.
 rejecting embedded NUL and malformed UTF-8. As with cstr, this is a
 synchronous FFI buffer, not a pin or ownership transfer.
 
+### Signed 32-bit native values
+
+`i32` is a four-byte signed scalar, widened with sign extension. Native
+`extern` and `asm` declarations may use `i32` parameters and returns in
+addition to their existing `i64` ABI (or `void` return). An `i32` argument
+requires a compatible integer value or explicit cast, never a raw pointer.
+A native return is sign-extended from its low 32 bits; callbacks normalize
+`i32` parameters before reading them. This does not imply other native
+aggregate or floating-point ABI support.
+
 ### Ordinary struct payload layout
 
-Fields are in declaration order with natural alignment, u8/bool 1, u16 2, u32/f32 4,
+Fields are in declaration order with natural alignment, u8/bool 1, u16 2, i32/u32/f32 4,
 i64/f64 and managed references 8. Tail padding rounds up to the largest
 alignment. sizeof(T), alignof(T), offsetof(T, field) are compile-time i64
 queries; sizeof(struct) measures the payload, not a reference or a GC
