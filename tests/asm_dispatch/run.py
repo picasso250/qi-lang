@@ -75,9 +75,9 @@ def main() -> None:
         case("unknown_feature", 'asm "./one.asm" requires("neon")\nfun f(): i64 { ret 0 }\n',
              {"one.asm": "f:\n    ret\n"}, "unsupported CPU feature")
         case("wrong_arg", 'asm "./one.asm" requires("sha")\nfun f(a: str): i64 { ret 0 }\n',
-             {"one.asm": "f:\n    ret\n"}, "asm parameters must be i64")
+             {"one.asm": "f:\n    ret\n"}, "asm parameters must be i64 or i32")
         case("wrong_ret", 'asm "./one.asm" requires("sha")\nfun f(): str { ret "x" }\n',
-             {"one.asm": "f:\n    ret\n"}, "asm return type must be i64 or void")
+             {"one.asm": "f:\n    ret\n"}, "asm return type must be i64, i32 or void")
         case("duplicate_feature",
              'asm "./one.asm" requires("sha")\n    "./two.asm" requires("sha")\nfun f(): i64 { ret 0 }\n',
              {"one.asm": "f:\n    ret\n", "two.asm": "f:\n    ret\n"}, "duplicate asm requires condition")

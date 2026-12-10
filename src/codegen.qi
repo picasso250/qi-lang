@@ -625,7 +625,8 @@ fun emit_store_reg_param(e: EmitterState, reg_idx: i64, slot: i64, is_u8: i64): 
     }
     ret 0
 }
-fun emit_store_param(e: EmitterState, reg_i: i64, slot: i64, width: i64): i64 {
+fun emit_store_param(e: EmitterState, reg_i: i64, slot: i64, typ: str): i64 {
+    let width = narrow_width(typ)
     if width == 2 || width == 4 {
         if reg_i < 4 {
             let words = ["cx", "dx", "r8w", "r9w"]
@@ -637,6 +638,7 @@ fun emit_store_param(e: EmitterState, reg_i: i64, slot: i64, width: i64): i64 {
             if width == 2 { emit_inst(e, "movzx eax, word " + addr) }
             else { emit_mov(e, "eax", addr) }
         }
+        if typ == "i32" { emit_sign_extend32(e, "rax") }
         ret emit_stack_store(e, slot, "rax")
     }
     let is_u8 = width
@@ -679,6 +681,7 @@ fun emit_asm_feature_dispatch(e: EmitterState, fn: IrFunction): i64 {
             emit_jmp_id(e, "je", "L", next_id)
         }
         emit_call_with_slots(e, slots, choice.symbol)
+        if fn.type_name == "i32" { emit_sign_extend32(e, "rax") }
         # An ASM fast path bypasses the fallback body's defer statements.
         emit_epilogue(e)
         if choice.feature != "" { emit_label_id(e, "L", next_id) }
@@ -750,16 +753,15 @@ fun emit_fn_def(e: EmitterState, fn: IrFunction): i64 {
     let reg_i = 0
     if fn.recv_type.len > 0 {
         let rslot = find_local_slot_bound(e, fn.recv_name, fn.recv_binding_id)
-        let r_u8 = unsigned_width(type_str_repr(find_local_type_bound(e, fn.recv_name, fn.recv_binding_id)))
-        emit_store_param(e, reg_i, rslot, r_u8)
+        let r_type = type_str_repr(find_local_type_bound(e, fn.recv_name, fn.recv_binding_id))
+        emit_store_param(e, reg_i, rslot, r_type)
         reg_i = reg_i + 1
     }
     i = 0
     for i < fn.params.len {
         let p = fn.params.data[i]
         let pslot = find_local_slot_bound(e, p.name, p.binding_id)
-        let p_u8 = unsigned_width(p.type_name)
-        emit_store_param(e, reg_i, pslot, p_u8)
+        emit_store_param(e, reg_i, pslot, p.type_name)
         reg_i = reg_i + 1
         i = i + 1
     }

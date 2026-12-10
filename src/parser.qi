@@ -1093,13 +1093,13 @@ fun parse_extern_def(p: Parser): AstExternDef {
     if library.text.len == 0 {
         parser_err_tok(p, "E0105", keyword, "extern/asm path must not be empty")
     }
-    if ret_type != "i64" && ret_type != "void" {
-        parser_err_tok(p, "E0106", keyword, "extern return type must be i64 or void")
+    if ret_type != "i64" && ret_type != "i32" && ret_type != "void" {
+        parser_err_tok(p, "E0106", keyword, "extern return type must be i64, i32 or void")
     }
     let i = 0
     for i < params.len {
-        if params.data[i].type_name != "i64" {
-            parser_err_tok(p, "E0107", keyword, "extern parameters must be i64")
+        if params.data[i].type_name != "i64" && params.data[i].type_name != "i32" {
+            parser_err_tok(p, "E0107", keyword, "extern parameters must be i64 or i32")
         }
         i = i + 1
     }
@@ -1218,12 +1218,12 @@ fun parse_asm_declaration(p: Parser, node: AstProgram, is_pub: i64): i64 {
     if fn.recv_type.len > 0 || fn.type_params.len > 0 {
         parser_err_tok(p, "E0107", peek(p), "asm functions cannot be methods or generic")
     }
-    if fn.type_name != "i64" && fn.type_name != "void" {
-        parser_err_tok(p, "E0106", peek(p), "asm return type must be i64 or void")
+    if fn.type_name != "i64" && fn.type_name != "i32" && fn.type_name != "void" {
+        parser_err_tok(p, "E0106", peek(p), "asm return type must be i64, i32 or void")
     }
     for param in fn.params {
-        if param.type_name != "i64" {
-            parser_err_tok(p, "E0107", peek(p), "asm parameters must be i64")
+        if param.type_name != "i64" && param.type_name != "i32" {
+            parser_err_tok(p, "E0107", peek(p), "asm parameters must be i64 or i32")
         }
     }
     if fn.pre_exprs.len > 0 || fn.post_exprs.len > 0 {

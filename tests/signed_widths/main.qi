@@ -1,0 +1,89 @@
+import "std/ffi"
+asm "./native.asm" fun native_i32(): i32
+asm "./native.asm" fun native_echo(value: i32): i32
+asm "./native.asm" fun native_callback(callback: i64): i64
+asm "./dispatch.asm" requires("sha")
+fun dispatch_i32(value: i32): i32 { ret value }
+let minimum: i32 = -2147483648
+fun receive(a: i32, b: i32, c: i32, d: i32, e: i32): i32 {
+    assert(a == -1 && b == -2 && c == -3 && d == -4 && e == -5)
+    ret -6
+}
+fun fallible(n: i32): !i32 { ret n }
+type Rect {
+    x: i32
+    y: i32
+    tag: u8
+}
+type Box[T] {
+    value: T
+}
+fun pass(a: i32, b: i32, c: i32, d: i32, e: i32): i32 {
+    assert(a == -1 && b == -2 && c == -3 && d == -4)
+    ret e
+}
+fun id[T](v: T): T { ret v }
+fun main(): void {
+    assert(sizeof(i32) == 4 && alignof(i32) == 4)
+    assert(sizeof(Rect) == 12 && offsetof(Rect, y) == 4 && offsetof(Rect, tag) == 8)
+    let x: i32 = -2147483648
+    let y: i32 = 2147483647
+    let z: i64 = x
+    assert(z == -2147483648 && x < y && x + y == -1)
+    assert(i32(4294967295) == -1 && i32(2147483648) == -2147483648)
+    assert(u32(x) == 2147483648 && str(x) == "-2147483648")
+    let u: u16 = 65535
+    let v: i32 = u
+    assert(v == 65535)
+    y += 1
+    assert(y == x)
+    x -= 1
+    assert(x == 2147483647)
+    let r = Rect {x: -9, y: -20, tag: 17}
+    assert(r.x == -9 && r.y == -20 && r.tag == 17)
+    assert(ffi.load_u32(ptr(r)) == 4294967287)
+    ffi.store_u32(ptr(r) + 4, 4294967295)
+    assert(r.y == -1)
+    r.x >>= 1
+    assert(r.x == -5)
+    assert(r == Rect {x: -5, y: -1, tag: 17})
+    let xs: list[i32] = [-1, -2, -2147483648]
+    assert(xs[0] == -1 && xs[1] == -2 && xs[2] == -2147483648)
+    assert(ffi.load_u32(ptr(xs.data) + 4) == 4294967294)
+    xs[0] *= 3
+    assert(xs[0] == -3)
+    xs.data[1] = i32(-4)
+    assert(xs.data[1] == -4 && xs[1] == -4)
+    let vv = view(xs)
+    assert(vv[2] == -2147483648)
+    let total = 0
+    for n in xs { total += n }
+    assert(total == -2147483655)
+    push(xs, i32(-99))
+    assert((pop(xs) ?? 0) == -99)
+    let ys = list_fill(3, i32(-8))
+    extend(ys, vv)
+    assert(ys[0] == -8 && ys[3] == -3)
+    let m: map[i32,i32] = {-1: -42, -3: -9}
+    assert((m[i32(-1)] ?? 0) == -42)
+    m[i32(-2)] = -88
+    assert((m[i32(-2)] ?? 0) == -88 && m.has(i32(-3)))
+    for k, val in m { assert(k < 0 && val < 0) }
+    let keys = m.keys()
+    for k in keys { assert(k < 0) }
+    assert(pass(-1,-2,-3,-4,-5) == -5)
+    assert(id[i32](-13) == -13)
+    let b = Box[i32] {value: -2}
+    assert(b.value == -2)
+    let f = fun(n: i32): i32 { ret n }
+    assert(f(-42) == -42)
+    let opt: option[i32] = some(-7)
+    assert((opt ?? 0) == -7)
+    assert(minimum == -2147483648)
+    assert(native_i32() == -2147483647)
+    assert(native_echo(-123) == -123)
+    assert(dispatch_i32(-345) == -345)
+    assert(native_callback(ptr(receive)) == 1)
+    assert((fallible(-19) ?? 0) == -19)
+    println("QI_I32_OK")
+}

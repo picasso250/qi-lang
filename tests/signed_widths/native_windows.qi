@@ -1,0 +1,12 @@
+import "std/ffi"
+extern "kernel32.dll" fun lstrcmpW(a: i64, b: i64): i32
+extern "kernel32.dll" fun MulDiv(number: i32, numerator: i32, denominator: i32): i32
+fun main(): void {
+    let a = ffi.wstr("a") ?? panic("wide")
+    let b = ffi.wstr("b") ?? panic("wide")
+    assert(lstrcmpW(a.data, b.data) < 0)
+    assert(lstrcmpW(b.data, a.data) > 0)
+    assert(lstrcmpW(a.data, a.data) == 0)
+    assert(MulDiv(-100, 3, 2) == -150)
+    println("QI_I32_WIN32_OK")
+}

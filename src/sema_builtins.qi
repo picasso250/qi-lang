@@ -286,6 +286,7 @@ fun builtin_signatures(): list[str] {
         "u8(value: integer): u8",
         "u16(value: integer): u16",
         "u32(value: integer): u32",
+        "i32(value: integer): i32",
         "f32(value: integer | float): f32",
         "f64(value: integer | float): f64",
         "parse_i64(text: str): option[i64]",
@@ -347,7 +348,7 @@ fun builtin_doc(): str {
         if text_starts_with(sig, "# ") == 1 { out += "\n" }
         out += sig + "\n"
     }
-    out += "\n# Types\ni64, u8, u16, u32, bool, str, f32, f64, void, error\nlist[T], view[T], map[K, V], option[T], fun(A): R\n"
+    out += "\n# Types\ni64, i32, u8, u16, u32, bool, str, f32, f64, void, error\nlist[T], view[T], map[K, V], option[T], fun(A): R\n"
     out += "!T (fallible return only)\n"
     out += "\n# map[K, V]\n" + builtin_map_doc() + "\n"
     out += "\n# error\n" + builtin_error_doc() + "\n"
@@ -506,12 +507,12 @@ fun sema_check_builtin_call(ctx: SemaCtx, expr: AstExpr, expected: str): str {
         if sema_is_err(t) == 1 {
             ret "<error>"
         }
-        if is_float_type(t) == 1 && unsigned_width(name) == 0 {
+        if is_float_type(t) == 1 && narrow_width(name) == 0 {
             ret name
         }
         if sema_is_int(t) == 0 {
             let d = sema_builtin_error(ctx, name, "E0312", expr.args.data[0], "integer conversion requires an integer")
-            diag_detail(d, "i64 | u8 | u16 | u32", sema_fmt_type(t), "")
+            diag_detail(d, "i64 | i32 | u8 | u16 | u32", sema_fmt_type(t), "")
             ret "<error>"
         }
         ret name
