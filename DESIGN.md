@@ -46,7 +46,7 @@
 - **源码后缀**：`.qi`；**CLI 命令**：`qi`
 - **起步底座**：从 `yi-lang` 迁出干净的纯 Python `stage0/` + 自举 `src/` + `runtime/`。
   - **零外部工具链**：无 GCC、无 LLVM、无 NASM、无 MSVC、无 `ld`、无 `libc`。
-  - **双端原生交叉编译**：单文件 `qi.exe` / `qi` 原生直出 Windows PE32+ 与 Linux 静态 ELF64。
+  - **双端原生交叉编译**：单文件 `qi.exe` / `qi` 原生直出 Windows PE32+ 与 Linux 静态 ELF64。Windows PE 默认启用 ASLR（DYNAMIC_BASE/HIGH_ENTROPY_VA）和 NX，绝对符号地址生成 DIR64 基址重定位；Linux ELF 布局不变。
 - **单活跃主线 + 直接源码自举**：
   - 现行自举由 `bootstrap/seed.py` 解释执行当前编译器源码的受支持子集，生成原生 Gen1；Gen1 编译当前源码生成 Gen2，并要求字节相等。`verify.py --cold` 进一步验证 Gen2 == Gen3。日常构建可复用经哈希检查的本地原生编译器，失败或不一致时回退冷启动。现行详细契约以 `docs/STAGE2.md` 为准；旧冻结桥梁仅保留于 Git 历史。
   - `tests/metrics/stage2.py` 从实际 Git 提交树统计每次提交的 Stage 2 源码、运行时和 `AI_SPEC.md` token；源代码减少与功能正确性必须分开衡量。

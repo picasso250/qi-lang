@@ -1,0 +1,11 @@
+import "std/ffi"
+extern "kernel32.dll" fun GetModuleHandleW(name: i64): i64
+asm "./reloc.asm" fun verify_relocs(): i64
+fun main(): void {
+    let base = GetModuleHandleW(0)
+    assert(base != 0)
+    assert(verify_relocs() == 1)
+    let s = "Qi relocation test"
+    assert(s.len == 18 && s[0] == 81)
+    println(str(base))
+}

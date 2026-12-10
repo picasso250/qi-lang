@@ -79,6 +79,16 @@ Use std/encoding/binary for checked byte-buffer access.
 rejecting embedded NUL and malformed UTF-8. As with cstr, this is a
 synchronous FFI buffer, not a pin or ownership transfer.
 
+### Windows image ASLR
+
+PE32+ images have DYNAMIC_BASE, HIGH_ENTROPY_VA, and NX_COMPAT enabled.
+The preferred image base remains 0x140000000; the loader can relocate the
+image. The linker writes a read-only discardable .reloc section containing
+DIR64 entries for absolute symbolic addresses in text and data. RIP-relative
+references are unchanged. Raw numeric addresses in handwritten assembly
+are not symbolic relocations and are not automatically adjusted. Build
+output remains deterministic; ELF output is unaffected.
+
 ### Ordinary struct payload layout
 
 Fields are in declaration order with natural alignment, u8/bool 1, u16 2, u32/f32 4,
