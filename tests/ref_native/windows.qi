@@ -1,0 +1,19 @@
+import "../../lib/win32"
+
+extern "user32.dll" fun EnumDisplayMonitors(dc: i64, clip: i64, callback: i64, data: i64): i32
+
+fun inspect(monitor: i64, dc: i64, address: i64, data: i64): i64 {
+    let r = ref[win32.RECT](address)
+    assert(r.right > r.left && r.bottom > r.top)
+    assert(ptr(r) == address)
+    let count = ref[Counter](data)
+    count.n += 1
+    ret 1
+}
+type Counter { n: i64 }
+fun main(): void {
+    let count = Counter {n:0}
+    assert(EnumDisplayMonitors(0,0,ptr(inspect),ptr(count)) != 0)
+    assert(count.n > 0)
+    println("QI_WIN32_REF_OK")
+}
