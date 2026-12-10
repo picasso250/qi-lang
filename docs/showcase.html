@@ -838,7 +838,7 @@
           <a class="btn btn-primary" href="#playground">看 6 段真实代码与 AI 裁判 →</a>
           <a class="btn btn-ghost" href="#quickstart">下载 334 KB 独立包</a>
         </div>
-        <div class="hero-quote">0 GCC · 0 LLVM · 0 NASM · 0 libc · 24 个 std/ 包 · 单文件 &lt; 1 MiB</div>
+        <div class="hero-quote">0 GCC · 0 LLVM · 0 NASM · 0 libc · 31 个 std/ 包 · 单文件 ~1 MB</div>
       </div>
 
       <div class="term-card">
@@ -1008,14 +1008,15 @@
 
       <div class="kw-panel">
         <div class="kw-panel-head">
-          <h3>全部内建数据类型也只有 16 种——全小写、零 <code>null</code>、零隐式窄化</h3>
+          <h3>全部内建数据类型也只有 17 种——全小写、零 <code>null</code>、零隐式窄化</h3>
           <span class="kw-panel-meta">非关键字 · 统一 name[Args...] · 用户自定义用 type / enum</span>
         </div>
         <div class="kw-groups">
           <div>
-            <div class="kw-group-title">基础原语与错误类型（10）</div>
+            <div class="kw-group-title">基础原语与错误类型（11）</div>
             <div class="kw-chips">
               <span class="kw-chip">bool</span>
+              <span class="kw-chip">i32</span>
               <span class="kw-chip">i64</span>
               <span class="kw-chip">u8</span>
               <span class="kw-chip">u16</span>
@@ -1045,7 +1046,7 @@
           </div>
         </div>
         <p class="kw-foot">
-          <strong>全是 prelude 类型名而非关键字：</strong> 所有普通类型 100% 非空，只有显式 <code>option[T]</code> 表达缺失；所有窄化与浮点转换全部显式（<code>i64(x)</code> / <code>u8/u16/u32(x)</code> / <code>f32/f64(x)</code>），整数不会隐式变成浮点；字符串支持无符号字节序 <code>&lt; &lt;= &gt; &gt;=</code> 比较。
+          <strong>全是 prelude 类型名而非关键字：</strong> 所有普通类型 100% 非空，只有显式 <code>option[T]</code> 表达缺失；所有窄化与浮点转换全部显式（<code>i32/i64(x)</code> / <code>u8/u16/u32(x)</code> / <code>f32/f64(x)</code>），整数不会隐式变成浮点；字符串支持无符号字节序 <code>&lt; &lt;= &gt; &gt;=</code> 比较。
         </p>
       </div>
 
@@ -1098,7 +1099,7 @@
 
       <div class="kw-panel">
         <div class="kw-panel-head">
-          <h3>全部核心内建只有 22 个函数——OS、文件与 FFI 全部归口 <code>std/</code></h3>
+          <h3>全部核心内建只有 23 个函数——OS、文件与 FFI 全部归口 <code>std/</code></h3>
           <span class="kw-panel-meta">非关键字 · 静态类型检查 · API 概览见 AI_SPEC.md</span>
         </div>
         <div class="kw-groups kw-groups-4">
@@ -1111,7 +1112,7 @@
             </div>
           </div>
           <div>
-            <div class="kw-group-title">容器与数值转换（10）</div>
+            <div class="kw-group-title">容器与数值转换（11）</div>
             <div class="kw-chips">
               <span class="kw-chip builtin">view</span>
               <span class="kw-chip builtin">push</span>
@@ -1122,6 +1123,7 @@
               <span class="kw-chip builtin">u8</span>
               <span class="kw-chip builtin">u16</span>
               <span class="kw-chip builtin">u32</span>
+              <span class="kw-chip builtin">i32</span>
               <span class="kw-chip builtin">i64</span>
             </div>
           </div>
@@ -1269,7 +1271,7 @@
               <td>解释器 + 虚拟环境依赖</td>
               <td>数百 MB 工具链</td>
               <td>GB 级 LLVM + Cargo</td>
-              <td class="col-qi">~1 MB 单文件（&lt; 1 MiB），内置 24 个 <code>std/</code> 包与双端 GC</td>
+              <td class="col-qi">~1 MB 单文件，内置 31 个 <code>std/</code> 包与双端 GC</td>
             </tr>
           </tbody>
         </table>
@@ -1521,22 +1523,24 @@ const EXAMPLES = {
   m4: {
     cmd: "$ qi test modern_demo.qi",
     hasFmt: false,
-    code: `<span class="cm"># 现代 Qi：view[T]、for..in、中括号 map、??、if 表达式、运行期契约与闭包</span>
+    code: `<span class="kw">import</span> <span class="st">"std/strings"</span>
+
+<span class="cm"># 现代 Qi：view[T]、for..in、中括号 map、??、if 表达式、运行期契约与闭包</span>
 <span class="kw">fun</span> <span class="fn">score</span>(words: <span class="ty">view</span>[<span class="ty">str</span>], bonus: <span class="ty">i64</span>): <span class="ty">i64</span>
     pre bonus &gt;= <span class="nu">0</span>
     post result &gt;= bonus
 {
     <span class="kw">let</span> total = bonus
     <span class="kw">for</span> w <span class="cm">in</span> words {              <span class="cm"># in 是上下文词，不是关键字</span>
-        total += w.<span class="fn">trim</span>().len
+        total += strings.<span class="fn">trim</span>(w).len
     }
     <span class="kw">ret</span> total
 }
 
 <span class="kw">fun</span> <span class="fn">tally</span>(text: <span class="ty">str</span>): <span class="ty">map</span>[<span class="ty">str</span>, <span class="ty">i64</span>] {
     <span class="kw">let</span> counts: <span class="ty">map</span>[<span class="ty">str</span>, <span class="ty">i64</span>] = {}      <span class="cm"># 空 map 由注解定型</span>
-    <span class="kw">for</span> piece <span class="cm">in</span> text.<span class="fn">split</span>(<span class="st">","</span>) {
-        <span class="kw">let</span> key = piece.<span class="fn">trim</span>()
+    <span class="kw">for</span> piece <span class="cm">in</span> strings.<span class="fn">split</span>(text, <span class="st">","</span>) {
+        <span class="kw">let</span> key = strings.<span class="fn">trim</span>(piece)
         <span class="kw">if</span> key.len &gt; <span class="nu">0</span> {
             counts[key] = (counts[key] ?? <span class="nu">0</span>) + <span class="nu">1</span>
         }
@@ -1567,8 +1571,8 @@ const EXAMPLES = {
     }
     total += bump
     <span class="fn">assert</span>(total == <span class="nu">42</span>, <span class="st">"+= / ?? / parse_i64"</span>)
-    <span class="fn">assert</span>(<span class="st">"qi"</span>[<span class="nu">0</span>] == <span class="nu">113</span> &amp;&amp; <span class="st">"qi-lang"</span>.<span class="fn">contains</span>(<span class="st">"lang"</span>), <span class="st">"str index + contains"</span>)
-    <span class="fn">assert</span>(<span class="st">"a"</span> &lt; <span class="st">"b"</span> &amp;&amp; <span class="st">" a "</span>.<span class="fn">trim</span>() == <span class="st">"a"</span>, <span class="st">"str ordering + trim"</span>)
+    <span class="fn">assert</span>(<span class="st">"qi"</span>[<span class="nu">0</span>] == <span class="nu">113</span> &amp;&amp; strings.<span class="fn">contains</span>(<span class="st">"qi-lang"</span>, <span class="st">"lang"</span>), <span class="st">"str index + contains"</span>)
+    <span class="fn">assert</span>(<span class="st">"a"</span> &lt; <span class="st">"b"</span> &amp;&amp; strings.<span class="fn">trim</span>(<span class="st">" a "</span>) == <span class="st">"a"</span>, <span class="st">"str ordering + trim"</span>)
 }`,
     out: `  RUN   modern Qi surface
   PASS  modern Qi surface

@@ -6,7 +6,7 @@ An AI-first, explicit, zero-dependency, self-hosting native x86-64 programming l
 
 No GCC, no LLVM, no NASM, no MSVC, no libc.
 
-**Website & Docs:** [qi-lang.pages.dev](https://qi-lang.pages.dev/) · [Standard Library Reference](https://qi-lang.pages.dev/stdlib.html) · [AI Quick Spec (53 lines)](https://qi-lang.pages.dev/AI_SPEC.md)
+**Website & Docs:** [qi-lang.pages.dev](https://qi-lang.pages.dev/) · [Standard Library Reference](https://qi-lang.pages.dev/stdlib.html) · [AI Quick Spec](https://qi-lang.pages.dev/AI_SPEC.md)
 
 ---
 
@@ -22,7 +22,7 @@ keeps its failures.
 | [Win32 callbacks + GDI](experiments/qi_win32_callback/README.md) | Windows calls a Qi `WndProc` through `ptr(...)`; GDI draws an ellipse that `GetPixel` verifies. No C DLL, C# helper or GUI framework. |
 | [Native ETW consumer](experiments/lazyguard_etw/README.md) | Read-only process lifecycle events via `OpenTraceW`/`ProcessTrace` using Qi function pointers. |
 | [AES-128-GCM](experiments/aes_gcm/README.md) | Implemented from the NIST spec without reading Go's. One allocation fix moved 1 MiB throughput from 234 to 882 MiB/s; still about 24% of Go stdlib. |
-| [Agent A/B against Go](experiments/agent-harness/README.md) | Same task, same model: Qi cost 2.0× wall time and 1.6× credits, but passed 4/4 null and missing-field cases where Go failed 3/4. |
+| [Agent A/B against Go](experiments/agent-harness/README.md) | Same task, same model: both passed 11/11 preregistered cases; Qi cost 2.0× wall time and 1.6× credits, but passed 4/4 supplemental null/missing-field cases where Go failed 3/4. |
 | [GUI in Qi](experiments/ai_quota_gui/README.md) | Windows PE built and synthetic close passed; real click acceptance failed. Recorded as PARTIAL. |
 
 The Python seed bootstrap went from 31.4 s to 9.4 s (3.36×) with byte-identical
@@ -44,7 +44,7 @@ installer is required to use the prebuilt compiler. See the included
 To build from source, cold bootstrap requires only **Python 3.10+** (standard library only):
 
 ```powershell
-python build.py                                           # reuse frozen compiler chain -> build/qi.exe
+python build.py                                           # reuse hash-checked native compiler (cold seed fallback) -> build/qi.exe
 python verify.py                                          # prove byte-identical Stage 2 Gen 2 == Gen 3 fixed point
 python test.py                                            # run language, compiler & stdlib suites
 python test.py --linux-vm                                 # optional: also execute Linux ELF binaries in QEMU
@@ -69,7 +69,7 @@ checksums in `build/release/` from a clean Git checkout.
 ## Language At a Glance
 
 - **20 active keywords, zero `null`, zero semicolons**: `fun type enum extern asm test import pub let ret err if else for match break continue defer true false` (contextual words: `as`, `in`, `pre`, `post`, `requires`).
-- **Explicit types & containers**: `bool`, `i64`, `u8`, `u16`, `u32`, `f32`, `f64`, `str`, `void`; `list[T]` (`push`, `pop`, `truncate`, `extend`), `view[T]` (explicit zero-copy owner-following window), `map[K, V]` (`m[k]: option[V]`, `m[k] = v`, `for k, v in m`), `option[T]`, first-class `fun(A): R` value-capture closures, and explicit Tier-2 monomorphized generics (`type Box[T]`, `fun by[T](...)`).
+- **Explicit types & containers**: `bool`, `i32`, `i64`, `u8`, `u16`, `u32`, `f32`, `f64`, `str`, `void`; `list[T]` (`push`, `pop`, `truncate`, `extend`), `view[T]` (explicit zero-copy owner-following window), `map[K, V]` (`m[k]: option[V]`, `m[k] = v`, `for k, v in m`), `option[T]`, first-class `fun(A): R` value-capture closures, and explicit Tier-2 monomorphized generics (`type Box[T]`, `fun by[T](...)`).
 - **Open `!T` errors + selective recovery**:
 
 ```qi
@@ -148,7 +148,7 @@ Experimental bootstrap: **Python live-source translator (`bootstrap/seed.py`) �
 
 | Directory | Contents |
 | --- | --- |
-| `src/` | Stage 2 self-hosted compiler (`qi.qi`, `lexer.qi`, `parser.qi`, `sema_types.qi`, `sema_builtins.qi`, `sema_expr.qi`, `sema.qi`, `mono.qi`, `dce.qi`, `lint.qi`, `codegen_core.qi`, `codegen_expr.qi`, `codegen.qi`, `asm.qi`, `pe.qi`, `elf.qi`, `fmt.qi`, `diag.qi`, `decimal.qi`, `common.qi`) |
+| `src/` | Stage 2 self-hosted compiler (`qi.qi`, `lexer.qi`, `parser.qi`, `ast_walk.qi`, `sema_types.qi`, `sema_builtins.qi`, `sema_expr.qi`, `sema.qi`, `mono.qi`, `ir.qi`, `ir_walk.qi`, `dce.qi`, `lint.qi`, `codegen_core.qi`, `codegen_expr.qi`, `codegen.qi`, `asm.qi`, `pe.qi`, `elf.qi`, `fmt.qi`, `diag.qi`, `decimal.qi`, `common.qi`) |
 | `runtime/` | Dual-OS assembly runtime (Windows & Linux OS shims, conservative GC, maps, strings, floats, CPUID) |
 | `bootstrap/` | Small Python live-compiler translator, source-only seed |
 | `std/` & `lib/` | Standard library packages and non-`std` libraries |
@@ -159,7 +159,7 @@ Experimental bootstrap: **Python live-source translator (`bootstrap/seed.py`) �
 
 ## Documentation Index
 
-- **[`docs/AI_SPEC.md`](docs/AI_SPEC.md)** — Compact coding-agent guide (53 lines, ~2.1k tokens; write first, verify with `qi check`).
+- **[`docs/AI_SPEC.md`](docs/AI_SPEC.md)** — Compact coding-agent guide (~60 lines; write first, verify with `qi check`).
 - **[`docs/UNSAFE_FFI.md`](docs/UNSAFE_FFI.md)** — Native `asm` & CPUID dispatch, Linux `syscall`, Windows `extern`, `std/ffi`, and `ptr` callbacks.
 - **[`docs/stdlib.html`](docs/stdlib.html)** — Self-contained offline standard-library API reference (verified against source by `tests/docs/run.py`).
 - **[`docs/showcase.html`](docs/showcase.html)** — Visual project showcase and verified runnable code demos.
