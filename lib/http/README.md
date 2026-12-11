@@ -72,7 +72,8 @@ network errors without a closed union or manual wrapping.
 - Up to 8192 bytes of headers and 1048576 bytes of request body. Basic validation
   only; duplicate header fields, `Expect`, and `Transfer-Encoding` are rejected.
   No authentication, TLS, IPv6, or DNS. The blocking mode has no read deadline;
-  cooperative mode has only a simple 3-second idle timeout (wall clock).
+  cooperative mode has a simple 3-second idle timeout measured using the
+  monotonic clock.
   Time spent inside synchronous Handler callbacks is excluded from its
   logical inactivity clock, so an active long-running request is not
   mistakenly closed; such callbacks **still block the entire event loop**.

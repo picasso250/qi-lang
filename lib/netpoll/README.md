@@ -56,9 +56,9 @@ ELF. Native Linux execution is separate from cross compilation.
   O(number of sockets) scanning and a 256-fd bound, not high-scale epoll/IOCP.
 - Demo HTTP only implements GET, bounded headers, no request body, keep-alive,
   TLS or other HTTP features; it is not a substitute for `lib/http` or MCP.
-- The demo uses wall-clock `time.now_ms` rather than a monotonic clock and
-  intentionally rejects idle peers after 3 seconds; a production timeout
-  clock and cancellation API need separate design.
+- The demo measures idle time with `time.monotonic_ns` (converted to ms)
+  and intentionally rejects idle peers after 3 seconds; a production timeout
+  policy and cancellation API need separate design.
 - `set_nonblocking` changes the OS-level socket mode; do not mix these
   sockets with existing blocking `std/net` functions such as `write_all`.
   Do not share a socket with another thread while modifying or polling it.

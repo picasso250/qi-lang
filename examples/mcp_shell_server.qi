@@ -98,7 +98,7 @@ fun snapshot(job: Job): json.Value {
 }
 
 fun refresh(state: State): void {
-    let now = time.now_ms() ?? 0
+    let now = (time.monotonic_ns() ?? panic("clock failed")) / 1000000
     for i in 0..state.jobs.len {
         let job = state.jobs[i]
         if job.finished { continue }
@@ -183,7 +183,7 @@ fun start_shell(id: json.Value, state: State, args: json.Value): http.Response {
         ok(value) => value
         err(e) => ret tool_failure(id, "failed to start PowerShell")
     }
-    let now = time.now_ms() ?? 0
+    let now = (time.monotonic_ns() ?? panic("clock failed")) / 1000000
     let job = Job {
         id: job_id, child: child, started: now, timeout_ms: timeout,
         finished: false, interrupted: false, kill_requested: false, code: -1,
@@ -216,13 +216,13 @@ fun finish_jobs(state: State): void {
     for job in state.jobs {
         if !job.finished { job.child.kill() ?? eprintln("shutdown process kill failed") }
     }
-    let deadline = (time.now_ms() ?? 0) + 3000
+    let deadline = (time.monotonic_ns() ?? panic("clock failed")) / 1000000 + 3000
     for true {
         refresh(state)
         let pending = 0
         for job in state.jobs { if !job.finished { pending += 1 } }
         if pending == 0 { break }
-        if (time.now_ms() ?? 0) > deadline { panic("shutdown children did not exit") }
+        if (time.monotonic_ns() ?? panic("clock failed")) / 1000000 > deadline { panic("shutdown children did not exit") }
         os.sleep_ms(10) ?? panic("shutdown sleep failed")
     }
 }

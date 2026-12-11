@@ -15,7 +15,7 @@ fun main(): void {
     let child_args: list[str] = []
     for i in 3..args.len { push(child_args, args[i]) }
 
-    let started = time.now_ms() ?? panic("clock failed")
+    let started = (time.monotonic_ns() ?? panic("clock failed")) / 1000000
     let child = process.spawn(args[2], child_args) ?? panic("spawn failed")
     let timed_out = false
     for true {
@@ -27,13 +27,13 @@ fun main(): void {
                     println("QI_JOB_RESULT timeout=1 exit=" + str(code))
                     exit(124)
                 }
-                let elapsed = (time.now_ms() ?? started) - started
+                let elapsed = ((time.monotonic_ns() ?? (started * 1000000)) / 1000000) - started
                 println("QI_JOB_RESULT timeout=0 exit=" + str(code) + " elapsed_ms=" + str(elapsed))
                 exit(code)
             }
             none => {}
         }
-        let elapsed = (time.now_ms() ?? started) - started
+        let elapsed = ((time.monotonic_ns() ?? (started * 1000000)) / 1000000) - started
         if !timed_out && elapsed >= timeout {
             timed_out = true
             child.kill() ?? panic("kill failed")

@@ -31,7 +31,7 @@ fun response(status: i64, reason: str, body: str): list[u8] {
 fun finish(c: Client, status: i64, reason: str, body: str): Client {
     c.output = response(status, reason, body)
     c.sent = 0
-    c.started = time.now_ms() ?? c.started
+    c.started = (time.monotonic_ns() ?? (c.started * 1000000)) / 1000000
     c.state = 2
     ret c
 }
@@ -61,7 +61,7 @@ fun enter_request(c: Client, executable: str): Client {
             err(e) => ret finish(c, 500, "Internal Server Error", "spawn failed\n")
         }
         c.child = some(child)
-        c.started = time.now_ms() ?? c.started
+        c.started = (time.monotonic_ns() ?? (c.started * 1000000)) / 1000000
         c.state = 1
         println("QI_PROCESS_SPAWNED")
         ret c
@@ -195,7 +195,7 @@ fun main(): void {
             })
         }
         let events = netpoll.wait(watches, 20) ?? panic("poll failed")
-        let now = time.now_ms() ?? panic("clock failed")
+        let now = (time.monotonic_ns() ?? panic("clock failed")) / 1000000
         if events[0].readable {
             for attempts in 0..16 {
                 let offered = netpoll.try_accept(listener) ?? panic("accept failed")
@@ -257,7 +257,7 @@ fun main(): void {
         }
     }
     # Shutdown only: bounded drain of killed children, never abandon Child.
-    let deadline = (time.now_ms() ?? panic("clock failed")) + 3000
+    let deadline = (time.monotonic_ns() ?? panic("clock failed")) / 1000000 + 3000
     for orphans.len > 0 {
         let pending: list[process.Child] = []
         for orphan in orphans {
@@ -273,7 +273,7 @@ fun main(): void {
         }
         orphans = pending
         if orphans.len > 0 {
-            assert((time.now_ms() ?? panic("clock failed")) < deadline, "child reap timeout")
+            assert((time.monotonic_ns() ?? panic("clock failed")) / 1000000 < deadline, "child reap timeout")
             os.sleep_ms(10) ?? panic("shutdown sleep failed")
         }
     }

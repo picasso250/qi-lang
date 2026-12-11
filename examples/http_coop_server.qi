@@ -133,7 +133,7 @@ fun main(): void {
             })
         }
         let ready = netpoll.wait(watches, 100) ?? panic("poll failed")
-        let now = time.now_ms() ?? panic("clock failed")
+        let now = (time.monotonic_ns() ?? panic("clock failed")) / 1000000
         if ready[0].readable {
             for attempts in 0..32 {
                 let next = netpoll.try_accept(listener) ?? panic("accept failed")
